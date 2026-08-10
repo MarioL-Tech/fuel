@@ -1,48 +1,52 @@
 # Fuel
 
-Fuel is a self-hosted nutrition dashboard with authenticated, server-side storage. It tracks meals and per-item macros, nutrition targets, hydration, body weight, daily notes, favorites, streaks, and rolling statistics.
+**Self-hosted tracking for everyone.** Fuel is a private, open-source tracker for nutrition, hydration, body weight, and daily notes — with first-class **migraine & chronic-illness integration** on the roadmap (attack log, aura/symptoms, triggers, medication, energy/PEM, correlation insights).
 
-- Python 3.13 standard library only
-- Single-file frontend with inline CSS and JavaScript
-- No package installation, CDN, fonts, database, or build step
-- Mobile-first dark interface with a tritan-safe data palette
-- Password hashing with `hashlib.scrypt`
-- Stateless HMAC-signed sessions lasting approximately 30 days
+Your data stays on your hardware. No cloud, no accounts, no ads, no telemetry.
 
-## Run
+![Fuel dashboard](assets/screenshot.png)
+
+## Features
+
+- **Nutrition** — meals with per-item macros, calorie ring and macro bars vs. daily targets, day picker, photo-log friendly JSON
+- **Hydration** — water goal tracking with history
+- **Body weight** — trend chart and delta stats
+- **Daily notes** — one note per day, stored server-side
+- **Favorites, streaks, rolling stats, export**
+- **Full meal editing** — add, update, delete meals from the UI
+- **Login-protected** — scrypt password hashing, stateless 30-day signed sessions, logout
+- **Server-side storage** — data lives outside the repository, atomic writes, survives browser changes
+- **Accessible by default** — mobile-first dark UI, tritan-safe palette, `prefers-reduced-motion`
+
+## Planned
+
+- **Migraine & chronic module** — attack log, aura/symptoms, triggers, medication adherence, energy/PEM autoregulation, trigger → attack correlations (designed for patients *and* their neurologists)
+- **In-app meal entry** — including AI photo logging directly in the app
+- **PWA / offline** — log from anywhere, sync later
+- **Multi-user** — family accounts, read-only doctor view
+
+## Quick start
 
 ```bash
-python3 server.py
-# Open http://localhost:8123
-```
-
-The server binds to `0.0.0.0:8123` by default. On first start it creates the external data directory, generates a strong password, prints it once, and writes only its scrypt hash to the auth file.
-
-Default runtime files are outside the repository:
-
-```text
-~/fuel-data/food-log.json
-~/fuel-data/auth.json
-```
-
-Override configuration at startup:
-
-```bash
-FUEL_USERNAME=alice \
-FUEL_PASSWORD='use-a-long-random-password' \
-FUEL_DATA_DIR=/srv/fuel-data \
-FUEL_HOST=0.0.0.0 \
-FUEL_PORT=8123 \
+git clone https://github.com/MarioL-Tech/fuel.git
+cd fuel
 python3 server.py
 ```
 
-`FUEL_PASSWORD` overrides the stored password for that process. `FUEL_DATA_FILE` and `FUEL_AUTH_FILE` can override the two file paths individually.
+Open <http://localhost:8123> and log in. On first start the server generates a strong password and prints it once (only the scrypt hash is stored). Override it anytime with `FUEL_PASSWORD`.
 
-The service uses an `HttpOnly`, `SameSite=Strict` cookie. Plain HTTP is suitable only on a trusted LAN. Use a TLS reverse proxy before exposing Fuel beyond it.
+Full installation, configuration, service setup, and troubleshooting: **[setup.md](setup.md)**.
+
+## Why Fuel?
+
+- **Privacy-first** — self-hosted; data lives in `~/fuel-data/` by default, never in the repository, never on someone else's server
+- **Zero dependencies** — Python 3.13 standard library only; no pip, npm, database, or build step
+- **Free forever** — MIT licensed, no paid tiers, no accounts
+- **Built with chronic illness in mind** — logging takes seconds, works on a phone, and the roadmap targets what existing apps get wrong for chronic patients
 
 ## API
 
-All data reads and writes require a valid session.
+All data reads and writes require a valid session cookie.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -60,57 +64,7 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
   http://localhost:8123/api/meals
 ```
 
-Update daily fields:
-
-```json
-{"day":"2026-01-15","set":{"water":1500,"weight":75.4,"note":"Training day"}}
-```
-
-Update or delete a meal by zero-based index:
-
-```json
-{"date":"2026-01-15","action":"update","index":0,"meal":{"name":"Lunch","items":[]}}
-{"date":"2026-01-15","action":"delete","index":0}
-```
-
-## Data schema
-
-```json
-{
-  "updated": "2026-01-15",
-  "targets": {
-    "kcal": 2000,
-    "protein": 150,
-    "carbs": 200,
-    "fat": 65,
-    "water": 2500,
-    "weightGoal": 75
-  },
-  "days": {
-    "2026-01-15": {
-      "water": 1500,
-      "weight": 75.4,
-      "note": "Training day",
-      "meals": [
-        {
-          "name": "Lunch",
-          "time": "12:30",
-          "source": "manual",
-          "notes": "",
-          "items": [
-            {"name":"Example food","qty":"1 serving","kcal":250,"protein":20,"carbs":25,"fat":8}
-          ]
-        }
-      ]
-    }
-  },
-  "favorites": []
-}
-```
-
-Writes are atomic. Keep backups of the external data directory.
-
-## Test
+## Tests
 
 ```bash
 python3 -m unittest -v test_server.py
@@ -118,14 +72,8 @@ python3 -m unittest -v test_server.py
 
 ## Design constraints
 
-Nutrition data uses a tritan-safe palette with labels and position so color is never the only differentiator:
-
-- Protein: `#ff5f5f`
-- Carbs: `#ffc02e`
-- Fat: `#3ecf8e`
-- Blue chrome/accent only: `#5b8cff`
-
-The dashboard remains dark, touch-friendly, mobile-first, and respects `prefers-reduced-motion`.
+- **Tritan-safe palette** — protein `#ff5f5f`, carbs `#ffc02e`, fat `#3ecf8e`; blue `#5b8cff` is chrome/accent only. Color is never the only differentiator (labels and position always accompany it).
+- Dark, touch-friendly, mobile-first; respects `prefers-reduced-motion`.
 
 ## License
 
