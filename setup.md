@@ -210,6 +210,10 @@ FUEL_PORT=9000 python3 server.py
 
 The dashboard renders dates in your browser's local timezone. Server and client clocks should be roughly in sync.
 
+### Food search or barcode lookup is unavailable
+
+Fuel connects to `world.openfoodfacts.org` for food search and barcode data. Temporary upstream errors return a friendly message; the dashboard's manual entry form still works and stores the item normally.
+
 ## API reference
 
 | Method | Endpoint | Purpose |
@@ -217,6 +221,8 @@ The dashboard renders dates in your browser's local timezone. Server and client 
 | `POST` | `/api/login` | Authenticate with `{"username":"...","password":"..."}` |
 | `POST` | `/api/logout` | Clear the session cookie |
 | `GET` | `/api/data` | Read the canonical nutrition data |
+| `GET` | `/api/search?q=skyr` | Search Open Food Facts; returns normalized products with per-100 g macros |
+| `GET` | `/api/product?code=...` | Look up one normalized product by numeric barcode |
 | `POST` | `/api/data` | Update targets, favorites, water, weight, or a daily note |
 | `POST` | `/api/meals` | Append, update, or delete a meal for a date |
 
@@ -264,7 +270,8 @@ Update or delete a meal by zero-based index:
       ]
     }
   },
-  "favorites": []
+  "favorites": [],
+  "recent": []
 }
 ```
 

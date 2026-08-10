@@ -13,13 +13,15 @@ import re
 import secrets
 import threading
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 SESSION_SECONDS = 30 * 24 * 60 * 60
 SESSION_COOKIE = "fuel_session"
@@ -30,6 +32,11 @@ DEFAULT_DATA_PATH = DEFAULT_DATA_DIR / "food-log.json"
 DEFAULT_AUTH_PATH = DEFAULT_DATA_DIR / "auth.json"
 DASHBOARD_PATH = Path(__file__).with_name("nutrition-overlay.html")
 DATA_LOCK = threading.Lock()
+OFF_CACHE_LOCK = threading.Lock()
+OFF_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
+OFF_CACHE_SECONDS = 15 * 60
+OFF_BASE_URL = "https://world.openfoodfacts.org"
+OFF_USER_AGENT = "Fuel/0.2 (self-hosted nutrition tracker; +https://github.com/MarioL-Tech/fuel)"
 
 LOGIN_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1117"><title>Fuel — Login</title>
@@ -64,6 +71,7 @@ def default_data() -> dict[str, Any]:
         "targets": {"kcal": 2000, "protein": 150, "carbs": 200, "fat": 65, "water": 2500},
         "days": {},
         "favorites": [],
+        "recent": [],
     }
 
 
@@ -112,6 +120,86 @@ def read_data(path: Path) -> dict[str, Any]:
         raise ValueError("data store must contain an object with a days object")
     value.setdefault("targets", {})
     value.setdefault("favorites", [])
+    value.setdefault("recent", [])
+    return value
+
+
+class OffNotFound(Exception):
+    """Open Food Facts has no product for the requested barcode."""
+
+
+class OffUnavailable(Exception):
+    """Open Food Facts could not serve the request."""
+
+
+def fetch_off(path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
+    """Fetch a compact JSON response from Open Food Facts."""
+    url = f"{OFF_BASE_URL}{path}"
+    if query:
+        url += "?" + urlencode(query)
+    request = urllib.request.Request(url, headers={"User-Agent": OFF_USER_AGENT, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            value = json.load(response)
+    except urllib.error.HTTPError as exc:
+        if exc.code == HTTPStatus.NOT_FOUND:
+            raise OffNotFound from exc
+        raise OffUnavailable from exc
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise OffUnavailable from exc
+    if not isinstance(value, dict):
+        raise OffUnavailable
+    return value
+
+
+def _number(value: Any) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def normalize_off_product(product: Any) -> dict[str, Any] | None:
+    if not isinstance(product, dict):
+        return None
+    name = str(product.get("product_name") or "").strip()
+    if not name:
+        return None
+    raw_nutriments = product.get("nutriments")
+    nutriments: dict[str, Any] = raw_nutriments if isinstance(raw_nutriments, dict) else {}
+    serving = product.get("serving_quantity")
+    if serving in (None, ""):
+        match = re.match(r"^\s*(\d+(?:[.,]\d+)?)\s*g\b", str(product.get("serving_size") or ""), re.I)
+        serving = match.group(1).replace(",", ".") if match else None
+    serving_g = _number(serving) if serving not in (None, "") else None
+    if serving_g is not None and serving_g <= 0:
+        serving_g = None
+    return {
+        "name": name,
+        "brand": str(product.get("brands") or "").strip(),
+        "code": str(product.get("code") or "").strip(),
+        "per100": {
+            "kcal": _number(nutriments.get("energy-kcal_100g")),
+            "protein": _number(nutriments.get("proteins_100g")),
+            "carbs": _number(nutriments.get("carbohydrates_100g")),
+            "fat": _number(nutriments.get("fat_100g")),
+        },
+        "serving": {"g": serving_g},
+    }
+
+
+def cached_off(kind: str, key: str, loader: Any) -> Any:
+    cache_key = (kind, key)
+    now = time.monotonic()
+    with OFF_CACHE_LOCK:
+        cached = OFF_CACHE.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
+        OFF_CACHE.pop(cache_key, None)
+    value = loader()
+    if value is not None:
+        with OFF_CACHE_LOCK:
+            OFF_CACHE[cache_key] = (now + OFF_CACHE_SECONDS, value)
     return value
 
 
@@ -233,6 +321,53 @@ class FuelHandler(BaseHTTPRequestHandler):
             except (OSError, ValueError, json.JSONDecodeError):
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
             return
+        if path == "/api/search":
+            if not self._require_auth():
+                return
+            query = parse_qs(urlsplit(self.path).query).get("q", [""])[0].strip()
+            if not query:
+                self._error(HTTPStatus.BAD_REQUEST, "q is required")
+                return
+            try:
+                def load_search() -> list[dict[str, Any]]:
+                    payload = fetch_off("/api/v2/search", {
+                        "search_terms": query, "page_size": "8",
+                        "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
+                    })
+                    raw_products = payload.get("products")
+                    products = raw_products if isinstance(raw_products, list) else []
+                    return [item for product in products[:8] if (item := normalize_off_product(product))]
+
+                self._json(HTTPStatus.OK, cached_off("search", query.casefold(), load_search))
+            except (OffUnavailable, OffNotFound, TimeoutError, OSError, urllib.error.URLError):
+                self._error(HTTPStatus.BAD_GATEWAY, "food database unavailable, try again later")
+            return
+        if path == "/api/product":
+            if not self._require_auth():
+                return
+            code = parse_qs(urlsplit(self.path).query).get("code", [""])[0].strip()
+            if not code.isdigit():
+                self._error(HTTPStatus.BAD_REQUEST, "code must contain digits only")
+                return
+            try:
+                def load_product() -> dict[str, Any] | None:
+                    payload = fetch_off(f"/api/v2/product/{code}.json", {
+                        "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
+                    })
+                    if payload.get("status") == 0:
+                        return None
+                    return normalize_off_product(payload.get("product"))
+
+                product = cached_off("product", code, load_product)
+                if product is None:
+                    self._error(HTTPStatus.NOT_FOUND, "product not found")
+                else:
+                    self._json(HTTPStatus.OK, product)
+            except OffNotFound:
+                self._error(HTTPStatus.NOT_FOUND, "product not found")
+            except (OffUnavailable, TimeoutError, OSError, urllib.error.URLError):
+                self._error(HTTPStatus.BAD_GATEWAY, "food database unavailable, try again later")
+            return
         if path in ("/", "/nutrition-overlay.html"):
             if not self._authenticated():
                 self.send_response(HTTPStatus.SEE_OTHER)
@@ -294,7 +429,22 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not isinstance(meals, list):
                 raise ValueError("day meals must be an array")
             if action == "append":
-                meals.append(validate_meal(payload.get("meal")))
+                meal = validate_meal(payload.get("meal"))
+                meals.append(meal)
+                recent = data.setdefault("recent", [])
+                if not isinstance(recent, list):
+                    recent = data["recent"] = []
+                for item in meal.get("items", []):
+                    if not isinstance(item, dict) or not str(item.get("name") or "").strip():
+                        continue
+                    allowed = {"name", "brand", "code", "qty", "kcal", "protein", "carbs", "fat",
+                               "serving", "per100", "override"}
+                    clean = {key: value for key, value in item.items() if key in allowed}
+                    identity = (str(clean.get("name", "")).strip().casefold(), str(clean.get("code", "")).strip())
+                    recent[:] = [old for old in recent if not isinstance(old, dict) or
+                                 (str(old.get("name", "")).strip().casefold(), str(old.get("code", "")).strip()) != identity]
+                    recent.insert(0, clean)
+                del recent[8:]
             elif action == "update":
                 index = int(payload.get("index"))
                 meals[index] = validate_meal(payload.get("meal"))

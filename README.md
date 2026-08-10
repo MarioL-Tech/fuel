@@ -9,6 +9,7 @@ Your data stays on your hardware. No cloud, no accounts, no ads, no telemetry.
 ## Features
 
 - **Nutrition** — meals with per-item macros, calorie ring and macro bars vs. daily targets, day picker, photo-log friendly JSON
+- **Food logging** — Open Food Facts search and barcode lookup, portion scaling, macro overrides, recent items, and an always-available manual fallback
 - **Hydration** — water goal tracking with history
 - **Body weight** — trend chart and delta stats
 - **Daily notes** — one note per day, stored server-side
@@ -21,7 +22,7 @@ Your data stays on your hardware. No cloud, no accounts, no ads, no telemetry.
 ## Planned
 
 - **Migraine & chronic module** — attack log, aura/symptoms, triggers, medication adherence, energy/PEM autoregulation, trigger → attack correlations (designed for patients *and* their neurologists)
-- **In-app meal entry** — including AI photo logging directly in the app
+- **AI meal entry** — photo logging directly in the app
 - **PWA / offline** — log from anywhere, sync later
 - **Multi-user** — family accounts, read-only doctor view
 
@@ -53,6 +54,8 @@ All data reads and writes require a valid session cookie.
 | `POST` | `/api/login` | Authenticate with `{"username":"...","password":"..."}` |
 | `POST` | `/api/logout` | Clear the session cookie |
 | `GET` | `/api/data` | Read the canonical nutrition data |
+| `GET` | `/api/search?q=skyr` | Search Open Food Facts; returns up to 8 normalized products |
+| `GET` | `/api/product?code=...` | Look up one normalized product by numeric barcode |
 | `POST` | `/api/data` | Update targets, favorites, water, weight, or a daily note |
 | `POST` | `/api/meals` | Append, update, or delete a meal for a date |
 

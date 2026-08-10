@@ -6,6 +6,7 @@ import threading
 import unittest
 from http.cookies import SimpleCookie
 from pathlib import Path
+from unittest.mock import patch
 
 import server
 
@@ -106,6 +107,72 @@ class FuelServerTests(unittest.TestCase):
         self.assertIn("/api/logout", html)
         self.assertNotIn("localStorage", html)
         self.assertNotIn("food-log.json", html)
+
+    def test_search_requires_authentication(self):
+        status, _, body = self.request("GET", "/api/search?q=skyr")
+        self.assertEqual(status, 401)
+        self.assertEqual(body["error"], "authentication required")
+
+    def test_search_normalizes_open_food_facts_results(self):
+        payload = {"products": [{
+            "product_name": "Plain Skyr", "brands": "Dairy Co", "code": "1234",
+            "serving_size": "125 g",
+            "nutriments": {"energy-kcal_100g": 63, "proteins_100g": 11,
+                            "carbohydrates_100g": 4.1, "fat_100g": None},
+        }]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=plain%20skyr", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual(body, [{
+            "name": "Plain Skyr", "brand": "Dairy Co", "code": "1234",
+            "per100": {"kcal": 63.0, "protein": 11.0, "carbs": 4.1, "fat": 0.0},
+            "serving": {"g": 125.0},
+        }])
+
+    def test_unknown_product_returns_404_without_caching_failure(self):
+        cookie = self.login()
+        with patch("server.fetch_off", return_value={"status": 0}) as fetch:
+            status, _, body = self.request("GET", "/api/product?code=999", cookie=cookie)
+            second_status, _, _ = self.request("GET", "/api/product?code=999", cookie=cookie)
+        self.assertEqual(status, 404)
+        self.assertEqual(second_status, 404)
+        self.assertEqual(body["error"], "product not found")
+        self.assertEqual(fetch.call_count, 2)
+
+    def test_off_failure_returns_friendly_502(self):
+        with patch("server.fetch_off", side_effect=TimeoutError("timed out")):
+            status, _, body = self.request("GET", "/api/search?q=skyr", cookie=self.login())
+        self.assertEqual(status, 502)
+        self.assertEqual(body["error"], "food database unavailable, try again later")
+
+    def test_recent_items_are_deduplicated_capped_and_newest_first(self):
+        cookie = self.login()
+        for index in range(10):
+            item = {"name": f"Food {index}", "code": str(index), "qty": "100 g",
+                    "kcal": index, "protein": index, "carbs": index, "fat": index}
+            status, _, data = self.request(
+                "POST", "/api/meals",
+                {"date": "2026-08-11", "meal": {"name": item["name"], "items": [item]}}, cookie)
+            self.assertEqual(status, 200)
+        duplicate = {"name": "Food 5", "code": "5", "qty": "50 g", "kcal": 2.5,
+                     "protein": 2.5, "carbs": 2.5, "fat": 2.5, "serving": 50}
+        _, _, data = self.request(
+            "POST", "/api/meals",
+            {"date": "2026-08-11", "meal": {"name": "Food 5", "items": [duplicate]}}, cookie)
+        self.assertEqual(len(data["recent"]), 8)
+        self.assertEqual([item["name"] for item in data["recent"][:3]], ["Food 5", "Food 9", "Food 8"])
+        self.assertEqual(data["recent"][0]["qty"], "50 g")
+
+    def test_override_flag_round_trips_in_meal_and_recent_item(self):
+        cookie = self.login()
+        item = {"name": "Adjusted food", "qty": "80 g", "kcal": 100, "protein": 20,
+                "carbs": 4, "fat": 2, "override": True}
+        status, _, data = self.request(
+            "POST", "/api/meals",
+            {"date": "2026-08-11", "meal": {"name": "Adjusted food", "items": [item]}}, cookie)
+        self.assertEqual(status, 200)
+        self.assertTrue(data["days"]["2026-08-11"]["meals"][0]["items"][0]["override"])
+        self.assertTrue(data["recent"][0]["override"])
 
 
 if __name__ == "__main__":
