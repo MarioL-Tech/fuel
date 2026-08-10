@@ -330,8 +330,12 @@ class FuelHandler(BaseHTTPRequestHandler):
                 return
             try:
                 def load_search() -> list[dict[str, Any]]:
-                    payload = fetch_off("/api/v2/search", {
-                        "search_terms": query, "page_size": "8",
+                    # /api/v2/search currently ignores search_terms and returns an
+                    # unfiltered listing (observed 2026-08-11). The classic CGI
+                    # search endpoint filters correctly — keep it.
+                    payload = fetch_off("/cgi/search.pl", {
+                        "search_terms": query, "search_simple": "1", "action": "process",
+                        "json": "1", "page_size": "8",
                         "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
                     })
                     raw_products = payload.get("products")

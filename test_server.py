@@ -129,6 +129,18 @@ class FuelServerTests(unittest.TestCase):
             "serving": {"g": 125.0},
         }])
 
+    def test_search_uses_filtering_cgi_endpoint_not_v2(self):
+        # /api/v2/search ignores search_terms (unfiltered listing, observed 2026-08-11).
+        with patch("server.fetch_off", return_value={"products": []}) as fetch:
+            status, _, _ = self.request("GET", "/api/search?q=banana", cookie=self.login())
+        self.assertEqual(status, 200)
+        path, params = fetch.call_args.args
+        self.assertEqual(path, "/cgi/search.pl")
+        self.assertEqual(params["search_terms"], "banana")
+        self.assertEqual(params["search_simple"], "1")
+        self.assertEqual(params["action"], "process")
+        self.assertEqual(params["json"], "1")
+
     def test_unknown_product_returns_404_without_caching_failure(self):
         cookie = self.login()
         with patch("server.fetch_off", return_value={"status": 0}) as fetch:
