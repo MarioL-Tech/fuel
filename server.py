@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""Fuel: authenticated, dependency-free nutrition tracker service."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import threading
+import time
+from dataclasses import dataclass
+from http import HTTPStatus
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+SESSION_SECONDS = 30 * 24 * 60 * 60
+SESSION_COOKIE = "fuel_session"
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MAX_BODY = 1_000_000
+DEFAULT_DATA_DIR = Path(os.environ.get("FUEL_DATA_DIR", Path.home() / "fuel-data"))
+DEFAULT_DATA_PATH = DEFAULT_DATA_DIR / "food-log.json"
+DEFAULT_AUTH_PATH = DEFAULT_DATA_DIR / "auth.json"
+DASHBOARD_PATH = Path(__file__).with_name("nutrition-overlay.html")
+DATA_LOCK = threading.Lock()
+
+LOGIN_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1117"><title>Fuel — Login</title>
+<style>:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--border:#2a3441;--text:#e6edf3;--muted:#8b98a5;--accent:#5b8cff;--error:#ff5f5f}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(700px 450px at 60% 0,rgba(91,140,255,.17),transparent 65%),var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif}.card{width:min(400px,100%);padding:30px;border:1px solid var(--border);border-radius:24px;background:linear-gradient(150deg,rgba(27,34,44,.96),rgba(20,25,33,.92));box-shadow:0 24px 70px rgba(0,0,0,.4)}.brand{font-size:28px;font-weight:800;letter-spacing:-.05em;margin-bottom:4px}.sub{color:var(--muted);font-size:13px;margin-bottom:24px}label{display:block;color:var(--muted);font-size:11px;font-weight:700;margin:14px 0 6px}input,button{width:100%;height:48px;border-radius:14px;font:inherit}input{border:1px solid var(--border);background:rgba(13,17,23,.72);color:var(--text);padding:0 14px}input:focus{outline:2px solid var(--accent);outline-offset:2px}button{margin-top:20px;border:1px solid rgba(91,140,255,.4);background:rgba(91,140,255,.16);color:#b9ceff;font-weight:800;cursor:pointer}.error{min-height:20px;margin-top:12px;color:var(--error);font-size:12px}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}</style></head>
+<body><main class="card"><div class="brand">fuel</div><div class="sub">Sign in to open your nutrition dashboard.</div><form id="login"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required autofocus><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button type="submit">Sign in</button><div class="error" id="error" role="alert"></div></form></main><script>document.getElementById('login').addEventListener('submit',async e=>{e.preventDefault();const error=document.getElementById('error');error.textContent='';const data=Object.fromEntries(new FormData(e.currentTarget));try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});if(!r.ok){const b=await r.json();throw new Error(b.error||'Login failed')}location.replace('/')}catch(x){error.textContent=x.message}});</script></body></html>"""
+
+
+@dataclass(frozen=True)
+class RuntimeConfig:
+    data_path: Path
+    username: str
+    password_salt: bytes
+    password_hash: bytes
+    session_secret: bytes
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+def _unb64(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def hash_password(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
+
+
+def default_data() -> dict[str, Any]:
+    return {
+        "updated": time.strftime("%Y-%m-%d"),
+        "targets": {"kcal": 2000, "protein": 150, "carbs": 200, "fat": 65, "water": 2500},
+        "days": {},
+        "favorites": [],
+    }
+
+
+def atomic_json_write(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    with tmp.open("w", encoding="utf-8") as handle:
+        json.dump(value, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def initialize_files(data_path: Path, auth_path: Path, username: str, password: str) -> None:
+    if not data_path.exists():
+        atomic_json_write(data_path, default_data())
+    if not auth_path.exists():
+        salt = secrets.token_bytes(16)
+        auth = {
+            "username": username,
+            "password_salt": _b64(salt),
+            "password_hash": _b64(hash_password(password, salt)),
+            "session_secret": _b64(secrets.token_bytes(32)),
+        }
+        atomic_json_write(auth_path, auth)
+
+
+def load_runtime_config(data_path: Path, auth_path: Path) -> RuntimeConfig:
+    with auth_path.open(encoding="utf-8") as handle:
+        auth = json.load(handle)
+    username = os.environ.get("FUEL_USERNAME", auth["username"])
+    salt = _unb64(auth["password_salt"])
+    password_hash = _unb64(auth["password_hash"])
+    if password := os.environ.get("FUEL_PASSWORD"):
+        salt = secrets.token_bytes(16)
+        password_hash = hash_password(password, salt)
+    return RuntimeConfig(data_path, username, salt, password_hash, _unb64(auth["session_secret"]))
+
+
+def read_data(path: Path) -> dict[str, Any]:
+    with path.open(encoding="utf-8") as handle:
+        value = json.load(handle)
+    if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
+        raise ValueError("data store must contain an object with a days object")
+    value.setdefault("targets", {})
+    value.setdefault("favorites", [])
+    return value
+
+
+def verify_password(config: RuntimeConfig, username: str, password: str) -> bool:
+    candidate = hash_password(password, config.password_salt)
+    return hmac.compare_digest(username, config.username) and hmac.compare_digest(candidate, config.password_hash)
+
+
+def make_session(config: RuntimeConfig) -> str:
+    payload = f"{config.username}|{int(time.time()) + SESSION_SECONDS}".encode()
+    signature = hmac.new(config.session_secret, payload, hashlib.sha256).digest()
+    return f"{_b64(payload)}.{_b64(signature)}"
+
+
+def valid_session(config: RuntimeConfig, token: str) -> bool:
+    try:
+        encoded_payload, encoded_signature = token.split(".", 1)
+        payload = _unb64(encoded_payload)
+        supplied = _unb64(encoded_signature)
+        expected = hmac.new(config.session_secret, payload, hashlib.sha256).digest()
+        username, expires = payload.decode().rsplit("|", 1)
+        return hmac.compare_digest(supplied, expected) and hmac.compare_digest(username, config.username) and int(expires) >= int(time.time())
+    except (ValueError, UnicodeDecodeError):
+        return False
+
+
+def validate_date(value: Any) -> str:
+    if not isinstance(value, str) or not DATE_RE.fullmatch(value):
+        raise ValueError("date must use YYYY-MM-DD")
+    time.strptime(value, "%Y-%m-%d")
+    return value
+
+
+def validate_meal(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict) or not isinstance(value.get("name"), str) or not value["name"].strip():
+        raise ValueError("meal must be an object with a non-empty name")
+    if "items" in value and not isinstance(value["items"], list):
+        raise ValueError("meal items must be an array")
+    return value
+
+
+class FuelHandler(BaseHTTPRequestHandler):
+    server_version = "Fuel/1.0"
+
+    @property
+    def config(self) -> RuntimeConfig:
+        return self.server.config  # type: ignore[attr-defined]
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        print(f"{self.address_string()} - {fmt % args}")
+
+    def _path(self) -> str:
+        return urlsplit(self.path).path
+
+    def _session_token(self) -> str:
+        cookie = SimpleCookie(self.headers.get("Cookie", ""))
+        morsel = cookie.get(SESSION_COOKIE)
+        return morsel.value if morsel else ""
+
+    def _authenticated(self) -> bool:
+        return valid_session(self.config, self._session_token())
+
+    def _send(self, status: int, body: bytes, content_type: str, headers: dict[str, str] | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status: int, value: Any, headers: dict[str, str] | None = None) -> None:
+        self._send(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8", headers)
+
+    def _error(self, status: int, message: str) -> None:
+        self._json(status, {"error": message})
+
+    def _require_auth(self) -> bool:
+        if self._authenticated():
+            return True
+        self._error(HTTPStatus.UNAUTHORIZED, "authentication required")
+        return False
+
+    def _read_json(self) -> Any:
+        content_type = self.headers.get_content_type()
+        if content_type != "application/json":
+            raise ValueError("Content-Type must be application/json")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError as exc:
+            raise ValueError("invalid Content-Length") from exc
+        if length <= 0 or length > MAX_BODY:
+            raise ValueError("request body is empty or too large")
+        try:
+            return json.loads(self.rfile.read(length))
+        except json.JSONDecodeError as exc:
+            raise ValueError("invalid JSON") from exc
+
+    def do_GET(self) -> None:
+        path = self._path()
+        if path == "/login":
+            if self._authenticated():
+                self.send_response(HTTPStatus.SEE_OTHER)
+                self.send_header("Location", "/")
+                self.end_headers()
+            else:
+                self._send(HTTPStatus.OK, LOGIN_HTML.encode(), "text/html; charset=utf-8")
+            return
+        if path == "/api/data":
+            if not self._require_auth():
+                return
+            try:
+                with DATA_LOCK:
+                    self._json(HTTPStatus.OK, read_data(self.config.data_path))
+            except (OSError, ValueError, json.JSONDecodeError):
+                self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
+            return
+        if path in ("/", "/nutrition-overlay.html"):
+            if not self._authenticated():
+                self.send_response(HTTPStatus.SEE_OTHER)
+                self.send_header("Location", "/login")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            try:
+                self._send(HTTPStatus.OK, DASHBOARD_PATH.read_bytes(), "text/html; charset=utf-8")
+            except OSError:
+                self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "dashboard unavailable")
+            return
+        self._error(HTTPStatus.NOT_FOUND, "not found")
+
+    def do_POST(self) -> None:
+        path = self._path()
+        try:
+            payload = self._read_json()
+            if not isinstance(payload, dict):
+                raise ValueError("JSON body must be an object")
+            if path == "/api/login":
+                username = payload.get("username", "")
+                password = payload.get("password", "")
+                if not isinstance(username, str) or not isinstance(password, str) or not verify_password(self.config, username, password):
+                    self._error(HTTPStatus.UNAUTHORIZED, "invalid credentials")
+                    return
+                cookie = f"{SESSION_COOKIE}={make_session(self.config)}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECONDS}"
+                self._json(HTTPStatus.OK, {"ok": True}, {"Set-Cookie": cookie})
+                return
+            if path == "/api/logout":
+                if not self._require_auth():
+                    return
+                cookie = f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+                self._json(HTTPStatus.OK, {"ok": True}, {"Set-Cookie": cookie})
+                return
+            if path == "/api/meals":
+                if not self._require_auth():
+                    return
+                self._update_meals(payload)
+                return
+            if path == "/api/data":
+                if not self._require_auth():
+                    return
+                self._update_data(payload)
+                return
+            self._error(HTTPStatus.NOT_FOUND, "not found")
+        except (ValueError, KeyError, IndexError) as exc:
+            self._error(HTTPStatus.BAD_REQUEST, str(exc))
+        except (OSError, json.JSONDecodeError):
+            self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
+
+    def _update_meals(self, payload: dict[str, Any]) -> None:
+        date = validate_date(payload.get("date"))
+        action = payload.get("action", "append")
+        with DATA_LOCK:
+            data = read_data(self.config.data_path)
+            day = data["days"].setdefault(date, {})
+            meals = day.setdefault("meals", [])
+            if not isinstance(meals, list):
+                raise ValueError("day meals must be an array")
+            if action == "append":
+                meals.append(validate_meal(payload.get("meal")))
+            elif action == "update":
+                index = int(payload.get("index"))
+                meals[index] = validate_meal(payload.get("meal"))
+            elif action == "delete":
+                index = int(payload.get("index"))
+                meals.pop(index)
+            else:
+                raise ValueError("action must be append, update, or delete")
+            data["updated"] = date
+            atomic_json_write(self.config.data_path, data)
+            self._json(HTTPStatus.OK, data)
+
+    def _update_data(self, payload: dict[str, Any]) -> None:
+        allowed_day_fields = {"water", "weight", "note"}
+        with DATA_LOCK:
+            data = read_data(self.config.data_path)
+            if "day" in payload:
+                date = validate_date(payload["day"])
+                changes = payload.get("set")
+                if not isinstance(changes, dict) or not set(changes) <= allowed_day_fields:
+                    raise ValueError("set may only contain water, weight, and note")
+                day = data["days"].setdefault(date, {})
+                day.setdefault("meals", [])
+                for key, value in changes.items():
+                    if value is None or value == "":
+                        day.pop(key, None)
+                    elif key in ("water", "weight"):
+                        number = float(value)
+                        if number < 0 or (key == "weight" and number == 0):
+                            raise ValueError(f"{key} must be positive")
+                        day[key] = number
+                    elif not isinstance(value, str) or len(value) > 20_000:
+                        raise ValueError("note must be a string under 20000 characters")
+                    else:
+                        day[key] = value
+                data["updated"] = date
+            if "targets" in payload:
+                targets = payload["targets"]
+                if not isinstance(targets, dict) or not set(targets) <= {"kcal", "protein", "carbs", "fat", "water", "weightGoal"}:
+                    raise ValueError("invalid targets")
+                clean_targets = {}
+                for key, value in targets.items():
+                    number = float(value)
+                    if number <= 0:
+                        raise ValueError("targets must be positive")
+                    clean_targets[key] = number
+                data["targets"] = clean_targets
+            if "favorites" in payload:
+                favorites = payload["favorites"]
+                if not isinstance(favorites, list):
+                    raise ValueError("favorites must be an array")
+                data["favorites"] = [validate_meal(meal) for meal in favorites]
+            if not set(payload) & {"day", "targets", "favorites"}:
+                raise ValueError("no supported update supplied")
+            atomic_json_write(self.config.data_path, data)
+            self._json(HTTPStatus.OK, data)
+
+
+def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer((host, port), FuelHandler)
+    server.config = config  # type: ignore[attr-defined]
+    return server
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default=os.environ.get("FUEL_HOST", "0.0.0.0"))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("FUEL_PORT", "8123")))
+    parser.add_argument("--data", type=Path, default=Path(os.environ.get("FUEL_DATA_FILE", DEFAULT_DATA_PATH)))
+    parser.add_argument("--auth", type=Path, default=Path(os.environ.get("FUEL_AUTH_FILE", DEFAULT_AUTH_PATH)))
+    args = parser.parse_args()
+
+    username = os.environ.get("FUEL_USERNAME", "mario")
+    password = os.environ.get("FUEL_PASSWORD")
+    if not args.auth.exists():
+        password = password or secrets.token_urlsafe(24)
+        initialize_files(args.data, args.auth, username, password)
+        if "FUEL_PASSWORD" not in os.environ:
+            print(f"Generated initial password for {username}: {password}", flush=True)
+    elif not args.data.exists():
+        atomic_json_write(args.data, default_data())
+
+    config = load_runtime_config(args.data, args.auth)
+    httpd = make_server(args.host, args.port, config)
+    print(f"Fuel listening on http://{args.host}:{args.port} (data: {args.data})", flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()

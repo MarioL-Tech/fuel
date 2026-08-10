@@ -1,0 +1,15 @@
+# Runtime data and credentials
+food-log.json
+auth.json
+fuel-data/
+*.local.json
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Editors and OS
+.DS_Store
+*.swp
