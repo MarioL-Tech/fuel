@@ -1,14 +1,17 @@
 import http.client
+import io
 import json
 import os
 import tempfile
 import threading
 import unittest
+import urllib.error
 from http.cookies import SimpleCookie
 from pathlib import Path
 from unittest.mock import patch
 
 import server
+from generic_foods import find_generic_foods
 
 
 class NutritionCalculatorTests(unittest.TestCase):
@@ -237,7 +240,7 @@ class FuelServerTests(unittest.TestCase):
                             "carbohydrates_100g": 4.1, "fat_100g": None},
         }]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=plain%20skyr", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=brandedfixture", cookie=self.login())
         self.assertEqual(status, 200)
         self.assertEqual(body, [{
             "name": "Plain Skyr", "brand": "Dairy Co", "code": "1234",
@@ -291,11 +294,11 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(body["per100"]["vitamin_d_ug"], 5.0)
         self.assertEqual(body["per100"]["vitamin_b12_ug"], 2.4)
 
-    def test_search_error_object_returns_502_instead_of_empty_results(self):
+    def test_search_error_object_gracefully_returns_generic_results(self):
         with patch("server.fetch_off", return_value={"error": "search failed"}):
             status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
-        self.assertEqual(status, 502)
-        self.assertEqual(body["error"], "food database unavailable, try again later")
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["name"], "Banana")
 
     def test_search_uses_filtering_cgi_endpoint_not_v2(self):
         # /api/v2/search ignores search_terms (unfiltered listing, observed 2026-08-11).
@@ -319,11 +322,11 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(body["error"], "product not found")
         self.assertEqual(fetch.call_count, 2)
 
-    def test_off_failure_returns_friendly_502(self):
-        with patch("server.fetch_off", side_effect=TimeoutError("timed out")):
-            status, _, body = self.request("GET", "/api/search?q=skyr", cookie=self.login())
-        self.assertEqual(status, 502)
-        self.assertEqual(body["error"], "food database unavailable, try again later")
+    def test_off_failure_gracefully_returns_generic_results(self):
+        with patch("server.fetch_off", side_effect=server.OffUnavailable("down")):
+            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["name"], "Banana")
 
     def test_recent_items_are_deduplicated_capped_and_newest_first(self):
         cookie = self.login()
@@ -416,49 +419,45 @@ class GenericFoodSearchTests(unittest.TestCase):
             product["brands"] = brand
         return product
 
-    def test_banana_surfaces_unbranded_generic_food(self):
+    def test_banana_curated_food_precedes_branded_off_results(self):
         payload = {"products": [
             self.product("Yogurt Bnine BANANA", "111", "Bnine"),
-            self.product("Bananes", "222"),
-            self.product("Sante Crunchy Muesli Banana", "333", "Sante"),
+            self.product("Banana chips", "222", "Crunch Co"),
         ]}
         with patch("server.fetch_off", return_value=payload):
             status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
         self.assertEqual(status, 200)
-        self.assertEqual(body[0]["code"], "222")
-        self.assertEqual([item["code"] for item in body], ["222", "111", "333"])
+        self.assertEqual(body[0]["name"], "Banana")
+        self.assertEqual(body[0]["code"], "")
+        self.assertEqual(body[0]["brand"], "")
+        self.assertEqual(body[0]["per100"]["kcal"], 89.0)
+        self.assertEqual(body[0]["serving"]["g"], 118.0)
+        self.assertEqual([item["code"] for item in body[1:]], ["111", "222"])
 
-    def test_apfel_matches_umlaut_and_surfaces_unbranded_food(self):
+    def test_apfel_curated_food_precedes_branded_off_results(self):
         payload = {"products": [
             self.product("Apfelmus", "a1", "Obstland"),
-            self.product("Äpfel", "a2"),
         ]}
         with patch("server.fetch_off", return_value=payload):
             status, _, body = self.request("GET", "/api/search?q=apfel", cookie=self.login())
         self.assertEqual(status, 200)
-        self.assertEqual(body[0]["code"], "a2")
+        self.assertEqual(body[0]["name"], "Apfel")
 
-    def test_milch_surfaces_generic_and_sinks_unmatched_product(self):
+    def test_milch_curated_food_precedes_branded_off_results(self):
         payload = {"products": [
             self.product("Soja Milch", "m1", "Alpro"),
-            self.product("Vollmilch 3,5%", "m2"),
-            self.product("Mandeldrink Original", "m3", "Alpro"),
         ]}
         with patch("server.fetch_off", return_value=payload):
             status, _, body = self.request("GET", "/api/search?q=milch", cookie=self.login())
         self.assertEqual(status, 200)
-        self.assertEqual(body[0]["code"], "m2")
-        self.assertEqual([item["code"] for item in body], ["m2", "m1", "m3"])
+        self.assertTrue(body[0]["name"].startswith("Milch"))
 
-    def test_no_match_preserves_off_order(self):
-        payload = {"products": [
-            self.product("Chocolate Bar", "x1", "Brand One"),
-            self.product("Salted Crackers", "x2", "Brand Two"),
-        ]}
+    def test_no_curated_match_returns_only_off_results(self):
+        payload = {"products": [self.product("Kaugummi Extra", "111", "Extra")]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=xyzzy", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=kaugummi", cookie=self.login())
         self.assertEqual(status, 200)
-        self.assertEqual([item["code"] for item in body], ["x1", "x2"])
+        self.assertEqual([item["code"] for item in body], ["111"])
 
     def test_duplicate_codes_appear_once(self):
         payload = {"products": [
@@ -469,6 +468,42 @@ class GenericFoodSearchTests(unittest.TestCase):
             status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
         self.assertEqual(status, 200)
         self.assertEqual([item["code"] for item in body], ["dup"])
+
+
+class GenericFoodsUnitTests(unittest.TestCase):
+    def test_partial_token_matches(self):
+        self.assertEqual(find_generic_foods("banan")[0]["name"], "Banana")
+
+    def test_plural_matches(self):
+        self.assertEqual(find_generic_foods("bananen")[0]["name"], "Banana")
+
+    def test_umlaut_alias_matches(self):
+        self.assertEqual(find_generic_foods("äpfel")[0]["name"], "Apfel")
+
+    def test_unknown_food_has_no_match(self):
+        self.assertEqual(find_generic_foods("kaugummi"), [])
+
+    def test_limit_is_respected(self):
+        self.assertLessEqual(len(find_generic_foods("brot", limit=1)), 1)
+
+
+class FetchOffRetryTests(unittest.TestCase):
+    def test_retries_once_after_transient_failure(self):
+        responses = [urllib.error.URLError("down"), io.BytesIO(b'{"products": []}')]
+        with patch("server.urllib.request.urlopen", side_effect=responses) as urlopen, \
+                patch("server.time.sleep") as sleep:
+            self.assertEqual(server.fetch_off("/cgi/search.pl"), {"products": []})
+        self.assertEqual(urlopen.call_count, 2)
+        sleep.assert_called_once_with(1.5)
+
+    def test_404_is_not_retried(self):
+        error = urllib.error.HTTPError("https://example.test", 404, "missing", {}, None)
+        with patch("server.urllib.request.urlopen", side_effect=error) as urlopen, \
+                patch("server.time.sleep") as sleep:
+            with self.assertRaises(server.OffNotFound):
+                server.fetch_off("/missing")
+        self.assertEqual(urlopen.call_count, 1)
+        sleep.assert_not_called()
 
 
 if __name__ == "__main__":

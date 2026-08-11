@@ -25,6 +25,8 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from generic_foods import find_generic_foods
+
 SESSION_SECONDS = 30 * 24 * 60 * 60
 SESSION_COOKIE = "fuel_session"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -184,18 +186,23 @@ def fetch_off(path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
     if query:
         url += "?" + urlencode(query)
     request = urllib.request.Request(url, headers={"User-Agent": OFF_USER_AGENT, "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            value = json.load(response)
-    except urllib.error.HTTPError as exc:
-        if exc.code == HTTPStatus.NOT_FOUND:
-            raise OffNotFound from exc
-        raise OffUnavailable from exc
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise OffUnavailable from exc
-    if not isinstance(value, dict):
-        raise OffUnavailable
-    return value
+    last_error: BaseException | None = None
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                value = json.load(response)
+            if not isinstance(value, dict):
+                raise OffUnavailable
+            return value
+        except urllib.error.HTTPError as exc:
+            if exc.code == HTTPStatus.NOT_FOUND:
+                raise OffNotFound from exc
+            last_error = exc
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, OffUnavailable) as exc:
+            last_error = exc
+        if attempt == 0:
+            time.sleep(1.5)
+    raise OffUnavailable from last_error
 
 
 def _number(value: Any) -> float:
@@ -501,16 +508,28 @@ class FuelHandler(BaseHTTPRequestHandler):
                     # /api/v2/search currently ignores search_terms and returns an
                     # unfiltered listing (observed 2026-08-11). The classic CGI
                     # search endpoint filters correctly — keep it.
-                    payload = fetch_off("/cgi/search.pl", {
-                        "search_terms": query, "search_simple": "1", "action": "process",
-                        "json": "1", "page_size": "50",
-                        "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
-                    })
-                    raw_products = payload.get("products")
-                    if not isinstance(raw_products, list):
-                        raise OffUnavailable
-                    items = [item for product in raw_products if (item := normalize_off_product(product))]
-                    return rank_search_results(query, items)
+                    try:
+                        payload = fetch_off("/cgi/search.pl", {
+                            "search_terms": query, "search_simple": "1", "action": "process",
+                            "json": "1", "page_size": "50",
+                            "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
+                        })
+                        raw_products = payload.get("products")
+                        if not isinstance(raw_products, list):
+                            raise OffUnavailable
+                        items = [item for product in raw_products if (item := normalize_off_product(product))]
+                    except (OffUnavailable, TimeoutError, OSError, urllib.error.URLError):
+                        items = []
+                    ranked = rank_search_results(query, items)
+                    ranked_names = {
+                        str(item.get("name") or "").casefold().translate(_FOLD_CHARS)
+                        for item in ranked
+                    }
+                    generic = [
+                        item for item in find_generic_foods(query)
+                        if item["name"].casefold().translate(_FOLD_CHARS) not in ranked_names
+                    ]
+                    return (generic + ranked)[:20]
 
                 self._json(HTTPStatus.OK, cached_off("search", query.casefold(), load_search))
             except (OffUnavailable, OffNotFound, TimeoutError, OSError, urllib.error.URLError):
