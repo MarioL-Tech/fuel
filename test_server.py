@@ -11,6 +11,33 @@ from unittest.mock import patch
 import server
 
 
+class NutritionCalculatorTests(unittest.TestCase):
+    def test_calculates_male_maintenance_targets(self):
+        targets = server.calculate_targets({
+            "age": 30, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "maintain", "protein_per_kg": 1.6,
+        }, 80, {"water": 2800})
+
+        self.assertEqual(targets["kcal"], 2759)
+        self.assertEqual(targets["protein"], 128)
+        self.assertEqual(targets["fat"], 86)
+        self.assertEqual(targets["carbs"], 368)
+        self.assertEqual(targets["water"], 2800)
+        self.assertEqual(targets["fiber"], 30)
+        self.assertEqual(targets["vitamin_b12_ug"], 2.4)
+
+    def test_calculates_female_weight_loss_targets(self):
+        targets = server.calculate_targets({
+            "age": 40, "sex": "female", "height_cm": 165, "activity": 1.375,
+            "goal": "lose", "protein_per_kg": 1.6,
+        }, 60, {"water": 2500})
+
+        self.assertEqual(targets["kcal"], 1247)
+        self.assertEqual(targets["protein"], 96)
+        self.assertEqual(targets["fat"], 39)
+        self.assertEqual(targets["carbs"], 128)
+
+
 class FuelServerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -18,6 +45,7 @@ class FuelServerTests(unittest.TestCase):
         self.auth_path = Path(self.tmp.name) / "auth.json"
         self.password = "test-password-with-enough-entropy"
         server.initialize_files(self.data_path, self.auth_path, "mario", self.password)
+        server.OFF_CACHE.clear()
         config = server.load_runtime_config(self.data_path, self.auth_path)
         self.httpd = server.make_server("127.0.0.1", 0, config)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -92,6 +120,94 @@ class FuelServerTests(unittest.TestCase):
         expired.load(headers["Set-Cookie"])
         self.assertEqual(expired["fuel_session"]["max-age"], "0")
 
+    def test_old_schema_gets_v2_defaults_without_enabling_calculator(self):
+        self.data_path.write_text(json.dumps({
+            "updated": "2026-01-01", "targets": {"kcal": 1900, "water": 2100}, "days": {},
+        }), encoding="utf-8")
+
+        status, _, data = self.request("GET", "/api/data", cookie=self.login())
+
+        self.assertEqual(status, 200)
+        self.assertEqual(data["profile"], {})
+        self.assertEqual(data["settings"], {"timezone": "Europe/Vienna"})
+        self.assertEqual(data["targets"]["kcal"], 1900)
+        self.assertEqual(data["targets"]["water"], 2100)
+        self.assertEqual(data["targets"]["fiber"], 30)
+
+    def test_profile_uses_explicit_weight_and_persists_calculated_targets(self):
+        cookie = self.login()
+        profile = {
+            "age": 30, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "maintain", "chronic_illness": False, "chronic_illness_note": "",
+        }
+
+        status, _, body = self.request(
+            "POST", "/api/profile", {**profile, "weight_kg": 80}, cookie)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["targets"]["kcal"], 2759)
+        self.assertEqual(body["profile"]["protein_per_kg"], 1.6)
+        self.assertNotIn("weight_kg", body["profile"])
+        self.assertIn("created", body["profile"])
+        self.assertIn("updated", body["profile"])
+        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        self.assertEqual(stored["profile"], body["profile"])
+        self.assertEqual(stored["targets"], body["targets"])
+
+    def test_partial_profile_update_uses_latest_weight_from_days(self):
+        cookie = self.login()
+        self.request("POST", "/api/data", {
+            "day": "2026-08-09", "set": {"weight": 75},
+        }, cookie)
+        self.request("POST", "/api/profile", {
+            "age": 30, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "maintain", "weight_kg": 80,
+        }, cookie)
+        self.request("POST", "/api/data", {
+            "day": "2026-08-10", "set": {"weight": 78},
+        }, cookie)
+
+        status, _, body = self.request("POST", "/api/profile", {"goal": "gain"}, cookie)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"]["goal"], "gain")
+        expected = server.calculate_targets(body["profile"], 78, body["targets"])
+        self.assertEqual(body["targets"], expected)
+
+    def test_profile_without_any_weight_returns_400(self):
+        status, _, body = self.request("POST", "/api/profile", {
+            "age": 30, "sex": "male", "height_cm": 180,
+            "activity": 1.55, "goal": "maintain",
+        }, self.login())
+
+        self.assertEqual(status, 400)
+        self.assertIn("weight is required", body["error"])
+
+    def test_weight_update_recalculates_targets_from_newest_day(self):
+        cookie = self.login()
+        self.request("POST", "/api/profile", {
+            "age": 30, "sex": "male", "height_cm": 180,
+            "activity": 1.55, "goal": "maintain", "weight_kg": 80,
+        }, cookie)
+
+        status, _, body = self.request("POST", "/api/data", {
+            "day": "2026-08-11", "set": {"weight": 70},
+        }, cookie)
+
+        self.assertEqual(status, 200)
+        self.assertTrue(body["recalculated"])
+        self.assertEqual(body["targets"], server.calculate_targets(body["profile"], 70, body["targets"]))
+        persisted = json.loads(self.data_path.read_text(encoding="utf-8"))
+        self.assertNotIn("recalculated", persisted)
+
+    def test_settings_timezone_persists(self):
+        cookie = self.login()
+        status, _, body = self.request(
+            "POST", "/api/settings", {"timezone": "America/New_York"}, cookie)
+        self.assertEqual((status, body), (200, {"timezone": "America/New_York"}))
+        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        self.assertEqual(stored["settings"], body)
+
     def test_dashboard_redirects_to_login_without_session(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
         conn.request("GET", "/")
@@ -128,6 +244,58 @@ class FuelServerTests(unittest.TestCase):
             "per100": {"kcal": 63.0, "protein": 11.0, "carbs": 4.1, "fat": 0.0},
             "serving": {"g": 125.0},
         }])
+
+    def test_search_includes_non_barcode_generic_food_with_full_nutrients(self):
+        payload = {"products": [{
+            "product_name": "Banana", "code": "banana",
+            "nutriments": {
+                "energy-kcal_100g": 89, "proteins_100g": 1.1,
+                "carbohydrates_100g": 22.8, "fat_100g": 0.3,
+                "fiber_100g": 2.6, "potassium_100g": 0.358,
+                "vitamin-c_100g": 0.0087,
+            },
+        }]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["code"], "banana")
+        self.assertEqual(body[0]["per100"], {
+            "kcal": 89.0, "protein": 1.1, "carbs": 22.8, "fat": 0.3,
+            "fiber": 2.6, "potassium_mg": 358.0, "vitamin_c_mg": 8.7,
+        })
+
+    def test_product_maps_open_food_facts_micronutrients(self):
+        payload = {"status": 1, "product": {
+            "product_name": "Fortified food", "code": "12345",
+            "nutriments": {
+                "energy-kcal_100g": 100, "proteins_100g": 4,
+                "carbohydrates_100g": 12, "fat_100g": 3,
+                "sodium_100g": 0.23, "sugars_100g": 5,
+                "saturated-fat_100g": 1.5, "cholesterol_100g": 0.03,
+                "calcium_100g": 0.12, "iron_100g": 0.0024,
+                "magnesium_100g": 0.05, "zinc_100g": 0.0011,
+                "vitamin-d_100g": 0.000005, "vitamin-b12_100g": 0.0000024,
+            },
+        }}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/product?code=12345", cookie=self.login())
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["per100"]["sodium_mg"], 230.0)
+        self.assertEqual(body["per100"]["cholesterol_mg"], 30.0)
+        self.assertEqual(body["per100"]["calcium_mg"], 120.0)
+        self.assertEqual(body["per100"]["iron_mg"], 2.4)
+        self.assertEqual(body["per100"]["magnesium_mg"], 50.0)
+        self.assertEqual(body["per100"]["zinc_mg"], 1.1)
+        self.assertEqual(body["per100"]["vitamin_d_ug"], 5.0)
+        self.assertEqual(body["per100"]["vitamin_b12_ug"], 2.4)
+
+    def test_search_error_object_returns_502_instead_of_empty_results(self):
+        with patch("server.fetch_off", return_value={"error": "search failed"}):
+            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+        self.assertEqual(status, 502)
+        self.assertEqual(body["error"], "food database unavailable, try again later")
 
     def test_search_uses_filtering_cgi_endpoint_not_v2(self):
         # /api/v2/search ignores search_terms (unfiltered listing, observed 2026-08-11).
