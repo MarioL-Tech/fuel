@@ -7,7 +7,7 @@ import re
 
 
 GENERIC_FOODS = [
-    {"name":"Banana","name_en":"Banana","aliases_de":["banane","bananen"],"aliases_en":["banana","bananas"],"serving":118,"per100":{"kcal":89,"protein":1.1,"carbs":22.8,"fat":0.3,"fiber":2.6,"sugars":12.2,"sodium_mg":1,"potassium_mg":358,"calcium_mg":5,"iron_mg":0.26,"magnesium_mg":27,"zinc_mg":0.15,"vitamin_c_mg":8.7}},
+    {"name":"Banane","name_en":"Banana","aliases_de":["banane","bananen"],"aliases_en":["banana","bananas"],"serving":118,"per100":{"kcal":89,"protein":1.1,"carbs":22.8,"fat":0.3,"fiber":2.6,"sugars":12.2,"sodium_mg":1,"potassium_mg":358,"calcium_mg":5,"iron_mg":0.26,"magnesium_mg":27,"zinc_mg":0.15,"vitamin_c_mg":8.7}},
     {"name":"Apfel","name_en":"Apple","aliases_de":["apfel","aepfel","äpfel"],"aliases_en":["apple","apples"],"serving":182,"per100":{"kcal":52,"protein":0.3,"carbs":13.8,"fat":0.2,"fiber":2.4,"sugars":10.4,"sodium_mg":1,"potassium_mg":107,"calcium_mg":6,"iron_mg":0.12,"magnesium_mg":5,"zinc_mg":0.04,"vitamin_c_mg":4.6}},
     {"name":"Milch (Vollmilch 3,5%)","name_en":"Milk (whole, 3.5%)","aliases_de":["milch","vollmilch"],"aliases_en":["milk","whole milk"],"serving":250,"per100":{"kcal":61,"protein":3.2,"carbs":4.8,"fat":3.3,"sugars":4.8,"sodium_mg":43,"potassium_mg":150,"calcium_mg":113,"vitamin_d_ug":0.03,"vitamin_b12_ug":0.45}},
     {"name":"Ei (Hühnerei)","name_en":"Egg (chicken)","aliases_de":["ei","eier"],"aliases_en":["egg","eggs"],"serving":50,"per100":{"kcal":143,"protein":12.6,"carbs":0.7,"fat":9.5,"cholesterol_mg":372,"sodium_mg":142,"potassium_mg":138,"calcium_mg":56,"iron_mg":1.8,"magnesium_mg":12,"zinc_mg":1.3,"vitamin_d_ug":2.0,"vitamin_b12_ug":0.89}},
@@ -60,13 +60,17 @@ def find_generic_foods(query: str, limit: int = 3) -> list[dict]:
     if not tokens or limit <= 0:
         return []
 
+    normalized_query = " ".join(tokens)
     scored = []
     for food in GENERIC_FOODS:
         alias_words_by_language = {}
+        normalized_aliases = []
         for language in ("de", "en"):
             alias_words = []
             for alias in food[f"aliases_{language}"]:
-                alias_words.extend(re.findall(r"[a-z0-9]+", fold(alias)))
+                normalized_alias = " ".join(re.findall(r"[a-z0-9]+", fold(alias)))
+                normalized_aliases.append(normalized_alias)
+                alias_words.extend(normalized_alias.split())
             alias_words_by_language[language] = alias_words
 
         score = 0
@@ -82,6 +86,9 @@ def find_generic_foods(query: str, limit: int = 3) -> list[dict]:
             score += max(token_scores.values())
             for language, token_score in token_scores.items():
                 language_scores[language] += token_score
+
+        if normalized_query in normalized_aliases:
+            score += 1
 
         if score >= 1:
             display_name = food["name_en"] if language_scores["en"] > language_scores["de"] else food["name"]

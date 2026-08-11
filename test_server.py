@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import server
-from generic_foods import find_generic_foods
+from generic_foods import GENERIC_FOODS, find_generic_foods
 
 
 class NutritionCalculatorTests(unittest.TestCase):
@@ -490,6 +490,17 @@ class GenericFoodSearchTests(unittest.TestCase):
 
 
 class GenericFoodsUnitTests(unittest.TestCase):
+    def test_every_generic_food_uses_the_query_language_for_its_display_name(self):
+        ambiguous_aliases = {"orange", "skyr"}
+        for food in GENERIC_FOODS:
+            german_alias = food["aliases_de"][0]
+            english_alias = food["aliases_en"][0]
+            with self.subTest(food=food["name"], language="de", query=german_alias):
+                self.assertEqual(find_generic_foods(german_alias)[0]["name"], food["name"])
+            with self.subTest(food=food["name"], language="en", query=english_alias):
+                expected = food["name"] if english_alias in ambiguous_aliases else food["name_en"]
+                self.assertEqual(find_generic_foods(english_alias)[0]["name"], expected)
+
     def test_chicken_query_uses_english_name(self):
         self.assertEqual(find_generic_foods("chicken")[0]["name"], "Chicken breast (cooked)")
 
@@ -504,10 +515,10 @@ class GenericFoodsUnitTests(unittest.TestCase):
         self.assertEqual(find_generic_foods("apple")[0]["name"], "Apple")
 
     def test_partial_token_matches(self):
-        self.assertEqual(find_generic_foods("banan")[0]["name"], "Banana")
+        self.assertEqual(find_generic_foods("banan")[0]["name"], "Banane")
 
     def test_plural_matches(self):
-        self.assertEqual(find_generic_foods("bananen")[0]["name"], "Banana")
+        self.assertEqual(find_generic_foods("bananen")[0]["name"], "Banane")
 
     def test_umlaut_alias_matches(self):
         self.assertEqual(find_generic_foods("äpfel")[0]["name"], "Apfel")
