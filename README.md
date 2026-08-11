@@ -6,22 +6,22 @@ No cloud account, ads, telemetry, database, package install, or build step.
 
 ## Screenshots
 
-| Mobile diary | Desktop analysis |
+| Mobile diary | Desktop diary |
 | --- | --- |
-| ![Fuel diary on a 500 px mobile viewport](assets/screenshot-mobile.png) | ![Fuel analysis on a 1280 px desktop viewport](assets/screenshot-desktop.png) |
+| ![Fuel diary on a 390 px mobile viewport with two-tab bottom navigation](assets/screenshot-mobile.png) | ![Fuel diary on a 1280 px desktop viewport](assets/screenshot-desktop.png) |
 
 ## Features
 
-- **Daily diary** — previous/next/today navigation, meals, water, weight, and a daily note.
-- **Food logging** — search-as-you-type through Open Food Facts, including generic foods such as banana; barcode lookup, portion picker, editable values, recent foods, and manual fallback.
+- **Daily diary** — previous/next/today navigation and a focused top-to-bottom flow: daily hero → macros and protein → food logger → hydration → meals → food detail → favorites → meal timeline → daily note. Hydration and the meal timeline use the full desktop width.
+- **Food logging** — bilingual German/English search with curated, USDA-backed generic foods placed ahead of Open Food Facts results; barcode lookup, drawer-based portion picker, editable values, recent foods, graceful upstream fallback, and manual entry.
 - **Favorites** — save meals and re-log them in one tap.
 - **Progress at a glance** — calories, macros, and micronutrients against daily targets.
-- **Weight tracking** — daily entries and a 30-day trend on Analysis.
-- **Analysis** — 7-day momentum, weekly summary, rolling averages, and weight trend.
-- **Personal targets** — first-login onboarding collects age, sex, height, weight, activity, goal, chronic-illness context, and protein preference. Fuel uses Mifflin-St Jeor for BMR/TDEE, adjusts calories by goal (`lose -500`, `maintain ±0`, `gain +300`), sets protein by body weight, fat to 28% of calories, and assigns remaining calories to carbs. A new weight entry recalculates targets.
+- **Weight tracking** — enter weight on Analysis, directly above its 30-day trend; new entries automatically recalculate personal targets.
+- **Analysis** — 7-day momentum, weekly summary, rolling averages, and weight trend in responsive-height charts that stay legible from phone to desktop.
+- **Automatic personal targets** — the first-run wizard collects age, sex, height, weight, activity, goal, chronic-illness context, and protein preference, then uses Mifflin-St Jeor to calculate calorie, macro, and micronutrient targets. Goal adjustments are `lose -500`, `maintain ±0`, and `gain +300`; protein follows body weight, fat receives 28% of calories, and carbs receive the remainder.
 - **Micronutrients** — fiber, sodium, sugars, saturated fat, cholesterol, potassium, calcium, iron, magnesium, zinc, vitamin C, vitamin D, and vitamin B12, with Open Food Facts mapping and editable targets.
 - **Timezone-aware** — choose an IANA timezone (default `Europe/Vienna`) so “today” follows your locale.
-- **Mobile-first SPA** — Diary, Analysis, and Settings pages; compact Diary/Analysis bottom tabs on phones, with Settings available from the gear.
+- **Mobile-first SPA** — exactly two primary tabs, Diary and Analysis, in both desktop navigation and the mobile bottom bar; Settings is available only from the gear icon.
 - **Private by default** — login gate, scrypt password hash, and an HMAC-signed 30-day `fuel_session` cookie.
 
 ## Quick start

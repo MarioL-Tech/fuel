@@ -210,7 +210,7 @@ python3 server.py --port 9000
 
 ### Open Food Facts search is slow or unavailable
 
-Fuel relies on `world.openfoodfacts.org` for search and barcode lookup. Upstream failures or rate limits return an error; wait and retry, avoid rapid automated searches, or use Fuel's manual-entry fallback. Results are cached briefly by the server.
+Fuel merges a curated USDA-backed generic-food list ahead of Open Food Facts results and understands German and English generic-food names. If `world.openfoodfacts.org` is unavailable, generic-food search still works and manual entry remains available; barcode lookup still requires Open Food Facts. Avoid rapid automated searches and retry upstream-only queries later. Results are cached briefly by the server.
 
 ### Timezone is rejected or “today” is wrong
 

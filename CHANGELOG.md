@@ -4,7 +4,7 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
-## [Unreleased]
+## [Unreleased] - 2026-08-11
 
 ### Added
 
@@ -14,13 +14,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Diary progress for fiber, sodium, sugars, saturated fat, cholesterol, potassium, calcium, iron, magnesium, zinc, vitamin C, vitamin D, and vitamin B12.
 - Open Food Facts mapping for supported micronutrients.
 - Timezone-aware “today”, defaulting to `Europe/Vienna`.
+- Curated USDA-backed generic foods that remain searchable when Open Food Facts is unavailable.
 
 ### Changed
 
-- Improved generic-food search results for foods without barcodes, such as banana.
-- Reordered the diary around the primary daily logging flow and improved small-screen readability.
-- Moved the weight trend from Diary to Analysis.
-- Simplified mobile navigation to Diary and Analysis bottom tabs; Settings remains available from the gear instead of a bottom tab.
+- Ranked unbranded and curated generic foods ahead of branded Open Food Facts results.
+- Made generic-food search and display names bilingual in German and English, including corrected German names.
+- Added an Open Food Facts retry while preserving generic results during upstream failures.
+- Reordered Diary to hero → macros and protein → food logger → hydration → meals → food detail → favorites → meal timeline → daily note.
+- Placed the macro and protein cards side by side directly below the hero on desktop.
+- Made hydration and the meal timeline full-width cards on desktop, with the timeline directly above the daily note.
+- Moved weight entry to Analysis directly above the 30-day weight trend.
+- Matched desktop and mobile navigation with exactly two tabs, Diary and Analysis; Settings is reached from the gear icon.
+- Opened the food portion picker in the detail drawer for a more focused logging flow.
+
+### Fixed
+
+- Gave Analysis charts a responsive `clamp(240px, 32vw, 320px)` height and balanced aspect ratio instead of a squashed fixed layout.
 
 ## [0.4.0] - 2026-08-11
 
