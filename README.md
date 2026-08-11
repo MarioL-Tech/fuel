@@ -1,32 +1,32 @@
 # Fuel
 
-**Self-hosted tracking for everyone.** Fuel is a private, open-source tracker for nutrition, hydration, body weight, and daily notes — with first-class **migraine & chronic-illness integration** on the roadmap (attack log, aura/symptoms, triggers, medication, energy/PEM, correlation insights).
+**A self-hosted, open-source nutrition tracker that keeps your data on your hardware.** Fuel makes everyday food, hydration, and weight tracking fast today, while migraine and chronic-patient modules are on the roadmap.
 
-Your data stays on your hardware. No cloud, no accounts, no ads, no telemetry.
+No cloud account, ads, telemetry, database, package install, or build step.
 
-![Fuel dashboard](assets/screenshot.png)
+## Screenshots
+
+| Mobile diary | Desktop analysis |
+| --- | --- |
+| ![Fuel diary on a 500 px mobile viewport](assets/screenshot-mobile.png) | ![Fuel analysis on a 1280 px desktop viewport](assets/screenshot-desktop.png) |
 
 ## Features
 
-- **Nutrition** — meals with per-item macros, calorie ring and macro bars vs. daily targets, day picker, photo-log friendly JSON
-- **Food logging** — Open Food Facts search and barcode lookup, portion scaling, macro overrides, recent items, and an always-available manual fallback
-- **Hydration** — water goal tracking with history
-- **Body weight** — trend chart and delta stats
-- **Daily notes** — one note per day, stored server-side
-- **Favorites, streaks, rolling stats, export**
-- **Full meal editing** — add, update, delete meals from the UI
-- **Login-protected** — scrypt password hashing, stateless 30-day signed sessions, logout
-- **Server-side storage** — data lives outside the repository, atomic writes, survives browser changes
-- **Accessible by default** — mobile-first dark UI, tritan-safe palette, `prefers-reduced-motion`
-
-## Planned
-
-- **Migraine & chronic module** — attack log, aura/symptoms, triggers, medication adherence, energy/PEM autoregulation, trigger → attack correlations (designed for patients *and* their neurologists)
-- **AI meal entry** — photo logging directly in the app
-- **PWA / offline** — log from anywhere, sync later
-- **Multi-user** — family accounts, read-only doctor view
+- **Daily diary** — previous/next/today navigation, meals, water, weight, and a daily note.
+- **Food logging** — search-as-you-type through Open Food Facts, including generic foods such as banana; barcode lookup, portion picker, editable values, recent foods, and manual fallback.
+- **Favorites** — save meals and re-log them in one tap.
+- **Progress at a glance** — calories, macros, and micronutrients against daily targets.
+- **Weight tracking** — daily entries and a 30-day trend on Analysis.
+- **Analysis** — 7-day momentum, weekly summary, rolling averages, and weight trend.
+- **Personal targets** — first-login onboarding collects age, sex, height, weight, activity, goal, chronic-illness context, and protein preference. Fuel uses Mifflin-St Jeor for BMR/TDEE, adjusts calories by goal (`lose -500`, `maintain ±0`, `gain +300`), sets protein by body weight, fat to 28% of calories, and assigns remaining calories to carbs. A new weight entry recalculates targets.
+- **Micronutrients** — fiber, sodium, sugars, saturated fat, cholesterol, potassium, calcium, iron, magnesium, zinc, vitamin C, vitamin D, and vitamin B12, with Open Food Facts mapping and editable targets.
+- **Timezone-aware** — choose an IANA timezone (default `Europe/Vienna`) so “today” follows your locale.
+- **Mobile-first SPA** — Diary, Analysis, and Settings pages; compact Diary/Analysis bottom tabs on phones, with Settings available from the gear.
+- **Private by default** — login gate, scrypt password hash, and an HMAC-signed 30-day `fuel_session` cookie.
 
 ## Quick start
+
+Requires Python 3.13 or newer.
 
 ```bash
 git clone https://github.com/MarioL-Tech/fuel.git
@@ -34,38 +34,123 @@ cd fuel
 python3 server.py
 ```
 
-Open <http://localhost:8123> and log in. On first start the server generates a strong password and prints it once (only the scrypt hash is stored). Override it anytime with `FUEL_PASSWORD`.
+Open <http://localhost:8123>. On the first run, Fuel creates `~/fuel-data/`, generates a strong password, and prints it once; log in with the printed credentials, then complete onboarding to calculate your targets.
 
-Full installation, configuration, service setup, and troubleshooting: **[setup.md](setup.md)**.
-
-## Why Fuel?
-
-- **Privacy-first** — self-hosted; data lives in `~/fuel-data/` by default, never in the repository, never on someone else's server
-- **Zero dependencies** — Python 3.13 standard library only; no pip, npm, database, or build step
-- **Free forever** — MIT licensed, no paid tiers, no accounts
-- **Built with chronic illness in mind** — logging takes seconds, works on a phone, and the roadmap targets what existing apps get wrong for chronic patients
+See **[setup.md](setup.md)** for configuration, service, TLS, backup, and troubleshooting instructions.
 
 ## API
 
-All data reads and writes require a valid session cookie.
+JSON endpoints use `Content-Type: application/json`. Except for login, every endpoint requires a valid `fuel_session` cookie.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `POST` | `/api/login` | Authenticate with `{"username":"...","password":"..."}` |
-| `POST` | `/api/logout` | Clear the session cookie |
-| `GET` | `/api/data` | Read the canonical nutrition data |
-| `GET` | `/api/search?q=skyr` | Search Open Food Facts; returns up to 8 normalized products |
-| `GET` | `/api/product?code=...` | Look up one normalized product by numeric barcode |
-| `POST` | `/api/data` | Update targets, favorites, water, weight, or a daily note |
-| `POST` | `/api/meals` | Append, update, or delete a meal for a date |
+| Method | Endpoint | Auth | Request / response |
+| --- | --- | :---: | --- |
+| `POST` | `/api/login` | No | Send `{"username":"…","password":"…"}`; sets the session cookie and returns `{"ok":true}`. |
+| `POST` | `/api/logout` | Yes | Empty JSON object accepted; expires the cookie and returns `{"ok":true}`. |
+| `GET` | `/api/data` | Yes | Returns the complete canonical data object. |
+| `POST` | `/api/data` | Yes | Update `day` fields (`water`, `weight`, `note`), `targets`, or `favorites`; returns the data object. |
+| `POST` | `/api/meals` | Yes | Append, update, or delete a meal for `date`; returns the data object. |
+| `GET` | `/api/search?q=banana` | Yes | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
+| `GET` | `/api/product?code=…` | Yes | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
+| `POST` | `/api/profile` | Yes | Save profile fields plus `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. |
+| `POST` | `/api/settings` | Yes | Send `{"timezone":"Europe/Vienna"}`; validates the IANA timezone and returns settings. |
 
-Append a meal:
+## Data schema
 
-```bash
-curl -b cookies.txt -H 'Content-Type: application/json' \
-  -d '{"date":"2026-01-15","meal":{"name":"Lunch","time":"12:30","items":[]}}' \
-  http://localhost:8123/api/meals
+Fuel stores one JSON file, `~/fuel-data/food-log.json` by default. Older files are filled with new defaults when read.
+
+```json
+{
+  "updated": "2026-08-11",
+  "profile": {
+    "age": 34,
+    "sex": "other",
+    "height_cm": 175,
+    "activity": 1.55,
+    "goal": "maintain",
+    "chronic_illness": true,
+    "chronic_illness_note": "Optional context",
+    "protein_per_kg": 1.6,
+    "created": "2026-08-11T08:00:00+00:00",
+    "updated": "2026-08-11T08:00:00+00:00"
+  },
+  "settings": {
+    "timezone": "Europe/Vienna"
+  },
+  "targets": {
+    "kcal": 2200,
+    "protein": 120,
+    "carbs": 274,
+    "fat": 68,
+    "water": 2500,
+    "fiber": 30,
+    "sodium_mg": 2300,
+    "sugars": 50,
+    "sat_fat": 20,
+    "cholesterol_mg": 300,
+    "potassium_mg": 3500,
+    "calcium_mg": 1000,
+    "iron_mg": 14,
+    "magnesium_mg": 400,
+    "zinc_mg": 11,
+    "vitamin_c_mg": 100,
+    "vitamin_d_ug": 15,
+    "vitamin_b12_ug": 2.4
+  },
+  "days": {
+    "2026-08-11": {
+      "meals": [
+        {
+          "name": "Breakfast",
+          "time": "08:15",
+          "source": "Open Food Facts",
+          "items": [
+            {
+              "name": "Example food",
+              "qty": "100 g",
+              "kcal": 250,
+              "protein": 20,
+              "fat": 8,
+              "carbs": 25,
+              "fiber": 4,
+              "sodium_mg": 120,
+              "sugars": 6,
+              "sat_fat": 2,
+              "cholesterol_mg": 10,
+              "potassium_mg": 300,
+              "calcium_mg": 100,
+              "iron_mg": 2,
+              "magnesium_mg": 40,
+              "zinc_mg": 1,
+              "vitamin_c_mg": 12,
+              "vitamin_d_ug": 1.5,
+              "vitamin_b12_ug": 0.8
+            }
+          ]
+        }
+      ],
+      "water": 1500,
+      "note": "Training day",
+      "weight": 75.4
+    }
+  },
+  "favorites": []
+}
 ```
+
+## Design constraints
+
+- **Tritan-safe, labeled data palette** — background `#0d1117`, panel `#161b22`, text `#e6edf3`, muted `#8b98a5`, protein `#ff5f5f`, carbs `#ffc02e`, fat `#3ecf8e`; accent blue `#5b8cff` is chrome only. Color is never the sole differentiator.
+- **Minimal stack** — Python 3.13 standard library only, one `nutrition-overlay.html` frontend, one JSON data file, no database or build pipeline.
+- **Auth-gated** — scrypt-derived password hash in a separate `auth.json`; stateless, HttpOnly, SameSite=Strict, HMAC-SHA256 signed session cookie. Use TLS outside a trusted LAN.
+- **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
+
+## Roadmap
+
+- Modular tracking architecture and optional modules.
+- Migraine/chronic-patient module: attacks, aura and symptoms, triggers, medication, energy/PEM, and clinician-friendly views.
+- Correlation insights across nutrition, hydration, symptoms, and attacks.
+- PWA/offline logging and later sync.
+- In-app photo-assisted meal logging.
 
 ## Tests
 
@@ -73,11 +158,6 @@ curl -b cookies.txt -H 'Content-Type: application/json' \
 python3 -m unittest -v test_server.py
 ```
 
-## Design constraints
-
-- **Tritan-safe palette** — protein `#ff5f5f`, carbs `#ffc02e`, fat `#3ecf8e`; blue `#5b8cff` is chrome/accent only. Color is never the only differentiator (labels and position always accompany it).
-- Dark, touch-friendly, mobile-first; respects `prefers-reduced-motion`.
-
 ## License
 
-MIT © 2026 Mario L
+[MIT](LICENSE) © 2026 Mario L

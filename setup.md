@@ -1,101 +1,102 @@
 # Fuel — Setup Guide
 
-Complete guide to installing, configuring, and running Fuel. Covers first run, configuration options, running as a service, TLS, backups, and troubleshooting.
+Fuel runs directly on Python's standard library. This guide covers first run, configuration, service operation, TLS, backups, and common problems.
 
 ## Requirements
 
-- **Python 3.13+** (standard library only — no packages to install)
-- Tested on Linux; works on macOS and Windows (WSL recommended on Windows)
-
-Verify:
+- Python **3.13+**
+- No pip packages, Node.js, database, or build step
+- Linux is the primary target; macOS works, and WSL is recommended on Windows
 
 ```bash
-python3 --version   # needs 3.13 or newer
+python3 --version
 ```
 
-## 1. Install
+## Install and first run
 
 ```bash
 git clone https://github.com/MarioL-Tech/fuel.git
 cd fuel
-```
-
-No dependencies, no build step, no database. The whole app is `server.py` + one HTML file.
-
-## 2. First run
-
-```bash
 python3 server.py
 ```
 
-On first start the server:
+On first start Fuel:
 
-1. Creates the data directory (`~/fuel-data/` by default)
-2. Generates a **strong random password** and prints it **once** to the terminal
-3. Stores only the scrypt hash in `~/fuel-data/auth.json` (permissions `0600`)
+1. Creates the data directory (`~/fuel-data/` by default).
+2. Creates `food-log.json` and `auth.json`.
+3. Generates a strong random password and prints it **once** to the terminal. Only its scrypt hash is stored.
 
-Open <http://localhost:8123> and log in with:
+Open <http://localhost:8123> and log in. The default username is `mario`; use the generated password. If `FUEL_USERNAME` or `FUEL_PASSWORD` was set before the first run, use those credentials instead.
 
-- **Username:** `mario` (default)
-- **Password:** the one printed on first start
+### First-login onboarding
 
-> Keep the printed password somewhere safe. If you lose it, see [Forgot your password?](#forgot-your-password).
+After login, the onboarding wizard asks for age, sex, height, weight, activity level, goal, optional chronic-illness context, and protein grams per kilogram. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, and targets later under the Settings gear.
 
-## 3. Configuration
+## Configuration
 
-All options are environment variables, or CLI flags with the same effect.
+Environment variables and CLI flags are read at startup:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `FUEL_USERNAME` | `mario` | Login username (used on first start) |
-| `FUEL_PASSWORD` | generated | Password for this process. If set, it replaces the stored password and is written (hashed) to the auth file |
-| `FUEL_DATA_DIR` | `~/fuel-data` | Directory for runtime data (overrides both file paths) |
-| `FUEL_DATA_FILE` | `~/fuel-data/food-log.json` | Data file path (individual override) |
-| `FUEL_AUTH_FILE` | `~/fuel-data/auth.json` | Auth file path (individual override) |
-| `FUEL_HOST` | `0.0.0.0` | Bind address |
-| `FUEL_PORT` | `8123` | Listen port |
+| `FUEL_USERNAME` | `mario` | Login username. On an existing auth file, this overrides the stored username for the process. |
+| `FUEL_PASSWORD` | generated on first run | Sets/resets the password; Fuel writes its new scrypt hash to the auth file. |
+| `FUEL_DATA_DIR` | `~/fuel-data` | Base directory used by the default data and auth paths. |
+| `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Individual data-file override. |
+| `FUEL_AUTH_FILE` | `$FUEL_DATA_DIR/auth.json` | Individual auth-file override. |
+| `FUEL_HOST` | `0.0.0.0` | Bind address. |
+| `FUEL_PORT` | `8123` | TCP port. |
 
-CLI flags: `--host`, `--port`, `--data`, `--auth` (defaults come from the env vars above).
+Exact CLI flags:
 
-Example:
+| Flag | Equivalent setting |
+| --- | --- |
+| `--host HOST` | `FUEL_HOST` |
+| `--port PORT` | `FUEL_PORT` |
+| `--data PATH` | `FUEL_DATA_FILE` |
+| `--auth PATH` | `FUEL_AUTH_FILE` |
+
+CLI values override their environment-backed defaults. `FUEL_DATA_DIR` only establishes default paths; explicit `FUEL_DATA_FILE`/`FUEL_AUTH_FILE` or `--data`/`--auth` take precedence.
 
 ```bash
 FUEL_USERNAME=alice \
 FUEL_PASSWORD='use-a-long-random-password' \
 FUEL_DATA_DIR=/srv/fuel-data \
-FUEL_HOST=0.0.0.0 \
+FUEL_HOST=127.0.0.1 \
 FUEL_PORT=8123 \
 python3 server.py
 ```
 
-The server binds to `0.0.0.0:8123` by default, so any device on your LAN can reach it — the login screen is what keeps your data private. **Do not expose plain HTTP beyond a trusted network** (see [TLS](#5-tls--reverse-proxy)).
+The default bind (`0.0.0.0`) is reachable from the LAN. Do not expose plain HTTP to the Internet.
 
-## 4. Run as a service
+## Run as a service
 
-### systemd (most Linux distros)
-
-Create a dedicated user and directory, then a unit file:
+The repository does **not** currently ship a service file. The following is an example for a conventional Linux installation; adjust paths and your Python binary.
 
 ```bash
 sudo useradd --system --home /var/lib/fuel --shell /usr/sbin/nologin fuel
-sudo mkdir -p /var/lib/fuel /opt/fuel
-sudo chown -R fuel:fuel /var/lib/fuel
-# copy the repo to /opt/fuel
+sudo install -d -o fuel -g fuel /var/lib/fuel
+sudo cp -a . /opt/fuel
+sudo chown -R root:root /opt/fuel
 ```
 
-`/etc/systemd/system/fuel.service`:
+Create `/etc/systemd/system/fuel.service`:
 
 ```ini
 [Unit]
-Description=Fuel tracker
-After=network.target
+Description=Fuel nutrition tracker
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 User=fuel
+Group=fuel
 WorkingDirectory=/opt/fuel
 ExecStart=/usr/bin/python3 /opt/fuel/server.py
 Environment=FUEL_DATA_DIR=/var/lib/fuel
+Environment=FUEL_HOST=127.0.0.1
 Restart=on-failure
+PrivateTmp=true
+NoNewPrivileges=true
 
 [Install]
 WantedBy=multi-user.target
@@ -104,178 +105,122 @@ WantedBy=multi-user.target
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now fuel
-journalctl -u fuel -f   # first-run password appears here
+sudo journalctl -u fuel -f   # the first-run password appears here once
 ```
 
-### NixOS
+## TLS / reverse proxy
 
-Add a module like this to your configuration (adjust paths):
+Bind Fuel to `127.0.0.1` and terminate TLS at a reverse proxy when it is accessible beyond a trusted LAN.
 
-```nix
-systemd.services.fuel = {
-  wantedBy = [ "multi-user.target" ];
-  serviceConfig = {
-    ExecStart = "${pkgs.python3}/bin/python3 /srv/fuel/server.py";
-    WorkingDirectory = "/srv/fuel";
-    Restart = "on-failure";
-    User = "fuel";
-    StateDirectory = "fuel";
-  };
-  environment.FUEL_DATA_DIR = "/var/lib/fuel";
-};
-```
+### Caddy
 
-## 5. TLS / reverse proxy
-
-Plain HTTP is fine on a trusted LAN. If you expose Fuel beyond that (subdomain, Internet), put it behind a TLS-terminating reverse proxy and bind Fuel to localhost only.
-
-**Caddy** (automatic HTTPS):
-
-```
+```caddyfile
 fuel.example.com {
     reverse_proxy 127.0.0.1:8123
 }
 ```
 
-With Fuel started as:
+### nginx
 
-```bash
-FUEL_HOST=127.0.0.1 python3 server.py
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name fuel.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/fuel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/fuel.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8123;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
 ```
 
-## 6. Data, backup, migration
+Fuel does not issue TLS certificates itself. Configure certificate renewal in Caddy, nginx, or your ACME client.
 
-All personal data lives in the data directory (default `~/fuel-data/`):
+## Data and backups
+
+Runtime state is outside the repository by default:
 
 ```text
 ~/fuel-data/
-├── food-log.json   # all tracked data (meals, water, weight, notes, favorites, targets)
-└── auth.json       # username + scrypt password hash
+├── food-log.json  # profile, settings, targets, days, meals, favorites
+└── auth.json      # username, password salt/hash, session secret
 ```
 
-- Writes are **atomic** (temp file + rename), so the JSON is never half-written.
-- **Backup** = copy the directory:
+The **single JSON data file** (`food-log.json`, or your `--data` path) is the complete tracker backup. Writes are atomic. Copy `auth.json` too if you want existing credentials and signed sessions to survive migration.
 
 ```bash
-cp -r ~/fuel-data /backup/fuel-data-$(date +%F)
+install -d /backup/fuel
+cp --preserve=mode,timestamps ~/fuel-data/food-log.json /backup/fuel/food-log-$(date +%F).json
+cp --preserve=mode,timestamps ~/fuel-data/auth.json /backup/fuel/auth-$(date +%F).json
 ```
 
-- **Migrate** to another machine: copy `fuel-data/` and the repo, run `server.py` — done.
+Stop Fuel or take a filesystem snapshot if you require a point-in-time pair. To restore, stop the service, copy the files back to the configured paths, preserve ownership and restrictive permissions, then restart.
 
-## 7. Update
+## Update
 
 ```bash
-cd fuel
-git pull
-# restart the service (systemd: sudo systemctl restart fuel)
+cd /opt/fuel
+git pull --ff-only
+sudo systemctl restart fuel
 ```
 
-Your data directory is untouched by updates — it is deliberately outside the repository.
+Updates do not modify the external data directory.
 
 ## Troubleshooting
 
-### Forgot your password?
+### Reset authentication
 
-Stop the server, then either:
+Stop Fuel before changing auth state.
 
 ```bash
-# Option A: reset via env (restart with a known password)
-FUEL_PASSWORD='new-long-password' python3 server.py
+# Reset to a chosen password while retaining the auth file
+FUEL_PASSWORD='new-long-random-password' python3 server.py
 
-# Option B: delete the auth file → a new random password is generated and printed
+# Or create a new auth file and print a newly generated password
 rm ~/fuel-data/auth.json
 python3 server.py
 ```
+
+Use the configured `FUEL_AUTH_FILE`/`--auth` path if it differs. Deleting `auth.json` also rotates the session secret and invalidates all existing sessions.
 
 ### Port already in use
 
 ```bash
 FUEL_PORT=9000 python3 server.py
+# or
+python3 server.py --port 9000
 ```
 
-### Can't reach Fuel from your phone
+### Cannot reach Fuel from another device
 
-- The server must bind `0.0.0.0` (the default) — check `FUEL_HOST`
-- Phone and server must be on the same network
-- Check the firewall: `sudo ufw allow 8123` or the equivalent
-- Use the server's LAN IP, e.g. `http://192.168.1.20:8123`
+- Keep `FUEL_HOST=0.0.0.0` for direct LAN access, or use the reverse proxy address.
+- Confirm both devices are on the same network and permit the chosen port through the firewall.
+- Use the server's LAN address, for example `http://192.168.1.20:8123`.
 
-### Login doesn't stick / redirect loops
+### Login does not stick
 
-- The session cookie is `SameSite=Strict` — access Fuel directly by IP/hostname, not through a portal or URL shortener that redirects
-- Use the same hostname consistently (IP vs. hostname switches reset the session)
-- Cookies are valid 30 days; clearing browser cookies logs you out
+- Use one hostname consistently; switching between IP and hostname creates separate cookie scopes.
+- The `fuel_session` cookie is HttpOnly and SameSite=Strict, and expires after 30 days.
+- Redirecting through a portal or URL shortener may prevent the strict cookie flow.
 
-### Wrong time or dates in the day picker
+### Open Food Facts search is slow or unavailable
 
-The dashboard renders dates in your browser's local timezone. Server and client clocks should be roughly in sync.
+Fuel relies on `world.openfoodfacts.org` for search and barcode lookup. Upstream failures or rate limits return an error; wait and retry, avoid rapid automated searches, or use Fuel's manual-entry fallback. Results are cached briefly by the server.
 
-### Food search or barcode lookup is unavailable
+### Timezone is rejected or “today” is wrong
 
-Fuel connects to `world.openfoodfacts.org` for food search and barcode data. Temporary upstream errors return a friendly message; the dashboard's manual entry form still works and stores the item normally.
+Settings accepts a valid **IANA timezone name**, such as `Europe/Vienna` or `America/New_York`; abbreviations such as `CET` may not mean what you expect. The server validates names against the host's timezone database. On minimal systems, install/update the OS `tzdata` package, restart Fuel, and save the setting again. The default is `Europe/Vienna`.
 
-## API reference
+### Data store unavailable
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `POST` | `/api/login` | Authenticate with `{"username":"...","password":"..."}` |
-| `POST` | `/api/logout` | Clear the session cookie |
-| `GET` | `/api/data` | Read the canonical nutrition data |
-| `GET` | `/api/search?q=skyr` | Search Open Food Facts; returns normalized products with per-100 g macros |
-| `GET` | `/api/product?code=...` | Look up one normalized product by numeric barcode |
-| `POST` | `/api/data` | Update targets, favorites, water, weight, or a daily note |
-| `POST` | `/api/meals` | Append, update, or delete a meal for a date |
+Validate that the configured data file contains a JSON object with a `days` object and that the service user can read/write both the file and its parent directory. Restore your latest backup rather than hand-editing a partially understood file.
 
-Update daily fields:
-
-```json
-{"day":"2026-01-15","set":{"water":1500,"weight":75.4,"note":"Training day"}}
-```
-
-Update or delete a meal by zero-based index:
-
-```json
-{"date":"2026-01-15","action":"update","index":0,"meal":{"name":"Lunch","items":[]}}
-{"date":"2026-01-15","action":"delete","index":0}
-```
-
-## Data schema
-
-```json
-{
-  "updated": "2026-01-15",
-  "targets": {
-    "kcal": 2000,
-    "protein": 150,
-    "carbs": 200,
-    "fat": 65,
-    "water": 2500,
-    "weightGoal": 75
-  },
-  "days": {
-    "2026-01-15": {
-      "water": 1500,
-      "weight": 75.4,
-      "note": "Training day",
-      "meals": [
-        {
-          "name": "Lunch",
-          "time": "12:30",
-          "source": "manual",
-          "notes": "",
-          "items": [
-            {"name":"Example food","qty":"1 serving","kcal":250,"protein":20,"carbs":25,"fat":8}
-          ]
-        }
-      ]
-    }
-  },
-  "favorites": [],
-  "recent": []
-}
-```
-
-## Tests
+## Verify the installation
 
 ```bash
 python3 -m unittest -v test_server.py
