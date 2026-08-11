@@ -355,5 +355,121 @@ class FuelServerTests(unittest.TestCase):
         self.assertTrue(data["recent"][0]["override"])
 
 
+class GenericFoodSearchTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data_path = Path(self.tmp.name) / "food-log.json"
+        self.auth_path = Path(self.tmp.name) / "auth.json"
+        self.password = "test-password-with-enough-entropy"
+        server.initialize_files(self.data_path, self.auth_path, "mario", self.password)
+        server.OFF_CACHE.clear()
+        config = server.load_runtime_config(self.data_path, self.auth_path)
+        self.httpd = server.make_server("127.0.0.1", 0, config)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        self.port = self.httpd.server_address[1]
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join()
+        self.tmp.cleanup()
+
+    def request(self, method, path, payload=None, cookie=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        headers = {}
+        body = None
+        if payload is not None:
+            body = json.dumps(payload)
+            headers["Content-Type"] = "application/json"
+        if cookie:
+            headers["Cookie"] = cookie
+        conn.request(method, path, body=body, headers=headers)
+        response = conn.getresponse()
+        raw = response.read()
+        headers = dict(response.getheaders())
+        conn.close()
+        return response.status, headers, json.loads(raw) if raw else None
+
+    def login(self):
+        status, headers, body = self.request(
+            "POST", "/api/login", {"username": "mario", "password": self.password}
+        )
+        self.assertEqual((status, body), (200, {"ok": True}))
+        cookie = SimpleCookie()
+        cookie.load(headers["Set-Cookie"])
+        return f"fuel_session={cookie['fuel_session'].value}"
+
+    @staticmethod
+    def product(name, code, brand=None):
+        product = {
+            "product_name": name,
+            "code": code,
+            "nutriments": {
+                "energy-kcal_100g": 100,
+                "proteins_100g": 5,
+                "carbohydrates_100g": 10,
+                "fat_100g": 2,
+            },
+        }
+        if brand is not None:
+            product["brands"] = brand
+        return product
+
+    def test_banana_surfaces_unbranded_generic_food(self):
+        payload = {"products": [
+            self.product("Yogurt Bnine BANANA", "111", "Bnine"),
+            self.product("Bananes", "222"),
+            self.product("Sante Crunchy Muesli Banana", "333", "Sante"),
+        ]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["code"], "222")
+        self.assertEqual([item["code"] for item in body], ["222", "111", "333"])
+
+    def test_apfel_matches_umlaut_and_surfaces_unbranded_food(self):
+        payload = {"products": [
+            self.product("Apfelmus", "a1", "Obstland"),
+            self.product("Äpfel", "a2"),
+        ]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=apfel", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["code"], "a2")
+
+    def test_milch_surfaces_generic_and_sinks_unmatched_product(self):
+        payload = {"products": [
+            self.product("Soja Milch", "m1", "Alpro"),
+            self.product("Vollmilch 3,5%", "m2"),
+            self.product("Mandeldrink Original", "m3", "Alpro"),
+        ]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=milch", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["code"], "m2")
+        self.assertEqual([item["code"] for item in body], ["m2", "m1", "m3"])
+
+    def test_no_match_preserves_off_order(self):
+        payload = {"products": [
+            self.product("Chocolate Bar", "x1", "Brand One"),
+            self.product("Salted Crackers", "x2", "Brand Two"),
+        ]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=xyzzy", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual([item["code"] for item in body], ["x1", "x2"])
+
+    def test_duplicate_codes_appear_once(self):
+        payload = {"products": [
+            self.product("Banana", "dup"),
+            self.product("Banana duplicate", "dup", "Brand"),
+        ]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual([item["code"] for item in body], ["dup"])
+
+
 if __name__ == "__main__":
     unittest.main()

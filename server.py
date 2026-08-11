@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import difflib
 import hashlib
 import hmac
 import json
@@ -285,6 +286,52 @@ def normalize_off_nutriments(nutriments: dict[str, Any]) -> dict[str, float]:
     return result
 
 
+_FOLD_CHARS = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
+
+
+def rank_search_results(query: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Re-rank OFF search results so unbranded generic foods surface.
+
+    Open Food Facts ranks by brand popularity, so generic entries (e.g.
+    "Bananes", "Vollmilch") get buried under branded processed products. We
+    fetch a larger page and re-rank: products whose name matches the query
+    tokens (with German umlaut and plural tolerance) come first, unbranded
+    products win ties, and anything that matches nothing keeps OFF's order.
+    """
+    if not results:
+        return results
+    tokens = [t for t in re.findall(r"[a-z0-9]+", query.casefold()) if t]
+    if not tokens:
+        return results
+    seen: set[str] = set()
+    unique: list[dict[str, Any]] = []
+    for item in results:
+        key = str(item.get("code") or "").strip() or str(item.get("name") or "").casefold()
+        if key and key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+    if not unique:
+        return results
+    scored: list[tuple[int, int, int, dict[str, Any]]] = []
+    for index, item in enumerate(unique):
+        words = [w for w in re.findall(r"[a-z0-9]+", str(item.get("name") or "").casefold().translate(_FOLD_CHARS)) if w]
+        matched = 0
+        for token in tokens:
+            folded = token.translate(_FOLD_CHARS)
+            if any(folded in w or (len(token) >= 5 and folded[:5] in w)
+                   or difflib.SequenceMatcher(None, folded, w).ratio() >= 0.72
+                   for w in words):
+                matched += 1
+        if matched == 0:
+            continue
+        scored.append((-matched, 0 if not str(item.get("brand") or "").strip() else 1, index, item))
+    if not scored:
+        return unique
+    ordered = [entry[3] for entry in sorted(scored)]
+    return (ordered + [item for item in unique if item not in ordered])[:20]
+
+
 def normalize_off_product(product: Any) -> dict[str, Any] | None:
     if not isinstance(product, dict):
         return None
@@ -456,13 +503,14 @@ class FuelHandler(BaseHTTPRequestHandler):
                     # search endpoint filters correctly — keep it.
                     payload = fetch_off("/cgi/search.pl", {
                         "search_terms": query, "search_simple": "1", "action": "process",
-                        "json": "1", "page_size": "20",
+                        "json": "1", "page_size": "50",
                         "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
                     })
                     raw_products = payload.get("products")
                     if not isinstance(raw_products, list):
                         raise OffUnavailable
-                    return [item for product in raw_products if (item := normalize_off_product(product))]
+                    items = [item for product in raw_products if (item := normalize_off_product(product))]
+                    return rank_search_results(query, items)
 
                 self._json(HTTPStatus.OK, cached_off("search", query.casefold(), load_search))
             except (OffUnavailable, OffNotFound, TimeoutError, OSError, urllib.error.URLError):
