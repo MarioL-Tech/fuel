@@ -1,0 +1,129 @@
+"""SQLite persistence for Fuel's JSON-compatible application document."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS days (
+    date TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL
+);
+"""
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    """Open one short-lived connection configured for concurrent HTTP threads."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, timeout=5, check_same_thread=False)
+    connection.execute("PRAGMA busy_timeout = 5000")
+    connection.execute("PRAGMA journal_mode = WAL")
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+@contextmanager
+def database(path: Path):
+    """Commit or roll back a connection and always close it."""
+    connection = connect(path)
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def initialize_database(path: Path) -> None:
+    """Create an empty Fuel database without adding personal or sample data."""
+    path = Path(path)
+    with database(path) as connection:
+        connection.executescript(SCHEMA)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def has_data(path: Path) -> bool:
+    """Return whether an initialized database contains application rows."""
+    path = Path(path)
+    if not path.exists():
+        return False
+    initialize_database(path)
+    with database(path) as connection:
+        return any(connection.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+                   for table in ("meta", "profile", "days"))
+
+
+def read_data(path: Path) -> dict[str, Any]:
+    """Reassemble the historical top-level JSON document from SQLite rows."""
+    initialize_database(path)
+    value: dict[str, Any] = {
+        "updated": time.strftime("%Y-%m-%d"),
+        "targets": {},
+        "profile": {},
+        "settings": {},
+        "days": {},
+        "favorites": [],
+        "recent": [],
+    }
+    with database(path) as connection:
+        for key, value_json in connection.execute("SELECT key, value_json FROM meta"):
+            value[key] = json.loads(value_json)
+        row = connection.execute("SELECT value_json FROM profile WHERE id = 1").fetchone()
+        if row:
+            value["profile"] = json.loads(row[0])
+        value["days"] = {
+            date: json.loads(value_json)
+            for date, value_json in connection.execute("SELECT date, value_json FROM days ORDER BY date")
+        }
+    return value
+
+
+def write_data(path: Path, value: dict[str, Any]) -> None:
+    """Atomically replace stored application data while retaining JSON shapes."""
+    if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
+        raise ValueError("data store must contain an object with a days object")
+    initialize_database(path)
+    metadata = {
+        key: item for key, item in value.items()
+        if key not in {"profile", "days", "recalculated"}
+    }
+    profile = value.get("profile", {})
+    if not isinstance(profile, dict):
+        profile = {}
+    with database(path) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("DELETE FROM meta")
+        connection.executemany(
+            "INSERT INTO meta(key, value_json) VALUES (?, ?)",
+            ((key, json.dumps(item, ensure_ascii=False, separators=(",", ":")))
+             for key, item in metadata.items()),
+        )
+        connection.execute("DELETE FROM profile")
+        connection.execute(
+            "INSERT INTO profile(id, value_json) VALUES (1, ?)",
+            (json.dumps(profile, ensure_ascii=False, separators=(",", ":")),),
+        )
+        connection.execute("DELETE FROM days")
+        connection.executemany(
+            "INSERT INTO days(date, value_json) VALUES (?, ?)",
+            ((date, json.dumps(day, ensure_ascii=False, separators=(",", ":")))
+             for date, day in value["days"].items()),
+        )

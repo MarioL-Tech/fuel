@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import server
+import db
+import migrate
 from generic_foods import GENERIC_FOODS, find_generic_foods
 
 
@@ -44,12 +46,12 @@ class NutritionCalculatorTests(unittest.TestCase):
 class FuelServerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.data_path = Path(self.tmp.name) / "food-log.json"
+        self.db_path = Path(self.tmp.name) / "fuel.db"
         self.auth_path = Path(self.tmp.name) / "auth.json"
         self.password = "test-password-with-enough-entropy"
-        server.initialize_files(self.data_path, self.auth_path, "mario", self.password)
+        server.initialize_files(self.db_path, self.auth_path, "mario", self.password)
         server.OFF_CACHE.clear()
-        config = server.load_runtime_config(self.data_path, self.auth_path)
+        config = server.load_runtime_config(self.db_path, self.auth_path)
         self.httpd = server.make_server("127.0.0.1", 0, config)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
@@ -124,9 +126,9 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(expired["fuel_session"]["max-age"], "0")
 
     def test_old_schema_gets_v2_defaults_without_enabling_calculator(self):
-        self.data_path.write_text(json.dumps({
+        db.write_data(self.db_path, {
             "updated": "2026-01-01", "targets": {"kcal": 1900, "water": 2100}, "days": {},
-        }), encoding="utf-8")
+        })
 
         status, _, data = self.request("GET", "/api/data", cookie=self.login())
 
@@ -200,7 +202,7 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(body["recalculated"])
         self.assertEqual(body["targets"], server.calculate_targets(body["profile"], 70, body["targets"]))
-        persisted = json.loads(self.data_path.read_text(encoding="utf-8"))
+        persisted = db.read_data(self.db_path)
         self.assertNotIn("recalculated", persisted)
 
     def test_settings_timezone_persists(self):
@@ -361,12 +363,12 @@ class FuelServerTests(unittest.TestCase):
 class GenericFoodSearchTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.data_path = Path(self.tmp.name) / "food-log.json"
+        self.db_path = Path(self.tmp.name) / "fuel.db"
         self.auth_path = Path(self.tmp.name) / "auth.json"
         self.password = "test-password-with-enough-entropy"
-        server.initialize_files(self.data_path, self.auth_path, "mario", self.password)
+        server.initialize_files(self.db_path, self.auth_path, "mario", self.password)
         server.OFF_CACHE.clear()
-        config = server.load_runtime_config(self.data_path, self.auth_path)
+        config = server.load_runtime_config(self.db_path, self.auth_path)
         self.httpd = server.make_server("127.0.0.1", 0, config)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
@@ -547,6 +549,96 @@ class FetchOffRetryTests(unittest.TestCase):
                 server.fetch_off("/missing")
         self.assertEqual(urlopen.call_count, 1)
         sleep.assert_not_called()
+
+
+class SQLiteStorageTests(unittest.TestCase):
+    def test_fresh_database_initializes_without_personal_seed_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fuel.db"
+
+            db.initialize_database(path)
+            data = server.read_data(path)
+
+            self.assertTrue(path.exists())
+            self.assertEqual(data["days"], {})
+            self.assertEqual(data["profile"], {})
+            self.assertEqual(data["favorites"], [])
+            self.assertEqual(data["recent"], [])
+
+    def test_migration_backs_up_json_and_is_idempotent(self):
+        fixture = {
+            "updated": "2026-08-11",
+            "targets": {"kcal": 1900, "water": 2100},
+            "settings": {"timezone": "Europe/London"},
+            "profile": {"age": 30},
+            "days": {"2026-08-11": {"meals": [{"name": "Lunch", "items": []}], "water": 500}},
+            "favorites": [{"name": "Favorite", "items": []}],
+            "recent": [{"name": "Apple"}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            json_path = Path(directory) / "food-log.json"
+            db_path = Path(directory) / "fuel.db"
+            json_path.write_text(json.dumps(fixture), encoding="utf-8")
+
+            first = migrate.migrate(json_path, db_path)
+            stored = db.read_data(db_path)
+            db.write_data(db_path, {**stored, "updated": "kept"})
+            second = migrate.migrate(json_path, db_path)
+
+            self.assertEqual(first["status"], "migrated")
+            self.assertEqual(first["days"], 1)
+            self.assertEqual(second["status"], "skipped")
+            self.assertEqual(db.read_data(db_path)["updated"], "kept")
+            backup = json_path.with_name(json_path.name + ".bak")
+            self.assertEqual(json.loads(backup.read_text(encoding="utf-8")), fixture)
+
+    def test_api_data_shape_is_preserved_after_migration(self):
+        fixture = {
+            "updated": "2026-08-11",
+            "targets": {"kcal": 1900, "water": 2100},
+            "settings": {"timezone": "Europe/London"},
+            "profile": {},
+            "days": {"2026-08-11": {"meals": [{"name": "Lunch", "items": []}], "note": "migrated"}},
+            "favorites": [{"name": "Favorite", "items": []}],
+            "recent": [{"name": "Apple"}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            json_path = directory / "food-log.json"
+            db_path = directory / "fuel.db"
+            auth_path = directory / "auth.json"
+            password = "migration-api-test-password"
+            json_path.write_text(json.dumps(fixture), encoding="utf-8")
+            migrate.migrate(json_path, db_path)
+            server.initialize_files(db_path, auth_path, "mario", password)
+            httpd = server.make_server("127.0.0.1", 0, server.load_runtime_config(db_path, auth_path))
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1])
+                conn.request("POST", "/api/login", json.dumps({"username": "mario", "password": password}),
+                             {"Content-Type": "application/json"})
+                response = conn.getresponse()
+                response.read()
+                cookie = response.getheader("Set-Cookie").split(";", 1)[0]
+                conn.close()
+                conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1])
+                conn.request("GET", "/api/data", headers={"Cookie": cookie})
+                response = conn.getresponse()
+                body = json.loads(response.read())
+                conn.close()
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+                thread.join()
+
+            self.assertEqual(response.status, 200)
+            self.assertEqual(body["days"], fixture["days"])
+            self.assertEqual(body["favorites"], fixture["favorites"])
+            self.assertEqual(body["recent"], fixture["recent"])
+            self.assertEqual(body["settings"], fixture["settings"])
+            self.assertEqual(body["targets"]["kcal"], 1900)
+            self.assertIn("protein", body["targets"])
 
 
 if __name__ == "__main__":

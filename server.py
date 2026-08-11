@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -25,6 +26,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import db
 from generic_foods import find_generic_foods
 
 SESSION_SECONDS = 30 * 24 * 60 * 60
@@ -32,7 +34,7 @@ SESSION_COOKIE = "fuel_session"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_BODY = 1_000_000
 DEFAULT_DATA_DIR = Path(os.environ.get("FUEL_DATA_DIR", Path.home() / "fuel-data"))
-DEFAULT_DATA_PATH = DEFAULT_DATA_DIR / "food-log.json"
+DEFAULT_DB_PATH = DEFAULT_DATA_DIR / "fuel.db"
 DEFAULT_AUTH_PATH = DEFAULT_DATA_DIR / "auth.json"
 DASHBOARD_PATH = Path(__file__).with_name("nutrition-overlay.html")
 STATIC_ROOT = Path(__file__).with_name("static").resolve()
@@ -96,7 +98,7 @@ LOGIN_HTML = """<!doctype html>
 
 @dataclass(frozen=True)
 class RuntimeConfig:
-    data_path: Path
+    db_path: Path
     username: str
     password_salt: bytes
     password_hash: bytes
@@ -139,9 +141,8 @@ def atomic_json_write(path: Path, value: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def initialize_files(data_path: Path, auth_path: Path, username: str, password: str) -> None:
-    if not data_path.exists():
-        atomic_json_write(data_path, default_data())
+def initialize_files(db_path: Path, auth_path: Path, username: str, password: str) -> None:
+    db.initialize_database(db_path)
     if not auth_path.exists():
         salt = secrets.token_bytes(16)
         auth = {
@@ -153,7 +154,7 @@ def initialize_files(data_path: Path, auth_path: Path, username: str, password: 
         atomic_json_write(auth_path, auth)
 
 
-def load_runtime_config(data_path: Path, auth_path: Path) -> RuntimeConfig:
+def load_runtime_config(db_path: Path, auth_path: Path) -> RuntimeConfig:
     with auth_path.open(encoding="utf-8") as handle:
         auth = json.load(handle)
     username = os.environ.get("FUEL_USERNAME", auth["username"])
@@ -162,12 +163,11 @@ def load_runtime_config(data_path: Path, auth_path: Path) -> RuntimeConfig:
     if password := os.environ.get("FUEL_PASSWORD"):
         salt = secrets.token_bytes(16)
         password_hash = hash_password(password, salt)
-    return RuntimeConfig(data_path, username, salt, password_hash, _unb64(auth["session_secret"]))
+    return RuntimeConfig(db_path, username, salt, password_hash, _unb64(auth["session_secret"]))
 
 
 def read_data(path: Path) -> dict[str, Any]:
-    with path.open(encoding="utf-8") as handle:
-        value = json.load(handle)
+    value = db.read_data(path)
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
         raise ValueError("data store must contain an object with a days object")
     raw_targets = value.get("targets")
@@ -523,8 +523,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                 return
             try:
                 with DATA_LOCK:
-                    self._json(HTTPStatus.OK, read_data(self.config.data_path))
-            except (OSError, ValueError, json.JSONDecodeError):
+                    self._json(HTTPStatus.OK, read_data(self.config.db_path))
+            except (OSError, ValueError, json.JSONDecodeError, sqlite3.Error):
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
             return
         if path == "/api/search":
@@ -650,14 +650,14 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.NOT_FOUND, "not found")
         except (ValueError, KeyError, IndexError) as exc:
             self._error(HTTPStatus.BAD_REQUEST, str(exc))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, sqlite3.Error):
             self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
 
     def _update_meals(self, payload: dict[str, Any]) -> None:
         date = validate_date(payload.get("date"))
         action = payload.get("action", "append")
         with DATA_LOCK:
-            data = read_data(self.config.data_path)
+            data = read_data(self.config.db_path)
             day = data["days"].setdefault(date, {})
             meals = day.setdefault("meals", [])
             if not isinstance(meals, list):
@@ -688,13 +688,13 @@ class FuelHandler(BaseHTTPRequestHandler):
             else:
                 raise ValueError("action must be append, update, or delete")
             data["updated"] = date
-            atomic_json_write(self.config.data_path, data)
+            db.write_data(self.config.db_path, data)
             self._json(HTTPStatus.OK, data)
 
     def _update_data(self, payload: dict[str, Any]) -> None:
         allowed_day_fields = {"water", "weight", "note"}
         with DATA_LOCK:
-            data = read_data(self.config.data_path)
+            data = read_data(self.config.db_path)
             weight_changed = False
             recalculated = False
             if "day" in payload:
@@ -741,7 +741,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 profile = validate_profile(data["profile"])
                 data["targets"] = calculate_targets(profile, weight, data["targets"])
                 recalculated = True
-            atomic_json_write(self.config.data_path, data)
+            db.write_data(self.config.db_path, data)
             if recalculated:
                 data["recalculated"] = True
             self._json(HTTPStatus.OK, data)
@@ -751,7 +751,7 @@ class FuelHandler(BaseHTTPRequestHandler):
         if not set(payload) <= allowed:
             raise ValueError("invalid profile fields")
         with DATA_LOCK:
-            data = read_data(self.config.data_path)
+            data = read_data(self.config.db_path)
             existing = data["profile"]
             merged = {key: value for key, value in existing.items() if key in PROFILE_FIELDS}
             merged.update({key: value for key, value in payload.items() if key in PROFILE_FIELDS})
@@ -771,7 +771,7 @@ class FuelHandler(BaseHTTPRequestHandler):
             data["profile"] = profile
             data["settings"] = {**DEFAULT_SETTINGS, **data["settings"]}
             data["targets"] = calculate_targets(profile, weight, data["targets"])
-            atomic_json_write(self.config.data_path, data)
+            db.write_data(self.config.db_path, data)
             self._json(HTTPStatus.OK, {"profile": profile, "targets": data["targets"]})
 
     def _update_settings(self, payload: dict[str, Any]) -> None:
@@ -788,10 +788,10 @@ class FuelHandler(BaseHTTPRequestHandler):
             except ZoneInfoNotFoundError as exc:
                 raise ValueError("timezone must be a valid IANA timezone name") from exc
         with DATA_LOCK:
-            data = read_data(self.config.data_path)
+            data = read_data(self.config.db_path)
             if timezone is not None:
                 data["settings"]["timezone"] = timezone
-            atomic_json_write(self.config.data_path, data)
+            db.write_data(self.config.db_path, data)
             self._json(HTTPStatus.OK, data["settings"])
 
 
@@ -805,7 +805,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default=os.environ.get("FUEL_HOST", "0.0.0.0"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("FUEL_PORT", "8123")))
-    parser.add_argument("--data", type=Path, default=Path(os.environ.get("FUEL_DATA_FILE", DEFAULT_DATA_PATH)))
+    parser.add_argument("--db", type=Path, default=Path(os.environ.get("FUEL_DB_FILE", DEFAULT_DB_PATH)))
     parser.add_argument("--auth", type=Path, default=Path(os.environ.get("FUEL_AUTH_FILE", DEFAULT_AUTH_PATH)))
     args = parser.parse_args()
 
@@ -813,15 +813,15 @@ def main() -> None:
     password = os.environ.get("FUEL_PASSWORD")
     if not args.auth.exists():
         password = password or secrets.token_urlsafe(24)
-        initialize_files(args.data, args.auth, username, password)
+        initialize_files(args.db, args.auth, username, password)
         if "FUEL_PASSWORD" not in os.environ:
             print(f"Generated initial password for {username}: {password}", flush=True)
-    elif not args.data.exists():
-        atomic_json_write(args.data, default_data())
+    elif not args.db.exists():
+        db.initialize_database(args.db)
 
-    config = load_runtime_config(args.data, args.auth)
+    config = load_runtime_config(args.db, args.auth)
     httpd = make_server(args.host, args.port, config)
-    print(f"Fuel listening on http://{args.host}:{args.port} (data: {args.data})", flush=True)
+    print(f"Fuel listening on http://{args.host}:{args.port} (database: {args.db})", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
