@@ -22,7 +22,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from generic_foods import find_generic_foods
@@ -35,6 +35,15 @@ DEFAULT_DATA_DIR = Path(os.environ.get("FUEL_DATA_DIR", Path.home() / "fuel-data
 DEFAULT_DATA_PATH = DEFAULT_DATA_DIR / "food-log.json"
 DEFAULT_AUTH_PATH = DEFAULT_DATA_DIR / "auth.json"
 DASHBOARD_PATH = Path(__file__).with_name("nutrition-overlay.html")
+STATIC_ROOT = Path(__file__).with_name("static").resolve()
+STATIC_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
+    ".ico": "image/x-icon",
+}
 DATA_LOCK = threading.Lock()
 OFF_CACHE_LOCK = threading.Lock()
 OFF_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
@@ -477,8 +486,30 @@ class FuelHandler(BaseHTTPRequestHandler):
         except json.JSONDecodeError as exc:
             raise ValueError("invalid JSON") from exc
 
+    def _serve_static(self, relative_path: str) -> None:
+        try:
+            relative = Path(unquote(relative_path))
+            candidate = (STATIC_ROOT / relative).resolve()
+            if relative.is_absolute() or not candidate.is_relative_to(STATIC_ROOT) or not candidate.is_file():
+                raise FileNotFoundError
+            content_type = STATIC_TYPES.get(candidate.suffix.lower())
+            if content_type is None:
+                raise FileNotFoundError
+            self._send(HTTPStatus.OK, candidate.read_bytes(), content_type)
+        except (OSError, ValueError):
+            self._error(HTTPStatus.NOT_FOUND, "not found")
+
     def do_GET(self) -> None:
         path = self._path()
+        if path.startswith("/static/"):
+            self._serve_static(path.removeprefix("/static/"))
+            return
+        if path == "/manifest.webmanifest":
+            self._serve_static("manifest.webmanifest")
+            return
+        if path == "/sw.js":
+            self._serve_static("sw.js")
+            return
         if path == "/login":
             if self._authenticated():
                 self.send_response(HTTPStatus.SEE_OTHER)
