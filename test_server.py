@@ -452,6 +452,25 @@ class GenericFoodSearchTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(body[0]["name"].startswith("Milch"))
 
+    def test_chicken_query_uses_english_curated_name(self):
+        payload = {"products": [
+            self.product("Chicken slices", "c1", "Branded Foods"),
+        ]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=chicken", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["name"], "Chicken breast (cooked)")
+        self.assertEqual(body[0]["code"], "")
+
+    def test_erdbeeren_query_uses_german_curated_name(self):
+        payload = {"products": [
+            self.product("Erdbeerjoghurt", "e1", "Branded Foods"),
+        ]}
+        with patch("server.fetch_off", return_value=payload):
+            status, _, body = self.request("GET", "/api/search?q=erdbeeren", cookie=self.login())
+        self.assertEqual(status, 200)
+        self.assertEqual(body[0]["name"], "Erdbeeren")
+
     def test_no_curated_match_returns_only_off_results(self):
         payload = {"products": [self.product("Kaugummi Extra", "111", "Extra")]}
         with patch("server.fetch_off", return_value=payload):
@@ -471,6 +490,19 @@ class GenericFoodSearchTests(unittest.TestCase):
 
 
 class GenericFoodsUnitTests(unittest.TestCase):
+    def test_chicken_query_uses_english_name(self):
+        self.assertEqual(find_generic_foods("chicken")[0]["name"], "Chicken breast (cooked)")
+
+    def test_milch_query_uses_german_name(self):
+        self.assertEqual(find_generic_foods("milch")[0]["name"], "Milch (Vollmilch 3,5%)")
+
+    def test_milk_query_uses_english_name(self):
+        self.assertEqual(find_generic_foods("milk")[0]["name"], "Milk (whole, 3.5%)")
+
+    def test_apple_queries_use_matching_language(self):
+        self.assertEqual(find_generic_foods("apfel")[0]["name"], "Apfel")
+        self.assertEqual(find_generic_foods("apple")[0]["name"], "Apple")
+
     def test_partial_token_matches(self):
         self.assertEqual(find_generic_foods("banan")[0]["name"], "Banana")
 
