@@ -151,11 +151,11 @@ ${foodLoggerPanel()}
 <section class="glass section meals enter"><div class="section-head"><div><div class="eyebrow">Energy distribution</div><h2>Meals, stacked</h2></div><div class="mini-note">tap a meal<br>to inspect</div></div><div class="meal-stack">${mealStack}</div><div class="meal-list">${mealCards}</div></section>
 <section class="glass section detail enter"><div class="section-head"><div><div class="eyebrow">Item-level nutrition</div><h2>Food detail</h2></div><div class="mini-note">${fmt(t.kcal)} kcal · ${fmt(t.protein)} g protein</div></div>${foodDetail(day)}</section>
 ${favoritesPanel()}
-${weightEntryPanel()}
 <section class="glass section note enter"><div class="section-head"><div><div class="eyebrow">Daily note</div><h2>How did today feel?</h2></div><div class="mini-note">server-synced · counts toward streak</div></div><textarea class="note-area" id="dailyNote" placeholder="Energy, appetite, training, symptoms…" aria-label="Daily note">${esc(noteFor(current))}</textarea><div class="note-state" id="noteState">Saved automatically to the server.</div></section>
 </div></div>`;
 const analysis=`<div class="page analysis-page" data-page="analysis"><div class="page-title"><div class="eyebrow">Insights</div><h1>Analysis</h1></div><div class="flow analysis-flow">
 <section class="glass section trend enter"><div class="section-head"><div><div class="eyebrow">Rolling window</div><h2>7-day momentum</h2></div><div class="trend-legend"><span><i class="dot" style="background:var(--accent)"></i>kcal</span><span><i class="dot" style="background:var(--protein)"></i>protein goal %</span></div></div><div class="trend-wrap">${trendSvg(trendData(current),g)}<div class="chart-tooltip" id="chartTooltip" role="status"></div></div></section>
+${weightEntryPanel()}
 ${weightTrendPanel()}
 <section class="glass section weekly enter"><div class="section-head"><div><div class="eyebrow">Rolling insight</div><h2>Weekly summary</h2></div><div class="mini-note">latest ${Math.min(7,Object.keys(DATA.days||{}).length)} logged day(s)</div></div>${weekSummary()}</section>
 ${statsPanel()}
