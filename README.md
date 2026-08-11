@@ -2,7 +2,7 @@
 
 **A self-hosted, open-source nutrition tracker that keeps your data on your hardware.** Fuel makes everyday food, hydration, and weight tracking fast today, while migraine and chronic-patient modules are on the roadmap.
 
-No cloud account, ads, telemetry, database, package install, or build step.
+No cloud account, ads, telemetry, package install, external database server, or build step.
 
 ## Screenshots
 
@@ -15,12 +15,15 @@ No cloud account, ads, telemetry, database, package install, or build step.
 - **Daily diary** — previous/next/today navigation and a focused top-to-bottom flow: daily hero → macros and protein → food logger → hydration → meals → food detail → favorites → meal timeline → daily note. Hydration and the meal timeline use the full desktop width.
 - **Food logging** — bilingual German/English search with curated, USDA-backed generic foods placed ahead of Open Food Facts results; barcode lookup, drawer-based portion picker, editable values, recent foods, graceful upstream fallback, and manual entry.
 - **Favorites** — save meals and re-log them in one tap.
-- **Progress at a glance** — calories, macros, and micronutrients against daily targets.
-- **Weight tracking** — enter weight on Analysis, directly above its 30-day trend; new entries automatically recalculate personal targets.
+- **Progress at a glance** — calories, macros, and micronutrients against daily targets; exceeding the energy goal shows `+N kcal over` in a warning color instead of a misleading `0 kcal left`.
+- **Weight tracking** — enter weight on Analysis, directly above its 30-day trend; delete individual entries there, and automatically recalculate personal targets after a new entry.
 - **Analysis** — 7-day momentum, weekly summary, rolling averages, and weight trend in responsive-height charts that stay legible from phone to desktop.
-- **Automatic personal targets** — the first-run wizard collects age, sex, height, weight, activity, goal, chronic-illness context, and protein preference, then uses Mifflin-St Jeor to calculate calorie, macro, and micronutrient targets. Goal adjustments are `lose -500`, `maintain ±0`, and `gain +300`; protein follows body weight, fat receives 28% of calories, and carbs receive the remainder.
+- **Rate-based personal targets** — onboarding and Settings collect an expected weekly weight change with synchronized −/+ controls and a slider. Fuel uses Mifflin-St Jeor and adjusts TDEE by `weight_change_per_week × 7700 / 7` kcal/day: a deficit for `lose`, a surplus for `gain`, and no adjustment for `maintain`, with a 1200 kcal/day floor.
 - **Micronutrients** — fiber, sodium, sugars, saturated fat, cholesterol, potassium, calcium, iron, magnesium, zinc, vitamin C, vitamin D, and vitamin B12, with Open Food Facts mapping and editable targets.
 - **Timezone-aware** — choose an IANA timezone (default `Europe/Vienna`) so “today” follows your locale.
+- **Focused Settings** — profile and nutrition-target rows open floating panels: a bottom sheet on mobile and a centered modal on desktop. Settings cards stay stacked in one full-width column.
+- **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first, while API data and writes still require the Fuel server.
+- **No runtime CDN** — htmx 2.0.4 and Alpine.js 3.14.9 are vendored under `static/vendor/`.
 - **Mobile-first SPA** — exactly two primary tabs, Diary and Analysis, in both desktop navigation and the mobile bottom bar; Settings is available only from the gear icon.
 - **Private by default** — login gate, scrypt password hash, and an HMAC-signed 30-day `fuel_session` cookie.
 
@@ -46,17 +49,19 @@ JSON endpoints use `Content-Type: application/json`. Except for login, every end
 | --- | --- | :---: | --- |
 | `POST` | `/api/login` | No | Send `{"username":"…","password":"…"}`; sets the session cookie and returns `{"ok":true}`. |
 | `POST` | `/api/logout` | Yes | Empty JSON object accepted; expires the cookie and returns `{"ok":true}`. |
-| `GET` | `/api/data` | Yes | Returns the complete canonical data object. |
+| `GET` | `/api/data` | Yes | Returns the complete canonical data object, including `profile.weight_change_per_week` (default `0.0`). |
 | `POST` | `/api/data` | Yes | Update `day` fields (`water`, `weight`, `note`), `targets`, or `favorites`; returns the data object. |
 | `POST` | `/api/meals` | Yes | Append, update, or delete a meal for `date`; returns the data object. |
 | `GET` | `/api/search?q=banana` | Yes | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/product?code=…` | Yes | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
-| `POST` | `/api/profile` | Yes | Save profile fields plus `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. |
+| `POST` | `/api/profile` | Yes | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
 | `POST` | `/api/settings` | Yes | Send `{"timezone":"Europe/Vienna"}`; validates the IANA timezone and returns settings. |
 
 ## Data schema
 
-Fuel stores one JSON file, `~/fuel-data/food-log.json` by default. Older files are filled with new defaults when read.
+Fuel stores runtime data in SQLite (`~/fuel-data/fuel.db` by default). `db.py` enables WAL mode and a 5-second `busy_timeout`; it stores metadata, the singleton profile, and date-keyed days separately while preserving the JSON-compatible API document below. Override the path with `FUEL_DB_FILE` or `--db`.
+
+Existing `food-log.json` installations can be imported with `python3 migrate.py`. The migration creates `food-log.json.bak`, skips a populated database unless `--force` is supplied, and leaves the source JSON intact. See [setup.md](setup.md#migrate-from-json) for the safe migration procedure.
 
 ```json
 {
@@ -70,6 +75,7 @@ Fuel stores one JSON file, `~/fuel-data/food-log.json` by default. Older files a
     "chronic_illness": true,
     "chronic_illness_note": "Optional context",
     "protein_per_kg": 1.6,
+    "weight_change_per_week": 0.5,
     "created": "2026-08-11T08:00:00+00:00",
     "updated": "2026-08-11T08:00:00+00:00"
   },
@@ -133,14 +139,29 @@ Fuel stores one JSON file, `~/fuel-data/food-log.json` by default. Older files a
       "weight": 75.4
     }
   },
-  "favorites": []
+  "favorites": [],
+  "recent": []
 }
 ```
+
+### Target calculator
+
+Fuel calculates `BMR = 10 × weight_kg + 6.25 × height_cm − 5 × age + sex_adjustment`, where the adjustment is `+5` for male, `−161` for female, and `−100` for other. It then applies:
+
+```text
+daily_rate_kcal = weight_change_per_week × 7700 / 7
+goal_adjustment = -daily_rate_kcal for lose, +daily_rate_kcal for gain, 0 for maintain
+kcal_target = max(1200, round(BMR × activity + goal_adjustment))
+```
+
+`7700 kcal` approximates 1 kg of body-weight change. The previous fixed `−500` kcal/day loss and `+300` kcal/day gain adjustments are no longer used. `weight_change_per_week` defaults to `0.0`, is validated from `0.0` to `3.0` kg/week by the API, and is ignored when the goal is `maintain`.
+
+Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and activity `1.55` gives TDEE 2790 kcal. Losing `0.5 kg/week` applies a 550 kcal/day deficit, producing a target of **2240 kcal/day**.
 
 ## Design constraints
 
 - **Tritan-safe, labeled data palette** — background `#0d1117`, panel `#161b22`, text `#e6edf3`, muted `#8b98a5`, protein `#ff5f5f`, carbs `#ffc02e`, fat `#3ecf8e`; accent blue `#5b8cff` is chrome only. Color is never the sole differentiator.
-- **Minimal stack** — Python 3.13 standard library only, one `nutrition-overlay.html` frontend, one JSON data file, no database or build pipeline.
+- **Minimal stack** — Python 3.13 standard library only, one `nutrition-overlay.html` frontend, SQLite from the standard library, vendored browser libraries, and no build pipeline.
 - **Auth-gated** — scrypt-derived password hash in a separate `auth.json`; stateless, HttpOnly, SameSite=Strict, HMAC-SHA256 signed session cookie. Use TLS outside a trusted LAN.
 - **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
 
@@ -149,7 +170,7 @@ Fuel stores one JSON file, `~/fuel-data/food-log.json` by default. Older files a
 - Modular tracking architecture and optional modules.
 - Migraine/chronic-patient module: attacks, aura and symptoms, triggers, medication, energy/PEM, and clinician-friendly views.
 - Correlation insights across nutrition, hydration, symptoms, and attacks.
-- PWA/offline logging and later sync.
+- Offline data entry and later synchronization; the installable offline shell is already available.
 - In-app photo-assisted meal logging.
 
 ## Tests

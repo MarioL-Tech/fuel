@@ -5,7 +5,7 @@ Fuel runs directly on Python's standard library. This guide covers first run, co
 ## Requirements
 
 - Python **3.13+**
-- No pip packages, Node.js, database, or build step
+- No pip packages, Node.js, external database server, or build step; SQLite is included with Python
 - Linux is the primary target; macOS works, and WSL is recommended on Windows
 
 ```bash
@@ -23,14 +23,16 @@ python3 server.py
 On first start Fuel:
 
 1. Creates the data directory (`~/fuel-data/` by default).
-2. Creates `food-log.json` and `auth.json`.
+2. Creates `fuel.db` (SQLite) and `auth.json`.
 3. Generates a strong random password and prints it **once** to the terminal. Only its scrypt hash is stored.
 
 Open <http://localhost:8123> and log in. The default username is `mario`; use the generated password. If `FUEL_USERNAME` or `FUEL_PASSWORD` was set before the first run, use those credentials instead.
 
 ### First-login onboarding
 
-After login, the onboarding wizard asks for age, sex, height, weight, activity level, goal, optional chronic-illness context, and protein grams per kilogram. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, and targets later under the Settings gear.
+After login, the onboarding wizard asks for age, sex, height, weight, activity level, goal, expected weight change per week, optional chronic-illness context, and protein grams per kilogram. The weekly-rate regulator uses 44 px −/+ buttons and a synchronized `0–1.5 kg/week` slider in `0.1` steps. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, and targets later under the Settings gear.
+
+The calorie adjustment is `weight_change_per_week × 7700 / 7` kcal/day: subtract it for `lose`, add it for `gain`, and ignore it for `maintain`. The API accepts `0.0–3.0 kg/week`, defaults missing values to `0.0`, and keeps a 1200 kcal/day floor. The old fixed `−500`/`+300` adjustments are no longer used.
 
 ## Configuration
 
@@ -39,9 +41,10 @@ Environment variables and CLI flags are read at startup:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `FUEL_USERNAME` | `mario` | Login username. On an existing auth file, this overrides the stored username for the process. |
-| `FUEL_PASSWORD` | generated on first run | Sets/resets the password; Fuel writes its new scrypt hash to the auth file. |
+| `FUEL_PASSWORD` | generated on first run | Password override. It is hashed into a newly created auth file; with an existing auth file, it applies only to the current process and is not persisted. |
 | `FUEL_DATA_DIR` | `~/fuel-data` | Base directory used by the default data and auth paths. |
-| `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Individual data-file override. |
+| `FUEL_DB_FILE` | `$FUEL_DATA_DIR/fuel.db` | SQLite database-path override. |
+| `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Legacy JSON input used by `migrate.py`; the server does not read it. |
 | `FUEL_AUTH_FILE` | `$FUEL_DATA_DIR/auth.json` | Individual auth-file override. |
 | `FUEL_HOST` | `0.0.0.0` | Bind address. |
 | `FUEL_PORT` | `8123` | TCP port. |
@@ -52,15 +55,16 @@ Exact CLI flags:
 | --- | --- |
 | `--host HOST` | `FUEL_HOST` |
 | `--port PORT` | `FUEL_PORT` |
-| `--data PATH` | `FUEL_DATA_FILE` |
+| `--db PATH` | `FUEL_DB_FILE` |
 | `--auth PATH` | `FUEL_AUTH_FILE` |
 
-CLI values override their environment-backed defaults. `FUEL_DATA_DIR` only establishes default paths; explicit `FUEL_DATA_FILE`/`FUEL_AUTH_FILE` or `--data`/`--auth` take precedence.
+CLI values override their environment-backed defaults. `FUEL_DATA_DIR` only establishes default paths; explicit `FUEL_DB_FILE`/`FUEL_AUTH_FILE` or `--db`/`--auth` take precedence. `migrate.py` separately accepts `--data`, `--db`, and `--force`.
 
 ```bash
 FUEL_USERNAME=alice \
 FUEL_PASSWORD='use-a-long-random-password' \
 FUEL_DATA_DIR=/srv/fuel-data \
+FUEL_DB_FILE=/srv/fuel-data/fuel.db \
 FUEL_HOST=127.0.0.1 \
 FUEL_PORT=8123 \
 python3 server.py
@@ -141,25 +145,47 @@ server {
 
 Fuel does not issue TLS certificates itself. Configure certificate renewal in Caddy, nginx, or your ACME client.
 
+### Install as a PWA
+
+Fuel includes a web app manifest, PNG icons, and a service worker. The shell caches the frontend and locally vendored htmx 2.0.4 and Alpine.js 3.14.9; it uses network-first navigation with a cached-shell fallback. API responses, login, and writes are not cached, so offline tracking is not yet available.
+
+Service workers require a secure context. Installation works on `https://` deployments and on `http://localhost`; plain HTTP on a LAN address remains fully usable as a website but normally cannot install or activate the offline shell. The manifest, service worker, icons, and vendored assets are intentionally served without authentication so browsers can install and update the shell before login.
+
 ## Data and backups
 
 Runtime state is outside the repository by default:
 
 ```text
 ~/fuel-data/
-├── food-log.json  # profile, settings, targets, days, meals, favorites
+├── fuel.db         # SQLite: profile, settings, targets, days, meals, favorites, recent items
+├── fuel.db-wal     # may exist while Fuel is running
+├── fuel.db-shm     # may exist while Fuel is running
 └── auth.json      # username, password salt/hash, session secret
 ```
 
-The **single JSON data file** (`food-log.json`, or your `--data` path) is the complete tracker backup. Writes are atomic. Copy `auth.json` too if you want existing credentials and signed sessions to survive migration.
+Stop Fuel before a file-level backup so SQLite checkpoints its WAL, then copy `fuel.db`. Copy `auth.json` too if you want existing credentials and signed sessions to survive restoration.
 
 ```bash
 install -d /backup/fuel
-cp --preserve=mode,timestamps ~/fuel-data/food-log.json /backup/fuel/food-log-$(date +%F).json
+cp --preserve=mode,timestamps ~/fuel-data/fuel.db /backup/fuel/fuel-$(date +%F).db
 cp --preserve=mode,timestamps ~/fuel-data/auth.json /backup/fuel/auth-$(date +%F).json
 ```
 
-Stop Fuel or take a filesystem snapshot if you require a point-in-time pair. To restore, stop the service, copy the files back to the configured paths, preserve ownership and restrictive permissions, then restart.
+To restore, stop the service, copy the files back to the configured paths, preserve ownership and restrictive permissions, then restart. A filesystem snapshot or SQLite-aware backup tool is required for a consistent backup while Fuel is running.
+
+## Migrate from JSON
+
+If an older installation has `food-log.json`, stop Fuel and run the idempotent migration before starting the SQLite-backed server:
+
+```bash
+python3 migrate.py \
+  --data ~/fuel-data/food-log.json \
+  --db ~/fuel-data/fuel.db
+```
+
+The script validates the JSON document, refreshes `food-log.json.bak`, imports profile/settings/targets/days/meals/favorites/recent data, and reports record counts. It leaves the original JSON in place. If the target database already contains application data, migration is skipped; use `--force` only when you deliberately want to replace that database's contents.
+
+Environment equivalents are `FUEL_DATA_FILE` for the legacy JSON input and `FUEL_DB_FILE` for the SQLite output. Verify the reported paths and counts before starting Fuel with the same `FUEL_DB_FILE` or `--db` path.
 
 ## Update
 
@@ -178,15 +204,19 @@ Updates do not modify the external data directory.
 Stop Fuel before changing auth state.
 
 ```bash
-# Reset to a chosen password while retaining the auth file
+# Temporary override without modifying an existing auth file
 FUEL_PASSWORD='new-long-random-password' python3 server.py
 
-# Or create a new auth file and print a newly generated password
+# Persist a chosen password in a new auth file (also rotates the session secret)
+rm ~/fuel-data/auth.json
+FUEL_PASSWORD='new-long-random-password' python3 server.py
+
+# Or omit FUEL_PASSWORD to generate and print a random password
 rm ~/fuel-data/auth.json
 python3 server.py
 ```
 
-Use the configured `FUEL_AUTH_FILE`/`--auth` path if it differs. Deleting `auth.json` also rotates the session secret and invalidates all existing sessions.
+Use the configured `FUEL_AUTH_FILE`/`--auth` path if it differs. Removing `auth.json` invalidates all existing sessions. Fuel never stores the plaintext password.
 
 ### Port already in use
 
@@ -218,7 +248,7 @@ Settings accepts a valid **IANA timezone name**, such as `Europe/Vienna` or `Ame
 
 ### Data store unavailable
 
-Validate that the configured data file contains a JSON object with a `days` object and that the service user can read/write both the file and its parent directory. Restore your latest backup rather than hand-editing a partially understood file.
+Confirm that `FUEL_DB_FILE`/`--db` points to the intended SQLite database and that the service user can read/write the file and its parent directory. Fuel uses WAL mode and a 5-second busy timeout, so the directory must also allow SQLite to create `-wal` and `-shm` files. Restore your latest backup rather than hand-editing the database.
 
 ## Verify the installation
 

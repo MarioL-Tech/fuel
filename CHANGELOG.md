@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Installable PWA shell with a manifest, 192/512/maskable/Apple icons, network-first navigation, and a versioned offline-shell cache.
+- Locally vendored htmx 2.0.4 and Alpine.js 3.14.9, removing runtime CDN dependencies.
+- SQLite persistence with WAL mode and a busy timeout, plus an idempotent JSON migration script that creates a backup and protects populated databases unless forced.
+- Expected weekly weight-change regulator in onboarding and Settings, with synchronized −/+ controls and a `0–1.5 kg/week` slider.
 - First-login onboarding for age, sex, height, weight, activity level, goal, chronic-illness context, and preferred protein per kilogram.
 - Editable profile, IANA timezone, and micronutrient targets in Settings.
 - Profile-based Mifflin-St Jeor calorie and macro calculator, including goal adjustment and automatic target recalculation after a weight change.
@@ -18,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Replaced fixed calorie goal adjustments with `weight_change_per_week × 7700 / 7` kcal/day: a deficit for loss, a surplus for gain, no adjustment for maintenance, and the existing 1200 kcal/day floor.
+- Moved profile and nutrition-target forms into floating Settings panels (mobile bottom sheet, centered desktop modal) and stacked Settings in one full-width column.
+- Served the manifest, service worker, icons, and vendored static assets without authentication so the PWA shell can install and update before login.
 - Ranked unbranded and curated generic foods ahead of branded Open Food Facts results.
 - Made generic-food search and display names bilingual in German and English, including corrected German names.
 - Added an Open Food Facts retry while preserving generic results during upstream failures.
@@ -30,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Show calorie overshoot as `+N kcal over` in a warning color instead of clamping the remaining readout to `0 kcal left`.
+- Added the missing delete control to each weight-log entry on Analysis.
 - Gave Analysis charts a responsive `clamp(240px, 32vw, 320px)` height and balanced aspect ratio instead of a squashed fixed layout.
 
 ## [0.4.0] - 2026-08-11
