@@ -1,0 +1,5 @@
+htmx 2.0.4
+Source: https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js
+
+Alpine.js 3.14.9 (classic auto-init/CDN build, served locally)
+Source: https://unpkg.com/alpinejs@3.14.9/dist/cdn.min.js
