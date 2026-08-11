@@ -34,13 +34,70 @@ class NutritionCalculatorTests(unittest.TestCase):
     def test_calculates_female_weight_loss_targets(self):
         targets = server.calculate_targets({
             "age": 40, "sex": "female", "height_cm": 165, "activity": 1.375,
-            "goal": "lose", "protein_per_kg": 1.6,
+            "goal": "lose", "protein_per_kg": 1.6, "weight_change_per_week": 0.5,
         }, 60, {"water": 2500})
 
-        self.assertEqual(targets["kcal"], 1247)
+        self.assertEqual(targets["kcal"], 1200)
         self.assertEqual(targets["protein"], 96)
-        self.assertEqual(targets["fat"], 39)
-        self.assertEqual(targets["carbs"], 128)
+        self.assertEqual(targets["fat"], 37)
+        self.assertEqual(targets["carbs"], 121)
+
+    def test_weight_loss_rate_creates_daily_deficit(self):
+        targets = server.calculate_targets({
+            "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "lose", "protein_per_kg": 1.6, "weight_change_per_week": 0.5,
+        }, 80)
+
+        self.assertEqual(targets["kcal"], 2240)
+
+    def test_weight_gain_rate_creates_daily_surplus(self):
+        targets = server.calculate_targets({
+            "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "gain", "protein_per_kg": 1.6, "weight_change_per_week": 0.25,
+        }, 80)
+
+        self.assertEqual(targets["kcal"], 3065)
+
+    def test_maintenance_ignores_weight_change_rate(self):
+        targets = server.calculate_targets({
+            "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "maintain", "protein_per_kg": 1.6, "weight_change_per_week": 3,
+        }, 80)
+
+        self.assertEqual(targets["kcal"], 2790)
+
+    def test_missing_weight_change_rate_defaults_to_zero_adjustment(self):
+        profile = {
+            "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "lose", "protein_per_kg": 1.6,
+        }
+
+        self.assertEqual(server.calculate_targets(profile, 80)["kcal"], 2790)
+
+
+class NutritionProfileValidationTests(unittest.TestCase):
+    def profile(self, **changes):
+        profile = {
+            "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "lose",
+        }
+        profile.update(changes)
+        return profile
+
+    def test_accepts_weight_change_rate(self):
+        profile = server.validate_profile(self.profile(weight_change_per_week=0.5))
+
+        self.assertEqual(profile["weight_change_per_week"], 0.5)
+
+    def test_defaults_weight_change_rate_to_zero(self):
+        profile = server.validate_profile(self.profile())
+
+        self.assertEqual(profile["weight_change_per_week"], 0.0)
+
+    def test_rejects_invalid_weight_change_rates(self):
+        for value in (-0.1, "0.5", True, 3.1, None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                server.validate_profile(self.profile(weight_change_per_week=value))
 
 
 class FuelServerTests(unittest.TestCase):
@@ -152,12 +209,37 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["targets"]["kcal"], 2759)
         self.assertEqual(body["profile"]["protein_per_kg"], 1.6)
+        self.assertEqual(body["profile"]["weight_change_per_week"], 0.0)
         self.assertNotIn("weight_kg", body["profile"])
         self.assertIn("created", body["profile"])
         self.assertIn("updated", body["profile"])
         _, _, stored = self.request("GET", "/api/data", cookie=cookie)
         self.assertEqual(stored["profile"], body["profile"])
         self.assertEqual(stored["targets"], body["targets"])
+
+    def test_profile_persists_weight_change_rate_and_recalculates_targets(self):
+        cookie = self.login()
+
+        status, _, body = self.request("POST", "/api/profile", {
+            "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "lose", "weight_change_per_week": 0.5, "weight_kg": 80,
+        }, cookie)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"]["weight_change_per_week"], 0.5)
+        self.assertEqual(body["targets"]["kcal"], 2240)
+        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        self.assertEqual(stored["profile"]["weight_change_per_week"], 0.5)
+        self.assertEqual(stored["targets"]["kcal"], 2240)
+
+    def test_profile_rejects_invalid_weight_change_rate(self):
+        status, _, body = self.request("POST", "/api/profile", {
+            "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+            "goal": "lose", "weight_change_per_week": 3.1, "weight_kg": 80,
+        }, self.login())
+
+        self.assertEqual(status, 400)
+        self.assertIn("weight_change_per_week", body["error"])
 
     def test_partial_profile_update_uses_latest_weight_from_days(self):
         cookie = self.login()
@@ -191,8 +273,9 @@ class FuelServerTests(unittest.TestCase):
     def test_weight_update_recalculates_targets_from_newest_day(self):
         cookie = self.login()
         self.request("POST", "/api/profile", {
-            "age": 30, "sex": "male", "height_cm": 180,
-            "activity": 1.55, "goal": "maintain", "weight_kg": 80,
+            "age": 26, "sex": "male", "height_cm": 180,
+            "activity": 1.55, "goal": "lose", "weight_change_per_week": 0.5,
+            "weight_kg": 80,
         }, cookie)
 
         status, _, body = self.request("POST", "/api/data", {
@@ -201,6 +284,7 @@ class FuelServerTests(unittest.TestCase):
 
         self.assertEqual(status, 200)
         self.assertTrue(body["recalculated"])
+        self.assertEqual(body["targets"]["kcal"], 2085)
         self.assertEqual(body["targets"], server.calculate_targets(body["profile"], 70, body["targets"]))
         persisted = db.read_data(self.db_path)
         self.assertNotIn("recalculated", persisted)

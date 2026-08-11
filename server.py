@@ -67,7 +67,7 @@ DEFAULT_SETTINGS = {"timezone": "Europe/Vienna"}
 ACTIVITY_LEVELS = {1.2, 1.375, 1.55, 1.725, 1.9}
 PROFILE_FIELDS = {
     "age", "sex", "height_cm", "activity", "goal", "chronic_illness",
-    "chronic_illness_note", "protein_per_kg",
+    "chronic_illness_note", "protein_per_kg", "weight_change_per_week",
 }
 MICRONUTRIENT_FIELDS = set(RDI_TARGETS)
 OFF_NUTRIENTS: dict[str, tuple[str, float]] = {
@@ -255,10 +255,17 @@ def validate_profile(value: Any) -> dict[str, Any]:
     protein_per_kg = _number(value.get("protein_per_kg", 1.6))
     if protein_per_kg <= 0:
         raise ValueError("protein_per_kg must be positive")
+    weight_change_per_week = value.get("weight_change_per_week", 0.0)
+    if (isinstance(weight_change_per_week, bool)
+            or not isinstance(weight_change_per_week, (int, float))
+            or weight_change_per_week != weight_change_per_week
+            or not 0 <= weight_change_per_week <= 3.0):
+        raise ValueError("weight_change_per_week must be a number between 0 and 3")
     return {
         "age": int(age), "sex": sex, "height_cm": height, "activity": activity,
         "goal": goal, "chronic_illness": chronic_illness,
         "chronic_illness_note": chronic_note, "protein_per_kg": protein_per_kg,
+        "weight_change_per_week": float(weight_change_per_week),
     }
 
 
@@ -270,7 +277,9 @@ def calculate_targets(profile: dict[str, Any], weight_kg: float,
         raise ValueError("weight must be positive")
     sex_adjustment = {"male": 5, "female": -161, "other": -100}[profile["sex"]]
     bmr = 10 * weight + 6.25 * float(profile["height_cm"]) - 5 * int(profile["age"]) + sex_adjustment
-    kcal = max(1200, round(bmr * float(profile["activity"]) + {"lose": -500, "maintain": 0, "gain": 300}[profile["goal"]]))
+    rate = float(profile.get("weight_change_per_week", 0.0))
+    adjustment = {"lose": -1, "maintain": 0, "gain": 1}[profile["goal"]] * rate * 7700 / 7
+    kcal = max(1200, round(bmr * float(profile["activity"]) + adjustment))
     protein = max(60, round(float(profile.get("protein_per_kg", 1.6)) * weight))
     fat = round(0.28 * kcal / 9)
     carbs = max(0, round((kcal - protein * 4 - fat * 9) / 4))
