@@ -709,7 +709,8 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, data)
 
     def _update_data(self, payload: dict[str, Any]) -> None:
-        allowed_day_fields = {"water", "weight", "note"}
+        allowed_day_fields = {"water", "weight", "note", "symptoms"}
+        symptom_flags = {"fatigue", "tiredness", "nausea", "light_sensitivity", "dizziness"}
         with DATA_LOCK:
             data = read_data(self.config.db_path)
             weight_changed = False
@@ -718,7 +719,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 date = validate_date(payload["day"])
                 changes = payload.get("set")
                 if not isinstance(changes, dict) or not set(changes) <= allowed_day_fields:
-                    raise ValueError("set may only contain water, weight, and note")
+                    raise ValueError("set may only contain water, weight, note, and symptoms")
                 day = data["days"].setdefault(date, {})
                 day.setdefault("meals", [])
                 for key, value in changes.items():
@@ -729,6 +730,24 @@ class FuelHandler(BaseHTTPRequestHandler):
                         if number < 0 or (key == "weight" and number == 0):
                             raise ValueError(f"{key} must be positive")
                         day[key] = number
+                    elif key == "symptoms":
+                        if not isinstance(value, dict):
+                            raise ValueError("symptoms must be an object")
+                        clean_symptoms = {}
+                        for symptom, symptom_value in value.items():
+                            if symptom not in symptom_flags | {"pain"}:
+                                raise ValueError(f"unknown symptom {symptom}")
+                            if symptom_value is None or symptom_value == "":
+                                continue
+                            if symptom == "pain":
+                                if isinstance(symptom_value, bool) or not isinstance(symptom_value, (int, float)):
+                                    raise ValueError("pain must be a number between 0 and 10")
+                                if not 0 <= symptom_value <= 10:
+                                    raise ValueError("pain must be between 0 and 10")
+                            elif not isinstance(symptom_value, bool):
+                                raise ValueError(f"{symptom} must be a boolean")
+                            clean_symptoms[symptom] = symptom_value
+                        day[key] = clean_symptoms
                     elif not isinstance(value, str) or len(value) > 20_000:
                         raise ValueError("note must be a string under 20000 characters")
                     else:

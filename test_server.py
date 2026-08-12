@@ -182,6 +182,68 @@ class FuelServerTests(unittest.TestCase):
         expired.load(headers["Set-Cookie"])
         self.assertEqual(expired["fuel_session"]["max-age"], "0")
 
+    def test_symptoms_persist_and_roundtrip(self):
+        cookie = self.login()
+        symptoms = {
+            "pain": 6.5, "fatigue": True, "tiredness": False,
+            "nausea": True, "light_sensitivity": False, "dizziness": True,
+        }
+
+        status, _, body = self.request(
+            "POST", "/api/data",
+            {"day": "2026-08-12", "set": {"symptoms": symptoms}}, cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["days"]["2026-08-12"]["symptoms"], symptoms)
+
+        status, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(stored["days"]["2026-08-12"]["symptoms"], symptoms)
+
+    def test_symptoms_reject_pain_outside_range(self):
+        cookie = self.login()
+        for pain in (-1, 11):
+            with self.subTest(pain=pain):
+                status, _, body = self.request(
+                    "POST", "/api/data",
+                    {"day": "2026-08-12", "set": {"symptoms": {"pain": pain}}}, cookie,
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(body["error"], "pain must be between 0 and 10")
+
+    def test_symptoms_reject_unknown_key(self):
+        status, _, body = self.request(
+            "POST", "/api/data",
+            {"day": "2026-08-12", "set": {"symptoms": {"aura": True}}}, self.login(),
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "unknown symptom aura")
+
+    def test_symptoms_reject_non_dict(self):
+        status, _, body = self.request(
+            "POST", "/api/data",
+            {"day": "2026-08-12", "set": {"symptoms": "painful"}}, self.login(),
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "symptoms must be an object")
+
+    def test_symptoms_null_pain_removes_entry_and_old_days_may_omit_symptoms(self):
+        cookie = self.login()
+        self.request(
+            "POST", "/api/data",
+            {"day": "2026-08-12", "set": {"symptoms": {"pain": 7, "fatigue": True}}}, cookie,
+        )
+        status, _, body = self.request(
+            "POST", "/api/data",
+            {"day": "2026-08-12", "set": {"symptoms": {"pain": None, "fatigue": True}}}, cookie,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["days"]["2026-08-12"]["symptoms"], {"fatigue": True})
+
+        self.request("POST", "/api/data", {"day": "2026-08-11", "set": {"note": "old"}}, cookie)
+        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        self.assertNotIn("symptoms", stored["days"]["2026-08-11"])
+
     def test_old_schema_gets_v2_defaults_without_enabling_calculator(self):
         db.write_data(self.db_path, {
             "updated": "2026-01-01", "targets": {"kcal": 1900, "water": 2100}, "days": {},
