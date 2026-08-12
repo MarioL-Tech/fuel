@@ -176,6 +176,8 @@ def read_data(path: Path) -> dict[str, Any]:
         value["profile"] = {}
     raw_settings = value.get("settings")
     value["settings"] = {**DEFAULT_SETTINGS, **(raw_settings if isinstance(raw_settings, dict) else {})}
+    if value["settings"].get("language") not in {"de", "en"}:
+        value["settings"]["language"] = "en"
     value.setdefault("favorites", [])
     value.setdefault("recent", [])
     return value
@@ -544,6 +546,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._error(HTTPStatus.BAD_REQUEST, "q is required")
                 return
             try:
+                with DATA_LOCK:
+                    language = read_data(self.config.db_path)["settings"]["language"]
                 def load_search() -> list[dict[str, Any]]:
                     # /api/v2/search currently ignores search_terms and returns an
                     # unfiltered listing (observed 2026-08-11). The classic CGI
@@ -552,6 +556,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                         payload = fetch_off("/cgi/search.pl", {
                             "search_terms": query, "search_simple": "1", "action": "process",
                             "json": "1", "page_size": "50",
+                            "lc": language,
                             "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
                         })
                         raw_products = payload.get("products")
@@ -566,12 +571,12 @@ class FuelHandler(BaseHTTPRequestHandler):
                         for item in ranked
                     }
                     generic = [
-                        item for item in find_generic_foods(query)
+                        item for item in find_generic_foods(query, language=language)
                         if item["name"].casefold().translate(_FOLD_CHARS) not in ranked_names
                     ]
                     return (generic + ranked)[:20]
 
-                self._json(HTTPStatus.OK, cached_off("search", query.casefold(), load_search))
+                self._json(HTTPStatus.OK, cached_off("search", f"{language}:{query.casefold()}", load_search))
             except (OffUnavailable, OffNotFound, TimeoutError, OSError, urllib.error.URLError):
                 self._error(HTTPStatus.BAD_GATEWAY, "food database unavailable, try again later")
             return
@@ -583,15 +588,18 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._error(HTTPStatus.BAD_REQUEST, "code must contain digits only")
                 return
             try:
+                with DATA_LOCK:
+                    language = read_data(self.config.db_path)["settings"]["language"]
                 def load_product() -> dict[str, Any] | None:
                     payload = fetch_off(f"/api/v2/product/{code}.json", {
+                        "lc": language,
                         "fields": "product_name,brands,code,nutriments,serving_size,serving_quantity",
                     })
                     if payload.get("status") == 0:
                         return None
                     return normalize_off_product(payload.get("product"))
 
-                product = cached_off("product", code, load_product)
+                product = cached_off("product", f"{language}:{code}", load_product)
                 if product is None:
                     self._error(HTTPStatus.NOT_FOUND, "product not found")
                 else:

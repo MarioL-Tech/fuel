@@ -416,6 +416,44 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(params["search_simple"], "1")
         self.assertEqual(params["action"], "process")
         self.assertEqual(params["json"], "1")
+        self.assertEqual(params["lc"], "en")
+
+    def test_off_search_and_product_urls_use_app_language(self):
+        cookie = self.login()
+        self.request("POST", "/api/settings", {"language": "de"}, cookie)
+        with patch("server.fetch_off", return_value={"products": []}) as fetch:
+            status, _, _ = self.request("GET", "/api/search?q=locale-fixture", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(fetch.call_args.args[1]["lc"], "de")
+
+        self.request("POST", "/api/settings", {"language": "en"}, cookie)
+        product = {"status": 1, "product": {
+            "product_name": "Fixture", "code": "123456",
+            "nutriments": {"energy-kcal_100g": 1},
+        }}
+        with patch("server.fetch_off", return_value=product) as fetch:
+            status, _, _ = self.request("GET", "/api/product?code=123456", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(fetch.call_args.args[1]["lc"], "en")
+
+    def test_search_cache_is_isolated_by_app_language(self):
+        cookie = self.login()
+
+        def localized_payload(_path, params):
+            return {"products": [{
+                "product_name": f"Result {params['lc']}", "code": "9876",
+                "nutriments": {"energy-kcal_100g": 1},
+            }]}
+
+        with patch("server.fetch_off", side_effect=localized_payload) as fetch:
+            self.request("POST", "/api/settings", {"language": "de"}, cookie)
+            _, _, german = self.request("GET", "/api/search?q=cache-locale-fixture", cookie=cookie)
+            self.request("POST", "/api/settings", {"language": "en"}, cookie)
+            _, _, english = self.request("GET", "/api/search?q=cache-locale-fixture", cookie=cookie)
+
+        self.assertEqual(german[0]["name"], "Result de")
+        self.assertEqual(english[0]["name"], "Result en")
+        self.assertEqual(fetch.call_count, 2)
 
     def test_unknown_product_returns_404_without_caching_failure(self):
         cookie = self.login()
@@ -546,7 +584,7 @@ class GenericFoodSearchTests(unittest.TestCase):
         with patch("server.fetch_off", return_value=payload):
             status, _, body = self.request("GET", "/api/search?q=apfel", cookie=self.login())
         self.assertEqual(status, 200)
-        self.assertEqual(body[0]["name"], "Apfel")
+        self.assertEqual(body[0]["name"], "Apple")
 
     def test_milch_curated_food_precedes_branded_off_results(self):
         payload = {"products": [
@@ -555,7 +593,7 @@ class GenericFoodSearchTests(unittest.TestCase):
         with patch("server.fetch_off", return_value=payload):
             status, _, body = self.request("GET", "/api/search?q=milch", cookie=self.login())
         self.assertEqual(status, 200)
-        self.assertTrue(body[0]["name"].startswith("Milch"))
+        self.assertTrue(body[0]["name"].startswith("Milk"))
 
     def test_chicken_query_uses_english_curated_name(self):
         payload = {"products": [
@@ -574,7 +612,7 @@ class GenericFoodSearchTests(unittest.TestCase):
         with patch("server.fetch_off", return_value=payload):
             status, _, body = self.request("GET", "/api/search?q=erdbeeren", cookie=self.login())
         self.assertEqual(status, 200)
-        self.assertEqual(body[0]["name"], "Erdbeeren")
+        self.assertEqual(body[0]["name"], "Strawberries")
 
     def test_no_curated_match_returns_only_off_results(self):
         payload = {"products": [self.product("Kaugummi Extra", "111", "Extra")]}
@@ -595,38 +633,36 @@ class GenericFoodSearchTests(unittest.TestCase):
 
 
 class GenericFoodsUnitTests(unittest.TestCase):
-    def test_every_generic_food_uses_the_query_language_for_its_display_name(self):
-        ambiguous_aliases = {"orange", "skyr"}
+    def test_every_generic_food_uses_app_language_for_its_display_name(self):
         for food in GENERIC_FOODS:
             german_alias = food["aliases_de"][0]
             english_alias = food["aliases_en"][0]
-            with self.subTest(food=food["name"], language="de", query=german_alias):
-                self.assertEqual(find_generic_foods(german_alias)[0]["name"], food["name"])
-            with self.subTest(food=food["name"], language="en", query=english_alias):
-                expected = food["name"] if english_alias in ambiguous_aliases else food["name_en"]
-                self.assertEqual(find_generic_foods(english_alias)[0]["name"], expected)
+            with self.subTest(food=food["name"], app_language="de", query=english_alias):
+                self.assertEqual(find_generic_foods(english_alias, language="de")[0]["name"], food["name"])
+            with self.subTest(food=food["name"], app_language="en", query=german_alias):
+                self.assertEqual(find_generic_foods(german_alias, language="en")[0]["name"], food["name_en"])
 
     def test_chicken_query_uses_english_name(self):
         self.assertEqual(find_generic_foods("chicken")[0]["name"], "Chicken breast (cooked)")
 
     def test_milch_query_uses_german_name(self):
-        self.assertEqual(find_generic_foods("milch")[0]["name"], "Milch (Vollmilch 3,5%)")
+        self.assertEqual(find_generic_foods("milch", language="de")[0]["name"], "Milch (Vollmilch 3,5%)")
 
     def test_milk_query_uses_english_name(self):
         self.assertEqual(find_generic_foods("milk")[0]["name"], "Milk (whole, 3.5%)")
 
     def test_apple_queries_use_matching_language(self):
-        self.assertEqual(find_generic_foods("apfel")[0]["name"], "Apfel")
+        self.assertEqual(find_generic_foods("apfel")[0]["name"], "Apple")
         self.assertEqual(find_generic_foods("apple")[0]["name"], "Apple")
 
     def test_partial_token_matches(self):
-        self.assertEqual(find_generic_foods("banan")[0]["name"], "Banane")
+        self.assertEqual(find_generic_foods("banan")[0]["name"], "Banana")
 
     def test_plural_matches(self):
-        self.assertEqual(find_generic_foods("bananen")[0]["name"], "Banane")
+        self.assertEqual(find_generic_foods("bananen")[0]["name"], "Banana")
 
     def test_umlaut_alias_matches(self):
-        self.assertEqual(find_generic_foods("äpfel")[0]["name"], "Apfel")
+        self.assertEqual(find_generic_foods("äpfel")[0]["name"], "Apple")
 
     def test_unknown_food_has_no_match(self):
         self.assertEqual(find_generic_foods("kaugummi"), [])
@@ -739,7 +775,7 @@ class SQLiteStorageTests(unittest.TestCase):
             self.assertEqual(body["days"], fixture["days"])
             self.assertEqual(body["favorites"], fixture["favorites"])
             self.assertEqual(body["recent"], fixture["recent"])
-            self.assertEqual(body["settings"], fixture["settings"])
+            self.assertEqual(body["settings"], {**fixture["settings"], "language": "en"})
             self.assertEqual(body["targets"]["kcal"], 1900)
             self.assertIn("protein", body["targets"])
 

@@ -54,8 +54,9 @@ def _match_score(token: str, alias_word: str) -> int:
     return 0
 
 
-def find_generic_foods(query: str, limit: int = 3) -> list[dict]:
+def find_generic_foods(query: str, limit: int = 3, language: str = "en") -> list[dict]:
     """Return the best curated generic-food matches in normalized API shape."""
+    language = language if language in {"de", "en"} else "en"
     tokens = re.findall(r"[a-z0-9]+", fold(query))
     if not tokens or limit <= 0:
         return []
@@ -65,33 +66,31 @@ def find_generic_foods(query: str, limit: int = 3) -> list[dict]:
     for food in GENERIC_FOODS:
         alias_words_by_language = {}
         normalized_aliases = []
-        for language in ("de", "en"):
+        for alias_language in ("de", "en"):
             alias_words = []
-            for alias in food[f"aliases_{language}"]:
+            for alias in food[f"aliases_{alias_language}"]:
                 normalized_alias = " ".join(re.findall(r"[a-z0-9]+", fold(alias)))
                 normalized_aliases.append(normalized_alias)
                 alias_words.extend(normalized_alias.split())
-            alias_words_by_language[language] = alias_words
+            alias_words_by_language[alias_language] = alias_words
 
         score = 0
-        language_scores = {"de": 0, "en": 0}
         for token in tokens:
             token_scores = {
-                language: max(
+                alias_language: max(
                     (_match_score(token, alias_word) for alias_word in alias_words),
                     default=0,
                 )
-                for language, alias_words in alias_words_by_language.items()
+                for alias_language, alias_words in alias_words_by_language.items()
             }
             score += max(token_scores.values())
-            for language, token_score in token_scores.items():
-                language_scores[language] += token_score
+
 
         if normalized_query in normalized_aliases:
             score += 1
 
         if score >= 1:
-            display_name = food["name_en"] if language_scores["en"] > language_scores["de"] else food["name"]
+            display_name = food["name"] if language == "de" else food["name_en"]
             scored.append((score, display_name, food))
 
     scored.sort(key=lambda entry: (-entry[0], entry[1]))
