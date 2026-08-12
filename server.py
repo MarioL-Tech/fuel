@@ -63,7 +63,7 @@ DEFAULT_TARGETS: dict[str, int | float] = {
     "kcal": 2000, "protein": 150, "carbs": 200, "fat": 65, "water": 2500,
     **RDI_TARGETS,
 }
-DEFAULT_SETTINGS = {"timezone": "Europe/Vienna"}
+DEFAULT_SETTINGS = {"timezone": "Europe/Vienna", "language": "en"}
 ACTIVITY_LEVELS = {1.2, 1.375, 1.55, 1.725, 1.9}
 PROFILE_FIELDS = {
     "age", "sex", "height_cm", "activity", "goal", "chronic_illness",
@@ -784,9 +784,12 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"profile": profile, "targets": data["targets"]})
 
     def _update_settings(self, payload: dict[str, Any]) -> None:
-        if not set(payload) <= {"timezone"}:
-            raise ValueError("settings may only contain timezone")
+        if not set(payload) <= {"timezone", "language"}:
+            raise ValueError("settings may only contain timezone and language")
         timezone = payload.get("timezone")
+        language = payload.get("language")
+        if language is not None and language not in {"de", "en"}:
+            raise ValueError("language must be de or en")
         if timezone is not None and (not isinstance(timezone, str) or not timezone.strip()
                                      or len(timezone) > 100
                                      or not re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", timezone)):
@@ -800,6 +803,8 @@ class FuelHandler(BaseHTTPRequestHandler):
             data = read_data(self.config.db_path)
             if timezone is not None:
                 data["settings"]["timezone"] = timezone
+            if language is not None:
+                data["settings"]["language"] = language
             db.write_data(self.config.db_path, data)
             self._json(HTTPStatus.OK, data["settings"])
 

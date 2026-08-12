@@ -191,7 +191,7 @@ class FuelServerTests(unittest.TestCase):
 
         self.assertEqual(status, 200)
         self.assertEqual(data["profile"], {})
-        self.assertEqual(data["settings"], {"timezone": "Europe/Vienna"})
+        self.assertEqual(data["settings"], {"timezone": "Europe/Vienna", "language": "en"})
         self.assertEqual(data["targets"]["kcal"], 1900)
         self.assertEqual(data["targets"]["water"], 2100)
         self.assertEqual(data["targets"]["fiber"], 30)
@@ -293,9 +293,28 @@ class FuelServerTests(unittest.TestCase):
         cookie = self.login()
         status, _, body = self.request(
             "POST", "/api/settings", {"timezone": "America/New_York"}, cookie)
-        self.assertEqual((status, body), (200, {"timezone": "America/New_York"}))
+        self.assertEqual((status, body), (200, {
+            "timezone": "America/New_York", "language": "en",
+        }))
         _, _, stored = self.request("GET", "/api/data", cookie=cookie)
         self.assertEqual(stored["settings"], body)
+
+    def test_settings_language_persists(self):
+        cookie = self.login()
+        status, _, body = self.request(
+            "POST", "/api/settings", {"language": "de"}, cookie)
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["language"], "de")
+        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        self.assertEqual(stored["settings"]["language"], "de")
+
+    def test_settings_language_rejects_values_outside_whitelist(self):
+        status, _, body = self.request(
+            "POST", "/api/settings", {"language": "fr"}, self.login())
+
+        self.assertEqual(status, 400)
+        self.assertIn("language", body["error"])
 
     def test_dashboard_redirects_to_login_without_session(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
