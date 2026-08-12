@@ -12,7 +12,10 @@ No cloud account, ads, telemetry, package install, external database server, or 
 
 ## Features
 
-- **Daily diary** — previous/next/today navigation and a focused top-to-bottom flow: daily hero → macros and protein → food logger → hydration → meals → food detail → favorites → meal timeline → daily note. Hydration and the meal timeline use the full desktop width.
+- **Daily diary** — previous/next/today navigation and a focused top-to-bottom flow: daily hero → macros and protein → food logger → hydration → meals → food detail → favorites → meal timeline → daily note → migraine symptoms. Hydration and the meal timeline use the full desktop width. On chronic-illness profiles the meal timeline, daily note, and symptom tracker are shown; other profiles get a leaner diary.
+- **Bilingual UI** — the complete interface ships in English and German. Switch any time under Settings; the choice persists and Open Food Facts search results and product names follow the selected language.
+- **Hydration** — ±250 ml, ±500 ml, ±1 L, and −/+ glass buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
+- **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
 - **Food logging** — bilingual German/English search with curated, USDA-backed generic foods placed ahead of Open Food Facts results; barcode lookup, drawer-based portion picker, editable values, recent foods, graceful upstream fallback, and manual entry.
 - **Favorites** — save meals and re-log them in one tap.
 - **Progress at a glance** — calories, macros, and micronutrients against daily targets; exceeding the energy goal shows `+N kcal over` in a warning color instead of a misleading `0 kcal left`.
@@ -50,12 +53,12 @@ JSON endpoints use `Content-Type: application/json`. Except for login, every end
 | `POST` | `/api/login` | No | Send `{"username":"…","password":"…"}`; sets the session cookie and returns `{"ok":true}`. |
 | `POST` | `/api/logout` | Yes | Empty JSON object accepted; expires the cookie and returns `{"ok":true}`. |
 | `GET` | `/api/data` | Yes | Returns the complete canonical data object, including `profile.weight_change_per_week` (default `0.0`). |
-| `POST` | `/api/data` | Yes | Update `day` fields (`water`, `weight`, `note`), `targets`, or `favorites`; returns the data object. |
+| `POST` | `/api/data` | Yes | Update `day` fields (`water`, `weight`, `note`, `symptoms`), `targets`, or `favorites`; `symptoms` accepts a `pain` value from 0–10 plus the five boolean flags `fatigue`, `tiredness`, `nausea`, `light_sensitivity`, `dizziness`; returns the data object. |
 | `POST` | `/api/meals` | Yes | Append, update, or delete a meal for `date`; returns the data object. |
 | `GET` | `/api/search?q=banana` | Yes | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/product?code=…` | Yes | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
 | `POST` | `/api/profile` | Yes | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
-| `POST` | `/api/settings` | Yes | Send `{"timezone":"Europe/Vienna"}`; validates the IANA timezone and returns settings. |
+| `POST` | `/api/settings` | Yes | Send `{"timezone":"Europe/Vienna"}`, `{"language":"en"}`, or both; validates the IANA timezone and a `de`/`en` language whitelist, then returns settings. |
 
 ## Data schema
 
@@ -80,7 +83,8 @@ Existing `food-log.json` installations can be imported with `python3 migrate.py`
     "updated": "2026-08-11T08:00:00+00:00"
   },
   "settings": {
-    "timezone": "Europe/Vienna"
+    "timezone": "Europe/Vienna",
+    "language": "en"
   },
   "targets": {
     "kcal": 2200,
@@ -136,7 +140,15 @@ Existing `food-log.json` installations can be imported with `python3 migrate.py`
       ],
       "water": 1500,
       "note": "Training day",
-      "weight": 75.4
+      "weight": 75.4,
+      "symptoms": {
+        "pain": 7,
+        "fatigue": true,
+        "tiredness": false,
+        "nausea": false,
+        "light_sensitivity": false,
+        "dizziness": false
+      }
     }
   },
   "favorites": [],
@@ -168,7 +180,7 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Roadmap
 
 - Modular tracking architecture and optional modules.
-- Migraine/chronic-patient module: attacks, aura and symptoms, triggers, medication, energy/PEM, and clinician-friendly views.
+- Migraine/chronic-patient module: attacks, aura, triggers, medication, energy/PEM, and clinician-friendly views. A daily symptom and pain tracker is already available on chronic-illness profiles.
 - Correlation insights across nutrition, hydration, symptoms, and attacks.
 - Offline data entry and later synchronization; the installable offline shell is already available.
 - In-app photo-assisted meal logging.

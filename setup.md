@@ -30,7 +30,7 @@ Open <http://localhost:8123> and log in. The default username is `mario`; use th
 
 ### First-login onboarding
 
-After login, the onboarding wizard asks for age, sex, height, weight, activity level, goal, expected weight change per week, optional chronic-illness context, and protein grams per kilogram. The weekly-rate regulator uses 44 px −/+ buttons and a synchronized `0–1.5 kg/week` slider in `0.1` steps. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, and targets later under the Settings gear.
+After login, the onboarding wizard asks for age, sex, height, weight, activity level, goal, expected weight change per week, optional chronic-illness context, and protein grams per kilogram. The weekly-rate regulator uses 44 px −/+ buttons and a synchronized `0–1.5 kg/week` slider in `0.1` steps. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, language, and targets later under the Settings gear. On profiles with chronic illness enabled, the Diary additionally shows the meal timeline, daily note, and a migraine symptom card (0–10 pain regulator plus five daily symptom flags); on other profiles those cards are hidden.
 
 The calorie adjustment is `weight_change_per_week × 7700 / 7` kcal/day: subtract it for `lose`, add it for `gain`, and ignore it for `maintain`. The API accepts `0.0–3.0 kg/week`, defaults missing values to `0.0`, and keeps a 1200 kcal/day floor. The old fixed `−500`/`+300` adjustments are no longer used.
 
@@ -71,6 +71,40 @@ python3 server.py
 ```
 
 The default bind (`0.0.0.0`) is reachable from the LAN. Do not expose plain HTTP to the Internet.
+
+## Firewall
+
+Fuel listens on TCP port **8123** by default (`FUEL_PORT`/`--port`). To reach it from another device you must open that port in the host firewall:
+
+### ufw (Ubuntu, Debian)
+
+```bash
+sudo ufw allow 8123/tcp comment 'Fuel nutrition tracker'
+sudo ufw reload
+```
+
+### firewalld (Fedora, RHEL)
+
+```bash
+sudo firewall-cmd --permanent --add-port=8123/tcp
+sudo firewall-cmd --reload
+```
+
+### nftables
+
+```bash
+sudo nft add rule inet filter input tcp dport 8123 accept
+```
+
+### NixOS
+
+Add the port to the system firewall declaratively and rebuild:
+
+```nix
+networking.firewall.allowedTCPPorts = [ 8123 ];
+```
+
+For a reverse-proxy setup, open only the proxy's public port (for example `443/tcp` for TLS) and keep `FUEL_HOST=127.0.0.1` so Fuel itself stays unreachable from the network. If you change the port, open the new port instead and keep it consistent with `FUEL_PORT`/`--port`.
 
 ## Run as a service
 
@@ -229,7 +263,7 @@ python3 server.py --port 9000
 ### Cannot reach Fuel from another device
 
 - Keep `FUEL_HOST=0.0.0.0` for direct LAN access, or use the reverse proxy address.
-- Confirm both devices are on the same network and permit the chosen port through the firewall.
+- Confirm both devices are on the same network, then open the port in the host firewall (see [Firewall](#firewall)).
 - Use the server's LAN address, for example `http://192.168.1.20:8123`.
 
 ### Login does not stick

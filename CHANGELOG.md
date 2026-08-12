@@ -4,7 +4,7 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
-## [Unreleased] - 2026-08-11
+## [Unreleased] - 2026-08-12
 
 ### Added
 
@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Open Food Facts mapping for supported micronutrients.
 - Timezone-aware “today”, defaulting to `Europe/Vienna`.
 - Curated USDA-backed generic foods that remain searchable when Open Food Facts is unavailable.
+- Fully bilingual interface (English/German) with a persisted in-app language switch; Open Food Facts search and product lookup follow the selected language.
+- Hydration history tooltips showing the exact volume and share of the daily goal on hover, focus, or tap, plus a − glass decrement button.
+- Migraine symptom tracking on chronic-illness profiles: a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save, and JSON export support.
 
 ### Changed
 
@@ -34,12 +37,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Moved weight entry to Analysis directly above the 30-day weight trend.
 - Matched desktop and mobile navigation with exactly two tabs, Diary and Analysis; Settings is reached from the gear icon.
 - Opened the food portion picker in the detail drawer for a more focused logging flow.
+- Gated the meal timeline, daily note, and migraine-symptom cards to profiles with chronic illness enabled; other profiles get a leaner diary.
 
 ### Fixed
 
 - Show calorie overshoot as `+N kcal over` in a warning color instead of clamping the remaining readout to `0 kcal left`.
 - Added the missing delete control to each weight-log entry on Analysis.
 - Gave Analysis charts a responsive `clamp(240px, 32vw, 320px)` height and balanced aspect ratio instead of a squashed fixed layout.
+- Fixed compressed, unreadable charts on narrow screens by switching to `preserveAspectRatio="xMidYMid meet"` with responsive axis and target labels.
 
 ## [0.4.0] - 2026-08-11
 
