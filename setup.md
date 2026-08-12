@@ -185,6 +185,12 @@ Fuel includes a web app manifest, PNG icons, and a service worker. The shell cac
 
 Service workers require a secure context. Installation works on `https://` deployments and on `http://localhost`; plain HTTP on a LAN address remains fully usable as a website but normally cannot install or activate the offline shell. The manifest, service worker, icons, and vendored assets are intentionally served without authentication so browsers can install and update the shell before login.
 
+### Install Fuel as an app on your phone (Android)
+
+The install prompt requires Fuel to be served over HTTPS or from `http://localhost`. In Chrome on Android, open your Fuel HTTPS URL, open the browser menu, then choose **Add to Home screen** or **Install app**.
+
+A plain-HTTP LAN address remains fully usable in the browser, but Android cannot install it as an app. Phone installation therefore needs a TLS reverse proxy or tunnel (see [TLS / reverse proxy](#tls--reverse-proxy)) and the relevant port opened in the host firewall (see [Firewall](#firewall)).
+
 ## Data and backups
 
 Runtime state is outside the repository by default:

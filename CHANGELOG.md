@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Hardened the PWA manifest (id, description, display override, categories) for a smoother Android install prompt.
 - Replaced fixed calorie goal adjustments with `weight_change_per_week × 7700 / 7` kcal/day: a deficit for loss, a surplus for gain, no adjustment for maintenance, and the existing 1200 kcal/day floor.
 - Moved profile and nutrition-target forms into floating Settings panels (mobile bottom sheet, centered desktop modal) and stacked Settings in one full-width column.
 - Served the manifest, service worker, icons, and vendored static assets without authentication so the PWA shell can install and update before login.
