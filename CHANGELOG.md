@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - 2026-08-13
+
+### Added
+
+- "Remember me" checkbox on the login page: checked (default) keeps the 30-day persistent session cookie; unchecked issues a browser-session cookie that expires when the browser closes.
+
 ## [Unreleased] - 2026-08-12
 
 ### Added
