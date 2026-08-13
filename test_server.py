@@ -157,6 +157,26 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertEqual(body["error"], "invalid credentials")
 
+    def test_login_remember_option_controls_cookie_persistence(self):
+        credentials = {"username": "mario", "password": self.password}
+
+        status, headers, body = self.request("POST", "/api/login", credentials)
+        self.assertEqual((status, body), (200, {"ok": True}))
+        self.assertIn("Max-Age=2592000", headers["Set-Cookie"])
+
+        status, headers, body = self.request(
+            "POST", "/api/login", {**credentials, "remember": False}
+        )
+        self.assertEqual((status, body), (200, {"ok": True}))
+        self.assertNotIn("Max-Age", headers["Set-Cookie"])
+        cookie = headers["Set-Cookie"].split(";", 1)[0]
+
+        status, _, _ = self.request("GET", "/api/data", cookie=cookie)
+        self.assertEqual(status, 200)
+        status, headers, body = self.request("POST", "/api/logout", {}, cookie)
+        self.assertEqual((status, body), (200, {"ok": True}))
+        self.assertIn("Max-Age=0", headers["Set-Cookie"])
+
     def test_login_data_meal_and_logout_flow(self):
         cookie = self.login()
         status, _, data = self.request("GET", "/api/data", cookie=cookie)
