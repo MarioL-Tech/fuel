@@ -46,6 +46,12 @@ Open <http://localhost:8123> and complete onboarding to calculate your targets. 
 
 See **[SETUP.md](SETUP.md)** for configuration, service, TLS, backup, and troubleshooting instructions. The standard Python installation remains available on NixOS and other distributions.
 
+## Integration preferences
+
+Integration settings are preferences only: provider selection offers **none, OpenAI, Anthropic, Google, or other**, and the MCP access preference offers **disabled, read-only, or read-write**. These selections are inert: they do not configure provider authentication or tokens, make provider API calls, or enable an operational MCP connection or server. They do not provide access control or enforce read-only behavior.
+
+Fuel is unauthenticated, including on a LAN: anyone who can reach it can read and write sensitive data regardless of these preferences. Keep it on loopback or independently restrict access. Before any future integration becomes operational, plan and review authentication, authorization, data sharing, and safe read/write boundaries; do not treat these preferences as safeguards.
+
 ## Optional NixOS flake
 
 Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules.default`, and set `services.fuel.enable = true;` in your NixOS configuration. A complete example and options are in [SETUP.md](SETUP.md#optional-nixos-flake). The module is off by default, listens on loopback, and opens no firewall ports. Its package uses Fuel's locked nixpkgs input rather than requiring Python on the host.
@@ -62,7 +68,7 @@ JSON endpoints use `Content-Type: application/json`. The backend does not authen
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/product?code=…` | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
 | `POST` | `/api/profile` | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
-| `POST` | `/api/settings` | Send `{"timezone":"Europe/Vienna"}`, `{"language":"en"}`, or both; validates the IANA timezone and a `de`/`en` language whitelist, then returns settings. |
+| `POST` | `/api/settings` | Update any combination of `timezone`, `language`, `ai_provider`, and `mcp_access`. Values are validated; integration preferences are inert and do not enable AI or MCP. Returns settings. |
 
 ## Data schema
 
@@ -88,7 +94,9 @@ Existing `food-log.json` installations can be imported with `python3 migrate.py`
   },
   "settings": {
     "timezone": "Europe/Vienna",
-    "language": "en"
+    "language": "en",
+    "ai_provider": "none",
+    "mcp_access": "disabled"
   },
   "targets": {
     "kcal": 2200,

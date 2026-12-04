@@ -4,6 +4,13 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Integration preferences
+
+### Added
+
+- Provider preference choices: none, OpenAI, Anthropic, Google, and other; MCP access preference choices: disabled, read-only, and read-write. These are inert preferences only: no provider authentication, tokens, provider API calls, or operational MCP are provided, and the preferences do not enforce access control.
+- Fuel remains unauthenticated on a LAN: anyone who can reach it can read and write sensitive data. Restrict access independently and plan authentication, authorization, data exposure, and safe read/write boundaries before any future integration becomes operational.
+
 ## [Unreleased] - Version correction
 
 ### Changed
