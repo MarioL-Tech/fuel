@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""Fuel: authenticated, dependency-free nutrition tracker service."""
+"""Fuel: dependency-free nutrition tracker service."""
 
 from __future__ import annotations
 
 import argparse
-import base64
 import difflib
-import hashlib
-import hmac
 import json
 import os
 import re
-import secrets
 import sqlite3
 import threading
 import time
@@ -19,7 +15,6 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from http import HTTPStatus
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -29,13 +24,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import db
 from generic_foods import find_generic_foods
 
-SESSION_SECONDS = 30 * 24 * 60 * 60
-SESSION_COOKIE = "fuel_session"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_BODY = 1_000_000
 DEFAULT_DATA_DIR = Path(os.environ.get("FUEL_DATA_DIR", Path.home() / "fuel-data"))
 DEFAULT_DB_PATH = DEFAULT_DATA_DIR / "fuel.db"
-DEFAULT_AUTH_PATH = DEFAULT_DATA_DIR / "auth.json"
 DASHBOARD_PATH = Path(__file__).with_name("nutrition-overlay.html")
 STATIC_ROOT = Path(__file__).with_name("static").resolve()
 STATIC_TYPES = {
@@ -90,31 +82,9 @@ OFF_NUTRIENTS: dict[str, tuple[str, float]] = {
     "vitamin-b12_100g": ("vitamin_b12_ug", 1_000_000),
 }
 
-LOGIN_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1117"><title>Fuel — Login</title>
-<style>:root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--border:#2a3441;--text:#e6edf3;--muted:#8b98a5;--accent:#5b8cff;--error:#ff5f5f}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(700px 450px at 60% 0,rgba(91,140,255,.17),transparent 65%),var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif}.card{width:min(400px,100%);padding:30px;border:1px solid var(--border);border-radius:24px;background:linear-gradient(150deg,rgba(27,34,44,.96),rgba(20,25,33,.92));box-shadow:0 24px 70px rgba(0,0,0,.4)}.brand{font-size:28px;font-weight:800;letter-spacing:-.05em;margin-bottom:4px}.sub{color:var(--muted);font-size:13px;margin-bottom:24px}label{display:block;color:var(--muted);font-size:11px;font-weight:700;margin:14px 0 6px}input,button{width:100%;height:48px;border-radius:14px;font:inherit}input{border:1px solid var(--border);background:rgba(13,17,23,.72);color:var(--text);padding:0 14px}input:focus{outline:2px solid var(--accent);outline-offset:2px}.remember{display:flex;align-items:center;gap:9px;font-size:12px;margin:14px 0 0;cursor:pointer}.remember input{width:16px;height:16px;margin:0;padding:0;border-radius:4px;accent-color:var(--accent)}button{margin-top:20px;border:1px solid rgba(91,140,255,.4);background:rgba(91,140,255,.16);color:#b9ceff;font-weight:800;cursor:pointer}.error{min-height:20px;margin-top:12px;color:var(--error);font-size:12px}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}</style></head>
-<body><main class="card"><div class="brand">fuel</div><div class="sub">Sign in to open your nutrition dashboard.</div><form id="login"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required autofocus><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required><label class="remember"><input id="remember" name="remember" type="checkbox" checked>Remember me</label><button type="submit">Sign in</button><div class="error" id="error" role="alert"></div></form></main><script>document.getElementById('login').addEventListener('submit',async e=>{e.preventDefault();const error=document.getElementById('error');error.textContent='';const data=Object.fromEntries(new FormData(e.currentTarget));data.remember=document.getElementById('remember').checked;try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store'});if(!r.ok){const b=await r.json();throw new Error(b.error||'Login failed')}location.replace('/')}catch(x){error.textContent=x.message}});</script></body></html>"""
-
-
 @dataclass(frozen=True)
 class RuntimeConfig:
     db_path: Path
-    username: str
-    password_salt: bytes
-    password_hash: bytes
-    session_secret: bytes
-
-
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).decode().rstrip("=")
-
-
-def _unb64(value: str) -> bytes:
-    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-
-
-def hash_password(password: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
 
 
 def default_data() -> dict[str, Any]:
@@ -127,43 +97,6 @@ def default_data() -> dict[str, Any]:
         "favorites": [],
         "recent": [],
     }
-
-
-def atomic_json_write(path: Path, value: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
-    with tmp.open("w", encoding="utf-8") as handle:
-        json.dump(value, handle, indent=2, ensure_ascii=False)
-        handle.write("\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
-
-
-def initialize_files(db_path: Path, auth_path: Path, username: str, password: str) -> None:
-    db.initialize_database(db_path)
-    if not auth_path.exists():
-        salt = secrets.token_bytes(16)
-        auth = {
-            "username": username,
-            "password_salt": _b64(salt),
-            "password_hash": _b64(hash_password(password, salt)),
-            "session_secret": _b64(secrets.token_bytes(32)),
-        }
-        atomic_json_write(auth_path, auth)
-
-
-def load_runtime_config(db_path: Path, auth_path: Path) -> RuntimeConfig:
-    with auth_path.open(encoding="utf-8") as handle:
-        auth = json.load(handle)
-    username = os.environ.get("FUEL_USERNAME", auth["username"])
-    salt = _unb64(auth["password_salt"])
-    password_hash = _unb64(auth["password_hash"])
-    if password := os.environ.get("FUEL_PASSWORD"):
-        salt = secrets.token_bytes(16)
-        password_hash = hash_password(password, salt)
-    return RuntimeConfig(db_path, username, salt, password_hash, _unb64(auth["session_secret"]))
 
 
 def read_data(path: Path) -> dict[str, Any]:
@@ -398,29 +331,6 @@ def cached_off(kind: str, key: str, loader: Any) -> Any:
     return value
 
 
-def verify_password(config: RuntimeConfig, username: str, password: str) -> bool:
-    candidate = hash_password(password, config.password_salt)
-    return hmac.compare_digest(username, config.username) and hmac.compare_digest(candidate, config.password_hash)
-
-
-def make_session(config: RuntimeConfig) -> str:
-    payload = f"{config.username}|{int(time.time()) + SESSION_SECONDS}".encode()
-    signature = hmac.new(config.session_secret, payload, hashlib.sha256).digest()
-    return f"{_b64(payload)}.{_b64(signature)}"
-
-
-def valid_session(config: RuntimeConfig, token: str) -> bool:
-    try:
-        encoded_payload, encoded_signature = token.split(".", 1)
-        payload = _unb64(encoded_payload)
-        supplied = _unb64(encoded_signature)
-        expected = hmac.new(config.session_secret, payload, hashlib.sha256).digest()
-        username, expires = payload.decode().rsplit("|", 1)
-        return hmac.compare_digest(supplied, expected) and hmac.compare_digest(username, config.username) and int(expires) >= int(time.time())
-    except (ValueError, UnicodeDecodeError):
-        return False
-
-
 def validate_date(value: Any) -> str:
     if not isinstance(value, str) or not DATE_RE.fullmatch(value):
         raise ValueError("date must use YYYY-MM-DD")
@@ -449,14 +359,6 @@ class FuelHandler(BaseHTTPRequestHandler):
     def _path(self) -> str:
         return urlsplit(self.path).path
 
-    def _session_token(self) -> str:
-        cookie = SimpleCookie(self.headers.get("Cookie", ""))
-        morsel = cookie.get(SESSION_COOKIE)
-        return morsel.value if morsel else ""
-
-    def _authenticated(self) -> bool:
-        return valid_session(self.config, self._session_token())
-
     def _send(self, status: int, body: bytes, content_type: str, headers: dict[str, str] | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -475,12 +377,6 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def _error(self, status: int, message: str) -> None:
         self._json(status, {"error": message})
-
-    def _require_auth(self) -> bool:
-        if self._authenticated():
-            return True
-        self._error(HTTPStatus.UNAUTHORIZED, "authentication required")
-        return False
 
     def _read_json(self) -> Any:
         content_type = self.headers.get_content_type()
@@ -521,17 +417,7 @@ class FuelHandler(BaseHTTPRequestHandler):
         if path == "/sw.js":
             self._serve_static("sw.js")
             return
-        if path == "/login":
-            if self._authenticated():
-                self.send_response(HTTPStatus.SEE_OTHER)
-                self.send_header("Location", "/")
-                self.end_headers()
-            else:
-                self._send(HTTPStatus.OK, LOGIN_HTML.encode(), "text/html; charset=utf-8")
-            return
         if path == "/api/data":
-            if not self._require_auth():
-                return
             try:
                 with DATA_LOCK:
                     self._json(HTTPStatus.OK, read_data(self.config.db_path))
@@ -539,8 +425,6 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
             return
         if path == "/api/search":
-            if not self._require_auth():
-                return
             query = parse_qs(urlsplit(self.path).query).get("q", [""])[0].strip()
             if not query:
                 self._error(HTTPStatus.BAD_REQUEST, "q is required")
@@ -581,8 +465,6 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._error(HTTPStatus.BAD_GATEWAY, "food database unavailable, try again later")
             return
         if path == "/api/product":
-            if not self._require_auth():
-                return
             code = parse_qs(urlsplit(self.path).query).get("code", [""])[0].strip()
             if not code.isdigit():
                 self._error(HTTPStatus.BAD_REQUEST, "code must contain digits only")
@@ -610,12 +492,6 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._error(HTTPStatus.BAD_GATEWAY, "food database unavailable, try again later")
             return
         if path in ("/", "/nutrition-overlay.html"):
-            if not self._authenticated():
-                self.send_response(HTTPStatus.SEE_OTHER)
-                self.send_header("Location", "/login")
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                return
             try:
                 self._send(HTTPStatus.OK, DASHBOARD_PATH.read_bytes(), "text/html; charset=utf-8")
             except OSError:
@@ -629,41 +505,16 @@ class FuelHandler(BaseHTTPRequestHandler):
             payload = self._read_json()
             if not isinstance(payload, dict):
                 raise ValueError("JSON body must be an object")
-            if path == "/api/login":
-                username = payload.get("username", "")
-                password = payload.get("password", "")
-                if not isinstance(username, str) or not isinstance(password, str) or not verify_password(self.config, username, password):
-                    self._error(HTTPStatus.UNAUTHORIZED, "invalid credentials")
-                    return
-                cookie = f"{SESSION_COOKIE}={make_session(self.config)}; Path=/; HttpOnly; SameSite=Strict"
-                if payload.get("remember", True):
-                    cookie += f"; Max-Age={SESSION_SECONDS}"
-                self._json(HTTPStatus.OK, {"ok": True}, {"Set-Cookie": cookie})
-                return
-            if path == "/api/logout":
-                if not self._require_auth():
-                    return
-                cookie = f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
-                self._json(HTTPStatus.OK, {"ok": True}, {"Set-Cookie": cookie})
-                return
             if path == "/api/meals":
-                if not self._require_auth():
-                    return
                 self._update_meals(payload)
                 return
             if path == "/api/data":
-                if not self._require_auth():
-                    return
                 self._update_data(payload)
                 return
             if path == "/api/profile":
-                if not self._require_auth():
-                    return
                 self._update_profile(payload)
                 return
             if path == "/api/settings":
-                if not self._require_auth():
-                    return
                 self._update_settings(payload)
                 return
             self._error(HTTPStatus.NOT_FOUND, "not found")
@@ -846,23 +697,15 @@ def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPSer
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", default=os.environ.get("FUEL_HOST", "0.0.0.0"))
+    parser.add_argument("--host", default=os.environ.get("FUEL_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("FUEL_PORT", "8123")))
     parser.add_argument("--db", type=Path, default=Path(os.environ.get("FUEL_DB_FILE", DEFAULT_DB_PATH)))
-    parser.add_argument("--auth", type=Path, default=Path(os.environ.get("FUEL_AUTH_FILE", DEFAULT_AUTH_PATH)))
     args = parser.parse_args()
 
-    username = os.environ.get("FUEL_USERNAME", "mario")
-    password = os.environ.get("FUEL_PASSWORD")
-    if not args.auth.exists():
-        password = password or secrets.token_urlsafe(24)
-        initialize_files(args.db, args.auth, username, password)
-        if "FUEL_PASSWORD" not in os.environ:
-            print(f"Generated initial password for {username}: {password}", flush=True)
-    elif not args.db.exists():
+    if not args.db.exists():
         db.initialize_database(args.db)
 
-    config = load_runtime_config(args.db, args.auth)
+    config = RuntimeConfig(args.db)
     httpd = make_server(args.host, args.port, config)
     print(f"Fuel listening on http://{args.host}:{args.port} (database: {args.db})", flush=True)
     try:

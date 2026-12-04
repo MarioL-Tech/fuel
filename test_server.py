@@ -6,7 +6,6 @@ import tempfile
 import threading
 import unittest
 import urllib.error
-from http.cookies import SimpleCookie
 from pathlib import Path
 from unittest.mock import patch
 
@@ -104,11 +103,9 @@ class FuelServerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db_path = Path(self.tmp.name) / "fuel.db"
-        self.auth_path = Path(self.tmp.name) / "auth.json"
-        self.password = "test-password-with-enough-entropy"
-        server.initialize_files(self.db_path, self.auth_path, "mario", self.password)
+        db.initialize_database(self.db_path)
         server.OFF_CACHE.clear()
-        config = server.load_runtime_config(self.db_path, self.auth_path)
+        config = server.RuntimeConfig(self.db_path)
         self.httpd = server.make_server("127.0.0.1", 0, config)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
@@ -120,15 +117,13 @@ class FuelServerTests(unittest.TestCase):
         self.thread.join()
         self.tmp.cleanup()
 
-    def request(self, method, path, payload=None, cookie=None):
+    def request(self, method, path, payload=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
         headers = {}
         body = None
         if payload is not None:
             body = json.dumps(payload)
             headers["Content-Type"] = "application/json"
-        if cookie:
-            headers["Cookie"] = cookie
         conn.request(method, path, body=body, headers=headers)
         response = conn.getresponse()
         raw = response.read()
@@ -136,74 +131,25 @@ class FuelServerTests(unittest.TestCase):
         conn.close()
         return response.status, headers, json.loads(raw) if raw else None
 
-    def login(self):
-        status, headers, body = self.request(
-            "POST", "/api/login", {"username": "mario", "password": self.password}
-        )
-        self.assertEqual((status, body), (200, {"ok": True}))
-        cookie = SimpleCookie()
-        cookie.load(headers["Set-Cookie"])
-        return f"fuel_session={cookie['fuel_session'].value}"
-
-    def test_data_requires_authentication(self):
-        status, _, body = self.request("GET", "/api/data")
-        self.assertEqual(status, 401)
-        self.assertEqual(body["error"], "authentication required")
-
-    def test_wrong_password_is_rejected(self):
-        status, _, body = self.request(
-            "POST", "/api/login", {"username": "mario", "password": "wrong"}
-        )
-        self.assertEqual(status, 401)
-        self.assertEqual(body["error"], "invalid credentials")
-
-    def test_login_remember_option_controls_cookie_persistence(self):
-        credentials = {"username": "mario", "password": self.password}
-
-        status, headers, body = self.request("POST", "/api/login", credentials)
-        self.assertEqual((status, body), (200, {"ok": True}))
-        self.assertIn("Max-Age=2592000", headers["Set-Cookie"])
-
-        status, headers, body = self.request(
-            "POST", "/api/login", {**credentials, "remember": False}
-        )
-        self.assertEqual((status, body), (200, {"ok": True}))
-        self.assertNotIn("Max-Age", headers["Set-Cookie"])
-        cookie = headers["Set-Cookie"].split(";", 1)[0]
-
-        status, _, _ = self.request("GET", "/api/data", cookie=cookie)
-        self.assertEqual(status, 200)
-        status, headers, body = self.request("POST", "/api/logout", {}, cookie)
-        self.assertEqual((status, body), (200, {"ok": True}))
-        self.assertIn("Max-Age=0", headers["Set-Cookie"])
-
-    def test_login_data_meal_and_logout_flow(self):
-        cookie = self.login()
-        status, _, data = self.request("GET", "/api/data", cookie=cookie)
+    def test_unauthenticated_data_and_meal_flow(self):
+        status, _, data = self.request("GET", "/api/data")
         self.assertEqual(status, 200)
         self.assertEqual(data["days"], {})
-
         meal = {"name": "Test meal", "items": [{"name": "Food", "kcal": 10}]}
-        status, _, data = self.request(
-            "POST", "/api/meals", {"date": "2026-08-11", "meal": meal}, cookie
-        )
+        status, _, data = self.request("POST", "/api/meals", {"date": "2026-08-11", "meal": meal})
         self.assertEqual(status, 200)
-        self.assertEqual(data["days"]["2026-08-11"]["meals"][0]["name"], "Test meal")
-
-        status, _, data = self.request(
-            "POST", "/api/data", {"day": "2026-08-11", "set": {"water": 500, "note": "ok"}}, cookie
-        )
+        self.assertEqual(data["days"]["2026-08-11"]["meals"][0], meal)
+        status, _, data = self.request("POST", "/api/data", {"day": "2026-08-11", "set": {"water": 500}})
         self.assertEqual(status, 200)
         self.assertEqual(data["days"]["2026-08-11"]["water"], 500)
 
-        status, headers, body = self.request("POST", "/api/logout", {}, cookie)
-        self.assertEqual((status, body), (200, {"ok": True}))
-        expired = SimpleCookie()
-        expired.load(headers["Set-Cookie"])
-        self.assertEqual(expired["fuel_session"]["max-age"], "0")
+    def test_auth_routes_removed(self):
+        for path in ("/api/login", "/api/logout"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("POST", path, {})[0], 404)
+        self.assertEqual(self.request("GET", "/login")[0], 404)
 
     def test_symptoms_persist_and_roundtrip(self):
-        cookie = self.login()
         symptoms = {
             "pain": 6.5, "fatigue": True, "tiredness": False,
             "nausea": True, "light_sensitivity": False, "dizziness": True,
@@ -211,22 +157,21 @@ class FuelServerTests(unittest.TestCase):
 
         status, _, body = self.request(
             "POST", "/api/data",
-            {"day": "2026-08-12", "set": {"symptoms": symptoms}}, cookie,
+            {"day": "2026-08-12", "set": {"symptoms": symptoms}},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["days"]["2026-08-12"]["symptoms"], symptoms)
 
-        status, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        status, _, stored = self.request("GET", "/api/data")
         self.assertEqual(status, 200)
         self.assertEqual(stored["days"]["2026-08-12"]["symptoms"], symptoms)
 
     def test_symptoms_reject_pain_outside_range(self):
-        cookie = self.login()
         for pain in (-1, 11):
             with self.subTest(pain=pain):
                 status, _, body = self.request(
                     "POST", "/api/data",
-                    {"day": "2026-08-12", "set": {"symptoms": {"pain": pain}}}, cookie,
+                    {"day": "2026-08-12", "set": {"symptoms": {"pain": pain}}},
                 )
                 self.assertEqual(status, 400)
                 self.assertEqual(body["error"], "pain must be between 0 and 10")
@@ -234,7 +179,7 @@ class FuelServerTests(unittest.TestCase):
     def test_symptoms_reject_unknown_key(self):
         status, _, body = self.request(
             "POST", "/api/data",
-            {"day": "2026-08-12", "set": {"symptoms": {"aura": True}}}, self.login(),
+            {"day": "2026-08-12", "set": {"symptoms": {"aura": True}}},
         )
         self.assertEqual(status, 400)
         self.assertEqual(body["error"], "unknown symptom aura")
@@ -242,26 +187,25 @@ class FuelServerTests(unittest.TestCase):
     def test_symptoms_reject_non_dict(self):
         status, _, body = self.request(
             "POST", "/api/data",
-            {"day": "2026-08-12", "set": {"symptoms": "painful"}}, self.login(),
+            {"day": "2026-08-12", "set": {"symptoms": "painful"}},
         )
         self.assertEqual(status, 400)
         self.assertEqual(body["error"], "symptoms must be an object")
 
     def test_symptoms_null_pain_removes_entry_and_old_days_may_omit_symptoms(self):
-        cookie = self.login()
         self.request(
             "POST", "/api/data",
-            {"day": "2026-08-12", "set": {"symptoms": {"pain": 7, "fatigue": True}}}, cookie,
+            {"day": "2026-08-12", "set": {"symptoms": {"pain": 7, "fatigue": True}}},
         )
         status, _, body = self.request(
             "POST", "/api/data",
-            {"day": "2026-08-12", "set": {"symptoms": {"pain": None, "fatigue": True}}}, cookie,
+            {"day": "2026-08-12", "set": {"symptoms": {"pain": None, "fatigue": True}}},
         )
         self.assertEqual(status, 200)
         self.assertEqual(body["days"]["2026-08-12"]["symptoms"], {"fatigue": True})
 
-        self.request("POST", "/api/data", {"day": "2026-08-11", "set": {"note": "old"}}, cookie)
-        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        self.request("POST", "/api/data", {"day": "2026-08-11", "set": {"note": "old"}})
+        _, _, stored = self.request("GET", "/api/data")
         self.assertNotIn("symptoms", stored["days"]["2026-08-11"])
 
     def test_old_schema_gets_v2_defaults_without_enabling_calculator(self):
@@ -269,7 +213,7 @@ class FuelServerTests(unittest.TestCase):
             "updated": "2026-01-01", "targets": {"kcal": 1900, "water": 2100}, "days": {},
         })
 
-        status, _, data = self.request("GET", "/api/data", cookie=self.login())
+        status, _, data = self.request("GET", "/api/data")
 
         self.assertEqual(status, 200)
         self.assertEqual(data["profile"], {})
@@ -279,14 +223,13 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(data["targets"]["fiber"], 30)
 
     def test_profile_uses_explicit_weight_and_persists_calculated_targets(self):
-        cookie = self.login()
         profile = {
             "age": 30, "sex": "male", "height_cm": 180, "activity": 1.55,
             "goal": "maintain", "chronic_illness": False, "chronic_illness_note": "",
         }
 
         status, _, body = self.request(
-            "POST", "/api/profile", {**profile, "weight_kg": 80}, cookie)
+            "POST", "/api/profile", {**profile, "weight_kg": 80})
 
         self.assertEqual(status, 200)
         self.assertEqual(body["targets"]["kcal"], 2759)
@@ -295,22 +238,21 @@ class FuelServerTests(unittest.TestCase):
         self.assertNotIn("weight_kg", body["profile"])
         self.assertIn("created", body["profile"])
         self.assertIn("updated", body["profile"])
-        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        _, _, stored = self.request("GET", "/api/data")
         self.assertEqual(stored["profile"], body["profile"])
         self.assertEqual(stored["targets"], body["targets"])
 
     def test_profile_persists_weight_change_rate_and_recalculates_targets(self):
-        cookie = self.login()
 
         status, _, body = self.request("POST", "/api/profile", {
             "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
             "goal": "lose", "weight_change_per_week": 0.5, "weight_kg": 80,
-        }, cookie)
+        })
 
         self.assertEqual(status, 200)
         self.assertEqual(body["profile"]["weight_change_per_week"], 0.5)
         self.assertEqual(body["targets"]["kcal"], 2240)
-        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        _, _, stored = self.request("GET", "/api/data")
         self.assertEqual(stored["profile"]["weight_change_per_week"], 0.5)
         self.assertEqual(stored["targets"]["kcal"], 2240)
 
@@ -318,25 +260,24 @@ class FuelServerTests(unittest.TestCase):
         status, _, body = self.request("POST", "/api/profile", {
             "age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
             "goal": "lose", "weight_change_per_week": 3.1, "weight_kg": 80,
-        }, self.login())
+        })
 
         self.assertEqual(status, 400)
         self.assertIn("weight_change_per_week", body["error"])
 
     def test_partial_profile_update_uses_latest_weight_from_days(self):
-        cookie = self.login()
         self.request("POST", "/api/data", {
             "day": "2026-08-09", "set": {"weight": 75},
-        }, cookie)
+        })
         self.request("POST", "/api/profile", {
             "age": 30, "sex": "male", "height_cm": 180, "activity": 1.55,
             "goal": "maintain", "weight_kg": 80,
-        }, cookie)
+        })
         self.request("POST", "/api/data", {
             "day": "2026-08-10", "set": {"weight": 78},
-        }, cookie)
+        })
 
-        status, _, body = self.request("POST", "/api/profile", {"goal": "gain"}, cookie)
+        status, _, body = self.request("POST", "/api/profile", {"goal": "gain"})
 
         self.assertEqual(status, 200)
         self.assertEqual(body["profile"]["goal"], "gain")
@@ -347,22 +288,21 @@ class FuelServerTests(unittest.TestCase):
         status, _, body = self.request("POST", "/api/profile", {
             "age": 30, "sex": "male", "height_cm": 180,
             "activity": 1.55, "goal": "maintain",
-        }, self.login())
+        })
 
         self.assertEqual(status, 400)
         self.assertIn("weight is required", body["error"])
 
     def test_weight_update_recalculates_targets_from_newest_day(self):
-        cookie = self.login()
         self.request("POST", "/api/profile", {
             "age": 26, "sex": "male", "height_cm": 180,
             "activity": 1.55, "goal": "lose", "weight_change_per_week": 0.5,
             "weight_kg": 80,
-        }, cookie)
+        })
 
         status, _, body = self.request("POST", "/api/data", {
             "day": "2026-08-11", "set": {"weight": 70},
-        }, cookie)
+        })
 
         self.assertEqual(status, 200)
         self.assertTrue(body["recalculated"])
@@ -372,52 +312,40 @@ class FuelServerTests(unittest.TestCase):
         self.assertNotIn("recalculated", persisted)
 
     def test_settings_timezone_persists(self):
-        cookie = self.login()
         status, _, body = self.request(
-            "POST", "/api/settings", {"timezone": "America/New_York"}, cookie)
+            "POST", "/api/settings", {"timezone": "America/New_York"})
         self.assertEqual((status, body), (200, {
             "timezone": "America/New_York", "language": "en",
         }))
-        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        _, _, stored = self.request("GET", "/api/data")
         self.assertEqual(stored["settings"], body)
 
     def test_settings_language_persists(self):
-        cookie = self.login()
         status, _, body = self.request(
-            "POST", "/api/settings", {"language": "de"}, cookie)
+            "POST", "/api/settings", {"language": "de"})
 
         self.assertEqual(status, 200)
         self.assertEqual(body["language"], "de")
-        _, _, stored = self.request("GET", "/api/data", cookie=cookie)
+        _, _, stored = self.request("GET", "/api/data")
         self.assertEqual(stored["settings"]["language"], "de")
 
     def test_settings_language_rejects_values_outside_whitelist(self):
         status, _, body = self.request(
-            "POST", "/api/settings", {"language": "fr"}, self.login())
+            "POST", "/api/settings", {"language": "fr"})
 
         self.assertEqual(status, 400)
         self.assertIn("language", body["error"])
 
-    def test_dashboard_redirects_to_login_without_session(self):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port)
-        conn.request("GET", "/")
-        response = conn.getresponse()
-        response.read()
-        self.assertEqual(response.status, 303)
-        self.assertEqual(response.getheader("Location"), "/login")
-        conn.close()
-
-    def test_dashboard_uses_only_authenticated_server_data(self):
-        html = server.DASHBOARD_PATH.read_text(encoding="utf-8")
-        self.assertIn("fetch('/api/data'", html)
-        self.assertIn("/api/logout", html)
-        self.assertNotIn("localStorage", html)
-        self.assertNotIn("food-log.json", html)
-
-    def test_search_requires_authentication(self):
-        status, _, body = self.request("GET", "/api/search?q=skyr")
-        self.assertEqual(status, 401)
-        self.assertEqual(body["error"], "authentication required")
+    def test_dashboard_accessible_without_credentials(self):
+        for path in ("/", "/nutrition-overlay.html"):
+            with self.subTest(path=path):
+                conn = http.client.HTTPConnection("127.0.0.1", self.port)
+                conn.request("GET", path)
+                response = conn.getresponse()
+                html = response.read().decode()
+                self.assertEqual(response.status, 200)
+                self.assertIn("fetch('/api/data'", html)
+                conn.close()
 
     def test_search_normalizes_open_food_facts_results(self):
         payload = {"products": [{
@@ -427,7 +355,7 @@ class FuelServerTests(unittest.TestCase):
                             "carbohydrates_100g": 4.1, "fat_100g": None},
         }]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=brandedfixture", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=brandedfixture")
         self.assertEqual(status, 200)
         self.assertEqual(body, [{
             "name": "Plain Skyr", "brand": "Dairy Co", "code": "1234",
@@ -446,7 +374,7 @@ class FuelServerTests(unittest.TestCase):
             },
         }]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=banana")
 
         self.assertEqual(status, 200)
         self.assertEqual(body[0]["code"], "banana")
@@ -469,7 +397,7 @@ class FuelServerTests(unittest.TestCase):
             },
         }}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/product?code=12345", cookie=self.login())
+            status, _, body = self.request("GET", "/api/product?code=12345")
 
         self.assertEqual(status, 200)
         self.assertEqual(body["per100"]["sodium_mg"], 230.0)
@@ -483,14 +411,14 @@ class FuelServerTests(unittest.TestCase):
 
     def test_search_error_object_gracefully_returns_generic_results(self):
         with patch("server.fetch_off", return_value={"error": "search failed"}):
-            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=banana")
         self.assertEqual(status, 200)
         self.assertEqual(body[0]["name"], "Banana")
 
     def test_search_uses_filtering_cgi_endpoint_not_v2(self):
         # /api/v2/search ignores search_terms (unfiltered listing, observed 2026-08-11).
         with patch("server.fetch_off", return_value={"products": []}) as fetch:
-            status, _, _ = self.request("GET", "/api/search?q=banana", cookie=self.login())
+            status, _, _ = self.request("GET", "/api/search?q=banana")
         self.assertEqual(status, 200)
         path, params = fetch.call_args.args
         self.assertEqual(path, "/cgi/search.pl")
@@ -501,25 +429,23 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(params["lc"], "en")
 
     def test_off_search_and_product_urls_use_app_language(self):
-        cookie = self.login()
-        self.request("POST", "/api/settings", {"language": "de"}, cookie)
+        self.request("POST", "/api/settings", {"language": "de"})
         with patch("server.fetch_off", return_value={"products": []}) as fetch:
-            status, _, _ = self.request("GET", "/api/search?q=locale-fixture", cookie=cookie)
+            status, _, _ = self.request("GET", "/api/search?q=locale-fixture")
         self.assertEqual(status, 200)
         self.assertEqual(fetch.call_args.args[1]["lc"], "de")
 
-        self.request("POST", "/api/settings", {"language": "en"}, cookie)
+        self.request("POST", "/api/settings", {"language": "en"})
         product = {"status": 1, "product": {
             "product_name": "Fixture", "code": "123456",
             "nutriments": {"energy-kcal_100g": 1},
         }}
         with patch("server.fetch_off", return_value=product) as fetch:
-            status, _, _ = self.request("GET", "/api/product?code=123456", cookie=cookie)
+            status, _, _ = self.request("GET", "/api/product?code=123456")
         self.assertEqual(status, 200)
         self.assertEqual(fetch.call_args.args[1]["lc"], "en")
 
     def test_search_cache_is_isolated_by_app_language(self):
-        cookie = self.login()
 
         def localized_payload(_path, params):
             return {"products": [{
@@ -528,20 +454,19 @@ class FuelServerTests(unittest.TestCase):
             }]}
 
         with patch("server.fetch_off", side_effect=localized_payload) as fetch:
-            self.request("POST", "/api/settings", {"language": "de"}, cookie)
-            _, _, german = self.request("GET", "/api/search?q=cache-locale-fixture", cookie=cookie)
-            self.request("POST", "/api/settings", {"language": "en"}, cookie)
-            _, _, english = self.request("GET", "/api/search?q=cache-locale-fixture", cookie=cookie)
+            self.request("POST", "/api/settings", {"language": "de"})
+            _, _, german = self.request("GET", "/api/search?q=cache-locale-fixture")
+            self.request("POST", "/api/settings", {"language": "en"})
+            _, _, english = self.request("GET", "/api/search?q=cache-locale-fixture")
 
         self.assertEqual(german[0]["name"], "Result de")
         self.assertEqual(english[0]["name"], "Result en")
         self.assertEqual(fetch.call_count, 2)
 
     def test_unknown_product_returns_404_without_caching_failure(self):
-        cookie = self.login()
         with patch("server.fetch_off", return_value={"status": 0}) as fetch:
-            status, _, body = self.request("GET", "/api/product?code=999", cookie=cookie)
-            second_status, _, _ = self.request("GET", "/api/product?code=999", cookie=cookie)
+            status, _, body = self.request("GET", "/api/product?code=999")
+            second_status, _, _ = self.request("GET", "/api/product?code=999")
         self.assertEqual(status, 404)
         self.assertEqual(second_status, 404)
         self.assertEqual(body["error"], "product not found")
@@ -549,35 +474,33 @@ class FuelServerTests(unittest.TestCase):
 
     def test_off_failure_gracefully_returns_generic_results(self):
         with patch("server.fetch_off", side_effect=server.OffUnavailable("down")):
-            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=banana")
         self.assertEqual(status, 200)
         self.assertEqual(body[0]["name"], "Banana")
 
     def test_recent_items_are_deduplicated_capped_and_newest_first(self):
-        cookie = self.login()
         for index in range(10):
             item = {"name": f"Food {index}", "code": str(index), "qty": "100 g",
                     "kcal": index, "protein": index, "carbs": index, "fat": index}
             status, _, data = self.request(
                 "POST", "/api/meals",
-                {"date": "2026-08-11", "meal": {"name": item["name"], "items": [item]}}, cookie)
+                {"date": "2026-08-11", "meal": {"name": item["name"], "items": [item]}})
             self.assertEqual(status, 200)
         duplicate = {"name": "Food 5", "code": "5", "qty": "50 g", "kcal": 2.5,
                      "protein": 2.5, "carbs": 2.5, "fat": 2.5, "serving": 50}
         _, _, data = self.request(
             "POST", "/api/meals",
-            {"date": "2026-08-11", "meal": {"name": "Food 5", "items": [duplicate]}}, cookie)
+            {"date": "2026-08-11", "meal": {"name": "Food 5", "items": [duplicate]}})
         self.assertEqual(len(data["recent"]), 8)
         self.assertEqual([item["name"] for item in data["recent"][:3]], ["Food 5", "Food 9", "Food 8"])
         self.assertEqual(data["recent"][0]["qty"], "50 g")
 
     def test_override_flag_round_trips_in_meal_and_recent_item(self):
-        cookie = self.login()
         item = {"name": "Adjusted food", "qty": "80 g", "kcal": 100, "protein": 20,
                 "carbs": 4, "fat": 2, "override": True}
         status, _, data = self.request(
             "POST", "/api/meals",
-            {"date": "2026-08-11", "meal": {"name": "Adjusted food", "items": [item]}}, cookie)
+            {"date": "2026-08-11", "meal": {"name": "Adjusted food", "items": [item]}})
         self.assertEqual(status, 200)
         self.assertTrue(data["days"]["2026-08-11"]["meals"][0]["items"][0]["override"])
         self.assertTrue(data["recent"][0]["override"])
@@ -587,11 +510,9 @@ class GenericFoodSearchTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db_path = Path(self.tmp.name) / "fuel.db"
-        self.auth_path = Path(self.tmp.name) / "auth.json"
-        self.password = "test-password-with-enough-entropy"
-        server.initialize_files(self.db_path, self.auth_path, "mario", self.password)
+        db.initialize_database(self.db_path)
         server.OFF_CACHE.clear()
-        config = server.load_runtime_config(self.db_path, self.auth_path)
+        config = server.RuntimeConfig(self.db_path)
         self.httpd = server.make_server("127.0.0.1", 0, config)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
@@ -603,30 +524,19 @@ class GenericFoodSearchTests(unittest.TestCase):
         self.thread.join()
         self.tmp.cleanup()
 
-    def request(self, method, path, payload=None, cookie=None):
+    def request(self, method, path, payload=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
         headers = {}
         body = None
         if payload is not None:
             body = json.dumps(payload)
             headers["Content-Type"] = "application/json"
-        if cookie:
-            headers["Cookie"] = cookie
         conn.request(method, path, body=body, headers=headers)
         response = conn.getresponse()
         raw = response.read()
         headers = dict(response.getheaders())
         conn.close()
         return response.status, headers, json.loads(raw) if raw else None
-
-    def login(self):
-        status, headers, body = self.request(
-            "POST", "/api/login", {"username": "mario", "password": self.password}
-        )
-        self.assertEqual((status, body), (200, {"ok": True}))
-        cookie = SimpleCookie()
-        cookie.load(headers["Set-Cookie"])
-        return f"fuel_session={cookie['fuel_session'].value}"
 
     @staticmethod
     def product(name, code, brand=None):
@@ -650,7 +560,7 @@ class GenericFoodSearchTests(unittest.TestCase):
             self.product("Banana chips", "222", "Crunch Co"),
         ]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=banana")
         self.assertEqual(status, 200)
         self.assertEqual(body[0]["name"], "Banana")
         self.assertEqual(body[0]["code"], "")
@@ -664,7 +574,7 @@ class GenericFoodSearchTests(unittest.TestCase):
             self.product("Apfelmus", "a1", "Obstland"),
         ]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=apfel", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=apfel")
         self.assertEqual(status, 200)
         self.assertEqual(body[0]["name"], "Apple")
 
@@ -673,7 +583,7 @@ class GenericFoodSearchTests(unittest.TestCase):
             self.product("Soja Milch", "m1", "Alpro"),
         ]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=milch", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=milch")
         self.assertEqual(status, 200)
         self.assertTrue(body[0]["name"].startswith("Milk"))
 
@@ -682,7 +592,7 @@ class GenericFoodSearchTests(unittest.TestCase):
             self.product("Chicken slices", "c1", "Branded Foods"),
         ]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=chicken", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=chicken")
         self.assertEqual(status, 200)
         self.assertEqual(body[0]["name"], "Chicken breast (cooked)")
         self.assertEqual(body[0]["code"], "")
@@ -692,14 +602,14 @@ class GenericFoodSearchTests(unittest.TestCase):
             self.product("Erdbeerjoghurt", "e1", "Branded Foods"),
         ]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=erdbeeren", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=erdbeeren")
         self.assertEqual(status, 200)
         self.assertEqual(body[0]["name"], "Strawberries")
 
     def test_no_curated_match_returns_only_off_results(self):
         payload = {"products": [self.product("Kaugummi Extra", "111", "Extra")]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=kaugummi", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=kaugummi")
         self.assertEqual(status, 200)
         self.assertEqual([item["code"] for item in body], ["111"])
 
@@ -709,7 +619,7 @@ class GenericFoodSearchTests(unittest.TestCase):
             self.product("Banana duplicate", "dup", "Brand"),
         ]}
         with patch("server.fetch_off", return_value=payload):
-            status, _, body = self.request("GET", "/api/search?q=banana", cookie=self.login())
+            status, _, body = self.request("GET", "/api/search?q=banana")
         self.assertEqual(status, 200)
         self.assertEqual([item["code"] for item in body], ["dup"])
 
@@ -773,6 +683,23 @@ class FetchOffRetryTests(unittest.TestCase):
 
 
 class SQLiteStorageTests(unittest.TestCase):
+    def test_main_defaults_to_loopback_and_preserves_existing_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fuel.db"
+            auth = Path(directory) / "auth.json"
+            db.initialize_database(path)
+            data = db.read_data(path)
+            data["updated"] = "preserved"
+            db.write_data(path, data)
+            auth.write_text('legacy auth data', encoding="utf-8")
+            with patch.dict(os.environ, {}, clear=True), \
+                    patch("sys.argv", ["server.py", "--db", str(path)]), \
+                    patch("server.make_server") as make_server:
+                server.main()
+            self.assertEqual(make_server.call_args.args, ("127.0.0.1", 8123, server.RuntimeConfig(path)))
+            self.assertEqual(db.read_data(path)["updated"], "preserved")
+            self.assertEqual(auth.read_text(encoding="utf-8"), 'legacy auth data')
+
     def test_fresh_database_initializes_without_personal_seed_data(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fuel.db"
@@ -827,24 +754,14 @@ class SQLiteStorageTests(unittest.TestCase):
             directory = Path(directory)
             json_path = directory / "food-log.json"
             db_path = directory / "fuel.db"
-            auth_path = directory / "auth.json"
-            password = "migration-api-test-password"
             json_path.write_text(json.dumps(fixture), encoding="utf-8")
             migrate.migrate(json_path, db_path)
-            server.initialize_files(db_path, auth_path, "mario", password)
-            httpd = server.make_server("127.0.0.1", 0, server.load_runtime_config(db_path, auth_path))
+            httpd = server.make_server("127.0.0.1", 0, server.RuntimeConfig(db_path))
             thread = threading.Thread(target=httpd.serve_forever, daemon=True)
             thread.start()
             try:
                 conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1])
-                conn.request("POST", "/api/login", json.dumps({"username": "mario", "password": password}),
-                             {"Content-Type": "application/json"})
-                response = conn.getresponse()
-                response.read()
-                cookie = response.getheader("Set-Cookie").split(";", 1)[0]
-                conn.close()
-                conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1])
-                conn.request("GET", "/api/data", headers={"Cookie": cookie})
+                conn.request("GET", "/api/data")
                 response = conn.getresponse()
                 body = json.loads(response.read())
                 conn.close()

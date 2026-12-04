@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Login removal (in progress)
+
+### Changed
+
+- Removed login and made loopback the default bind. Anyone who can access Fuel can read and write sensitive data; restrict remote access to a private network or access-control proxy. TLS alone is not access control. Never deploy without the user's explicit authorization.
+
 ## [Unreleased] - 2026-08-13
 
 ### Added

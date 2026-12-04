@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuel-v1';
+const CACHE_NAME = 'fuel-v2';
 const APP_SHELL = [
   '/nutrition-overlay.html',
   '/manifest.webmanifest',
@@ -29,9 +29,9 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/login') return;
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
 
-  if (request.mode === 'navigate') {
+  if (request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/nutrition-overlay.html')) {
     event.respondWith(
       fetch(request).then(response => {
         if (response.ok && !response.redirected) {
