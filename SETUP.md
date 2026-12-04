@@ -20,17 +20,13 @@ cd fuel
 python3 server.py
 ```
 
-On first start Fuel:
+On first start Fuel creates the data directory (`~/fuel-data/` by default) and `fuel.db` (SQLite). Open <http://localhost:8123>.
 
-1. Creates the data directory (`~/fuel-data/` by default).
-2. Creates `fuel.db` (SQLite) and `auth.json`.
-3. Generates a strong random password and prints it **once** to the terminal. Only its scrypt hash is stored.
+**Security warning:** Fuel has no built-in login. Anyone who can access Fuel can read and write all sensitive data. Use the loopback default; restrict remote access to a private network or an access-control proxy. TLS alone is not access control. Never deploy without the user's explicit authorization.
 
-Open <http://localhost:8123> and log in. The default username is `mario`; use the generated password. If `FUEL_USERNAME` or `FUEL_PASSWORD` was set before the first run, use those credentials instead.
+### Onboarding
 
-### First-login onboarding
-
-After login, the onboarding wizard asks for age, sex, height, weight, activity level, goal, expected weight change per week, optional chronic-illness context, and protein grams per kilogram. The weekly-rate regulator uses 44 px −/+ buttons and a synchronized `0–1.5 kg/week` slider in `0.1` steps. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, language, and targets later under the Settings gear. On profiles with chronic illness enabled, the Diary additionally shows the meal timeline, daily note, and a migraine symptom card (0–10 pain regulator plus five daily symptom flags); on other profiles those cards are hidden.
+The onboarding wizard asks for age, sex, height, weight, activity level, goal, expected weight change per week, optional chronic-illness context, and protein grams per kilogram. The weekly-rate regulator uses 44 px −/+ buttons and a synchronized `0–1.5 kg/week` slider in `0.1` steps. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, language, and targets later under the Settings gear. On profiles with chronic illness enabled, the Diary additionally shows the meal timeline, daily note, and a migraine symptom card (0–10 pain regulator plus five daily symptom flags); on other profiles those cards are hidden.
 
 The calorie adjustment is `weight_change_per_week × 7700 / 7` kcal/day: subtract it for `lose`, add it for `gain`, and ignore it for `maintain`. The API accepts `0.0–3.0 kg/week`, defaults missing values to `0.0`, and keeps a 1200 kcal/day floor. The old fixed `−500`/`+300` adjustments are no longer used.
 
@@ -40,13 +36,10 @@ Environment variables and CLI flags are read at startup:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `FUEL_USERNAME` | `mario` | Login username. On an existing auth file, this overrides the stored username for the process. |
-| `FUEL_PASSWORD` | generated on first run | Password override. It is hashed into a newly created auth file; with an existing auth file, it applies only to the current process and is not persisted. |
-| `FUEL_DATA_DIR` | `~/fuel-data` | Base directory used by the default data and auth paths. |
+| `FUEL_DATA_DIR` | `~/fuel-data` | Base directory used by the default data paths. |
 | `FUEL_DB_FILE` | `$FUEL_DATA_DIR/fuel.db` | SQLite database-path override. |
 | `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Legacy JSON input used by `migrate.py`; the server does not read it. |
-| `FUEL_AUTH_FILE` | `$FUEL_DATA_DIR/auth.json` | Individual auth-file override. |
-| `FUEL_HOST` | `0.0.0.0` | Bind address. |
+| `FUEL_HOST` | `127.0.0.1` | Bind address (loopback by default). |
 | `FUEL_PORT` | `8123` | TCP port. |
 
 Exact CLI flags:
@@ -56,13 +49,10 @@ Exact CLI flags:
 | `--host HOST` | `FUEL_HOST` |
 | `--port PORT` | `FUEL_PORT` |
 | `--db PATH` | `FUEL_DB_FILE` |
-| `--auth PATH` | `FUEL_AUTH_FILE` |
 
-CLI values override their environment-backed defaults. `FUEL_DATA_DIR` only establishes default paths; explicit `FUEL_DB_FILE`/`FUEL_AUTH_FILE` or `--db`/`--auth` take precedence. `migrate.py` separately accepts `--data`, `--db`, and `--force`.
+CLI values override their environment-backed defaults. `FUEL_DATA_DIR` only establishes default paths; explicit `FUEL_DB_FILE` or `--db` takes precedence. `migrate.py` separately accepts `--data`, `--db`, and `--force`.
 
 ```bash
-FUEL_USERNAME=alice \
-FUEL_PASSWORD='use-a-long-random-password' \
 FUEL_DATA_DIR=/srv/fuel-data \
 FUEL_DB_FILE=/srv/fuel-data/fuel.db \
 FUEL_HOST=127.0.0.1 \
@@ -70,11 +60,11 @@ FUEL_PORT=8123 \
 python3 server.py
 ```
 
-The default bind (`0.0.0.0`) is reachable from the LAN. Do not expose plain HTTP to the Internet.
+Keep the loopback bind unless remote access is deliberately protected. Binding to `0.0.0.0` exposes Fuel on all interfaces; a firewall alone is not a substitute for appropriate access restrictions.
 
 ## Firewall
 
-Fuel listens on TCP port **8123** by default (`FUEL_PORT`/`--port`). To reach it from another device you must open that port in the host firewall:
+Fuel listens on TCP port **8123** by default (`FUEL_PORT`/`--port`). Loopback does not need a firewall opening. For remote access, prefer a protected proxy and restrict its firewall rules to authorized clients. The following broad port-opening examples do not provide access control and must only be used on an appropriately restricted private network:
 
 ### ufw (Ubuntu, Debian)
 
@@ -104,7 +94,7 @@ Add the port to the system firewall declaratively and rebuild:
 networking.firewall.allowedTCPPorts = [ 8123 ];
 ```
 
-For a reverse-proxy setup, open only the proxy's public port (for example `443/tcp` for TLS) and keep `FUEL_HOST=127.0.0.1` so Fuel itself stays unreachable from the network. If you change the port, open the new port instead and keep it consistent with `FUEL_PORT`/`--port`.
+For a reverse-proxy setup, keep `FUEL_HOST=127.0.0.1` and expose only the proxy port to authorized clients. Configure access control at the proxy or restrict access to a private network; TLS alone is insufficient.
 
 ## Run as a service
 
@@ -143,12 +133,12 @@ WantedBy=multi-user.target
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now fuel
-sudo journalctl -u fuel -f   # the first-run password appears here once
+sudo journalctl -u fuel -f
 ```
 
 ## TLS / reverse proxy
 
-Bind Fuel to `127.0.0.1` and terminate TLS at a reverse proxy when it is accessible beyond a trusted LAN.
+Bind Fuel to `127.0.0.1`. For remote access, use a private network or configure an access-control proxy, and use TLS to protect traffic. TLS alone does not authenticate or authorize users. The examples below only terminate TLS and proxy traffic; they do **not** configure access control and must not be exposed without additional restrictions.
 
 ### Caddy
 
@@ -181,15 +171,15 @@ Fuel does not issue TLS certificates itself. Configure certificate renewal in Ca
 
 ### Install as a PWA
 
-Fuel includes a web app manifest, PNG icons, and a service worker. The shell caches the frontend and locally vendored htmx 2.0.4 and Alpine.js 3.14.9; it uses network-first navigation with a cached-shell fallback. API responses, login, and writes are not cached, so offline tracking is not yet available.
+Fuel includes a web app manifest, PNG icons, and a service worker. The shell caches the frontend and locally vendored htmx 2.0.4 and Alpine.js 3.14.9; it uses network-first navigation with a cached-shell fallback. API responses and writes are not cached, so offline tracking is not yet available.
 
-Service workers require a secure context. Installation works on `https://` deployments and on `http://localhost`; plain HTTP on a LAN address remains fully usable as a website but normally cannot install or activate the offline shell. The manifest, service worker, icons, and vendored assets are intentionally served without authentication so browsers can install and update the shell before login.
+Service workers require a secure context. Installation works on `https://` deployments and on `http://localhost`; plain HTTP on a LAN address remains fully usable as a website but normally cannot install or activate the offline shell. The manifest, service worker, icons, and vendored assets support installation and updates of the shell.
 
 ### Install Fuel as an app on your phone (Android)
 
 The install prompt requires Fuel to be served over HTTPS or from `http://localhost`. In Chrome on Android, open your Fuel HTTPS URL, open the browser menu, then choose **Add to Home screen** or **Install app**.
 
-A plain-HTTP LAN address remains fully usable in the browser, but Android cannot install it as an app. Phone installation therefore needs a TLS reverse proxy or tunnel (see [TLS / reverse proxy](#tls--reverse-proxy)) and the relevant port opened in the host firewall (see [Firewall](#firewall)).
+A plain-HTTP LAN address remains fully usable in the browser, but Android cannot install it as an app. Phone installation therefore needs a TLS reverse proxy or tunnel with appropriate access restrictions (see [TLS / reverse proxy](#tls--reverse-proxy)) and suitable firewall rules (see [Firewall](#firewall)).
 
 ## Data and backups
 
@@ -199,16 +189,14 @@ Runtime state is outside the repository by default:
 ~/fuel-data/
 ├── fuel.db         # SQLite: profile, settings, targets, days, meals, favorites, recent items
 ├── fuel.db-wal     # may exist while Fuel is running
-├── fuel.db-shm     # may exist while Fuel is running
-└── auth.json      # username, password salt/hash, session secret
+└── fuel.db-shm     # may exist while Fuel is running
 ```
 
-Stop Fuel before a file-level backup so SQLite checkpoints its WAL, then copy `fuel.db`. Copy `auth.json` too if you want existing credentials and signed sessions to survive restoration.
+Stop Fuel before a file-level backup so SQLite checkpoints its WAL, then copy `fuel.db`. Protect backups as sensitive personal data.
 
 ```bash
 install -d /backup/fuel
 cp --preserve=mode,timestamps ~/fuel-data/fuel.db /backup/fuel/fuel-$(date +%F).db
-cp --preserve=mode,timestamps ~/fuel-data/auth.json /backup/fuel/auth-$(date +%F).json
 ```
 
 To restore, stop the service, copy the files back to the configured paths, preserve ownership and restrictive permissions, then restart. A filesystem snapshot or SQLite-aware backup tool is required for a consistent backup while Fuel is running.
@@ -239,25 +227,6 @@ Updates do not modify the external data directory.
 
 ## Troubleshooting
 
-### Reset authentication
-
-Stop Fuel before changing auth state.
-
-```bash
-# Temporary override without modifying an existing auth file
-FUEL_PASSWORD='new-long-random-password' python3 server.py
-
-# Persist a chosen password in a new auth file (also rotates the session secret)
-rm ~/fuel-data/auth.json
-FUEL_PASSWORD='new-long-random-password' python3 server.py
-
-# Or omit FUEL_PASSWORD to generate and print a random password
-rm ~/fuel-data/auth.json
-python3 server.py
-```
-
-Use the configured `FUEL_AUTH_FILE`/`--auth` path if it differs. Removing `auth.json` invalidates all existing sessions. Fuel never stores the plaintext password.
-
 ### Port already in use
 
 ```bash
@@ -268,15 +237,8 @@ python3 server.py --port 9000
 
 ### Cannot reach Fuel from another device
 
-- Keep `FUEL_HOST=0.0.0.0` for direct LAN access, or use the reverse proxy address.
-- Confirm both devices are on the same network, then open the port in the host firewall (see [Firewall](#firewall)).
-- Use the server's LAN address, for example `http://192.168.1.20:8123`.
-
-### Login does not stick
-
-- Use one hostname consistently; switching between IP and hostname creates separate cookie scopes.
-- The `fuel_session` cookie is HttpOnly and SameSite=Strict, and expires after 30 days.
-- Redirecting through a portal or URL shortener may prevent the strict cookie flow.
+- Confirm the protected proxy or private network is reachable and configured to allow the authorized device.
+- Check the bind address and firewall rules (see [Firewall](#firewall)); do not expose Fuel broadly to troubleshoot connectivity.
 
 ### Open Food Facts search is slow or unavailable
 

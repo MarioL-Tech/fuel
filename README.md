@@ -28,7 +28,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first, while API data and writes still require the Fuel server; the app installs on Android phones when served over HTTPS.
 - **No runtime CDN** — htmx 2.0.4 and Alpine.js 3.14.9 are vendored under `static/vendor/`.
 - **Mobile-first SPA** — exactly two primary tabs, Diary and Analysis, in both desktop navigation and the mobile bottom bar; Settings is available only from the gear icon.
-- **Private by default** — login gate, scrypt password hash, and an HMAC-signed 30-day `fuel_session` cookie.
+- **Local-first** — Fuel binds to loopback by default; access must be restricted externally.
 
 ## Quick start
 
@@ -40,31 +40,31 @@ cd fuel
 python3 server.py
 ```
 
-Open <http://localhost:8123>. On the first run, Fuel creates `~/fuel-data/`, generates a strong password, and prints it once; log in with the printed credentials, then complete onboarding to calculate your targets.
+Open <http://localhost:8123> and complete onboarding to calculate your targets. Fuel creates `~/fuel-data/` on first run.
 
-See **[setup.md](setup.md)** for configuration, service, TLS, backup, and troubleshooting instructions.
+**Security warning:** Fuel has no built-in login; anyone who can access Fuel can read and write all its sensitive data. Use the loopback default and restrict any remote access to a private network or an access-control proxy. TLS alone is not access control. Never deploy without the user's explicit authorization.
+
+See **[SETUP.md](SETUP.md)** for configuration, service, TLS, backup, and troubleshooting instructions.
 
 ## API
 
-JSON endpoints use `Content-Type: application/json`. Except for login, every endpoint requires a valid `fuel_session` cookie.
+JSON endpoints use `Content-Type: application/json`. The backend does not authenticate API requests; restrict access externally as described above.
 
-| Method | Endpoint | Auth | Request / response |
-| --- | --- | :---: | --- |
-| `POST` | `/api/login` | No | Send `{"username":"…","password":"…"}`; sets the session cookie and returns `{"ok":true}`. |
-| `POST` | `/api/logout` | Yes | Empty JSON object accepted; expires the cookie and returns `{"ok":true}`. |
-| `GET` | `/api/data` | Yes | Returns the complete canonical data object, including `profile.weight_change_per_week` (default `0.0`). |
-| `POST` | `/api/data` | Yes | Update `day` fields (`water`, `weight`, `note`, `symptoms`), `targets`, or `favorites`; `symptoms` accepts a `pain` value from 0–10 plus the five boolean flags `fatigue`, `tiredness`, `nausea`, `light_sensitivity`, `dizziness`; returns the data object. |
-| `POST` | `/api/meals` | Yes | Append, update, or delete a meal for `date`; returns the data object. |
-| `GET` | `/api/search?q=banana` | Yes | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
-| `GET` | `/api/product?code=…` | Yes | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
-| `POST` | `/api/profile` | Yes | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
-| `POST` | `/api/settings` | Yes | Send `{"timezone":"Europe/Vienna"}`, `{"language":"en"}`, or both; validates the IANA timezone and a `de`/`en` language whitelist, then returns settings. |
+| Method | Endpoint | Request / response |
+| --- | --- | --- |
+| `GET` | `/api/data` | Returns the complete canonical data object, including `profile.weight_change_per_week` (default `0.0`). |
+| `POST` | `/api/data` | Update `day` fields (`water`, `weight`, `note`, `symptoms`), `targets`, or `favorites`; `symptoms` accepts a `pain` value from 0–10 plus the five boolean flags `fatigue`, `tiredness`, `nausea`, `light_sensitivity`, `dizziness`; returns the data object. |
+| `POST` | `/api/meals` | Append, update, or delete a meal for `date`; returns the data object. |
+| `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
+| `GET` | `/api/product?code=…` | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
+| `POST` | `/api/profile` | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
+| `POST` | `/api/settings` | Send `{"timezone":"Europe/Vienna"}`, `{"language":"en"}`, or both; validates the IANA timezone and a `de`/`en` language whitelist, then returns settings. |
 
 ## Data schema
 
 Fuel stores runtime data in SQLite (`~/fuel-data/fuel.db` by default). `db.py` enables WAL mode and a 5-second `busy_timeout`; it stores metadata, the singleton profile, and date-keyed days separately while preserving the JSON-compatible API document below. Override the path with `FUEL_DB_FILE` or `--db`.
 
-Existing `food-log.json` installations can be imported with `python3 migrate.py`. The migration creates `food-log.json.bak`, skips a populated database unless `--force` is supplied, and leaves the source JSON intact. See [setup.md](setup.md#migrate-from-json) for the safe migration procedure.
+Existing `food-log.json` installations can be imported with `python3 migrate.py`. The migration creates `food-log.json.bak`, skips a populated database unless `--force` is supplied, and leaves the source JSON intact. See [SETUP.md](SETUP.md#migrate-from-json) for the safe migration procedure.
 
 ```json
 {
@@ -174,7 +174,7 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 
 - **Tritan-safe, labeled data palette** — background `#0d1117`, panel `#161b22`, text `#e6edf3`, muted `#8b98a5`, protein `#ff5f5f`, carbs `#ffc02e`, fat `#3ecf8e`; accent blue `#5b8cff` is chrome only. Color is never the sole differentiator.
 - **Minimal stack** — Python 3.13 standard library only, one `nutrition-overlay.html` frontend, SQLite from the standard library, vendored browser libraries, and no build pipeline.
-- **Auth-gated** — scrypt-derived password hash in a separate `auth.json`; stateless, HttpOnly, SameSite=Strict, HMAC-SHA256 signed session cookie. Use TLS outside a trusted LAN.
+- **Externally restricted access** — no built-in login for now; bind to loopback and use a private network or access-control proxy for remote access. TLS alone does not restrict access.
 - **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
 
 ## Roadmap
