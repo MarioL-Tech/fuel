@@ -55,7 +55,15 @@ DEFAULT_TARGETS: dict[str, int | float] = {
     "kcal": 2000, "protein": 150, "carbs": 200, "fat": 65, "water": 2500,
     **RDI_TARGETS,
 }
-DEFAULT_SETTINGS = {"timezone": "Europe/Vienna", "language": "en"}
+DEFAULT_SETTINGS = {
+    "timezone": "Europe/Vienna", "language": "en",
+    "ai_provider": "none", "mcp_access": "disabled",
+}
+SETTING_CHOICES = {
+    "language": {"de", "en"},
+    "ai_provider": {"none", "openai", "anthropic", "google", "other"},
+    "mcp_access": {"disabled", "read-only", "read-write"},
+}
 ACTIVITY_LEVELS = {1.2, 1.375, 1.55, 1.725, 1.9}
 PROFILE_FIELDS = {
     "age", "sex", "height_cm", "activity", "goal", "chronic_illness",
@@ -664,27 +672,23 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"profile": profile, "targets": data["targets"]})
 
     def _update_settings(self, payload: dict[str, Any]) -> None:
-        if not set(payload) <= {"timezone", "language"}:
-            raise ValueError("settings may only contain timezone and language")
-        timezone = payload.get("timezone")
-        language = payload.get("language")
-        if language is not None and language not in {"de", "en"}:
-            raise ValueError("language must be de or en")
-        if timezone is not None and (not isinstance(timezone, str) or not timezone.strip()
-                                     or len(timezone) > 100
-                                     or not re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", timezone)):
-            raise ValueError("timezone must be a valid IANA timezone name")
-        if timezone is not None:
+        if not set(payload) <= set(DEFAULT_SETTINGS):
+            raise ValueError("invalid settings fields")
+        for key, choices in SETTING_CHOICES.items():
+            if key in payload and (not isinstance(payload[key], str) or payload[key] not in choices):
+                raise ValueError(f"invalid {key}")
+        if "timezone" in payload:
+            timezone = payload["timezone"]
+            if (not isinstance(timezone, str) or not timezone.strip() or len(timezone) > 100
+                    or not re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", timezone)):
+                raise ValueError("timezone must be a valid IANA timezone name")
             try:
                 ZoneInfo(timezone)
             except ZoneInfoNotFoundError as exc:
                 raise ValueError("timezone must be a valid IANA timezone name") from exc
         with DATA_LOCK:
             data = read_data(self.config.db_path)
-            if timezone is not None:
-                data["settings"]["timezone"] = timezone
-            if language is not None:
-                data["settings"]["language"] = language
+            data["settings"].update(payload)
             db.write_data(self.config.db_path, data)
             self._json(HTTPStatus.OK, data["settings"])
 

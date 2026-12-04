@@ -217,7 +217,8 @@ class FuelServerTests(unittest.TestCase):
 
         self.assertEqual(status, 200)
         self.assertEqual(data["profile"], {})
-        self.assertEqual(data["settings"], {"timezone": "Europe/Vienna", "language": "en"})
+        self.assertEqual(data["settings"], {"timezone": "Europe/Vienna", "language": "en",
+                                            "ai_provider": "none", "mcp_access": "disabled"})
         self.assertEqual(data["targets"]["kcal"], 1900)
         self.assertEqual(data["targets"]["water"], 2100)
         self.assertEqual(data["targets"]["fiber"], 30)
@@ -316,6 +317,7 @@ class FuelServerTests(unittest.TestCase):
             "POST", "/api/settings", {"timezone": "America/New_York"})
         self.assertEqual((status, body), (200, {
             "timezone": "America/New_York", "language": "en",
+            "ai_provider": "none", "mcp_access": "disabled",
         }))
         _, _, stored = self.request("GET", "/api/data")
         self.assertEqual(stored["settings"], body)
@@ -335,6 +337,54 @@ class FuelServerTests(unittest.TestCase):
 
         self.assertEqual(status, 400)
         self.assertIn("language", body["error"])
+
+    def test_integration_settings_values_and_partial_updates(self):
+        for key, values in (("ai_provider", ("none", "openai", "anthropic", "google", "other")),
+                            ("mcp_access", ("disabled", "read-only", "read-write"))):
+            for value in values:
+                with self.subTest(key=key, value=value):
+                    status, _, settings = self.request("POST", "/api/settings", {key: value})
+                    self.assertEqual(status, 200)
+                    self.assertEqual(settings[key], value)
+                    self.assertEqual(self.request("GET", "/api/data")[2]["settings"], settings)
+        status, _, settings = self.request("POST", "/api/settings", {
+            "timezone": "America/New_York", "language": "de",
+            "ai_provider": "openai", "mcp_access": "read-only",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(settings, {"timezone": "America/New_York", "language": "de",
+                                    "ai_provider": "openai", "mcp_access": "read-only"})
+        self.request("POST", "/api/settings", {"language": "en"})
+        self.assertEqual(self.request("GET", "/api/data")[2]["settings"], {**settings, "language": "en"})
+
+    def test_settings_validation_is_atomic(self):
+        before = self.request("GET", "/api/data")[2]
+        for key in ("ai_provider", "mcp_access", "language", "timezone"):
+            for value in (None, True, 1, [], {}, "invalid value"):
+                with self.subTest(key=key, value=value):
+                    status, _, _ = self.request("POST", "/api/settings", {key: value})
+                    self.assertEqual(status, 400)
+                    self.assertEqual(self.request("GET", "/api/data")[2], before)
+        status, _, _ = self.request("POST", "/api/settings", {
+            "language": "de", "ai_provider": "invalid", "unknown": "value",
+        })
+        self.assertEqual(status, 400)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
+    def test_integration_defaults_preserve_legacy_data(self):
+        legacy = {"updated": "2026-01-01", "days": {"2026-01-01": {"note": "legacy"}},
+                  "settings": {"timezone": "Europe/London", "language": "de", "legacy": "keep"},
+                  "targets": {"kcal": 1900}, "favorites": [], "recent": []}
+        db.write_data(self.db_path, legacy)
+        data = self.request("GET", "/api/data")[2]
+        self.assertEqual(data["settings"], {**legacy["settings"], "ai_provider": "none",
+                                            "mcp_access": "disabled"})
+        self.request("POST", "/api/settings", {"ai_provider": "google"})
+        data = self.request("GET", "/api/data")[2]
+        self.assertEqual(data["settings"], {**legacy["settings"], "ai_provider": "google",
+                                            "mcp_access": "disabled"})
+        self.assertEqual(data["days"], legacy["days"])
+        self.assertEqual(data["targets"]["kcal"], 1900)
 
     def test_dashboard_accessible_without_credentials(self):
         for path in ("/", "/nutrition-overlay.html"):
@@ -775,7 +825,8 @@ class SQLiteStorageTests(unittest.TestCase):
             self.assertEqual(body["days"], fixture["days"])
             self.assertEqual(body["favorites"], fixture["favorites"])
             self.assertEqual(body["recent"], fixture["recent"])
-            self.assertEqual(body["settings"], {**fixture["settings"], "language": "en"})
+            self.assertEqual(body["settings"], {**fixture["settings"], "language": "en",
+                                                "ai_provider": "none", "mcp_access": "disabled"})
             self.assertEqual(body["targets"]["kcal"], 1900)
             self.assertIn("protein", body["targets"])
 

@@ -62,6 +62,12 @@ python3 server.py
 
 Keep the loopback bind unless remote access is deliberately protected. Binding to `0.0.0.0` exposes Fuel on all interfaces; a firewall alone is not a substitute for appropriate access restrictions.
 
+## Integration preferences
+
+The Settings choices are a provider preference (**none, OpenAI, Anthropic, Google, or other**) and an MCP access preference (**disabled, read-only, or read-write**). They are inactive preferences only. Selecting a provider does not set up authentication, collect or store provider tokens, or make provider API calls. Selecting an MCP preference does not start or connect an operational MCP service, and neither preference provides access control or enforces a read-only restriction.
+
+Fuel has no built-in authentication, even on a LAN: anyone who can reach it can read and write sensitive data, regardless of these settings. Keep the loopback bind and independently restrict remote access; TLS alone is insufficient. Before enabling any future integration, plan its authentication and authorization, data exposure, and safe read/write boundaries, and review the deployment with the user's explicit authorization. Do not rely on these preferences as security controls.
+
 ## Optional NixOS flake
 
 This is an alternative to the Python installation, not a requirement for it. In a NixOS configuration flake, for example:
