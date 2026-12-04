@@ -1,7 +1,7 @@
 { stdenvNoCC, python3, makeWrapper, tzdata, lib }:
 stdenvNoCC.mkDerivation {
   pname = "fuel";
-  version = "0-unstable";
+  version = "0.1";
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [ ../server.py ../db.py ../generic_foods.py ../nutrition-overlay.html ../static ];
