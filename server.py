@@ -5,16 +5,21 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import getpass
+import hmac
+import ipaddress
 import json
 import os
 import re
 import sqlite3
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from http import HTTPStatus
+from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -22,6 +27,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import db
+import fuel_auth
+import provider_credentials
 from generic_foods import find_generic_foods
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -39,6 +46,8 @@ STATIC_TYPES = {
     ".ico": "image/x-icon",
 }
 DATA_LOCK = threading.Lock()
+PROVIDER_LOCK = threading.Lock()
+PROVIDERS = ("openai", "anthropic", "google", "other")
 OFF_CACHE_LOCK = threading.Lock()
 OFF_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
 OFF_CACHE_SECONDS = 15 * 60
@@ -93,6 +102,8 @@ OFF_NUTRIENTS: dict[str, tuple[str, float]] = {
 @dataclass(frozen=True)
 class RuntimeConfig:
     db_path: Path
+    auth_dir: Path = DEFAULT_DATA_DIR / "auth"
+    origin: str | None = None
 
 
 def default_data() -> dict[str, Any]:
@@ -362,7 +373,58 @@ class FuelHandler(BaseHTTPRequestHandler):
         return self.server.config  # type: ignore[attr-defined]
 
     def log_message(self, fmt: str, *args: Any) -> None:
-        print(f"{self.address_string()} - {fmt % args}")
+        # Request targets and parser errors can contain credentials or personal data.
+        pass
+
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        path = self._path()
+        if path != "/api" and not path.startswith("/api/"):
+            return True
+        origin = self.server.origin  # type: ignore[attr-defined]
+        if (self.headers.get_all("Host") != [urlsplit(origin).netloc]
+                or len(self.headers.get_all("Origin", [])) > 1
+                or (self.headers.get("Origin") is not None and self.headers.get("Origin") != origin)
+                or (self.command not in ("GET", "HEAD") and self.headers.get("Origin") != origin)):
+            self.close_connection = True
+            self._error(HTTPStatus.FORBIDDEN, "invalid host or origin")
+            return False
+        store = self.server.auth  # type: ignore[attr-defined]
+        if not store.initialized():
+            self.close_connection = True
+            self._error(HTTPStatus.SERVICE_UNAVAILABLE, "authentication unavailable")
+            return False
+        if path == "/api/auth/login" and self.command == "POST":
+            return True
+        try:
+            cookies = SimpleCookie()
+            cookies.load(self.headers.get("Cookie", ""))
+            token = cookies["fuel_session"].value if "fuel_session" in cookies else ""
+            csrf = store.session(token)
+        except (CookieError, sqlite3.Error, OSError, ValueError):
+            csrf, token = None, ""
+        if not csrf:
+            self.close_connection = True
+            self._error(HTTPStatus.UNAUTHORIZED, "authentication required")
+            return False
+        self.auth_token, self.csrf_token = token, csrf
+        if (self.command not in ("GET", "HEAD") and
+                (len(self.headers.get_all("X-CSRF-Token", [])) != 1 or
+                 not hmac.compare_digest(self.headers.get("X-CSRF-Token", "").encode("utf-8"), csrf.encode("utf-8")))):
+            self.close_connection = True
+            self._error(HTTPStatus.FORBIDDEN, "invalid CSRF token")
+            return False
+        return True
+
+    def _cookie(self, token: str, max_age: int | None) -> str:
+        secure = "; Secure" if self.server.origin.startswith("https://") else ""  # type: ignore[attr-defined]
+        age = f"; Max-Age={max_age}" if max_age is not None else ""
+        return f"fuel_session={token}; Path=/; HttpOnly; SameSite=Strict{age}{secure}"
+
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        self.close_connection = True
+        self._error(code, "request rejected")
 
     def _path(self) -> str:
         return urlsplit(self.path).path
@@ -416,6 +478,12 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = self._path()
+        if path == "/api/provider-credentials":
+            self._provider_credentials()
+            return
+        if path == "/api/auth/session":
+            self._json(HTTPStatus.OK, {"authenticated": True, "csrf_token": self.csrf_token})
+            return
         if path.startswith("/static/"):
             self._serve_static(path.removeprefix("/static/"))
             return
@@ -509,6 +577,36 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = self._path()
+        if path == "/api/provider-credentials":
+            self._provider_credentials(write=True)
+            return
+        if path == "/api/auth/logout":
+            try:
+                self.server.auth.revoke(self.auth_token)  # type: ignore[attr-defined]
+                self._json(HTTPStatus.OK, {"authenticated": False}, {"Set-Cookie": self._cookie("", 0)})
+            except (sqlite3.Error, OSError):
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "authentication unavailable")
+            return
+        if path == "/api/auth/login":
+            try:
+                payload = self._read_json()
+                if (not isinstance(payload, dict) or not isinstance(payload.get("password"), str)
+                        or not isinstance(payload.get("remember", False), bool)):
+                    raise ValueError("invalid request")
+                remember = payload.get("remember", False)
+                result = self.server.auth.login(payload["password"], remember)  # type: ignore[attr-defined]
+                if result is None:
+                    self._error(HTTPStatus.UNAUTHORIZED, "invalid credentials")
+                else:
+                    token, csrf = result
+                    self._json(HTTPStatus.OK, {"authenticated": True, "csrf_token": csrf}, {"Set-Cookie": self._cookie(token, fuel_auth.REMEMBER_SECONDS if remember else None)})
+            except ValueError:
+                self._error(HTTPStatus.BAD_REQUEST, "invalid request")
+            except fuel_auth.LoginThrottled:
+                self._error(HTTPStatus.TOO_MANY_REQUESTS, "too many login attempts")
+            except (sqlite3.Error, OSError):
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "authentication unavailable")
+            return
         try:
             payload = self._read_json()
             if not isinstance(payload, dict):
@@ -530,6 +628,40 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.BAD_REQUEST, str(exc))
         except (OSError, json.JSONDecodeError, sqlite3.Error):
             self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
+
+    def _provider_credentials(self, write: bool = False) -> None:
+        if write:
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    raise ValueError
+                provider, action = payload.get("provider"), payload.get("action")
+                if not isinstance(provider, str) or provider not in PROVIDERS:
+                    raise ValueError
+                if action == "set" and set(payload) == {"provider", "action", "token"}:
+                    token = payload["token"]
+                    if (not isinstance(token, str) or not 1 <= len(token) <= 4096
+                            or any(not 33 <= ord(c) <= 126 for c in token)):
+                        raise ValueError
+                elif action != "delete" or set(payload) != {"provider", "action"}:
+                    raise ValueError
+            except (ValueError, UnicodeError):
+                self._error(HTTPStatus.BAD_REQUEST, "invalid request")
+                return
+        try:
+            with PROVIDER_LOCK:
+                store = provider_credentials.CredentialStore(os.path.abspath(self.config.auth_dir / "providers"))
+                if write:
+                    if action == "set":
+                        store.set(provider, token)
+                    else:
+                        store.delete(provider)
+                statuses = {name: store.status(name) for name in PROVIDERS}
+        except Exception:
+            # Never include store errors or submitted values in responses or logs.
+            self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "credential store unavailable")
+            return
+        self._json(HTTPStatus.OK, {"providers": statuses})
 
     def _update_meals(self, payload: dict[str, Any]) -> None:
         date = validate_date(payload.get("date"))
@@ -694,8 +826,43 @@ class FuelHandler(BaseHTTPRequestHandler):
 
 
 def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer((host, port), FuelHandler)
+    # The backend must never expose cleartext authentication to a network.
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if not loopback:
+        raise ValueError("backend must bind to loopback, including behind an HTTPS proxy")
+    if config.origin:
+        parsed = urlsplit(config.origin)
+        if (parsed.scheme != "https" or not parsed.netloc or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None
+                or parsed.path or parsed.query or parsed.fragment
+                or not re.fullmatch(r"[A-Za-z0-9.\-\[\]:]+", parsed.netloc)
+                or config.origin != f"https://{parsed.netloc}"):
+            raise ValueError("proxy origin must be an exact HTTPS origin")
+        try:
+            origin_port = parsed.port
+            hostname = parsed.hostname or ""
+            if origin_port is not None and (origin_port == 443 or origin_port == 0 or not parsed.netloc.endswith(f":{origin_port}")):
+                raise ValueError("noncanonical port")
+            if ':' in hostname:
+                if str(ipaddress.IPv6Address(hostname)) != hostname or not parsed.netloc.startswith(f'[{hostname}]'):
+                    raise ValueError("noncanonical IPv6 address")
+            elif re.fullmatch(r'[0-9.]+', hostname):
+                if str(ipaddress.IPv4Address(hostname)) != hostname:
+                    raise ValueError("noncanonical IPv4 address")
+            elif (len(hostname) > 253 or not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label) for label in hostname.split('.'))):
+                raise ValueError("invalid hostname")
+            authority = f'[{hostname}]' if ':' in hostname else hostname
+            if parsed.netloc != authority + (f':{origin_port}' if origin_port is not None else ''):
+                raise ValueError("noncanonical authority")
+        except ValueError as exc:
+            raise ValueError("invalid or noncanonical HTTPS origin") from exc
+    server = ThreadingHTTPServer(("127.0.0.1" if host == "localhost" else host, port), FuelHandler)
     server.config = config  # type: ignore[attr-defined]
+    server.origin = config.origin or f"http://{host}:{server.server_port}"  # type: ignore[attr-defined]
+    server.auth = fuel_auth.AuthStore(config.auth_dir)  # type: ignore[attr-defined]
     return server
 
 
@@ -704,12 +871,29 @@ def main() -> None:
     parser.add_argument("--host", default=os.environ.get("FUEL_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("FUEL_PORT", "8123")))
     parser.add_argument("--db", type=Path, default=Path(os.environ.get("FUEL_DB_FILE", DEFAULT_DB_PATH)))
+    parser.add_argument("--auth-dir", type=Path, default=DEFAULT_DATA_DIR / "auth")
+    parser.add_argument("--origin", help="exact public HTTPS origin when behind a reverse proxy")
+    parser.add_argument("--set-password", action="store_true", help="interactively set or reset the local password and revoke sessions")
     args = parser.parse_args()
+
+    if args.set_password:
+        if not sys.stdin.isatty() or not sys.stderr.isatty():
+            parser.error("password setup requires an interactive terminal")
+        try:
+            password = getpass.getpass("New password: ")
+            confirmation = getpass.getpass("Confirm password: ")
+            if not hmac.compare_digest(password.encode(), confirmation.encode()):
+                parser.error("passwords do not match")
+            fuel_auth.AuthStore(args.auth_dir).set_password(password)
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            parser.error(f"password setup failed: {exc}")
+        print("Password updated; all sessions revoked.")
+        return
 
     if not args.db.exists():
         db.initialize_database(args.db)
 
-    config = RuntimeConfig(args.db)
+    config = RuntimeConfig(args.db, args.auth_dir, args.origin)
     httpd = make_server(args.host, args.port, config)
     print(f"Fuel listening on http://{args.host}:{args.port} (database: {args.db})", flush=True)
     try:

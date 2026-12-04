@@ -28,7 +28,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first, while API data and writes still require the Fuel server; the app installs on Android phones when served over HTTPS.
 - **No runtime CDN** — htmx 2.0.4 and Alpine.js 3.14.9 are vendored under `static/vendor/`.
 - **Mobile-first SPA** — exactly two primary tabs, Diary and Analysis, in both desktop navigation and the mobile bottom bar; Settings is available only from the gear icon.
-- **Local-first** — Fuel binds to loopback by default; access must be restricted externally.
+- **Local access** — a shared password protects the API; the backend accepts loopback binds only.
 
 ## Quick start
 
@@ -37,20 +37,25 @@ Requires Python 3.13 or newer.
 ```bash
 git clone https://github.com/MarioL-Tech/fuel.git
 cd fuel
+python3 server.py --set-password  # enter and confirm interactively
 python3 server.py
 ```
 
-Open <http://localhost:8123> and complete onboarding to calculate your targets. Fuel creates `~/fuel-data/` on first run.
+Open <http://127.0.0.1:8123> on the same machine, log in, and complete onboarding. Fuel creates `~/fuel-data/` by default. Password setup requires a terminal, accepts passwords of at least 12 characters and at most 1024 UTF-8 bytes, and revokes all existing sessions on reset.
 
-**Security warning:** Fuel has no built-in login; anyone who can access Fuel can read and write all its sensitive data. Use the loopback default and restrict any remote access to a private network or an access-control proxy. TLS alone is not access control. Never deploy without the user's explicit authorization.
+**Security:** Login and throttling do not guarantee full security. Restrict access upstream and review the complete deployment. No HTTPS proxy is included.
+
+**Deployment warning:** The current LAN-direct deployment must be redesigned before deploying this implementation: the backend refuses non-loopback binds. Remote access requires a separately configured HTTPS reverse proxy and exact origin/Host forwarding; no proxy or deployment is assumed. Review access controls and obtain explicit authorization before deployment. See [SETUP.md](SETUP.md#tls--reverse-proxy).
 
 See **[SETUP.md](SETUP.md)** for configuration, service, TLS, backup, and troubleshooting instructions. The standard Python installation remains available on NixOS and other distributions.
 
 ## Integration preferences
 
-Integration settings are preferences only: provider selection offers **none, OpenAI, Anthropic, Google, or other**, and the MCP access preference offers **disabled, read-only, or read-write**. These selections are inert: they do not configure provider authentication or tokens, make provider API calls, or enable an operational MCP connection or server. They do not provide access control or enforce read-only behavior.
+After login, Settings lets you save, replace, or remove API tokens for **OpenAI, Anthropic, Google, and other** independently. The UI and API show only whether a token is stored; they never return the token. Tokens are stored as plaintext files under the private authentication directory (`auth/providers` by default), protected by file permissions, not encryption. Treat the files and backups as secrets. Use HTTPS for access except local development; see [SETUP.md](SETUP.md#tls--reverse-proxy).
 
-Fuel is unauthenticated, including on a LAN: anyone who can reach it can read and write sensitive data regardless of these preferences. Keep it on loopback or independently restrict access. Before any future integration becomes operational, plan and review authentication, authorization, data sharing, and safe read/write boundaries; do not treat these preferences as safeguards.
+The separate provider selection (**none, OpenAI, Anthropic, Google, or other**) and MCP access preference (**disabled, read-only, or read-write**) are inert. Saving a token or choosing a preference makes no AI requests and enables no provider connection, ChatGPT sign-in, or MCP connection or server. Preferences do not provide access control or enforce read-only behavior.
+
+The shared login protects Fuel's API, not future integrations. Before any integration becomes operational, plan and review authentication, authorization, data sharing, and safe read/write boundaries; do not treat these preferences as safeguards.
 
 ## Optional NixOS flake
 
@@ -58,7 +63,9 @@ Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules
 
 ## API
 
-JSON endpoints use `Content-Type: application/json`. The backend does not authenticate API requests; restrict access externally as described above.
+JSON endpoints use `Content-Type: application/json`. API requests require an exact `Host` matching the configured origin. `POST /api/auth/login` takes `password` and optional boolean `remember`; it requires the exact `Origin` and returns a CSRF token and session cookie. Other API endpoints require the session cookie; `GET /api/auth/session` returns the CSRF token, and `POST /api/auth/logout` revokes the current session. Mutating API requests require the exact `Origin` and `X-CSRF-Token`. GET/HEAD requests with an Origin must match it too. Static assets are public.
+
+Five failed logins trigger a global 60-second lock; this can be abused to deny service, so restrict access upstream. Sessions expire after 12 hours, or 30 days with remember me; logout revokes the current session and resetting the password revokes all sessions. The cookie is HttpOnly and SameSite=Strict, with Secure set for HTTPS. This is a shared password, not per-user authorization.
 
 | Method | Endpoint | Request / response |
 | --- | --- | --- |
@@ -69,6 +76,8 @@ JSON endpoints use `Content-Type: application/json`. The backend does not authen
 | `GET` | `/api/product?code=…` | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
 | `POST` | `/api/profile` | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
 | `POST` | `/api/settings` | Update any combination of `timezone`, `language`, `ai_provider`, and `mcp_access`. Values are validated; integration preferences are inert and do not enable AI or MCP. Returns settings. |
+| `GET` | `/api/provider-credentials` | Returns `{"providers":{"openai":false,"anthropic":false,"google":false,"other":false}}` with a boolean per provider indicating whether a token is stored; never returns token values. |
+| `POST` | `/api/provider-credentials` | Save or replace with `{"provider":"openai","action":"set","token":"…"}`; remove with `{"provider":"openai","action":"delete"}`. Provider is `openai`, `anthropic`, `google`, or `other`. Returns the same status object. Tokens must be 1–4096 printable ASCII characters without spaces. Requires a session, exact Origin, and CSRF token. |
 
 ## Data schema
 
@@ -186,7 +195,7 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 
 - **Tritan-safe, labeled data palette** — background `#0d1117`, panel `#161b22`, text `#e6edf3`, muted `#8b98a5`, protein `#ff5f5f`, carbs `#ffc02e`, fat `#3ecf8e`; accent blue `#5b8cff` is chrome only. Color is never the sole differentiator.
 - **Minimal stack** — Python 3.13 standard library only, one `nutrition-overlay.html` frontend, SQLite from the standard library, vendored browser libraries, and no build pipeline.
-- **Externally restricted access** — no built-in login for now; bind to loopback and use a private network or access-control proxy for remote access. TLS alone does not restrict access.
+- **Restricted access** — shared-password API login, loopback-only backend, and HTTPS reverse proxy required for remote access; review additional access restrictions.
 - **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
 
 ## Roadmap
@@ -200,7 +209,7 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Tests
 
 ```bash
-python3 -m unittest -v test_server.py
+python3 -m unittest -v test_server.py test_auth.py test_provider_credentials.py
 ```
 
 ## License
