@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - NixOS flake
+
+### Added
+
+- Optional reusable NixOS module and self-contained package, with loopback defaults and private persistent service state.
+
 ## [Unreleased] - Login removal (in progress)
 
 ### Changed
