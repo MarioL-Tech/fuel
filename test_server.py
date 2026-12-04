@@ -396,6 +396,7 @@ class FuelServerTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.getheader("Server").startswith("Fuel/0.1 "))
                 self.assertIn("fetch('/api/data'", html)
+                self.assertIn('<span>Version</span><b>0.1</b>', html)
                 conn.close()
 
     def test_search_normalizes_open_food_facts_results(self):

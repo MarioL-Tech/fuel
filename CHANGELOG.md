@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - About version correction
+
+### Fixed
+
+- Corrected the version shown in Settings to 0.1.
+
 ## [Unreleased] - Navigation and credential groundwork
 
 ### Changed
