@@ -4,6 +4,16 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Navigation and credential groundwork
+
+### Changed
+
+- Redesigned the interface with compact left-hand navigation for desktop and mobile.
+
+### Added
+
+- A private provider-credential storage building block. It is not connected to the application or available through the network; provider login and credential settings are not operational.
+
 ## [Unreleased] - Integration preferences
 
 ### Added
