@@ -62,6 +62,34 @@ python3 server.py
 
 Keep the loopback bind unless remote access is deliberately protected. Binding to `0.0.0.0` exposes Fuel on all interfaces; a firewall alone is not a substitute for appropriate access restrictions.
 
+## Optional NixOS flake
+
+This is an alternative to the Python installation, not a requirement for it. In a NixOS configuration flake, for example:
+
+```nix
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.fuel.url = "github:MarioL-Tech/fuel"; # Pin the desired revision in flake.lock.
+
+  outputs = inputs@{ nixpkgs, ... }: {
+    nixosConfigurations.example = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        inputs.fuel.nixosModules.default
+        ./configuration.nix
+        { services.fuel.enable = true; }
+      ];
+    };
+  };
+}
+```
+
+The module defaults to disabled. It installs its own package and Python using Fuel's locked nixpkgs input; it does not depend on host Python. `services.fuel.host` and `services.fuel.port` default to `127.0.0.1` and `8123`. The service runs as the dedicated `fuel` user, with private persistent state in `/var/lib/fuel` managed by systemd. The module does not open a firewall port or set up remote access. Changing the bind address can expose sensitive data; configure appropriate access control independently. No secrets belong in Nix configuration or the world-readable Nix store.
+
+The login removal was handled separately in PR #2 and is now merged on main. When using an older auth-enabled Fuel revision with this module, its first start generates `/var/lib/fuel/auth.json` and may print the initial password to the system journal; restrict journal access and treat those logs and the auth file as secrets. Back up the auth file along with the database to retain login sessions and credentials. Do not put an auth file, password, or other runtime state in the Nix store. This module does not pass authentication-specific flags, and does not add authentication to the login-free version.
+
+Update the consuming flake's lock file to update Fuel or its locked dependencies; review changes before rebuilding. Back up `/var/lib/fuel` securely before updates. Do not apply a configuration or migrate existing data without authorization and verified paths.
+
 ## Firewall
 
 Fuel listens on TCP port **8123** by default (`FUEL_PORT`/`--port`). Loopback does not need a firewall opening. For remote access, prefer a protected proxy and restrict its firewall rules to authorized clients. The following broad port-opening examples do not provide access control and must only be used on an appropriately restricted private network:
@@ -98,7 +126,7 @@ For a reverse-proxy setup, keep `FUEL_HOST=127.0.0.1` and expose only the proxy 
 
 ## Run as a service
 
-The repository does **not** currently ship a service file. The following is an example for a conventional Linux installation; adjust paths and your Python binary.
+For NixOS, see the optional [flake module](#optional-nixos-flake) above. The following is an example for a conventional Linux installation; adjust paths and your Python binary.
 
 ```bash
 sudo useradd --system --home /var/lib/fuel --shell /usr/sbin/nologin fuel

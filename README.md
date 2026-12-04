@@ -44,7 +44,11 @@ Open <http://localhost:8123> and complete onboarding to calculate your targets. 
 
 **Security warning:** Fuel has no built-in login; anyone who can access Fuel can read and write all its sensitive data. Use the loopback default and restrict any remote access to a private network or an access-control proxy. TLS alone is not access control. Never deploy without the user's explicit authorization.
 
-See **[SETUP.md](SETUP.md)** for configuration, service, TLS, backup, and troubleshooting instructions.
+See **[SETUP.md](SETUP.md)** for configuration, service, TLS, backup, and troubleshooting instructions. The standard Python installation remains available on NixOS and other distributions.
+
+## Optional NixOS flake
+
+Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules.default`, and set `services.fuel.enable = true;` in your NixOS configuration. A complete example and options are in [SETUP.md](SETUP.md#optional-nixos-flake). The module is off by default, listens on loopback, and opens no firewall ports. Its package uses Fuel's locked nixpkgs input rather than requiring Python on the host.
 
 ## API
 
