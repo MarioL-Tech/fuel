@@ -347,7 +347,7 @@ def validate_meal(value: Any) -> dict[str, Any]:
 
 
 class FuelHandler(BaseHTTPRequestHandler):
-    server_version = "Fuel/1.0"
+    server_version = "Fuel/0.1"
 
     @property
     def config(self) -> RuntimeConfig:

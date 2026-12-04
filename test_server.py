@@ -344,6 +344,7 @@ class FuelServerTests(unittest.TestCase):
                 response = conn.getresponse()
                 html = response.read().decode()
                 self.assertEqual(response.status, 200)
+                self.assertTrue(response.getheader("Server").startswith("Fuel/0.1 "))
                 self.assertIn("fetch('/api/data'", html)
                 conn.close()
 
