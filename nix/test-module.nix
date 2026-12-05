@@ -1,20 +1,57 @@
 { self, nixpkgs, pkgs }:
 let
   system = pkgs.stdenv.hostPlatform.system;
+  lib = nixpkgs.lib;
   evaluate = module: nixpkgs.lib.nixosSystem {
     inherit system;
-    modules = [ self.nixosModules.default module ];
+    modules = [ self.nixosModules.default { services.fuel.package = pkgs.hello; } module ];
   };
   disabled = (evaluate { }).config;
   enabled = (evaluate { services.fuel.enable = true; }).config;
   custom = (evaluate { services.fuel = { enable = true; host = "127.0.0.2"; port = 9000; }; }).config;
+  proxied = (evaluate { services.fuel = { enable = true; origin = "https://fuel.example.com:8443"; }; }).config;
+  valid = origin: (builtins.tryEval ((evaluate { services.fuel.origin = origin; }).config.services.fuel.origin)).success;
   service = enabled.systemd.services.fuel;
+  repeat = count: text: lib.concatStrings (lib.replicate count text);
+  label63 = repeat 63 "a";
+  host253 = lib.concatStringsSep "." [ label63 label63 label63 (repeat 61 "a") ];
 in
 assert !(disabled.systemd.services ? fuel);
 assert !(disabled.users.users ? fuel);
 assert service.environment.FUEL_DATA_DIR == "/var/lib/fuel";
 assert service.environment.FUEL_HOST == "127.0.0.1";
 assert service.environment.FUEL_PORT == "8123";
+assert enabled.services.fuel.origin == null;
+assert service.serviceConfig.ExecStart == lib.getExe enabled.services.fuel.package;
+assert proxied.systemd.services.fuel.serviceConfig.ExecStart == "${lib.getExe proxied.services.fuel.package} --origin https://fuel.example.com:8443";
+assert valid "https://fuel.example.com";
+assert valid "https://fuel.example.com:8443";
+assert !(valid "https://fuel.example.com:443");
+assert !(valid "http://fuel.example.com");
+assert !(valid "https://fuel.example.com/");
+assert !(valid "https://fuel.example.com:65536");
+assert !(valid "https://fuel.example.com:0443");
+assert !(valid "https://fuel.example.com?query");
+assert !(valid "https://fuel.example.com#fragment");
+assert !(valid "https://[::1]:8443");
+assert !(valid "https://[::1]:443");
+assert !(valid "https://[:::]");
+assert valid "https://127.0.0.1";
+assert valid "https://255.255.255.255:8443";
+assert !(valid "https://256.1.1.1");
+assert !(valid "https://01.2.3.4");
+assert !(valid "https://1.2.3");
+assert !(valid "https://1234");
+assert !(valid "https://1.2.3.4.5");
+assert valid "https://${label63}.example";
+assert !(valid "https://${repeat 64 "a"}.example");
+assert valid "https://${host253}";
+assert !(valid "https://a.${host253}");
+assert !(valid "https://Example.com");
+assert !(valid "https://-invalid.example");
+assert !(valid "https://invalid-.example");
+assert !(valid "https://example..com");
+assert !(valid "https://user@fuel.example.com");
 assert service.serviceConfig.User == "fuel";
 assert service.serviceConfig.StateDirectoryMode == "0700";
 assert enabled.networking.firewall.allowedTCPPorts == disabled.networking.firewall.allowedTCPPorts;

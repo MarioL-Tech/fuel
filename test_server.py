@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import server
+import fuel_auth
 import db
 import migrate
 from generic_foods import GENERIC_FOODS, find_generic_foods
@@ -99,39 +100,63 @@ class NutritionProfileValidationTests(unittest.TestCase):
                 server.validate_profile(self.profile(weight_change_per_week=value))
 
 
-class FuelServerTests(unittest.TestCase):
+class AuthenticatedServerMixin:
+    password = "integration-test-password"
+    origin = "https://fuel.test"
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         self.db_path = Path(self.tmp.name) / "fuel.db"
         db.initialize_database(self.db_path)
         server.OFF_CACHE.clear()
-        config = server.RuntimeConfig(self.db_path)
+        self.auth_dir = Path(self.tmp.name) / "auth"
+        fuel_auth.AuthStore(self.auth_dir).set_password(self.password)
+        config = server.RuntimeConfig(self.db_path, auth_dir=self.auth_dir, origin=self.origin)
         self.httpd = server.make_server("127.0.0.1", 0, config)
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
         self.port = self.httpd.server_address[1]
+        self.addCleanup(self.stop_server)
+        self.cookie = None
+        self.csrf = None
+        self.login()
 
-    def tearDown(self):
+    def stop_server(self):
         self.httpd.shutdown()
         self.httpd.server_close()
         self.thread.join()
-        self.tmp.cleanup()
 
-    def request(self, method, path, payload=None):
+    def request(self, method, path, payload=None, authenticated=True):
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
-        headers = {}
+        headers = {"Origin": self.origin, "Host": "fuel.test"}
+        if authenticated and self.cookie:
+            headers["Cookie"] = self.cookie
+            headers["X-CSRF-Token"] = self.csrf
         body = None
         if payload is not None:
             body = json.dumps(payload)
             headers["Content-Type"] = "application/json"
-        conn.request(method, path, body=body, headers=headers)
-        response = conn.getresponse()
-        raw = response.read()
-        headers = dict(response.getheaders())
-        conn.close()
-        return response.status, headers, json.loads(raw) if raw else None
+        try:
+            conn.request(method, path, body=body, headers=headers)
+            response = conn.getresponse()
+            raw = response.read()
+            headers = dict(response.getheaders())
+            return response.status, headers, json.loads(raw) if raw else None
+        finally:
+            conn.close()
 
-    def test_unauthenticated_data_and_meal_flow(self):
+    def login(self):
+        status, headers, body = self.request(
+            "POST", "/api/auth/login", {"password": self.password}, authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn("Set-Cookie", headers)
+        self.cookie = headers["Set-Cookie"].split(";", 1)[0]
+        self.csrf = body["csrf_token"]
+
+
+class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_authenticated_data_and_meal_flow(self):
         status, _, data = self.request("GET", "/api/data")
         self.assertEqual(status, 200)
         self.assertEqual(data["days"], {})
@@ -143,11 +168,9 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["days"]["2026-08-11"]["water"], 500)
 
-    def test_auth_routes_removed(self):
-        for path in ("/api/login", "/api/logout"):
-            with self.subTest(path=path):
-                self.assertEqual(self.request("POST", path, {})[0], 404)
-        self.assertEqual(self.request("GET", "/login")[0], 404)
+    def test_data_requires_authentication(self):
+        status, _, _ = self.request("GET", "/api/data", authenticated=False)
+        self.assertEqual(status, 401)
 
     def test_symptoms_persist_and_roundtrip(self):
         symptoms = {
@@ -386,16 +409,16 @@ class FuelServerTests(unittest.TestCase):
         self.assertEqual(data["days"], legacy["days"])
         self.assertEqual(data["targets"]["kcal"], 1900)
 
-    def test_dashboard_accessible_without_credentials(self):
+    def test_dashboard_accessible_with_credentials(self):
         for path in ("/", "/nutrition-overlay.html"):
             with self.subTest(path=path):
                 conn = http.client.HTTPConnection("127.0.0.1", self.port)
-                conn.request("GET", path)
+                conn.request("GET", path, headers={"Cookie": self.cookie})
                 response = conn.getresponse()
                 html = response.read().decode()
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.getheader("Server").startswith("Fuel/0.1 "))
-                self.assertIn("fetch('/api/data'", html)
+                self.assertIn("apiGet('/api/data')", html)
                 self.assertIn('<span>Version</span><b>0.1</b>', html)
                 conn.close()
 
@@ -558,38 +581,7 @@ class FuelServerTests(unittest.TestCase):
         self.assertTrue(data["recent"][0]["override"])
 
 
-class GenericFoodSearchTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.db_path = Path(self.tmp.name) / "fuel.db"
-        db.initialize_database(self.db_path)
-        server.OFF_CACHE.clear()
-        config = server.RuntimeConfig(self.db_path)
-        self.httpd = server.make_server("127.0.0.1", 0, config)
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self.thread.start()
-        self.port = self.httpd.server_address[1]
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        self.thread.join()
-        self.tmp.cleanup()
-
-    def request(self, method, path, payload=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port)
-        headers = {}
-        body = None
-        if payload is not None:
-            body = json.dumps(payload)
-            headers["Content-Type"] = "application/json"
-        conn.request(method, path, body=body, headers=headers)
-        response = conn.getresponse()
-        raw = response.read()
-        headers = dict(response.getheaders())
-        conn.close()
-        return response.status, headers, json.loads(raw) if raw else None
-
+class GenericFoodSearchTests(AuthenticatedServerMixin, unittest.TestCase):
     @staticmethod
     def product(name, code, brand=None):
         product = {
@@ -808,12 +800,24 @@ class SQLiteStorageTests(unittest.TestCase):
             db_path = directory / "fuel.db"
             json_path.write_text(json.dumps(fixture), encoding="utf-8")
             migrate.migrate(json_path, db_path)
-            httpd = server.make_server("127.0.0.1", 0, server.RuntimeConfig(db_path))
+            auth_dir = directory / "auth"
+            password = "integration-test-password"
+            origin = "https://fuel.test"
+            fuel_auth.AuthStore(auth_dir).set_password(password)
+            config = server.RuntimeConfig(db_path, auth_dir=auth_dir, origin=origin)
+            httpd = server.make_server("127.0.0.1", 0, config)
             thread = threading.Thread(target=httpd.serve_forever, daemon=True)
             thread.start()
             try:
                 conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1])
-                conn.request("GET", "/api/data")
+                conn.request("POST", "/api/auth/login", json.dumps({"password": password}),
+                             {"Content-Type": "application/json", "Origin": origin,
+                              "Host": "fuel.test"})
+                login = conn.getresponse()
+                login.read()
+                self.assertEqual(login.status, 200)
+                cookie = login.getheader("Set-Cookie").split(";", 1)[0]
+                conn.request("GET", "/api/data", headers={"Cookie": cookie, "Host": "fuel.test"})
                 response = conn.getresponse()
                 body = json.loads(response.read())
                 conn.close()

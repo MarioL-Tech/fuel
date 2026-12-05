@@ -1,293 +1,117 @@
 # Fuel — Setup Guide
 
-Fuel runs directly on Python's standard library. This guide covers first run, configuration, service operation, TLS, backups, and common problems.
+Fuel uses Python 3.13+ and its standard library; there are no pip packages, external database server, or frontend build step. The current authentication implementation requires Linux facilities including `/proc/self/fd`.
 
-## Requirements
-
-- Python **3.13+**
-- No pip packages, Node.js, external database server, or build step; SQLite is included with Python
-- Linux is the primary target; macOS works, and WSL is recommended on Windows
-
-```bash
-python3 --version
-```
-
-## Install and first run
+## First run
 
 ```bash
 git clone https://github.com/MarioL-Tech/fuel.git
 cd fuel
+python3 server.py --set-password
 python3 server.py
 ```
 
-On first start Fuel creates the data directory (`~/fuel-data/` by default) and `fuel.db` (SQLite). Open <http://localhost:8123>.
+Enter and confirm a password of at least 12 characters and at most 1024 UTF-8 bytes interactively; stdin and stderr must be terminals. No password is generated automatically. Open <http://127.0.0.1:8123> on the same machine, log in, and complete onboarding. The first server start creates `~/fuel-data/fuel.db` by default. Without initialized authentication, API requests return 503; static assets remain public.
 
-**Security warning:** Fuel has no built-in login. Anyone who can access Fuel can read and write all sensitive data. Use the loopback default; restrict remote access to a private network or an access-control proxy. TLS alone is not access control. Never deploy without the user's explicit authorization.
+**Security:** Login and throttling do not guarantee full security. Restrict access upstream, review the complete deployment, and keep authentication state private. No HTTPS proxy is included.
 
-### Onboarding
-
-The onboarding wizard asks for age, sex, height, weight, activity level, goal, expected weight change per week, optional chronic-illness context, and protein grams per kilogram. The weekly-rate regulator uses 44 px −/+ buttons and a synchronized `0–1.5 kg/week` slider in `0.1` steps. Fuel saves the profile and calculates calorie, macro, and micronutrient targets. You can edit the profile, timezone, language, and targets later under the Settings gear. On profiles with chronic illness enabled, the Diary additionally shows the meal timeline, daily note, and a migraine symptom card (0–10 pain regulator plus five daily symptom flags); on other profiles those cards are hidden.
-
-The calorie adjustment is `weight_change_per_week × 7700 / 7` kcal/day: subtract it for `lose`, add it for `gain`, and ignore it for `maintain`. The API accepts `0.0–3.0 kg/week`, defaults missing values to `0.0`, and keeps a 1200 kcal/day floor. The old fixed `−500`/`+300` adjustments are no longer used.
+**Deployment warning:** The current LAN-direct deployment must be redesigned before deploying this implementation: the backend refuses non-loopback binds. Remote access requires a separately configured HTTPS reverse proxy and exact origin/Host forwarding, with additional access restrictions as appropriate. No proxy or deployment is assumed. Never deploy without explicit authorization; verify the host, paths, routing, and backups first.
 
 ## Configuration
 
-Environment variables and CLI flags are read at startup:
-
-| Variable | Default | Description |
+| Environment variable | Default | Description |
 | --- | --- | --- |
-| `FUEL_DATA_DIR` | `~/fuel-data` | Base directory used by the default data paths. |
-| `FUEL_DB_FILE` | `$FUEL_DATA_DIR/fuel.db` | SQLite database-path override. |
-| `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Legacy JSON input used by `migrate.py`; the server does not read it. |
-| `FUEL_HOST` | `127.0.0.1` | Bind address (loopback by default). |
-| `FUEL_PORT` | `8123` | TCP port. |
+| `FUEL_DATA_DIR` | `~/fuel-data` | Base for default data and authentication paths. |
+| `FUEL_DB_FILE` | `$FUEL_DATA_DIR/fuel.db` | SQLite database path. |
+| `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Legacy JSON input for `migrate.py`, not read by the server. |
+| `FUEL_HOST` | `127.0.0.1` | Backend bind host; only loopback addresses or `localhost` are accepted. |
+| `FUEL_PORT` | `8123` | Backend TCP port. |
 
-Exact CLI flags:
+CLI flags `--host`, `--port`, and `--db` override their corresponding environment defaults. `--auth-dir PATH` selects the authentication directory (default `$FUEL_DATA_DIR/auth`); `--origin ORIGIN` sets the exact public HTTPS origin behind a proxy; `--set-password` sets or resets the password interactively and exits. Use the same auth directory for setup and the running service. `FUEL_DATA_DIR` only establishes defaults; `--db` and `FUEL_DB_FILE` can select another database.
 
-| Flag | Equivalent setting |
-| --- | --- |
-| `--host HOST` | `FUEL_HOST` |
-| `--port PORT` | `FUEL_PORT` |
-| `--db PATH` | `FUEL_DB_FILE` |
+Without `--origin`, the expected origin is `http://HOST:PORT` using the configured host and actual port. Use that exact hostname and port in the browser: `localhost` and `127.0.0.1` are not interchangeable for Host/Origin checks. Non-loopback binds, including `0.0.0.0`, are rejected.
 
-CLI values override their environment-backed defaults. `FUEL_DATA_DIR` only establishes default paths; explicit `FUEL_DB_FILE` or `--db` takes precedence. `migrate.py` separately accepts `--data`, `--db`, and `--force`.
+## Login and sessions
 
-```bash
-FUEL_DATA_DIR=/srv/fuel-data \
-FUEL_DB_FILE=/srv/fuel-data/fuel.db \
-FUEL_HOST=127.0.0.1 \
-FUEL_PORT=8123 \
-python3 server.py
-```
+The shared password protects the API, not individual user accounts. Password setup creates `auth.sqlite3` under the auth directory and stores an scrypt verifier. The auth directory must be owned by the service user and have mode `0700`; the file must be a singly linked regular file owned by that user with mode `0600`. Path traversal does not follow symlinks. Existing paths with incorrect ownership or permissions are rejected rather than repaired. The server does not initialize authentication implicitly. Resetting the password revokes all sessions and clears the login limit.
 
-Keep the loopback bind unless remote access is deliberately protected. Binding to `0.0.0.0` exposes Fuel on all interfaces; a firewall alone is not a substitute for appropriate access restrictions.
+The persistent, global login throttle locks login for 60 seconds after five failed attempts; attempts during the lock receive HTTP 429. A successful login clears failures. This global limit can be abused to deny service to all users, so restrict access upstream rather than relying on throttling alone.
 
-## Integration preferences
-
-The Settings choices are a provider preference (**none, OpenAI, Anthropic, Google, or other**) and an MCP access preference (**disabled, read-only, or read-write**). They are inactive preferences only. Selecting a provider does not set up authentication, collect or store provider tokens, or make provider API calls. Selecting an MCP preference does not start or connect an operational MCP service, and neither preference provides access control or enforces a read-only restriction.
-
-Fuel has no built-in authentication, even on a LAN: anyone who can reach it can read and write sensitive data, regardless of these settings. Keep the loopback bind and independently restrict remote access; TLS alone is insufficient. Before enabling any future integration, plan its authentication and authorization, data exposure, and safe read/write boundaries, and review the deployment with the user's explicit authorization. Do not rely on these preferences as security controls.
-
-## Optional NixOS flake
-
-This is an alternative to the Python installation, not a requirement for it. In a NixOS configuration flake, for example:
-
-```nix
-{
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  inputs.fuel.url = "github:MarioL-Tech/fuel"; # Pin the desired revision in flake.lock.
-
-  outputs = inputs@{ nixpkgs, ... }: {
-    nixosConfigurations.example = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      modules = [
-        inputs.fuel.nixosModules.default
-        ./configuration.nix
-        { services.fuel.enable = true; }
-      ];
-    };
-  };
-}
-```
-
-The module defaults to disabled. It installs its own package and Python using Fuel's locked nixpkgs input; it does not depend on host Python. `services.fuel.host` and `services.fuel.port` default to `127.0.0.1` and `8123`. The service runs as the dedicated `fuel` user, with private persistent state in `/var/lib/fuel` managed by systemd. The module does not open a firewall port or set up remote access. Changing the bind address can expose sensitive data; configure appropriate access control independently. No secrets belong in Nix configuration or the world-readable Nix store.
-
-The login removal was handled separately in PR #2 and is now merged on main. When using an older auth-enabled Fuel revision with this module, its first start generates `/var/lib/fuel/auth.json` and may print the initial password to the system journal; restrict journal access and treat those logs and the auth file as secrets. Back up the auth file along with the database to retain login sessions and credentials. Do not put an auth file, password, or other runtime state in the Nix store. This module does not pass authentication-specific flags, and does not add authentication to the login-free version.
-
-Update the consuming flake's lock file to update Fuel or its locked dependencies; review changes before rebuilding. Back up `/var/lib/fuel` securely before updates. Do not apply a configuration or migrate existing data without authorization and verified paths.
-
-## Firewall
-
-Fuel listens on TCP port **8123** by default (`FUEL_PORT`/`--port`). Loopback does not need a firewall opening. For remote access, prefer a protected proxy and restrict its firewall rules to authorized clients. The following broad port-opening examples do not provide access control and must only be used on an appropriately restricted private network:
-
-### ufw (Ubuntu, Debian)
-
-```bash
-sudo ufw allow 8123/tcp comment 'Fuel nutrition tracker'
-sudo ufw reload
-```
-
-### firewalld (Fedora, RHEL)
-
-```bash
-sudo firewall-cmd --permanent --add-port=8123/tcp
-sudo firewall-cmd --reload
-```
-
-### nftables
-
-```bash
-sudo nft add rule inet filter input tcp dport 8123 accept
-```
-
-### NixOS
-
-Add the port to the system firewall declaratively and rebuild:
-
-```nix
-networking.firewall.allowedTCPPorts = [ 8123 ];
-```
-
-For a reverse-proxy setup, keep `FUEL_HOST=127.0.0.1` and expose only the proxy port to authorized clients. Configure access control at the proxy or restrict access to a private network; TLS alone is insufficient.
-
-## Run as a service
-
-For NixOS, see the optional [flake module](#optional-nixos-flake) above. The following is an example for a conventional Linux installation; adjust paths and your Python binary.
-
-```bash
-sudo useradd --system --home /var/lib/fuel --shell /usr/sbin/nologin fuel
-sudo install -d -o fuel -g fuel /var/lib/fuel
-sudo cp -a . /opt/fuel
-sudo chown -R root:root /opt/fuel
-```
-
-Create `/etc/systemd/system/fuel.service`:
-
-```ini
-[Unit]
-Description=Fuel nutrition tracker
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=fuel
-Group=fuel
-WorkingDirectory=/opt/fuel
-ExecStart=/usr/bin/python3 /opt/fuel/server.py
-Environment=FUEL_DATA_DIR=/var/lib/fuel
-Environment=FUEL_HOST=127.0.0.1
-Restart=on-failure
-PrivateTmp=true
-NoNewPrivileges=true
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now fuel
-sudo journalctl -u fuel -f
-```
+Login issues a revocable cookie and session-specific CSRF token. Normal sessions expire after 12 hours and use a browser-session cookie; remember me issues a persistent cookie and a 30-day session. Logout revokes the current session. Cookies are HttpOnly and SameSite=Strict, with Secure set for HTTPS. Session tokens are stored hashed. API requests require an exact Host; requests with an Origin must match it, and mutations require the exact Origin and `X-CSRF-Token`. Login requires the exact Origin but not an existing session or CSRF token. See the [API documentation](README.md#api).
 
 ## TLS / reverse proxy
 
-Bind Fuel to `127.0.0.1`. For remote access, use a private network or configure an access-control proxy, and use TLS to protect traffic. TLS alone does not authenticate or authorize users. The examples below only terminate TLS and proxy traffic; they do **not** configure access control and must not be exposed without additional restrictions.
+Remote access requires a separately designed HTTPS reverse proxy terminating TLS and forwarding to the loopback backend. Start Fuel with, for example, `--origin https://fuel.example.com` (illustrative only; not an existing deployment). Use a canonical lowercase hostname (or canonical IP literal); include a non-default public port when it appears in the browser's origin, for example `https://fuel.example.com:8443`. Omit port 443, paths, trailing slash, query, and fragment. The proxy must forward exactly one `Host` header equal to the origin's authority, including any port, and preserve the browser's `Origin` header. Do not use a proxy setting that strips a non-default port. Forward cookies and `X-CSRF-Token` unchanged. The backend does not infer its origin from forwarded headers.
 
-### Caddy
+Fuel does not issue certificates or configure a proxy. Arrange certificate validation and renewal, review proxy and network access controls, and test the complete configuration before any authorized deployment. TLS protects transport; it is not itself access control. Loopback port 8123 needs no firewall opening; expose only an appropriately restricted proxy port, not the backend. No existing HTTPS proxy is asserted here.
 
-```caddyfile
-fuel.example.com {
-    reverse_proxy 127.0.0.1:8123
+The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. API responses and writes are not cached for offline use.
+
+## Optional NixOS flake
+
+Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules.default`, and set `services.fuel.enable = true;` in the consuming configuration. For example, the module list may include:
+
+```nix
+inputs.fuel.nixosModules.default
+{
+  services.fuel.enable = true;
+  # For a separately configured proxy, also set services.fuel.origin.
 }
 ```
 
-### nginx
+Pin and review the revision in `flake.lock`. The module is disabled by default; it supplies its own package and Python, runs as `fuel`, uses private persistent state in `/var/lib/fuel`, and defaults to `127.0.0.1:8123`. It opens no firewall port and sets up no proxy. Non-loopback hosts are rejected by the backend.
 
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name fuel.example.com;
+Set `services.fuel.origin = "https://fuel.example.com";` to pass the exact public HTTPS origin to Fuel; omit port 443 and include any non-default public port. This does not configure a proxy or open firewall ports. The module does not expose an auth-directory option or initialize a password. Do not put credentials or runtime state in Nix configuration or the world-readable Nix store. Do not apply a configuration or migrate existing data without authorization and verified paths.
 
-    ssl_certificate     /etc/letsencrypt/live/fuel.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/fuel.example.com/privkey.pem;
+### Interactive NixOS password provisioning
 
-    location / {
-        proxy_pass http://127.0.0.1:8123;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-    }
-}
-```
-
-Fuel does not issue TLS certificates itself. Configure certificate renewal in Caddy, nginx, or your ACME client.
-
-### Install as a PWA
-
-Fuel includes a web app manifest, PNG icons, and a service worker. The shell caches the frontend and locally vendored htmx 2.0.4 and Alpine.js 3.14.9; it uses network-first navigation with a cached-shell fallback. API responses and writes are not cached, so offline tracking is not yet available.
-
-Service workers require a secure context. Installation works on `https://` deployments and on `http://localhost`; plain HTTP on a LAN address remains fully usable as a website but normally cannot install or activate the offline shell. The manifest, service worker, icons, and vendored assets support installation and updates of the shell.
-
-### Install Fuel as an app on your phone (Android)
-
-The install prompt requires Fuel to be served over HTTPS or from `http://localhost`. In Chrome on Android, open your Fuel HTTPS URL, open the browser menu, then choose **Add to Home screen** or **Install app**.
-
-A plain-HTTP LAN address remains fully usable in the browser, but Android cannot install it as an app. Phone installation therefore needs a TLS reverse proxy or tunnel with appropriate access restrictions (see [TLS / reverse proxy](#tls--reverse-proxy)) and suitable firewall rules (see [Firewall](#firewall)).
-
-## Data and backups
-
-Runtime state is outside the repository by default:
-
-```text
-~/fuel-data/
-├── fuel.db         # SQLite: profile, settings, targets, days, meals, favorites, recent items
-├── fuel.db-wal     # may exist while Fuel is running
-└── fuel.db-shm     # may exist while Fuel is running
-```
-
-Stop Fuel before a file-level backup so SQLite checkpoints its WAL, then copy `fuel.db`. Protect backups as sensitive personal data.
+After an authorized setup has created the `fuel` user and state directory, verify the host and paths and identify the store path of the **same Fuel package configured for the service**. At a local interactive terminal, substitute that verified executable below; this is a procedure, not an instruction to modify a current deployment:
 
 ```bash
-install -d /backup/fuel
-cp --preserve=mode,timestamps ~/fuel-data/fuel.db /backup/fuel/fuel-$(date +%F).db
+sudo -u fuel env FUEL_DATA_DIR=/var/lib/fuel /nix/store/REPLACE-WITH-FUEL-PACKAGE/bin/fuel --set-password
 ```
 
-To restore, stop the service, copy the files back to the configured paths, preserve ownership and restrictive permissions, then restart. A filesystem snapshot or SQLite-aware backup tool is required for a consistent backup while Fuel is running.
+Enter and confirm the password at the prompts, not in the command line. The default auth directory is `/var/lib/fuel/auth`; it must meet the ownership and mode requirements above. Re-running the command resets the password and revokes all sessions. The service must use the same state directory. Review the proxy configuration separately before starting or exposing a service.
 
-## Migrate from JSON
+## Service operation
 
-If an older installation has `food-log.json`, stop Fuel and run the idempotent migration before starting the SQLite-backed server:
+For a conventional service, run the server as a dedicated unprivileged user with a private writable data directory and loopback bind. Initialize the password interactively as that same service user, with the same `FUEL_DATA_DIR` or `--auth-dir` and a real terminal; do not put a password in a unit file, environment variable, or command argument. If using a proxy, pass the reviewed `--origin` to the server. Verify ownership and paths before enabling or restarting a service. See the NixOS module above for its specific defaults.
+
+## Provider tokens and integration preferences
+
+After logging in, use **Settings → API tokens** to save, replace, or remove tokens separately for OpenAI, Anthropic, Google, and other. The UI displays only stored/not-stored status; neither it nor the authenticated API returns a stored token. Tokens must be 1–4096 printable ASCII characters without spaces. Use HTTPS except for local development; never transmit tokens over plain HTTP to another machine. The backend remains loopback-only, and no HTTPS proxy is included.
+
+Tokens are stored as **plaintext, not encrypted**, under `$FUEL_DATA_DIR/auth/providers` by default, or `providers` under the selected `--auth-dir`. The providers directory is private (`0700`) and each provider file is private (`0600`); the store checks ownership and rejects symlinks and unsafe files. Files are accessible to processes running as the same service user and privileged users. Protect the host and all backups accordingly. Do not put tokens in Nix configuration, the Nix store, logs, or command-line arguments.
+
+Settings also offer separate AI provider choices (none, OpenAI, Anthropic, Google, or other) and MCP access choices (disabled, read-only, or read-write). These preferences are inert and do not enforce access control or read-only behavior. Saving a token makes no AI requests and enables no provider connection, ChatGPT sign-in, or operational MCP connection or server. Before any future integration becomes operational, review authentication, authorization, data exposure, and safe read/write boundaries. See the [API documentation](README.md#api) for the authenticated status and write endpoints.
+
+## Onboarding
+
+After login, onboarding collects profile and activity details, goal, weekly weight-change rate, optional chronic-illness context, and protein preference. Settings can later update profile, targets, language and timezone. Fuel uses `weight_change_per_week × 7700 / 7` kcal/day as a deficit for loss or surplus for gain, with a 1200 kcal/day floor; the API accepts 0–3 kg/week.
+
+## Data, backups, and migration
+
+The default runtime directory contains `fuel.db` (plus possible SQLite WAL and SHM files), `auth/auth.sqlite3` (password verifier and sessions), and, when created, `auth/providers/` (plaintext provider tokens). Protect all backups as sensitive secrets. For a file-level backup, stop Fuel so SQLite can checkpoint, then copy the database and, if preserving credentials and sessions, the auth database and provider files. A live backup requires a SQLite-aware tool or consistent filesystem snapshot. Restore only to verified paths with restrictive ownership and permissions. Restoring an auth backup can restore previously valid sessions; reset the password afterward if they must be revoked.
+
+### Migrate from JSON
+
+For a non-production test copy of an older `food-log.json`, `migrate.py --data PATH --db PATH` validates the JSON, refreshes `food-log.json.bak`, and imports data without deleting the source. It skips a populated database unless `--force` is supplied; `--force` can replace data. Do not migrate production without explicit authorization, verified paths, and backups. Verify reported paths and counts before starting against the intended database. For example, after putting a test copy in a dedicated temporary directory, pass explicit paths:
 
 ```bash
-python3 migrate.py \
-  --data ~/fuel-data/food-log.json \
-  --db ~/fuel-data/fuel.db
+python3 migrate.py --data /tmp/fuel-test/food-log.json --db /tmp/fuel-test/fuel.db
 ```
 
-The script validates the JSON document, refreshes `food-log.json.bak`, imports profile/settings/targets/days/meals/favorites/recent data, and reports record counts. It leaves the original JSON in place. If the target database already contains application data, migration is skipped; use `--force` only when you deliberately want to replace that database's contents.
+The example assumes `/tmp/fuel-test` is an isolated directory prepared for testing; do not substitute production paths without the authorization and safeguards above.
 
-Environment equivalents are `FUEL_DATA_FILE` for the legacy JSON input and `FUEL_DB_FILE` for the SQLite output. Verify the reported paths and counts before starting Fuel with the same `FUEL_DB_FILE` or `--db` path.
+## Troubleshooting and verification
 
-## Update
+- If the port is occupied, choose a loopback port with `--port` or `FUEL_PORT`, and use the exact resulting origin.
+- If login or API access fails, check that authentication was initialized in the service's configured auth directory, and check exact Host and Origin forwarding. Do not expose the backend to troubleshoot.
+- If the data store is unavailable, check `--db`/`FUEL_DB_FILE` and service-user permissions on the database and parent directory; SQLite needs to create WAL/SHM files.
+- Open Food Facts outages leave generic-food search and manual entry available, but barcode lookup requires the upstream service. Timezones must be valid IANA names backed by the host timezone database.
 
-```bash
-cd /opt/fuel
-git pull --ff-only
-sudo systemctl restart fuel
-```
-
-Updates do not modify the external data directory.
-
-## Troubleshooting
-
-### Port already in use
+Run isolated tests from the checkout:
 
 ```bash
-FUEL_PORT=9000 python3 server.py
-# or
-python3 server.py --port 9000
-```
-
-### Cannot reach Fuel from another device
-
-- Confirm the protected proxy or private network is reachable and configured to allow the authorized device.
-- Check the bind address and firewall rules (see [Firewall](#firewall)); do not expose Fuel broadly to troubleshoot connectivity.
-
-### Open Food Facts search is slow or unavailable
-
-Fuel merges a curated USDA-backed generic-food list ahead of Open Food Facts results and understands German and English generic-food names. If `world.openfoodfacts.org` is unavailable, generic-food search still works and manual entry remains available; barcode lookup still requires Open Food Facts. Avoid rapid automated searches and retry upstream-only queries later. Results are cached briefly by the server.
-
-### Timezone is rejected or “today” is wrong
-
-Settings accepts a valid **IANA timezone name**, such as `Europe/Vienna` or `America/New_York`; abbreviations such as `CET` may not mean what you expect. The server validates names against the host's timezone database. On minimal systems, install/update the OS `tzdata` package, restart Fuel, and save the setting again. The default is `Europe/Vienna`.
-
-### Data store unavailable
-
-Confirm that `FUEL_DB_FILE`/`--db` points to the intended SQLite database and that the service user can read/write the file and its parent directory. Fuel uses WAL mode and a 5-second busy timeout, so the directory must also allow SQLite to create `-wal` and `-shm` files. Restore your latest backup rather than hand-editing the database.
-
-## Verify the installation
-
-```bash
-python3 -m unittest -v test_server.py
+python3 -m unittest -v test_server.py test_auth.py test_provider_credentials.py
 ```

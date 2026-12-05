@@ -4,6 +4,21 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Provider token management
+
+### Added
+
+- Authenticated Settings UI and API to save, replace, and remove API tokens for OpenAI, Anthropic, Google, and other; responses expose only stored/not-stored status. Tokens are plaintext in private files under the auth directory, not encrypted; backups are sensitive. Use HTTPS except for local development.
+- Provider and MCP preferences remain inert. Token storage makes no AI requests and enables no ChatGPT sign-in or MCP connection. No HTTPS proxy is included.
+
+## [Unreleased] - Login implementation
+
+### Added
+
+- Shared-password API login, interactive local `--set-password` setup and reset, revocable sessions with optional remember me, and CSRF and Host/Origin checks. The backend accepts loopback binds only; remote access requires a separately configured HTTPS reverse proxy forwarding the exact public origin's Host.
+- A persistent global login throttle locks login for 60 seconds after five failures; it can be abused to deny service, so restrict access upstream. Authentication paths require private ownership and permissions and reject symlink traversal. The NixOS module exposes `services.fuel.origin` without configuring a proxy.
+- The current LAN-direct deployment must be redesigned before deployment. No proxy is included and no deployment is assumed; these controls do not guarantee full security. These changes do not enable AI or MCP.
+
 ## [Unreleased] - About version correction
 
 ### Fixed
@@ -18,14 +33,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A private provider-credential storage building block. It is not connected to the application or available through the network; provider login and credential settings are not operational.
+- Initially added a private provider-credential storage building block without application or network access; see the later provider token management entry for its integration.
 
 ## [Unreleased] - Integration preferences
 
 ### Added
 
-- Provider preference choices: none, OpenAI, Anthropic, Google, and other; MCP access preference choices: disabled, read-only, and read-write. These are inert preferences only: no provider authentication, tokens, provider API calls, or operational MCP are provided, and the preferences do not enforce access control.
-- Fuel remains unauthenticated on a LAN: anyone who can reach it can read and write sensitive data. Restrict access independently and plan authentication, authorization, data exposure, and safe read/write boundaries before any future integration becomes operational.
+- Provider preference choices: none, OpenAI, Anthropic, Google, and other; MCP access preference choices: disabled, read-only, and read-write. These remain inert and do not enforce access control; see the later provider token management entry for separate token storage.
+- At that stage Fuel was unauthenticated on a LAN. Plan authentication, authorization, data exposure, and safe read/write boundaries before any future integration becomes operational; see the later login implementation above.
 
 ## [Unreleased] - Version correction
 
