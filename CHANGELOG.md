@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Experimental read-only MCP
+
+### Added
+
+- Opt-in MCP with individually issued and revoked read-only bearer credentials. No MCP write access or OAuth discovery is provided.
+
 ## [Unreleased] - Provider token management
 
 ### Added

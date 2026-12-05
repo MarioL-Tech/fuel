@@ -8,9 +8,11 @@ import difflib
 import getpass
 import hmac
 import ipaddress
+import io
 import json
 import os
 import re
+import secrets
 import sqlite3
 import sys
 import threading
@@ -28,6 +30,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import db
 import fuel_auth
+import mcp_auth
+import mcp_protocol
 import provider_credentials
 from generic_foods import find_generic_foods
 
@@ -47,6 +51,19 @@ STATIC_TYPES = {
 }
 DATA_LOCK = threading.Lock()
 PROVIDER_LOCK = threading.Lock()
+MCP_LOCK = threading.RLock()
+MCP_MAX_BODY = 65536
+MCP_MAX_RESPONSE = 1_000_000
+MCP_MAX_CONCURRENT = 16
+MCP_MAX_CONCURRENT_PER_CLIENT = 4
+MCP_MAX_SESSIONS_PER_CLIENT = 8
+MCP_BODY_TIMEOUT = 10.0
+MCP_CONNECTIONS = threading.BoundedSemaphore(MCP_MAX_CONCURRENT)
+MCP_CLIENT_CONNECTIONS: dict[str, int] = {}
+MAX_CONNECTIONS = 64
+HEADER_TIMEOUT = 5.0
+CONNECTION_IDLE_TIMEOUT = 10.0
+CONNECTIONS = threading.BoundedSemaphore(MAX_CONNECTIONS)
 PROVIDERS = ("openai", "anthropic", "google", "other")
 OFF_CACHE_LOCK = threading.Lock()
 OFF_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
@@ -104,6 +121,7 @@ class RuntimeConfig:
     db_path: Path
     auth_dir: Path = DEFAULT_DATA_DIR / "auth"
     origin: str | None = None
+    mcp_enabled: bool = False
 
 
 def default_data() -> dict[str, Any]:
@@ -365,8 +383,70 @@ def validate_meal(value: Any) -> dict[str, Any]:
     return value
 
 
+class _DeadlineReader(io.RawIOBase):
+    """Apply one absolute deadline across all reads of the request line and headers."""
+
+    def __init__(self, handler: Any, raw: Any):
+        self.handler = handler
+        self.raw = raw
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        deadline = self.handler.header_deadline
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("header deadline exceeded")
+            self.handler.connection.settimeout(remaining)
+        return self.raw.readinto(buffer)
+
+    def close(self) -> None:
+        try:
+            self.raw.close()
+        finally:
+            super().close()
+
+
+class BoundedHTTPServer(ThreadingHTTPServer):
+    """Reserve capacity before creating a worker, not after parsing headers."""
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not CONNECTIONS.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            request.settimeout(CONNECTION_IDLE_TIMEOUT)
+            super().process_request(request, client_address)
+        except BaseException:
+            CONNECTIONS.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            CONNECTIONS.release()
+
+
 class FuelHandler(BaseHTTPRequestHandler):
     server_version = "Fuel/0.1"
+
+    def setup(self) -> None:
+        super().setup()
+        self.header_deadline = None
+        raw = self.rfile.detach()
+        # A single raw recv per readinto is essential to enforce the deadline
+        # even when the peer trickles bytes without ever going idle.
+        self.rfile = io.BufferedReader(_DeadlineReader(self, raw))
+
+    def handle_one_request(self) -> None:
+        self.header_deadline = time.monotonic() + HEADER_TIMEOUT
+        try:
+            super().handle_one_request()
+        finally:
+            self.header_deadline = None
 
     @property
     def config(self) -> RuntimeConfig:
@@ -379,7 +459,20 @@ class FuelHandler(BaseHTTPRequestHandler):
     def parse_request(self) -> bool:
         if not super().parse_request():
             return False
+        if self.header_deadline is not None and time.monotonic() > self.header_deadline:
+            raise TimeoutError("header deadline exceeded")
+        self.header_deadline = None
+        self.connection.settimeout(CONNECTION_IDLE_TIMEOUT)
         path = self._path()
+        if path == "/mcp":
+            origin = self.server.origin  # type: ignore[attr-defined]
+            if (self.headers.get_all("Host") != [urlsplit(origin).netloc]
+                    or len(self.headers.get_all("Origin", [])) > 1
+                    or (self.headers.get("Origin") is not None and self.headers.get("Origin") != origin)):
+                self.close_connection = True
+                self._error(HTTPStatus.FORBIDDEN, "invalid host or origin")
+                return False
+            return True
         if path != "/api" and not path.startswith("/api/"):
             return True
         origin = self.server.origin  # type: ignore[attr-defined]
@@ -448,6 +541,23 @@ class FuelHandler(BaseHTTPRequestHandler):
     def _error(self, status: int, message: str) -> None:
         self._json(status, {"error": message})
 
+    def _read_body(self, length: int, timeout: float) -> bytes:
+        deadline = time.monotonic() + timeout
+        chunks = []
+        remaining = length
+        while remaining:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("body deadline exceeded")
+            self.connection.settimeout(left)
+            chunk = self.rfile.read1(remaining)
+            if not chunk:
+                raise ValueError("incomplete request body")
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        self.connection.settimeout(CONNECTION_IDLE_TIMEOUT)
+        return b''.join(chunks)
+
     def _read_json(self) -> Any:
         content_type = self.headers.get_content_type()
         if content_type != "application/json":
@@ -459,7 +569,7 @@ class FuelHandler(BaseHTTPRequestHandler):
         if length <= 0 or length > MAX_BODY:
             raise ValueError("request body is empty or too large")
         try:
-            return json.loads(self.rfile.read(length))
+            return json.loads(self._read_body(length, CONNECTION_IDLE_TIMEOUT))
         except json.JSONDecodeError as exc:
             raise ValueError("invalid JSON") from exc
 
@@ -478,6 +588,12 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = self._path()
+        if path == "/mcp":
+            self._mcp()
+            return
+        if path == "/api/mcp-clients":
+            self._mcp_admin()
+            return
         if path == "/api/provider-credentials":
             self._provider_credentials()
             return
@@ -577,6 +693,12 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = self._path()
+        if path == "/mcp":
+            self._mcp()
+            return
+        if path == "/api/mcp-clients":
+            self._mcp_admin(write=True)
+            return
         if path == "/api/provider-credentials":
             self._provider_credentials(write=True)
             return
@@ -628,6 +750,213 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.BAD_REQUEST, str(exc))
         except (OSError, json.JSONDecodeError, sqlite3.Error):
             self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
+
+    def _mcp_admin(self, write: bool = False) -> None:
+        if not self.config.mcp_enabled:
+            self._error(HTTPStatus.NOT_FOUND, "not found")
+            return
+        try:
+            payload = self._read_json() if write else None
+            with MCP_LOCK:
+                store = self.server.mcp_auth
+                if write:
+                    if not isinstance(payload, dict):
+                        raise ValueError
+                    if set(payload) == {"action", "name", "grants"} and payload["action"] == "issue":
+                        # Write grants are deliberately unavailable until transactional idempotency exists.
+                        if payload["grants"] != ["read"]:
+                            raise ValueError
+                        client_id, token = store.issue(payload["name"], payload["grants"])
+                        status, result = HTTPStatus.CREATED, {"id": client_id, "token": token, "write_enabled": False}
+                    else:
+                        if set(payload) != {"action", "id"} or payload["action"] != "revoke":
+                            raise ValueError
+                        store.revoke(payload["id"])
+                        sessions = self.server.mcp_sessions
+                        for sid in [sid for sid, entry in sessions.items() if entry[0] == payload["id"]]:
+                            del sessions[sid]
+                        status, result = HTTPStatus.OK, None
+                else:
+                    status, result = HTTPStatus.OK, None
+                if result is None:
+                    clients = store.list_clients()
+                    for client in clients:
+                        client["grants"] = sorted(client["grants"])
+                    result = {"clients": clients, "write_enabled": False}
+                body = json.dumps(result, ensure_ascii=False).encode()
+            self._send(status, body, "application/json; charset=utf-8")
+        except (ValueError, UnicodeError):
+            self._error(HTTPStatus.BAD_REQUEST, "invalid request")
+        except (OSError, sqlite3.Error):
+            self._error(HTTPStatus.SERVICE_UNAVAILABLE, "credential store unavailable")
+
+    def do_DELETE(self) -> None:
+        if self._path() == "/mcp":
+            self._mcp()
+        else:
+            self._error(HTTPStatus.NOT_FOUND, "not found")
+
+    def _mcp(self) -> None:
+        self.close_connection = True
+        self.connection.settimeout(MCP_BODY_TIMEOUT)
+        if not self.config.mcp_enabled:
+            self._error(HTTPStatus.NOT_FOUND, "not found")
+            return
+        client_slot = None
+        global_slot = False
+        try:
+            headers = self.headers.get_all("Authorization", [])
+            token = headers[0][7:] if len(headers) == 1 and headers[0].startswith("Bearer ") else ""
+            # Reserve fairly only after authenticating. The reservation spans
+            # upload and response; revocation is rechecked at operation time.
+            with MCP_LOCK:
+                client = self.server.mcp_auth.authenticate(token)
+                authorized = bool(client and "read" in client["grants"])
+                if authorized:
+                    client_id = client["id"]
+                    count = MCP_CLIENT_CONNECTIONS.get(client_id, 0)
+                    if count < MCP_MAX_CONCURRENT_PER_CLIENT:
+                        global_slot = MCP_CONNECTIONS.acquire(blocking=False)
+                        if global_slot:
+                            MCP_CLIENT_CONNECTIONS[client_id] = count + 1
+                            client_slot = client_id
+            if not authorized:
+                self._error(HTTPStatus.UNAUTHORIZED, "authentication required")
+                return
+            if client_slot is None:
+                if count >= MCP_MAX_CONCURRENT_PER_CLIENT:
+                    self._error(HTTPStatus.TOO_MANY_REQUESTS, "client busy")
+                else:
+                    self._error(HTTPStatus.SERVICE_UNAVAILABLE, "service busy")
+                return
+            versions = self.headers.get_all("MCP-Protocol-Version", [])
+            if len(versions) > 1 or (versions and versions[0] != mcp_protocol.PROTOCOL_VERSION):
+                raise ValueError
+            message = None
+            if self.command == "POST":
+                if (len(self.headers.get_all("Content-Length", [])) != 1
+                        or self.headers.get_all("Transfer-Encoding", []) or self.headers.get_content_type() != "application/json"):
+                    raise ValueError
+                length = int(self.headers["Content-Length"])
+                if length <= 0 or length > MCP_MAX_BODY:
+                    raise ValueError
+                body = self._read_body(length, MCP_BODY_TIMEOUT)
+                try:
+                    message = json.loads(body)
+                except (ValueError, UnicodeError):
+                    self._json(HTTPStatus.BAD_REQUEST, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+                    return
+            with MCP_LOCK:
+                client = self.server.mcp_auth.authenticate(token)
+                if not client or "read" not in client["grants"]:
+                    status, body, extra = HTTPStatus.UNAUTHORIZED, b'{"error":"authentication required"}', {}
+                else:
+                    status, body, extra = self._mcp_response(client, message)
+            # body is an immutable, size-limited snapshot authorized under the lock.
+            # A revocation after this point cannot recall bytes already prepared.
+            self._send(status, body, "application/json; charset=utf-8", extra)
+        except TimeoutError:
+            try:
+                self._error(HTTPStatus.REQUEST_TIMEOUT, "request timed out")
+            except OSError:
+                pass
+        except (ValueError, UnicodeError):
+            try:
+                self._error(HTTPStatus.BAD_REQUEST, "invalid request")
+            except OSError:
+                pass
+        except sqlite3.Error:
+            try:
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "service unavailable")
+            except OSError:
+                pass
+        except OSError:
+            pass  # Disconnected peers must not disclose details.
+        finally:
+            if client_slot is not None:
+                with MCP_LOCK:
+                    count = MCP_CLIENT_CONNECTIONS[client_slot] - 1
+                    if count:
+                        MCP_CLIENT_CONNECTIONS[client_slot] = count
+                    else:
+                        del MCP_CLIENT_CONNECTIONS[client_slot]
+            if global_slot:
+                MCP_CONNECTIONS.release()
+
+    def _mcp_response(self, client: dict, message: Any) -> tuple[int, bytes, dict]:
+        """Prepare a bounded immutable response under MCP_LOCK, never write to the socket."""
+        def error(status: int, text: str) -> tuple[int, bytes, dict]:
+            return status, json.dumps({"error": text}).encode(), {}
+
+        if self.command not in ("POST", "DELETE"):
+            return HTTPStatus.METHOD_NOT_ALLOWED, b'', {"Allow": "POST, DELETE"}
+        sessions = self.server.mcp_sessions
+        now = time.monotonic()
+        for expired in [key for key, entry in sessions.items() if now - entry[2] > 3600]:
+            del sessions[expired]
+        ids = self.headers.get_all("Mcp-Session-Id", [])
+        if len(ids) > 1:
+            return error(HTTPStatus.BAD_REQUEST, "invalid request")
+        sid = ids[0] if ids else None
+        if self.command == "DELETE":
+            entry = sessions.get(sid)
+            if not entry or entry[0] != client["id"]:
+                return error(HTTPStatus.NOT_FOUND, "session not found")
+            del sessions[sid]
+            return HTTPStatus.OK, b'', {}
+        extra = {}
+        if sid is None and isinstance(message, dict) and message.get("method") == "initialize":
+            if sum(entry[0] == client["id"] for entry in sessions.values()) >= MCP_MAX_SESSIONS_PER_CLIENT:
+                return error(HTTPStatus.TOO_MANY_REQUESTS, "client session limit reached")
+            if len(sessions) >= 256:
+                return error(HTTPStatus.SERVICE_UNAVAILABLE, "session limit reached")
+            sid = secrets.token_urlsafe(24)
+            session = mcp_protocol.MCPSession(self._mcp_day)
+            response = session.handle(message)
+            if response and "result" in response:
+                sessions[sid] = (client["id"], session, now)
+                extra = {"Mcp-Session-Id": sid}
+        else:
+            entry = sessions.get(sid)
+            if not entry or entry[0] != client["id"]:
+                return error(HTTPStatus.NOT_FOUND, "session not found")
+            sessions[sid] = (entry[0], entry[1], now)
+            if (isinstance(message, dict) and message.get("jsonrpc") == "2.0"
+                    and "method" not in message and "id" in message
+                    and (("result" in message) != ("error" in message))):
+                return HTTPStatus.ACCEPTED, b'', {}
+            response = entry[1].handle(message)
+        if response is None:
+            return HTTPStatus.ACCEPTED, b'', {}
+        body = json.dumps(response, ensure_ascii=False).encode()
+        if len(body) > MCP_MAX_RESPONSE:
+            return error(HTTPStatus.SERVICE_UNAVAILABLE, "response too large")
+        return HTTPStatus.OK, body, extra
+
+    def _mcp_day(self, date: str) -> dict:
+        # Explicit field allowlists: historical data may contain arbitrary extra fields.
+        with DATA_LOCK:
+            day = read_data(self.config.db_path)["days"].get(date, {})
+        if not isinstance(day, dict):
+            return {"meals": [], "water": None}
+        meals = []
+        for meal in day.get("meals", []) if isinstance(day.get("meals"), list) else []:
+            if not isinstance(meal, dict):
+                continue
+            clean = {k: meal[k] for k in ("name", "time") if isinstance(meal.get(k), str)}
+            items = []
+            for item in meal.get("items", []) if isinstance(meal.get("items"), list) else []:
+                if not isinstance(item, dict):
+                    continue
+                clean_item = {k: item[k] for k in ("name", "brand", "qty") if isinstance(item.get(k), str)}
+                for k in ("kcal", "protein", "carbs", "fat", *MICRONUTRIENT_FIELDS):
+                    if type(item.get(k)) in (int, float):
+                        clean_item[k] = item[k]
+                items.append(clean_item)
+            clean["items"] = items
+            meals.append(clean)
+        water = day.get("water")
+        return {"meals": meals, "water": water if type(water) in (int, float) else None}
 
     def _provider_credentials(self, write: bool = False) -> None:
         if write:
@@ -859,10 +1188,14 @@ def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPSer
                 raise ValueError("noncanonical authority")
         except ValueError as exc:
             raise ValueError("invalid or noncanonical HTTPS origin") from exc
-    server = ThreadingHTTPServer(("127.0.0.1" if host == "localhost" else host, port), FuelHandler)
+    server = BoundedHTTPServer(("127.0.0.1" if host == "localhost" else host, port), FuelHandler)
     server.config = config  # type: ignore[attr-defined]
     server.origin = config.origin or f"http://{host}:{server.server_port}"  # type: ignore[attr-defined]
     server.auth = fuel_auth.AuthStore(config.auth_dir)  # type: ignore[attr-defined]
+    server.mcp_auth = mcp_auth.MCPAuthStore(config.auth_dir)  # type: ignore[attr-defined]
+    server.mcp_sessions = {}  # type: ignore[attr-defined]
+    if config.mcp_enabled:
+        server.mcp_auth.set_enabled(True)  # type: ignore[attr-defined]
     return server
 
 
@@ -873,6 +1206,7 @@ def main() -> None:
     parser.add_argument("--db", type=Path, default=Path(os.environ.get("FUEL_DB_FILE", DEFAULT_DB_PATH)))
     parser.add_argument("--auth-dir", type=Path, default=DEFAULT_DATA_DIR / "auth")
     parser.add_argument("--origin", help="exact public HTTPS origin when behind a reverse proxy")
+    parser.add_argument("--enable-mcp", action="store_true", help="explicitly enable read-only MCP access")
     parser.add_argument("--set-password", action="store_true", help="interactively set or reset the local password and revoke sessions")
     args = parser.parse_args()
 
@@ -893,7 +1227,7 @@ def main() -> None:
     if not args.db.exists():
         db.initialize_database(args.db)
 
-    config = RuntimeConfig(args.db, args.auth_dir, args.origin)
+    config = RuntimeConfig(args.db, args.auth_dir, args.origin, args.enable_mcp)
     httpd = make_server(args.host, args.port, config)
     print(f"Fuel listening on http://{args.host}:{args.port} (database: {args.db})", flush=True)
     try:

@@ -22,6 +22,7 @@ let
 in {
   options.services.fuel = {
     enable = lib.mkEnableOption "Fuel nutrition tracker";
+    enableMcp = lib.mkEnableOption "Fuel read-only MCP access (requires separately issued credentials)";
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
@@ -73,7 +74,8 @@ in {
         StateDirectoryMode = "0700";
         UMask = "0077";
         ExecStart = lib.getExe cfg.package
-          + lib.optionalString (cfg.origin != null) " --origin ${lib.escapeShellArg cfg.origin}";
+          + lib.optionalString (cfg.origin != null) " --origin ${lib.escapeShellArg cfg.origin}"
+          + lib.optionalString cfg.enableMcp " --enable-mcp";
         Restart = "on-failure";
         NoNewPrivileges = true;
         PrivateTmp = true;

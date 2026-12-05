@@ -215,3 +215,7 @@ python3 -m unittest -v test_server.py test_auth.py test_provider_credentials.py
 ## License
 
 [MIT](LICENSE) © 2026 Mario L
+
+## Optional read-only MCP
+
+The experimental MCP server is disabled by default; `--enable-mcp` or `services.fuel.enableMcp = true` explicitly enables it. Authenticated Settings can issue and revoke separate read-only bearer tokens, shown only once. The `/mcp` endpoint supports Streamable HTTP and manually supplied bearer tokens, not OAuth discovery. It exposes only `get_day` (meals and water); write access is unavailable regardless of the inert MCP preference. Limit access through a trusted HTTPS proxy: clients can read personal data, and upstream connection/rate controls are required.
