@@ -41,7 +41,7 @@ python3 server.py --set-password  # enter and confirm interactively
 python3 server.py
 ```
 
-Open <http://127.0.0.1:8123> on the same machine, log in, and complete onboarding. Fuel creates `~/fuel-data/` by default. Password setup requires a terminal, accepts passwords of at least 12 characters and at most 1024 UTF-8 bytes, and revokes all existing sessions on reset.
+Open <http://127.0.0.1:8123> on the same machine, log in, and complete onboarding. Fuel creates `~/fuel-data/` by default. Password setup requires a terminal, accepts passwords of at least 6 characters and at most 1024 UTF-8 bytes, and revokes all existing sessions on reset. A six-digit PIN is much weaker than a longer passphrase; restrict access upstream.
 
 **Security:** Login and throttling do not guarantee full security. Restrict access upstream and review the complete deployment. No HTTPS proxy is included.
 

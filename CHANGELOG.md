@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Short PIN support
+
+### Changed
+
+- Allow passwords of at least six characters, including six-digit PINs. Restrict access upstream because short PINs are substantially weaker than longer passphrases.
+
 ## [Unreleased] - Provider token management
 
 ### Added
