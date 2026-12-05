@@ -13,7 +13,7 @@ from pathlib import Path
 
 SESSION_SECONDS = 12 * 60 * 60
 REMEMBER_SECONDS = 30 * 24 * 60 * 60
-MIN_PASSWORD_LENGTH = 12
+MIN_PASSWORD_LENGTH = 6
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_LOCK_SECONDS = 60
 
@@ -81,7 +81,7 @@ class AuthStore:
     def set_password(self, password: str) -> None:
         if (not isinstance(password, str) or len(password) < MIN_PASSWORD_LENGTH
                 or len(password.encode()) > 1024):
-            raise ValueError('password must be at least 12 characters and at most 1024 bytes')
+            raise ValueError('password must be at least 6 characters and at most 1024 bytes')
         salt = secrets.token_bytes(16)
         digest = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1)
         with self._connect(create=True) as conn:

@@ -11,7 +11,7 @@ python3 server.py --set-password
 python3 server.py
 ```
 
-Enter and confirm a password of at least 12 characters and at most 1024 UTF-8 bytes interactively; stdin and stderr must be terminals. No password is generated automatically. Open <http://127.0.0.1:8123> on the same machine, log in, and complete onboarding. The first server start creates `~/fuel-data/fuel.db` by default. Without initialized authentication, API requests return 503; static assets remain public.
+Enter and confirm a password of at least 6 characters and at most 1024 UTF-8 bytes interactively; stdin and stderr must be terminals. A six-digit PIN is substantially weaker than a longer passphrase; restrict access upstream. No password is generated automatically. Open <http://127.0.0.1:8123> on the same machine, log in, and complete onboarding. The first server start creates `~/fuel-data/fuel.db` by default. Without initialized authentication, API requests return 503; static assets remain public.
 
 **Security:** Login and throttling do not guarantee full security. Restrict access upstream, review the complete deployment, and keep authentication state private. No HTTPS proxy is included.
 

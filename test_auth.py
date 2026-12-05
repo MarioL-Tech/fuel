@@ -123,6 +123,8 @@ class AuthIntegration(unittest.TestCase):
     def test_throttle_http_and_password_policy(self):
         with self.assertRaises(ValueError):
             self.store.set_password('short')
+        self.store.set_password('123456')  # Synthetic test PIN; never a real credential.
+        self.assertIsNotNone(self.store.login('123456'))
         self.store.set_password('a-long-test-password')
         for _ in range(fuel_auth.LOGIN_FAILURE_LIMIT):
             status, _, _ = self.request('POST', '/api/auth/login', {'password': 'wrong'}, {'Origin': self.origin, 'X-Forwarded-For': '1.2.3.4'})
