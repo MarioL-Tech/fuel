@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Made button, navigation, card and overlay transitions more noticeable while preserving reduced-motion support.
+- Reverted the more pronounced button, navigation, card and overlay animations.
 
 ## [Unreleased] - Appearance
 
