@@ -86,9 +86,10 @@ html[data-theme="light"] .symptom-toggle.active,html[data-theme="light"] .choice
 .macro-caption{grid-column:1/-1;color:var(--muted);font-size:11px;line-height:1.35;font-weight:650}
 .meal-card:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 html[data-theme="light"] :is(.nav-link,button,input,select,summary):focus-visible{outline:2px solid #174c9d;outline-offset:3px}
-@keyframes overlayEnter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
-@media (prefers-reduced-motion:no-preference){button:not(:disabled){transition:transform .16s ease,background-color .16s ease,border-color .16s ease,box-shadow .16s ease}button:not(:disabled):active{transform:scale(.98)}.onboarding-shell{animation:overlayEnter .24s ease-out both}}
-@media (hover:hover) and (prefers-reduced-motion:no-preference){button:not(:disabled):hover{filter:brightness(1.05)}}
+@keyframes overlayEnter{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes cardEnter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:no-preference){button:not(:disabled),.nav-link{transition:transform .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease,filter .2s ease}button:not(:disabled):active{transform:translateY(1px) scale(.96)}.onboarding-shell{animation:overlayEnter .38s ease-out both}.page .enter{animation:cardEnter .38s ease-out both}.page .enter:nth-child(2){animation-delay:.04s}.page .enter:nth-child(3){animation-delay:.08s}}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){button:not(:disabled):hover{filter:brightness(1.1);transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.18)}button:not(:disabled):hover:active{transform:translateY(1px) scale(.96)}.nav-link:hover{transform:translateX(3px)}}
 @media(max-width:380px){.hero{grid-template-columns:minmax(0,1fr)}.hero-title-wrap,.hero-stats{grid-column:1}.macro-key{grid-column:1}.macro-pill{flex-wrap:nowrap;font-size:12px!important}.goal-row{grid-template-columns:minmax(0,1fr) auto;gap:5px}.goal-label{grid-column:1;overflow-wrap:anywhere}.goal-value{grid-column:2;grid-row:1}.goal-track{grid-column:1/-1;grid-row:2}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 </style>
