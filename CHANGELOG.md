@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compact workspace
+
+### Changed
+
+- Refined the dark workspace and Settings layout, with more compact mobile navigation and diary summaries. Provider token forms remain accessible while secondary providers can be expanded as needed.
+
 ## [Unreleased] - Short PIN support
 
 ### Changed
