@@ -87,7 +87,7 @@ Settings also offer separate AI provider choices (none, OpenAI, Anthropic, Googl
 
 ## Onboarding
 
-After login, onboarding collects profile and activity details, goal, weekly weight-change rate, optional chronic-illness context, and protein preference. Settings can later update profile, targets, language and timezone. Fuel uses `weight_change_per_week × 7700 / 7` kcal/day as a deficit for loss or surplus for gain, with a 1200 kcal/day floor; the API accepts 0–3 kg/week.
+After login, onboarding collects profile and activity details, goal, weekly weight-change rate, optional chronic-illness context, and protein preference. Settings can later update profile, targets, language, timezone, and the persisted dark or light theme. Fuel uses `weight_change_per_week × 7700 / 7` kcal/day as a deficit for loss or surplus for gain, with a 1200 kcal/day floor; the API accepts 0–3 kg/week.
 
 ## Data, backups, and migration
 

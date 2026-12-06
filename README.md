@@ -14,6 +14,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 
 - **Daily diary** — previous/next/today navigation and a focused top-to-bottom flow: daily hero → macros and protein → food logger → hydration → meals → food detail → favorites → meal timeline → daily note → migraine symptoms. Hydration and the meal timeline use the full desktop width. On chronic-illness profiles the meal timeline, daily note, and symptom tracker are shown; other profiles get a leaner diary.
 - **Bilingual UI** — the complete interface ships in English and German. Switch any time under Settings; the choice persists and Open Food Facts search results and product names follow the selected language.
+- **Appearance** — choose a persistent dark or light theme in Settings; interface motion respects the device's reduced-motion preference.
 - **Hydration** — ±250 ml, ±500 ml, ±1 L, and −/+ glass buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
 - **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
 - **Food logging** — bilingual German/English search with curated, USDA-backed generic foods placed ahead of Open Food Facts results; barcode lookup, drawer-based portion picker, editable values, recent foods, graceful upstream fallback, and manual entry.
@@ -75,7 +76,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/product?code=…` | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
 | `POST` | `/api/profile` | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
-| `POST` | `/api/settings` | Update any combination of `timezone`, `language`, `ai_provider`, and `mcp_access`. Values are validated; integration preferences are inert and do not enable AI or MCP. Returns settings. |
+| `POST` | `/api/settings` | Update any combination of `timezone`, `language`, `theme` (`dark` or `light`), `ai_provider`, and `mcp_access`. Values are validated; integration preferences are inert and do not enable AI or MCP. Returns settings. |
 | `GET` | `/api/provider-credentials` | Returns `{"providers":{"openai":false,"anthropic":false,"google":false,"other":false}}` with a boolean per provider indicating whether a token is stored; never returns token values. |
 | `POST` | `/api/provider-credentials` | Save or replace with `{"provider":"openai","action":"set","token":"…"}`; remove with `{"provider":"openai","action":"delete"}`. Provider is `openai`, `anthropic`, `google`, or `other`. Returns the same status object. Tokens must be 1–4096 printable ASCII characters without spaces. Requires a session, exact Origin, and CSRF token. |
 
@@ -104,6 +105,7 @@ Existing `food-log.json` installations can be imported with `python3 migrate.py`
   "settings": {
     "timezone": "Europe/Vienna",
     "language": "en",
+    "theme": "dark",
     "ai_provider": "none",
     "mcp_access": "disabled"
   },

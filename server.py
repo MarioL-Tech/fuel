@@ -65,11 +65,12 @@ DEFAULT_TARGETS: dict[str, int | float] = {
     **RDI_TARGETS,
 }
 DEFAULT_SETTINGS = {
-    "timezone": "Europe/Vienna", "language": "en",
+    "timezone": "Europe/Vienna", "language": "en", "theme": "dark",
     "ai_provider": "none", "mcp_access": "disabled",
 }
 SETTING_CHOICES = {
     "language": {"de", "en"},
+    "theme": {"dark", "light"},
     "ai_provider": {"none", "openai", "anthropic", "google", "other"},
     "mcp_access": {"disabled", "read-only", "read-write"},
 }

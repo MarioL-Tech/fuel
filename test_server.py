@@ -240,7 +240,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
 
         self.assertEqual(status, 200)
         self.assertEqual(data["profile"], {})
-        self.assertEqual(data["settings"], {"timezone": "Europe/Vienna", "language": "en",
+        self.assertEqual(data["settings"], {"timezone": "Europe/Vienna", "language": "en", "theme": "dark",
                                             "ai_provider": "none", "mcp_access": "disabled"})
         self.assertEqual(data["targets"]["kcal"], 1900)
         self.assertEqual(data["targets"]["water"], 2100)
@@ -339,11 +339,39 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         status, _, body = self.request(
             "POST", "/api/settings", {"timezone": "America/New_York"})
         self.assertEqual((status, body), (200, {
-            "timezone": "America/New_York", "language": "en",
+            "timezone": "America/New_York", "language": "en", "theme": "dark",
             "ai_provider": "none", "mcp_access": "disabled",
         }))
         _, _, stored = self.request("GET", "/api/data")
         self.assertEqual(stored["settings"], body)
+
+    def test_theme_persists_and_preserves_other_settings(self):
+        status, _, settings = self.request("POST", "/api/settings", {
+            "language": "de", "timezone": "Europe/London", "ai_provider": "google",
+            "mcp_access": "read-only", "theme": "light",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(db.read_data(self.db_path)["settings"], settings)
+        self.assertEqual(self.request("GET", "/api/data")[2]["settings"], settings)
+        status, _, updated = self.request("POST", "/api/settings", {"theme": "dark"})
+        self.assertEqual(status, 200)
+        self.assertEqual(updated, {**settings, "theme": "dark"})
+        self.assertEqual(db.read_data(self.db_path)["settings"], updated)
+        self.assertEqual(self.request("POST", "/api/settings", {"theme": "light"},
+                                      authenticated=False)[0], 401)
+        self.assertEqual(db.read_data(self.db_path)["settings"], updated)
+
+    def test_theme_invalid_update_is_atomic(self):
+        self.request("POST", "/api/settings", {"theme": "light", "language": "de"})
+        before = db.read_data(self.db_path)
+        for value in (None, True, 1, [], {}, "", "DARK", "system"):
+            with self.subTest(value=value):
+                status, _, body = self.request("POST", "/api/settings", {
+                    "theme": value, "language": "en",
+                })
+                self.assertEqual(status, 400)
+                self.assertIn("theme", body["error"])
+                self.assertEqual(db.read_data(self.db_path), before)
 
     def test_settings_language_persists(self):
         status, _, body = self.request(
@@ -375,14 +403,14 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             "ai_provider": "openai", "mcp_access": "read-only",
         })
         self.assertEqual(status, 200)
-        self.assertEqual(settings, {"timezone": "America/New_York", "language": "de",
+        self.assertEqual(settings, {"timezone": "America/New_York", "language": "de", "theme": "dark",
                                     "ai_provider": "openai", "mcp_access": "read-only"})
         self.request("POST", "/api/settings", {"language": "en"})
         self.assertEqual(self.request("GET", "/api/data")[2]["settings"], {**settings, "language": "en"})
 
     def test_settings_validation_is_atomic(self):
         before = self.request("GET", "/api/data")[2]
-        for key in ("ai_provider", "mcp_access", "language", "timezone"):
+        for key in ("ai_provider", "mcp_access", "language", "timezone", "theme"):
             for value in (None, True, 1, [], {}, "invalid value"):
                 with self.subTest(key=key, value=value):
                     status, _, _ = self.request("POST", "/api/settings", {key: value})
@@ -401,11 +429,11 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         db.write_data(self.db_path, legacy)
         data = self.request("GET", "/api/data")[2]
         self.assertEqual(data["settings"], {**legacy["settings"], "ai_provider": "none",
-                                            "mcp_access": "disabled"})
+                                            "mcp_access": "disabled", "theme": "dark"})
         self.request("POST", "/api/settings", {"ai_provider": "google"})
         data = self.request("GET", "/api/data")[2]
         self.assertEqual(data["settings"], {**legacy["settings"], "ai_provider": "google",
-                                            "mcp_access": "disabled"})
+                                            "mcp_access": "disabled", "theme": "dark"})
         self.assertEqual(data["days"], legacy["days"])
         self.assertEqual(data["targets"]["kcal"], 1900)
 
@@ -831,7 +859,7 @@ class SQLiteStorageTests(unittest.TestCase):
             self.assertEqual(body["favorites"], fixture["favorites"])
             self.assertEqual(body["recent"], fixture["recent"])
             self.assertEqual(body["settings"], {**fixture["settings"], "language": "en",
-                                                "ai_provider": "none", "mcp_access": "disabled"})
+                                                "ai_provider": "none", "mcp_access": "disabled", "theme": "dark"})
             self.assertEqual(body["targets"]["kcal"], 1900)
             self.assertIn("protein", body["targets"])
 
