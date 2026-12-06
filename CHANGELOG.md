@@ -4,6 +4,13 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Appearance
+
+### Added
+
+- Persisted light and dark themes and refined interaction motion, with reduced-motion support.
+- Clarified that the diary's macro percentages represent the share of macro calories, rather than progress toward each target.
+
 ## [Unreleased] - Compact workspace
 
 ### Changed
