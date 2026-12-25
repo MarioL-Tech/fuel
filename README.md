@@ -8,27 +8,27 @@ No cloud account, ads, telemetry, package install, external database server, or 
 
 | Mobile diary | Desktop diary |
 | --- | --- |
-| ![Earlier mobile diary layout](assets/screenshot-mobile.png) | ![Earlier desktop diary layout](assets/screenshot-desktop.png) |
+| ![German diary in light mode with bottom navigation](assets/screenshot-mobile.png) | ![English diary in dark mode with hydration and favorites beside the food log](assets/screenshot-desktop.png) |
 
 ## Features
 
-- **Daily diary** — previous/next/today navigation and a focused top-to-bottom flow: daily hero → macros and protein → food logger → hydration → meals → food detail → favorites → meal timeline → daily note → migraine symptoms. Hydration and the meal timeline use the full desktop width. On chronic-illness profiles the meal timeline, daily note, and symptom tracker are shown; other profiles get a leaner diary.
+- **Daily diary** — a calorie dial and labeled macro bars show remaining energy and intake against daily goals. Expand protein and micronutrients, individual food details or seven-day hydration history when needed. Chronic-illness profiles also have a meal timeline, daily note and symptom tracker.
 - **Bilingual UI** — the complete interface ships in English and German. Switch any time under Settings; the choice persists and Open Food Facts search results and product names follow the selected language.
 - **Appearance** — choose a persistent dark or light theme in Settings; interface motion respects the device's reduced-motion preference.
-- **Hydration** — ±250 ml, ±500 ml, ±1 L, and −/+ glass buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
+- **Hydration** — ±250 ml, +500 ml, +1 L, and −/+ glass (300 ml) buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
 - **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
 - **Food logging** — bilingual German/English search with curated, USDA-backed generic foods placed ahead of Open Food Facts results; barcode lookup, drawer-based portion picker, editable values, recent foods, graceful upstream fallback, and manual entry.
 - **Favorites** — save meals and re-log them in one tap.
 - **Progress at a glance** — calories, macros, and micronutrients against daily targets; exceeding the energy goal shows `+N kcal over` in a warning color instead of a misleading `0 kcal left`.
-- **Weight tracking** — enter weight on Analysis, directly above its 30-day trend; delete individual entries there, and automatically recalculate personal targets after a new entry.
+- **Weight tracking** — enter weight for the selected date on Analysis, review the latest 30 entries, delete individual entries, and automatically recalculate personal targets after a new entry.
 - **Analysis** — 7-day momentum, weekly summary, rolling averages, and weight trend in responsive-height charts that stay legible from phone to desktop.
 - **Rate-based personal targets** — onboarding and Settings collect an expected weekly weight change with synchronized −/+ controls and a slider. Fuel uses Mifflin-St Jeor and adjusts TDEE by `weight_change_per_week × 7700 / 7` kcal/day: a deficit for `lose`, a surplus for `gain`, and no adjustment for `maintain`, with a 1200 kcal/day floor.
 - **Micronutrients** — fiber, sodium, sugars, saturated fat, cholesterol, potassium, calcium, iron, magnesium, zinc, vitamin C, vitamin D, and vitamin B12, with Open Food Facts mapping and editable targets.
 - **Timezone-aware** — choose an IANA timezone (default `Europe/Vienna`) so “today” follows your locale.
-- **Focused Settings** — profile and nutrition-target rows open floating panels: a bottom sheet on mobile and a centered modal on desktop. Settings cards stay stacked in one full-width column.
+- **Focused Settings** — profile and nutrition-target rows open floating panels: a bottom sheet on mobile and a centered modal on desktop. Settings groups stack on narrow screens.
 - **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first, while API data and writes still require the Fuel server; the app installs on Android phones when served over HTTPS.
 - **No runtime CDN** — htmx 2.0.4 and Alpine.js 3.14.9 are vendored under `static/vendor/`.
-- **Responsive navigation** — a left sidebar on desktop and mobile provides Diary, Analysis, Settings, and sign out.
+- **Responsive navigation** — top navigation on desktop and a bottom bar on mobile. **Log food** opens the diary logger from any page. Choose Search, Barcode, or Manual. Meals, favorites, water, and weight use the date selected in Diary or Analysis, not necessarily today. On phones, sign out at the bottom of Settings.
 - **Local access** — a shared password protects the API; the backend accepts loopback binds only.
 
 ## Quick start
@@ -199,7 +199,7 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 
 ## Design constraints
 
-- **Tritan-safe, labeled data palette** — background `#0d1117`, panel `#161b22`, text `#e6edf3`, muted `#8b98a5`, protein `#ff5f5f`, carbs `#ffc02e`, fat `#3ecf8e`; accent blue `#5b8cff` is chrome only. Color is never the sole differentiator.
+- **Labeled data palette** — macro bars pair red, yellow and green with nutrient names and gram values. The calorie dial shows an explicit overage instead of relying on color alone. Both themes use local artwork and `static/workspace.css`.
 - **Minimal stack** — Python 3.13 standard library only, one `nutrition-overlay.html` frontend, SQLite from the standard library, vendored browser libraries, and no build pipeline.
 - **Restricted access** — shared-password API login, loopback-only backend, and HTTPS reverse proxy required for remote access; review additional access restrictions.
 - **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
