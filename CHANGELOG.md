@@ -4,6 +4,13 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Backup, restore and undo
+
+### Added
+
+- Daily private SQLite nutrition snapshots with configurable retention, manual copies, and authenticated status in Settings. Local-only restore validates the source and makes a checked safety snapshot before replacing existing records.
+- Session-bound Undo for recent meal and weight deletions in English and German. Conflicting edits are rejected, and unrelated changes survive. The shell cache is now v13.
+
 ## [Unreleased] - Illustrated workspace
 
 ### Changed

@@ -23,6 +23,7 @@ Enter and confirm a password of at least 6 characters and at most 1024 UTF-8 byt
 | --- | --- | --- |
 | `FUEL_DATA_DIR` | `~/fuel-data` | Base for default data and authentication paths. |
 | `FUEL_DB_FILE` | `$FUEL_DATA_DIR/fuel.db` | SQLite database path. |
+| `FUEL_BACKUP_KEEP` | `7` | Daily nutrition snapshots to retain (0 disables scheduling, maximum 365). Override with `--backup-keep`. |
 | `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Legacy JSON input for `migrate.py`, not read by the server. |
 | `FUEL_HOST` | `127.0.0.1` | Backend bind host; only loopback addresses or `localhost` are accepted. |
 | `FUEL_PORT` | `8123` | Backend TCP port. |
@@ -94,6 +95,30 @@ After login, onboarding collects profile and activity details, goal, weekly weig
 ## Data, backups, and migration
 
 The default runtime directory contains `fuel.db` (plus possible SQLite WAL and SHM files), `auth/auth.sqlite3` (password verifier and sessions), and, when created, `auth/providers/` (plaintext provider tokens). Protect all backups as sensitive secrets. For a file-level backup, stop Fuel so SQLite can checkpoint, then copy the database and, if preserving credentials and sessions, the auth database and provider files. A live backup requires a SQLite-aware tool or consistent filesystem snapshot. Restore only to verified paths with restrictive ownership and permissions. Restoring an auth backup can restore previously valid sessions; reset the password afterward if they must be revoked.
+
+### Nutrition snapshots
+
+While Fuel is running, a background worker checks at startup and hourly. The first check with data creates one snapshot per **UTC date**. There is no catch-up for days the server was stopped. A new, empty store waits for data. Later checks verify the existing file rather than replacing it. **Settings → Backup & export → Refresh** reads the latest scheduled check, not a fresh disk scan. A failed check also logs a warning and is retried at the next interval. On NixOS configure `services.fuel.backupKeep` (default 7).
+
+Snapshots live beside the configured database: for `fuel.db`, the directory is `fuel.db.backups/`. It must belong to the service user with mode `0700`. Keep that directory dedicated to Fuel. Each `0600` file contains a consistent SQLite copy of the application records, including profile, settings, days, favorites and recent foods. It **does not** back up the separate authentication database or provider files. This is different from the partial diary JSON export.
+
+- Scheduled files are named `daily-YYYY-MM-DD.sqlite3`. Only older verified daily snapshots are rotated. Setting retention to zero does not delete existing copies.
+- Manual copies (`manual-…`) and safety copies (`before-restore-…`) are never automatically removed. Monitor disk space and manage these separately.
+- Snapshots are sensitive and **not encrypted**. Use trusted storage and maintain separate protected off-device copies. A local copy cannot protect against disk loss. SQLite integrity, format, document validation and a checksum detect errors, not malicious replacements. Only restore trusted Fuel snapshots. Keep the owner and permissions intact; do not use symlinks or hard links.
+
+Run commands locally as the service user, using the same installed version of Fuel. Substitute the packaged `fuel` executable for `python3 server.py` on NixOS. The example uses explicit **test paths**, not a production destination. Start with an isolated, populated test database and an existing private parent directory.
+
+```bash
+python3 server.py --db /tmp/fuel-test/fuel.db --backup-now
+# Use the actual path printed by the command:
+snapshot=/tmp/fuel-test/fuel.db.backups/manual-REPLACE.sqlite3
+python3 server.py --check-backup "$snapshot"
+python3 server.py --db /tmp/fuel-test/recovered.db --restore-backup "$snapshot" --confirm-restore
+```
+
+Manual backups can run while serving requests. **Stop Fuel and all other writers before restoring.** First restore to a fresh test path and verify the data. A restore always requires both an explicit `--db` and `--confirm-restore`. A running server of this version holds an advisory lock that blocks replacement; older versions and unrelated tools may not respect that lock.
+
+For an existing target, Fuel must successfully validate and save a separate pre-restore snapshot before transactionally replacing application rows. If the target is damaged or the safety copy fails, use a fresh path instead; never remove existing SQLite files to bypass a check. A new target has no prior records to save. To roll back, follow the same offline restore procedure with the printed pre-restore snapshot. Authentication remains unchanged. Reload clients after restart so they do not submit stale edits. Production recovery requires separate authorization, verified paths and independent backups.
 
 ### Migrate from JSON
 

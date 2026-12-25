@@ -3,6 +3,8 @@ import io
 import json
 import os
 import socket
+import sqlite3
+import stat
 import tempfile
 import threading
 import unittest
@@ -11,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import server
+import backups
 import fuel_auth
 import db
 import migrate
@@ -157,6 +160,93 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_backup_status_is_private_and_reports_success_or_failure(self):
+        path = "/api/backups/status"
+        self.assertEqual(self.request("GET", path, authenticated=False)[0], 401)
+        self.assertEqual(self.request("GET", path)[2], {"state": "disabled", "keep": 0})
+
+        def check_once():
+            stop = threading.Event()
+            with patch.object(stop, "wait", side_effect=lambda _: stop.set()):
+                server.backup_worker(self.httpd, self.db_path, 3, stop)
+            return self.request("GET", path)[2]
+
+        self.assertEqual(check_once(), {"state": "waiting", "keep": 3})
+        self.request("POST", "/api/data", {"day": "2026-03-11", "set": {"water": 500}})
+        status = check_once()
+        self.assertEqual(set(status), {"state", "keep", "date"})
+        self.assertEqual(status["state"], "verified")
+        self.assertTrue((backups.directory(self.db_path) / f"daily-{status['date']}.sqlite3").is_file())
+        with patch("backups.daily", side_effect=OSError("example private detail")), \
+                patch("sys.stderr", new_callable=io.StringIO) as log:
+            self.assertEqual(check_once(), {"state": "failed", "keep": 3})
+            self.assertNotIn("private detail", log.getvalue())
+
+    def test_meal_undo_is_session_bound_single_use_and_preserves_other_edits(self):
+        date = "2026-03-11"
+        meals = [{"name": name, "items": [{"name": name, "kcal": 300}]} for name in ("A", "B", "C")]
+        for meal in meals:
+            self.request("POST", "/api/meals", {"date": date, "meal": meal})
+        payload = {"date": date, "kind": "meal", "index": 1, "expected": meals[1]}
+        delete = "/api/diary/delete"
+        undo = "/api/diary/undo"
+        self.assertEqual(self.request("POST", delete, payload, authenticated=False)[0], 401)
+        self.assertEqual(self.request("POST", delete, {**payload, "index": -1})[0], 409)
+        status, _, reply = self.request("POST", delete, payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["data"]["days"][date]["meals"], [meals[0], meals[2]])
+        self.assertEqual(self.request("POST", delete, payload)[0], 409)
+        self.assertNotIn("undo", db.read_data(self.db_path))
+        request = {"id": reply["undo"]["id"]}
+        original = self.cookie, self.csrf
+        self.login()
+        self.assertEqual(self.request("POST", undo, request)[0], 409)
+        self.request("POST", "/api/data", {"day": date, "set": {"water": 500}})
+        self.cookie, self.csrf = original
+        self.csrf = "incorrect"
+        self.assertEqual(self.request("POST", undo, request)[0], 403)
+        self.cookie, self.csrf = original
+        status, _, restored = self.request("POST", undo, request)
+        self.assertEqual(status, 200)
+        self.assertEqual(restored["data"]["days"][date], {"meals": meals, "water": 500})
+        self.assertEqual(restored["data"]["recent"], reply["data"]["recent"])
+        self.assertEqual(self.request("POST", undo, request)[0], 409)
+
+    def test_undo_rejects_conflict_and_expiry(self):
+        date = "2026-03-11"
+        first = {"name": "First"}
+        self.request("POST", "/api/meals", {"date": date, "meal": first})
+        payload = {"date": date, "kind": "meal", "index": 0, "expected": first}
+        reply = self.request("POST", "/api/diary/delete", payload)[2]
+        self.request("POST", "/api/meals", {"date": date, "meal": {"name": "Replacement"}})
+        request = {"id": reply["undo"]["id"]}
+        self.assertEqual(self.request("POST", "/api/diary/undo", request)[0], 409)
+        self.request("POST", "/api/data", {"day": date, "set": {"weight": 70}})
+        reply = self.request("POST", "/api/diary/delete", {
+            "kind": "weight", "date": date, "expected": 70})[2]
+        entry = next(iter(self.httpd.deletions.values()))
+        entry.expires = 0
+        self.assertEqual(self.request("POST", "/api/diary/undo", {"id": reply["undo"]["id"]})[0], 409)
+        self.assertEqual(db.read_data(self.db_path)["days"][date], {"meals": [{"name": "Replacement"}]})
+
+    def test_weight_undo_preserves_targets_and_never_replaces_new_weight(self):
+        date = "2026-03-11"
+        self.request("POST", "/api/profile", {"age": 31, "goal": "maintain", "sex": "other",
+                     "height_cm": 175, "activity": 1.55, "weight_kg": 72})
+        for key, weight in (("2026-03-10", 72), (date, 70)):
+            self.request("POST", "/api/data", {"day": key, "set": {"weight": weight}})
+        before = self.request("POST", "/api/data", {"targets": {"kcal": 2150, "fiber": 41}})[2]
+        delete = {"date": date, "kind": "weight", "expected": 70}
+        reply = self.request("POST", "/api/diary/delete", delete)[2]
+        self.assertNotEqual(reply["data"]["targets"]["kcal"], 2150)
+        undo = {"id": reply["undo"]["id"]}
+        restored = self.request("POST", "/api/diary/undo", undo)[2]["data"]
+        self.assertEqual(restored, before)
+        reply = self.request("POST", "/api/diary/delete", delete)[2]
+        self.request("POST", "/api/data", {"day": date, "set": {"weight": 71}})
+        self.assertEqual(self.request("POST", "/api/diary/undo", {"id": reply["undo"]["id"]})[0], 409)
+        self.assertEqual(db.read_data(self.db_path)["days"][date]["weight"], 71)
+
     def test_bad_numbers_and_items_rejected_atomically(self):
         date = "2026-08-11"
         original = self.request("GET", "/api/data")[2]
@@ -782,6 +872,103 @@ class FetchOffRetryTests(unittest.TestCase):
                 server.fetch_off("/missing")
         self.assertEqual(urlopen.call_count, 1)
         sleep.assert_not_called()
+
+
+class BackupTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.path = self.root / "sample.db"
+        self.folder = backups.directory(self.path)
+        self.validate = server.validate_snapshot
+        self.data = server.default_data()
+        self.data["days"] = {"2026-01-03": {"note": "Äpfel", "meals": [{"name": "Fruit"}]}}
+        db.write_data(self.path, self.data)
+
+    def test_manual_snapshot_includes_wal_and_restores_to_new_and_existing(self):
+        with db.database(self.path) as conn:
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            self.data["days"]["2026-01-03"]["weight"] = 72
+            db.write_data(self.path, self.data)
+            self.assertTrue(Path(str(self.path) + "-wal").exists())
+            source = backups.create(self.path, self.validate)
+        self.assertEqual(stat.S_IMODE(self.folder.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(source.stat().st_mode), 0o600)
+        self.assertEqual(list(self.folder.iterdir()), [source])
+        target = self.root / "fresh.db"
+        self.assertIsNone(backups.restore(target, source, self.validate))
+        self.assertEqual(db.read_data(target), self.data)
+        empty = server.default_data()
+        db.write_data(target, empty)
+        safety = backups.restore(target, source, self.validate)
+        self.assertEqual(db.read_data(target), self.data)
+        self.assertEqual(backups.read(safety, self.validate, snapshot=True), empty)
+
+    def test_invalid_source_and_safety_failure_leave_live_data_intact(self):
+        source = backups.create(self.path, self.validate)
+        before = server.default_data()
+        db.write_data(self.path, before)
+        with backups.database_lock(self.path), self.assertRaises(ValueError):
+            backups.restore(self.path, source, self.validate)
+        with patch("backups.publish", side_effect=OSError), self.assertRaises(OSError):
+            backups.restore(self.path, source, self.validate)
+        self.assertEqual(db.read_data(self.path), before)
+        source.chmod(0o644)
+        with self.assertRaises(ValueError):
+            backups.restore(self.path, source, self.validate)
+        source.chmod(0o600)
+        conn = sqlite3.connect(source)
+        try:
+            with conn:
+                conn.execute("DELETE FROM days")
+        finally:
+            conn.close()
+        with self.assertRaises(ValueError):
+            backups.restore(self.path, source, self.validate)
+        self.assertEqual(db.read_data(self.path), before)
+        self.assertEqual(list(self.folder.iterdir()), [source])
+
+    def test_retention_only_rotates_checked_daily_snapshots(self):
+        self.assertIsNone(backups.daily(self.path, self.validate, 0))
+        self.assertFalse(self.folder.exists())
+        manual = backups.create(self.path, self.validate)
+        safety = backups.create(self.path, self.validate, safety=True)
+        other = self.folder / "daily-unknown.sqlite3"
+        other.touch()
+        for day in ("01", "02", "03"):
+            with patch("backups.datetime") as clock:
+                clock.now.return_value.date.return_value.isoformat.return_value = "2026-01-" + day
+                first = backups.daily(self.path, self.validate, 2)
+                self.assertEqual(backups.daily(self.path, self.validate, 2), first)
+        self.assertEqual(set(self.folder.iterdir()), {manual, safety, other,
+                         self.folder / "daily-2026-01-02.sqlite3", self.folder / "daily-2026-01-03.sqlite3"})
+
+    def test_no_backup_via_unsafe_directory_or_symlink(self):
+        self.folder.symlink_to(self.root)
+        with self.assertRaises(ValueError):
+            backups.create(self.path, self.validate)
+        self.folder.unlink()
+        self.folder.mkdir(mode=0o755)
+        self.folder.chmod(0o755)
+        with self.assertRaises(ValueError):
+            backups.create(self.path, self.validate)
+        self.folder.chmod(0o700)
+        link = self.root / "link"
+        link.symlink_to(backups.create(self.path, self.validate))
+        with self.assertRaises(ValueError):
+            backups.restore(self.path, link, self.validate)
+
+    def test_restore_requires_explicit_database_and_confirmation(self):
+        source = backups.create(self.path, self.validate)
+        args = ["server.py", "--restore-backup", str(source)]
+        for extra in ([], ["--confirm-restore"], ["--db", str(self.path)]):
+            with patch("sys.argv", args + extra), patch("sys.stderr", io.StringIO()), \
+                    self.assertRaises(SystemExit) as failure:
+                server.main()
+            self.assertEqual(failure.exception.code, 2)
+        self.assertEqual(db.read_data(self.path), self.data)
+        self.assertEqual(list(self.folder.iterdir()), [source])
 
 
 class SQLiteStorageTests(unittest.TestCase):

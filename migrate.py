@@ -11,40 +11,11 @@ from pathlib import Path
 from typing import Any
 
 import db
-from server import finite_number, validate_date, validate_item, validate_meal
+from server import validate_import
 
 DEFAULT_DATA_DIR = Path(os.environ.get("FUEL_DATA_DIR", Path.home() / "fuel-data"))
 DEFAULT_JSON_PATH = DEFAULT_DATA_DIR / "food-log.json"
 DEFAULT_DB_PATH = DEFAULT_DATA_DIR / "fuel.db"
-
-
-def validate_import(value: Any) -> int:
-    """Check nested records and compute the summary before touching the destination."""
-    if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
-        raise ValueError("JSON data must be an object containing a days object")
-    for key in ("profile", "targets", "settings"):
-        if not isinstance(value.get(key, {}), dict):
-            raise ValueError(f"{key} must be an object")
-    for key in ("favorites", "recent"):
-        if not isinstance(value.get(key, []), list):
-            raise ValueError(f"{key} must be an array")
-    for meal in value.get("favorites", []):
-        validate_meal(meal)
-    for item in value.get("recent", []):
-        validate_item(item)
-    count = 0
-    for date, day in value["days"].items():
-        validate_date(date)
-        if not isinstance(day, dict) or not isinstance(day.get("meals", []), list):
-            raise ValueError("expected a day object with an optional meals array")
-        for key in ("weight", "water"):
-            if day.get(key) not in (None, ""):
-                finite_number(day[key])
-        for meal in day.get("meals", []):
-            validate_meal(meal)
-            count += 1
-    json.dumps(value, allow_nan=False)
-    return count
 
 
 def migrate(json_path: Path, db_path: Path, force: bool = False) -> dict[str, Any]:

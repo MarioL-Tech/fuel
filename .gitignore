@@ -2,6 +2,12 @@
 food-log.json
 auth.json
 fuel-data/
+*.backups/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+food-log.json.bak
 *.local.json
 .env
 .env.*
