@@ -17,6 +17,7 @@
           ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/fuel --help > /dev/null
           test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/nutrition-overlay.html
           test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/sw.js
+          test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/workspace.css
           touch "$out"
         '';
         module = import ./nix/test-module.nix { inherit self nixpkgs pkgs; };

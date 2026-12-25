@@ -4,6 +4,14 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Illustrated workspace
+
+### Changed
+
+- Redesigned sign-in, Diary, Analysis and Settings with local day/night artwork, a calorie dial, compact goals and expandable detail. Added desktop top navigation, phone bottom navigation and a direct food logging shortcut. Phone sign-out is in Settings.
+- Search, barcode and manual entry use the selected diary date instead of jumping to today. Diary and Analysis share date controls. Same-day hydration updates preserve in-progress food forms.
+- Updated German labels, number formatting, drawer focus and the cached shell. Refreshed screenshots with synthetic data.
+
 ## [Unreleased] - Diary integrity
 
 ### Fixed

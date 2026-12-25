@@ -140,13 +140,50 @@ test('editing profile retains fractional rates and the full API range', () => {
   assert.equal(ctx.profilePayload(form).weight_change_per_week, 2.25);
 });
 
+for (const language of ['en', 'de']) {
+  test(language + ': dashboard labels, overage, and independent logging options', () => {
+    const {ctx, run} = app(language);
+    const goals = {kcal:2000, protein:120, carbs:250, fat:65, water:2500};
+    const totals = {kcal:2020, protein:100, carbs:200, fat:50};
+    const summary = ctx.dailySummary({meals:[]}, totals, goals);
+    assert.ok(summary.includes('+20'));
+    assert.ok(summary.includes(language === 'de' ? 'darüber' : 'over'));
+    assert.ok(summary.includes(ctx.i18n('carbs')));
+    assert.ok(summary.includes('id="micronutrients"'));
+    assert.ok(ctx.hydrationPanel(goals).includes('data-water="250"'));
+    run('DATA.recent=[{name:"<b>Example</b>"}]');
+    const logger = ctx.foodLoggerPanel();
+    assert.ok(logger.includes('&lt;b&gt;Example&lt;/b&gt;'));
+    for (const mode of ['search','barcode','manual']) {
+      assert.ok(logger.includes('data-mode="' + mode + '"'));
+      assert.ok(logger.includes('data-log-panel="' + mode + '"'));
+    }
+  });
+}
+
+test('food writes use the selected date, even across a queued date change', async () => {
+  const {ctx, run} = app();
+  ctx.showToast = () => {};
+  let date;
+  ctx.fetch = async (path,options) => {
+    assert.equal(path, '/api/meals');
+    date = JSON.parse(options.body).date;
+    return {ok:true, json:async () => ({days:{}})};
+  };
+  const pending = ctx.logFoodItem({name:'Example',kcal:80});
+  run("current='2026-01-02'");
+  await pending;
+  assert.equal(date,'2026-01-01');
+  assert.equal(run('current'),'2026-01-02');
+});
+
 test('shell upgrade retires the old cache, supports offline navigation and ignores API traffic', async () => {
   const handlers = {}, removed = [], shell = new Set();
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v10', 'fuel-v11', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v11'); return cache; },
+    keys: async () => ['fuel-v11', 'fuel-v12', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v12'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -162,7 +199,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v10']);
+  assert.deepEqual(removed, ['fuel-v11']);
+  assert.ok(shell.has('/static/workspace.css'));
   assert.ok([...shell].every(path => !path.startsWith('/api')));
   function request(method, path) {
     let response;
