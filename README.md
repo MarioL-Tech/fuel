@@ -8,7 +8,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 
 | Mobile diary | Desktop diary |
 | --- | --- |
-| ![Fuel diary on a 390 px mobile viewport with two-tab bottom navigation](assets/screenshot-mobile.png) | ![Fuel diary on a 1280 px desktop viewport](assets/screenshot-desktop.png) |
+| ![Earlier mobile diary layout](assets/screenshot-mobile.png) | ![Earlier desktop diary layout](assets/screenshot-desktop.png) |
 
 ## Features
 
@@ -28,7 +28,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Focused Settings** — profile and nutrition-target rows open floating panels: a bottom sheet on mobile and a centered modal on desktop. Settings cards stay stacked in one full-width column.
 - **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first, while API data and writes still require the Fuel server; the app installs on Android phones when served over HTTPS.
 - **No runtime CDN** — htmx 2.0.4 and Alpine.js 3.14.9 are vendored under `static/vendor/`.
-- **Mobile-first SPA** — exactly two primary tabs, Diary and Analysis, in both desktop navigation and the mobile bottom bar; Settings is available only from the gear icon.
+- **Responsive navigation** — a left sidebar on desktop and mobile provides Diary, Analysis, Settings, and sign out.
 - **Local access** — a shared password protects the API; the backend accepts loopback binds only.
 
 ## Quick start
@@ -179,7 +179,11 @@ Existing `food-log.json` installations can be imported with `python3 migrate.py`
 }
 ```
 
+Day weights, water, targets and supplied nutrient numbers must be finite. Meal and favorite items must be objects. Invalid updates are rejected without committing partial changes.
+
 ### Target calculator
+
+Profile and weight changes recalculate calories, protein, fat and carbs, preserving hydration, micronutrient and weight goals. The profile slider covers 0–3 kg/week; the buttons adjust by 0.1. Editing other fields preserves the exact saved rate.
 
 Fuel calculates `BMR = 10 × weight_kg + 6.25 × height_cm − 5 × age + sex_adjustment`, where the adjustment is `+5` for male, `−161` for female, and `−100` for other. It then applies:
 
@@ -213,6 +217,8 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ```bash
 python3 -m unittest -v test_server.py test_auth.py test_provider_credentials.py
 ```
+
+Optional frontend regression tests: `node --test test_frontend.js` (Node 22+ built-ins, no install or build step). These use a simulated DOM, network, timers and service worker, not a browser. Node is not required to run Fuel.
 
 ## License
 

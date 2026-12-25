@@ -4,6 +4,15 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Diary integrity
+
+### Fixed
+
+- Keep delayed notes on their original dates, preserve drafts across rerenders, apply rapid hydration changes in order, and ignore outdated food searches.
+- Correct large manual portions in recent foods and preserve fractional weekly rates across profile edits.
+- Preserve custom micronutrient, hydration and weight goals during recalculation. Reject nonfinite numeric updates and malformed meal items.
+- Check nested imports and compute counts before replacing data. Support IPv6 loopback startup and bracketed origins.
+
 ## [Unreleased] - Interaction feedback
 
 ### Changed

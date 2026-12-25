@@ -33,6 +33,8 @@ Without `--origin`, the expected origin is `http://HOST:PORT` using the configur
 
 ## Login and sessions
 
+For IPv6 loopback, use `python3 server.py --host ::1` and open `http://[::1]:8123`. This requires local IPv6 support. The NixOS module's public origin option still accepts only DNS names or IPv4.
+
 The shared password protects the API, not individual user accounts. Password setup creates `auth.sqlite3` under the auth directory and stores an scrypt verifier. The auth directory must be owned by the service user and have mode `0700`; the file must be a singly linked regular file owned by that user with mode `0600`. Path traversal does not follow symlinks. Existing paths with incorrect ownership or permissions are rejected rather than repaired. The server does not initialize authentication implicitly. Resetting the password revokes all sessions and clears the login limit.
 
 The persistent, global login throttle locks login for 60 seconds after five failed attempts; attempts during the lock receive HTTP 429. A successful login clears failures. This global limit can be abused to deny service to all users, so restrict access upstream rather than relying on throttling alone.
@@ -94,6 +96,8 @@ After login, onboarding collects profile and activity details, goal, weekly weig
 The default runtime directory contains `fuel.db` (plus possible SQLite WAL and SHM files), `auth/auth.sqlite3` (password verifier and sessions), and, when created, `auth/providers/` (plaintext provider tokens). Protect all backups as sensitive secrets. For a file-level backup, stop Fuel so SQLite can checkpoint, then copy the database and, if preserving credentials and sessions, the auth database and provider files. A live backup requires a SQLite-aware tool or consistent filesystem snapshot. Restore only to verified paths with restrictive ownership and permissions. Restoring an auth backup can restore previously valid sessions; reset the password afterward if they must be revoked.
 
 ### Migrate from JSON
+
+Use distinct source, backup, and database paths. Before refreshing the backup or replacing data, Fuel checks date keys, day and meal structures, item objects, and finite numbers, and computes import counts. Correct malformed input in an isolated copy before retrying. This is not a repair tool for existing databases.
 
 For a non-production test copy of an older `food-log.json`, `migrate.py --data PATH --db PATH` validates the JSON, refreshes `food-log.json.bak`, and imports data without deleting the source. It skips a populated database unless `--force` is supplied; `--force` can replace data. Do not migrate production without explicit authorization, verified paths, and backups. Verify reported paths and counts before starting against the intended database. For example, after putting a test copy in a dedicated temporary directory, pass explicit paths:
 
