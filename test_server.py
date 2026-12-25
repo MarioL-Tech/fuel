@@ -2,6 +2,7 @@ import http.client
 import io
 import json
 import os
+import socket
 import tempfile
 import threading
 import unittest
@@ -156,6 +157,35 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_bad_numbers_and_items_rejected_atomically(self):
+        date = "2026-08-11"
+        original = self.request("GET", "/api/data")[2]
+        for value in ("NaN", "inf", float("-inf"), True, [], 10**400):
+            for payload in ({"day": date, "set": {"water": value}},
+                            {"day": date, "set": {"weight": value}},
+                            {"targets": {"fiber": 42, "water": value}}):
+                with self.subTest(payload=payload):
+                    self.assertEqual(self.request("POST", "/api/data", payload)[0], 400)
+        for item in (None, [], {"kcal": "NaN"}, {"per100": {"iron_mg": float("inf")}},
+                     {"per100": []}, {"extra": float("nan")}):
+            meal = {"name": "Example", "items": [item]}
+            with self.subTest(item=item):
+                self.assertEqual(self.request("POST", "/api/meals", {"date": date, "meal": meal})[0], 400)
+                self.assertEqual(self.request("POST", "/api/data", {"favorites": [meal]})[0], 400)
+        self.assertEqual(self.request("GET", "/api/data")[2], original)
+
+    def test_custom_targets_survive_profile_and_weight_changes(self):
+        custom = {"fiber": 42, "weightGoal": 70, "vitamin_d_ug": 25, "water": 2850}
+        self.assertEqual(self.request("POST", "/api/data", {"targets": custom})[0], 200)
+        profile = {"age": 26, "sex": "male", "height_cm": 180, "activity": 1.55,
+                   "goal": "gain", "weight_change_per_week": 0.25, "weight_kg": 80}
+        first = self.request("POST", "/api/profile", profile)[2]["targets"]
+        second = self.request("POST", "/api/data", {
+            "day": "2026-08-11", "set": {"weight": 75}})[2]["targets"]
+        self.assertNotEqual(first["kcal"], second["kcal"])
+        for targets in (first, second, db.read_data(self.db_path)["targets"]):
+            self.assertEqual({key: targets[key] for key in custom}, custom)
+
     def test_authenticated_data_and_meal_flow(self):
         status, _, data = self.request("GET", "/api/data")
         self.assertEqual(status, 200)
@@ -755,6 +785,48 @@ class FetchOffRetryTests(unittest.TestCase):
 
 
 class SQLiteStorageTests(unittest.TestCase):
+    def test_ipv6_loopback_origin(self):
+        if not socket.has_ipv6:
+            self.skipTest("no IPv6 support")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with socket.socket(socket.AF_INET6) as probe:
+                try:
+                    probe.bind(("::1", 0))
+                except OSError:
+                    self.skipTest("no IPv6 loopback")
+            config = server.RuntimeConfig(root / "fuel.db", root / "auth")
+            with server.make_server("::1", 0, config) as httpd:
+                self.assertEqual(httpd.origin, f"http://[::1]:{httpd.server_port}")
+                thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    for host, status in ((httpd.origin[7:], 503), ("localhost", 403)):
+                        conn = http.client.HTTPConnection("::1", httpd.server_port, timeout=3)
+                        try:
+                            conn.request("GET", "/api/data", headers={"Host": host, "Origin": httpd.origin})
+                            self.assertEqual(conn.getresponse().status, status)
+                        finally:
+                            conn.close()
+                finally:
+                    httpd.shutdown()
+                    thread.join()
+
+    def test_invalid_force_import_preserves_database_and_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "food-log.json"
+            destination = Path(tmp) / "fuel.db"
+            source.write_text('{"days":{"2026-08-11":{"water":500}}}')
+            migrate.migrate(source, destination)
+            backup = source.with_suffix(".json.bak")
+            before = db.read_data(destination), backup.read_bytes()
+            for day in (None, {"meals": None}, {"meals": [{"name": "Example", "items": [None]}]},
+                        {"water": "NaN"}, {"extra": float("inf")}):
+                source.write_text(json.dumps({"days": {"2026-08-12": day}}))
+                with self.subTest(day=day), self.assertRaises(ValueError):
+                    migrate.migrate(source, destination, force=True)
+                self.assertEqual((db.read_data(destination), backup.read_bytes()), before)
+
     def test_main_defaults_to_loopback_and_preserves_existing_files(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fuel.db"
@@ -767,6 +839,7 @@ class SQLiteStorageTests(unittest.TestCase):
             with patch.dict(os.environ, {}, clear=True), \
                     patch("sys.argv", ["server.py", "--db", str(path)]), \
                     patch("server.make_server") as make_server:
+                make_server.return_value.server_port = 8123
                 server.main()
             self.assertEqual(make_server.call_args.args, ("127.0.0.1", 8123, server.RuntimeConfig(path)))
             self.assertEqual(db.read_data(path)["updated"], "preserved")

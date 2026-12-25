@@ -96,6 +96,11 @@ def read_data(path: Path) -> dict[str, Any]:
     return value
 
 
+def _encode(value: Any) -> str:
+    # SQLite accepts non-standard JSON that a browser cannot parse.
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
 def write_data(path: Path, value: dict[str, Any]) -> None:
     """Atomically replace stored application data while retaining JSON shapes."""
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
@@ -113,17 +118,17 @@ def write_data(path: Path, value: dict[str, Any]) -> None:
         connection.execute("DELETE FROM meta")
         connection.executemany(
             "INSERT INTO meta(key, value_json) VALUES (?, ?)",
-            ((key, json.dumps(item, ensure_ascii=False, separators=(",", ":")))
+            ((key, _encode(item))
              for key, item in metadata.items()),
         )
         connection.execute("DELETE FROM profile")
         connection.execute(
             "INSERT INTO profile(id, value_json) VALUES (1, ?)",
-            (json.dumps(profile, ensure_ascii=False, separators=(",", ":")),),
+            (_encode(profile),),
         )
         connection.execute("DELETE FROM days")
         connection.executemany(
             "INSERT INTO days(date, value_json) VALUES (?, ?)",
-            ((date, json.dumps(day, ensure_ascii=False, separators=(",", ":")))
+            ((date, _encode(day))
              for date, day in value["days"].items()),
         )

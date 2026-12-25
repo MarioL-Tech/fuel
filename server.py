@@ -9,8 +9,10 @@ import getpass
 import hmac
 import ipaddress
 import json
+import math
 import os
 import re
+import socket
 import sqlite3
 import sys
 import threading
@@ -169,10 +171,22 @@ def fetch_off(path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
     raise OffUnavailable from last_error
 
 
+def finite_number(value: Any) -> float:
+    if isinstance(value, bool):
+        raise ValueError("expected a finite number")
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("expected a finite number") from exc
+    if not math.isfinite(number):
+        raise ValueError("expected a finite number")
+    return number
+
+
 def _number(value: Any) -> float:
     try:
-        return float(value or 0)
-    except (TypeError, ValueError):
+        return finite_number(value)
+    except ValueError:
         return 0.0
 
 
@@ -238,9 +252,8 @@ def calculate_targets(profile: dict[str, Any], weight_kg: float,
     protein = max(60, round(float(profile.get("protein_per_kg", 1.6)) * weight))
     fat = round(0.28 * kcal / 9)
     carbs = max(0, round((kcal - protein * 4 - fat * 9) / 4))
-    water = (current_targets or {}).get("water", DEFAULT_TARGETS["water"])
-    return {"kcal": kcal, "protein": protein, "carbs": carbs, "fat": fat,
-            "water": water, **RDI_TARGETS}
+    return {**DEFAULT_TARGETS, **(current_targets or {}),
+            "kcal": kcal, "protein": protein, "carbs": carbs, "fat": fat}
 
 
 def latest_weight(days: dict[str, Any]) -> float | None:
@@ -358,11 +371,25 @@ def validate_date(value: Any) -> str:
     return value
 
 
+def validate_item(item: Any) -> None:
+    if not isinstance(item, dict):
+        raise ValueError("each food item must be an object")
+    per100 = item.get("per100")
+    for source in (item, {} if per100 is None else per100):
+        if not isinstance(source, dict):
+            raise ValueError("per100 must be an object")
+        for key in {"kcal", "protein", "carbs", "fat", *MICRONUTRIENT_FIELDS}:
+            if source.get(key) not in (None, ""):
+                finite_number(source[key])
+
+
 def validate_meal(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict) or not isinstance(value.get("name"), str) or not value["name"].strip():
         raise ValueError("meal must be an object with a non-empty name")
     if "items" in value and not isinstance(value["items"], list):
         raise ValueError("meal items must be an array")
+    for item in value.get("items", []):
+        validate_item(item)
     return value
 
 
@@ -625,6 +652,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._update_settings(payload)
                 return
             self._error(HTTPStatus.NOT_FOUND, "not found")
+        except OverflowError:
+            self._error(HTTPStatus.BAD_REQUEST, "number out of range")
         except (ValueError, KeyError, IndexError) as exc:
             self._error(HTTPStatus.BAD_REQUEST, str(exc))
         except (OSError, json.JSONDecodeError, sqlite3.Error):
@@ -720,7 +749,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                     if value is None or value == "":
                         day.pop(key, None)
                     elif key in ("water", "weight"):
-                        number = float(value)
+                        number = finite_number(value)
                         if number < 0 or (key == "weight" and number == 0):
                             raise ValueError(f"{key} must be positive")
                         day[key] = number
@@ -755,7 +784,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                     raise ValueError("invalid targets")
                 clean_targets = {}
                 for key, value in targets.items():
-                    number = float(value)
+                    number = finite_number(value)
                     if number <= 0:
                         raise ValueError("targets must be positive")
                     clean_targets[key] = number
@@ -826,6 +855,15 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, data["settings"])
 
 
+class IPv6Server(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
+def local_origin(host: str, port: int) -> str:
+    authority = f"[{ipaddress.IPv6Address(host)}]" if ":" in host else host
+    return f"http://{authority}:{port}"
+
+
 def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPServer:
     # The backend must never expose cleartext authentication to a network.
     try:
@@ -860,9 +898,10 @@ def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPSer
                 raise ValueError("noncanonical authority")
         except ValueError as exc:
             raise ValueError("invalid or noncanonical HTTPS origin") from exc
-    server = ThreadingHTTPServer(("127.0.0.1" if host == "localhost" else host, port), FuelHandler)
+    server_class = IPv6Server if ":" in host else ThreadingHTTPServer
+    server = server_class(("127.0.0.1" if host == "localhost" else host, port), FuelHandler)
     server.config = config  # type: ignore[attr-defined]
-    server.origin = config.origin or f"http://{host}:{server.server_port}"  # type: ignore[attr-defined]
+    server.origin = config.origin or local_origin(host, server.server_port)  # type: ignore[attr-defined]
     server.auth = fuel_auth.AuthStore(config.auth_dir)  # type: ignore[attr-defined]
     return server
 
@@ -896,7 +935,7 @@ def main() -> None:
 
     config = RuntimeConfig(args.db, args.auth_dir, args.origin)
     httpd = make_server(args.host, args.port, config)
-    print(f"Fuel listening on http://{args.host}:{args.port} (database: {args.db})", flush=True)
+    print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

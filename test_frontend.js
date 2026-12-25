@@ -1,0 +1,176 @@
+// Optional headless checks: Node built-ins only, no browser or network.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const test = require('node:test');
+const html = fs.readFileSync(__dirname + '/nutrition-overlay.html', 'utf8');
+const script = html.split('<script>').at(-1).split('</script>')[0];
+assert.match(script, /\nboot\(\);\s*$/);
+
+function app(language='en') {
+  const timers = new Set();
+  const elements = {};
+  const element = id => elements[id] ??= {
+    addEventListener(event, fn) { this[event] = fn; },
+    replaceChildren() { this.innerHTML = ''; },
+    querySelectorAll: () => [],
+    classList: {toggle() {}},
+  };
+  const ctx = vm.createContext({
+    structuredClone, navigator: {language}, window: {addEventListener() {}},
+    MutationObserver: class {observe() {}},
+    document: {
+      getElementById: element, querySelector: () => null,
+      querySelectorAll: () => [], addEventListener() {},
+    },
+    setTimeout(fn) { timers.add(fn); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  });
+  const run = code => vm.runInContext(code, ctx);
+  run(script.replace(/\nboot\(\);\s*$/, ''));
+  run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
+  ctx.refreshSelect = ctx.render = () => {};
+  const writes = [], days = {};
+  ctx.fetch = async (path, options) => {
+    assert.equal(path, '/api/data');
+    const {day, set} = JSON.parse(options.body);
+    writes.push({day, set});
+    days[day] = {...days[day], ...set};
+    return {ok:true, json:async () => structuredClone({days, settings:{language}})};
+  };
+  return {ctx, run, element, elements, timers, writes, days};
+}
+
+for (const language of ['en', 'de']) {
+  test(language + ': pending notes survive rerender and save independently by date', async () => {
+    const {ctx, run, timers, days, elements, element} = app(language);
+    function edit(value) {
+      delete elements.dailyNote;
+      ctx.wireDailyNote();
+      const input = element('dailyNote');
+      input.value = value;
+      input.input();
+    }
+    edit('old');
+    edit('first');
+    delete elements.dailyNote;
+    ctx.wireDailyNote();
+    assert.equal(element('dailyNote').value, 'first');
+    run("current='2026-01-02'");
+    edit('second');
+    assert.equal(timers.size, 2);
+    for (const save of timers) await save();
+    assert.equal(days['2026-01-01'].note, 'first');
+    assert.equal(days['2026-01-02'].note, 'second');
+    assert.equal(element('noteState').textContent, ctx.i18n('savedServer'));
+  });
+}
+
+test('rapid hydration writes accumulate and stay on the selected date', async () => {
+  const {ctx, run, writes} = app();
+  const first = ctx.adjustWater('2026-01-01', 250);
+  const second = ctx.adjustWater('2026-01-01', 250);
+  run("current='2026-01-02'");
+  await Promise.all([first, second]);
+  assert.deepEqual(writes, [250, 500].map(water => ({day:'2026-01-01', set:{water}})));
+});
+
+test('queued writes do not cross a session change', async () => {
+  const {ctx, run, writes} = app();
+  const pending = ctx.adjustWater('2026-01-01', 250);
+  run('authEpoch++');
+  await pending;
+  assert.equal(writes.length, 0);
+});
+
+test('legacy and new manual portions reconstruct correct values', () => {
+  const {ctx} = app();
+  for (const qty of ['1,000.0 g', '1000.0 g']) {
+    const product = ctx.foodAsProduct({qty, kcal:500, protein:20});
+    assert.equal(product.serving.g, 1000);
+    assert.equal(product.per100.kcal, 50);
+    assert.equal(product.per100.protein, 2);
+  }
+});
+
+test('old search success, error and clear cannot overwrite a newer query', async () => {
+  const {ctx, element} = app();
+  const input = element('foodSearchInput'), host = element('foodResults');
+  ctx.wireFoodLogger();
+  const pending = [];
+  ctx.apiGet = () => new Promise((resolve,reject) => pending.push({resolve,reject}));
+  function search(query) {
+    input.value = query;
+    return ctx.searchFoods();
+  }
+  const old = search('rice'), failed = search('milk'), latest = search('apple');
+  pending[2].resolve([{name:'Apple'}]);
+  await latest;
+  pending[0].resolve([{name:'Rice'}]);
+  pending[1].reject(new Error('offline'));
+  await Promise.all([old,failed]);
+  assert.match(host.innerHTML, /Apple/);
+  const last = search('bread');
+  input.value = '';
+  input.input();
+  pending[3].resolve([{name:'Bread'}]);
+  await last;
+  assert.equal(host.innerHTML, '');
+});
+
+test('editing profile retains fractional rates and the full API range', () => {
+  const {ctx, element} = app();
+  const hidden = element('[name="weight_change_per_week"]');
+  ctx.FormData = class {get(key) { return key === 'weight_change_per_week' ? hidden.value : ''; }};
+  const form = {
+    elements:{goal:{value:'gain'}},
+    querySelector:() => ({querySelector:element, querySelectorAll:() => []}),
+    querySelectorAll:() => [],
+  };
+  for (const rate of [0, 0.25, 1.753, 2, 3]) {
+    const markup = ctx.profileFields({weight_change_per_week:rate});
+    assert.match(markup, /type="range" min="0" max="3"/);
+    hidden.value = markup.match(/name="weight_change_per_week" value="([^"]+)"/)[1];
+    ctx.wireWeightChange(form);
+    assert.equal(ctx.profilePayload(form).weight_change_per_week, rate);
+  }
+  const slider = element('.regulator-range');
+  slider.value = '2.25';
+  slider.input();
+  assert.equal(ctx.profilePayload(form).weight_change_per_week, 2.25);
+});
+
+test('shell upgrade retires the old cache, supports offline navigation and ignores API traffic', async () => {
+  const handlers = {}, removed = [], shell = new Set();
+  const origin = 'https://fuel.test';
+  const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
+  const caches = {
+    keys: async () => ['fuel-v10', 'fuel-v11', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v11'); return cache; },
+    delete: async key => removed.push(key),
+    match: async path => shell.has(path) ? 'offline shell' : undefined,
+  };
+  const self = {
+    location:{origin}, clients:{claim() {}}, skipWaiting() {},
+    addEventListener(name, fn) { handlers[name] = fn; },
+  };
+  vm.runInNewContext(fs.readFileSync(__dirname + '/static/sw.js', 'utf8'), {
+    self, caches, URL, fetch:async () => { throw Error('offline'); },
+  });
+  let pending;
+  for (const name of ['install','activate']) {
+    handlers[name]({waitUntil(promise) { pending = promise; }});
+    await pending;
+  }
+  assert.deepEqual(removed, ['fuel-v10']);
+  assert.ok([...shell].every(path => !path.startsWith('/api')));
+  function request(method, path) {
+    let response;
+    handlers.fetch({request:{method, mode:'navigate', url:origin + path},
+      respondWith(promise) { response = promise; }});
+    return response;
+  }
+  assert.equal(await request('GET','/'), 'offline shell');
+  assert.equal(request('GET','/api/data'), undefined);
+  assert.equal(request('POST','/api/meals'), undefined);
+});
