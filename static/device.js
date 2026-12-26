@@ -22,8 +22,15 @@ async function activeShellName(){
     });
   }finally{clearTimeout(timer);port1.close()}
 }
+async function offlineCatalogChecks(){
+  // Exercise the same cache-only readers as the unlocked editor, never
+  // the signed-in loaders. Do not retain the indexes after the check.
+  const [core,market]=await vaultCatalogs();
+  return [!!core?.entries.length,!!market?.entries.length];
+}
 async function deviceChecks(){
-  let shell=false,storage=false,session=false,encryption=false;
+  let shell=false,storage=false,session=false,encryption=false,locking=false;
+  let core=false,market=false;
   try{
     const cacheName=await activeShellName();
     if(cacheName&&await caches.has(cacheName)){
@@ -44,6 +51,10 @@ async function deviceChecks(){
   try{storage=writable(localStorage)}catch{}
   try{session=writable(sessionStorage)}catch{}
   try{
+    locking=await navigator.locks.request('fuel.probe.'+crypto.randomUUID(),{ifAvailable:true},lock=>!!lock);
+  }catch{}
+  try{[core,market]=await offlineCatalogChecks()}catch{}
+  try{
     const sample=crypto.randomUUID();
     const record=await sealDiary({check:1},sample);
     encryption=(await readDiary(record,sample)).check===1;
@@ -54,7 +65,9 @@ async function deviceChecks(){
     [copy('Local storage','Lokaler Speicher'),storage],
     [copy('Tab storage','Tab-Speicher'),session],
     [copy('Offline encryption','Offline-Verschlüsselung'),encryption],
-    [copy('Private edit locking','Sperre für private Änderungen'),!!navigator.locks?.request],
+    [copy('Private edit locking','Sperre für private Änderungen'),locking],
+    [copy('Offline food search · Core','Offline-Suche · Basislebensmittel'),core,'catalog'],
+    [copy('Offline food search · Austria','Offline-Suche · Österreich'),market,'catalog'],
     [copy('Camera API available','Kamera-API verfügbar'),!!navigator.mediaDevices?.getUserMedia],
     [copy('Photo decoding API','Foto-Dekodierung'),typeof createImageBitmap==='function']
   ];
@@ -70,6 +83,12 @@ function wireDeviceCheck(){
       try{registration=await navigator.serviceWorker?.getRegistration()}catch{}
       if(!button.isConnected)return;
       list.innerHTML=checks.map(([name,ok])=>`<li>${esc(name)}: <b>${ok?'OK':copy('Unavailable','Nicht verfügbar')}</b></li>`).join('');
+      if(checks.some(([,ok,kind])=>kind==='catalog'&&!ok)){
+        const hint=document.createElement('li');
+        hint.textContent=copy('Save pending edits first. Reopen online, search without a store filter and check again. Do not clear site data.',
+          'Offene Änderungen zuerst sichern. Online neu öffnen, ohne Händlerfilter suchen und erneut prüfen. Keine Websitedaten löschen.');
+        list.append(hint);
+      }
       if(registration?.waiting){
         const notice=document.createElement('li');
         notice.textContent=copy('Update ready. Sync pending edits before closing every Fuel tab and app window, then reopen.',

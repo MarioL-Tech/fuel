@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Recover evicted offline files
+
+- Restore missing same-release public assets when requested online. Require the dashboard's policy header on install and recovery. Device check exercises a temporary edit lock and independently checks the two cached food indexes. Shell v54.
+
 ## [Unreleased] - Sleep quality comparisons
 
 - Compare recorded 1–5 sleep quality with fatigue, migraine peak pain and other ratings, or compare food and water with sleep quality. Unrated nights stay out of these comparisons. Available in Diary patterns and scoped local MCP comparisons. Shell v53.
