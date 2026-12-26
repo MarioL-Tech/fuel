@@ -95,7 +95,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    an Austrian barcode and an edited portion after an offline restart.
    Repeat with optional weight, notes, sleep and energy
    fields. Change a note in another session before sending: the newer server
-   value must survive. Check that unselected fields remain absent from a new
+   value must survive. With medication opted in, record a synthetic skipped
+   dose, change its plan from another session, and confirm sync blocks that
+   draft. Verify an unrelated as-needed record can still sync. Check that
+   unselected fields remain absent from a new
    copy. Delete the copy and repeat the offline launch to
    confirm it is unavailable.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,

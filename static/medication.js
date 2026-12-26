@@ -1,8 +1,11 @@
 // Plans are prompts, not evidence that a dose was taken.
 function medicineLabel(){return copy('Medication','Medikamente')}
-function doseEffects(){
-  return {none:copy('No relief','Keine Besserung'),partial:copy('Some relief','Etwas besser'),
-    helped:copy('Helped','Geholfen'),unsure:copy('Unsure','Unsicher')};
+function doseEffects(tr=copy){
+  return {none:tr('No relief','Keine Besserung'),partial:tr('Some relief','Etwas besser'),
+    helped:tr('Helped','Geholfen'),unsure:tr('Unsure','Unsicher')};
+}
+function planApplies(plan,date){
+  return plan.start<=date&&(!plan.end||date<=plan.end)&&plan.weekdays.includes(routineWeekday(date));
 }
 function medicationHistory(end,days){
   if(DATA?.profile?.chronic_illness!==true)return [];
@@ -16,11 +19,11 @@ function medicationHistory(end,days){
   }
   return rows;
 }
-function doseText(entry){
+function doseText(entry,tr=copy){
   const taken=entry.status==='taken';
-  const facts=[entry.name,entry.dose,taken?copy('Taken','Eingenommen'):copy('Skipped','Ausgelassen')];
-  if(taken)facts.push(entry.time+' ('+entry.timezone+')',doseEffects()[entry.effect]||copy('Effect not recorded','Wirkung nicht erfasst'));
-  if(entry.scheduled)facts.push(copy('Planned ','Geplant ')+entry.scheduled);
+  const facts=[entry.name,entry.dose,taken?tr('Taken','Eingenommen'):tr('Skipped','Ausgelassen')];
+  if(taken)facts.push(entry.time+' ('+entry.timezone+')',doseEffects(tr)[entry.effect]||tr('Effect not recorded','Wirkung nicht erfasst'));
+  if(entry.scheduled)facts.push(tr('Planned ','Geplant ')+entry.scheduled);
   return facts.join(' · ');
 }
 function doseRow({date,key,entry}){
@@ -38,8 +41,7 @@ function medicationPanel(date,history=false){
       ${rows.length?`<details><summary>${copy('Review history','Verlauf ansehen')}</summary>${rows.map(doseRow).join('')}</details>`:''}</section>`;
   }
   const plans=Object.entries(DATA.medicationPlans||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));
-  const pending=plans.filter(([key,p])=>p.start<=date&&(!p.end||date<=p.end)&&
-    p.weekdays.includes(routineWeekday(date))&&!DATA.days[date]?.doses?.[key]);
+  const pending=plans.filter(([key,p])=>planApplies(p,date)&&!DATA.days[date]?.doses?.[key]);
   return `<section class="glass section medication">
     <div class="section-head"><h2>${medicineLabel()}</h2>
       <button type="button" id="newDose" class="small-btn">${copy('+ Entry','+ Eintrag')}</button></div>
