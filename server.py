@@ -440,6 +440,16 @@ def validate_meal(value: Any) -> dict[str, Any]:
     return value
 
 
+def validate_sleep(entry):
+    if not isinstance(entry, dict) or set(entry) != {"minutes", "quality"}:
+        raise ValueError("invalid sleep entry")
+    minutes, quality = entry["minutes"], entry["quality"]
+    if type(minutes) is not int or not 0 <= minutes <= 1440:
+        raise ValueError("sleep duration must be in whole minutes")
+    if quality is not None and (type(quality) is not int or not 1 <= quality <= 5 or minutes == 0):
+        raise ValueError("invalid sleep quality")
+
+
 def validate_wellbeing(entry):
     ratings = ("energy", "fatigue", "exertion")
     if not isinstance(entry, dict) or set(entry) != {*ratings, "pem"}:
@@ -590,6 +600,8 @@ def validate_import(value: Any) -> int:
             raise ValueError("expected a day object with an optional meals array")
         if "wellbeing" in day:
             validate_wellbeing(day["wellbeing"])
+        if "sleep" in day:
+            validate_sleep(day["sleep"])
         attacks = day.get("attacks", {})
         if not isinstance(attacks, dict):
             raise ValueError("attacks must be an object")
@@ -1053,7 +1065,7 @@ class FuelHandler(BaseHTTPRequestHandler):
             if path in ("/api/routines", "/api/medication-plans"):
                 self._save_schedule(payload, medication=path == "/api/medication-plans")
                 return
-            if path in ("/api/diary/attack", "/api/diary/wellbeing", "/api/diary/dose"):
+            if path in ("/api/diary/attack", "/api/diary/wellbeing", "/api/diary/dose", "/api/diary/sleep"):
                 if set(payload) != {"date", "value", "expected"}:
                     raise ValueError("invalid health change")
                 with DATA_LOCK:
@@ -1209,11 +1221,12 @@ class FuelHandler(BaseHTTPRequestHandler):
         if data["profile"].get("chronic_illness") is not True:
             self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
             return False
-        if field == "wellbeing":
+        if field in ("wellbeing", "sleep"):
+            validate = validate_sleep if field == "sleep" else validate_wellbeing
             if expected is not None:
-                validate_wellbeing(expected)
+                validate(expected)
             if value is not None:
-                validate_wellbeing(value)
+                validate(value)
             previous = data["days"].get(date, {}).get(field)
             if previous != expected:
                 self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": previous})
@@ -1277,7 +1290,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 day = data["days"].get(date, {})
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
-                elif field in ("attack", "wellbeing", "dose"):
+                elif field in ("attack", "wellbeing", "dose", "sleep"):
                     if not self._change_health(data, field, date, value, payload["expected"]):
                         return
                 elif field in ("water", "note", "weight", "symptoms"):

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Sleep tracking
+
+- Added sleep duration and optional quality by wake date, a 30-day history, tab sync and matched comparisons with fatigue, migraine severity and food intake. Missing days remain unknown. Shell cache v27.
+
 ## [Unreleased] - Medication history
 
 - Added optional weekly medication schedules, individual taken/skipped records, self-reported effects and 30-day history for chronic-illness profiles. Schedules do not log doses automatically. Dose entries support tab sync. Printable dose history requires separate opt-in and excludes dose notes. Shell cache v26.
