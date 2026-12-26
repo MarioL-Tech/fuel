@@ -102,7 +102,9 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    value must survive. With medication opted in, record a synthetic skipped
    dose, change its plan from another session, and confirm sync blocks that
    draft. Verify an unrelated as-needed record can still sync. Check that
-   unselected fields remain absent from a new
+   an opted-in overnight migraine can be finished after offline restart.
+   Change that attack elsewhere before sending and verify conflict handling.
+   Check that unselected fields remain absent from a new
    copy. Delete the copy and repeat the offline launch to
    confirm it is unavailable.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,

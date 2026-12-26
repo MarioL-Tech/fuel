@@ -680,6 +680,43 @@ test('weekly schedules use the selected calendar date and clone exact portions',
   assert.match(ctx.routinePanel('2026-03-29'),/data-log-routine="first" disabled/);
 });
 
+test('private attacks preserve start date, original comparison, timezone and missing values',()=>{
+  const {ctx}=app('de');
+  ctx.crypto=require('node:crypto').webcrypto;
+  const date='2026-03-28',key='c'.repeat(32),timezone='Europe/Vienna';
+  const prior={start:'22:30',end:null,timezone,pain:null,aura:null,triggers:'<private>',medication:''};
+  const source={days:{[date]:{attacks:{[key]:prior}}},profile:{chronic_illness:true}};
+  const copy=()=>ctx.vaultSnapshot(source,date,['attack']);
+  assert.ok(!JSON.stringify(ctx.vaultSnapshot(source,date)).includes('private'));
+  const data={...copy(),zone:'UTC'};
+  source.profile.chronic_illness=false;
+  assert.ok(!JSON.stringify(copy()).includes('private'));
+  const f=Object.fromEntries(Object.entries({date,start:'22:30',end:'2026-03-29T02:30',attackChoice:key,
+    pain:'',aura:'',triggers:'<private>',medication:''}).map(([k,value])=>[k,{value}]));
+  const add=original=>ctx.newVaultAttack(f,data,original);
+  assert.throws(()=>add());
+  f.end.value='2026-03-29T03:30';
+  const row=add();
+  assert.equal(row.value.entry.timezone,timezone);
+  assert.equal(row.value.entry.pain,null);
+  assert.equal(row.value.entry.aura,null);
+  data.days=[];
+  f.pain.value='0';
+  f.aura.value='no';
+  const edit=add(row);
+  assert.equal(edit.expected.triggers,'<private>');
+  assert.equal(edit.value.entry.aura,false);
+  assert.equal(edit.value.entry.pain,0);
+  assert.equal(edit.value.key,key);
+  assert.notEqual(edit.id,row.id);
+  f.date.value='2026-03-27';
+  assert.throws(()=>add(row));
+  f.attackChoice.value='new';
+  f.end.value='';
+  assert.notEqual(add().value.key,add().value.key);
+  assert.equal(add().expected,null);
+});
+
 test('encrypted routines require a scheduled day and explicit confirmation; freeze each portion',()=>{
   const {ctx}=app('de');
   ctx.crypto=require('node:crypto').webcrypto;
