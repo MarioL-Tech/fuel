@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Medication history
+
+- Added optional weekly medication schedules, individual taken/skipped records, self-reported effects and 30-day history for chronic-illness profiles. Schedules do not log doses automatically. Dose entries support tab sync. Printable dose history requires separate opt-in and excludes dose notes. Shell cache v26.
+
 ## [Unreleased] - Recurring meals
 
 - Combine selected meals or favorites into reusable weekly schedules. Confirm one occurrence per selected date, including through tab sync. Editing or deleting a routine leaves historical entries unchanged. Shell cache v25.

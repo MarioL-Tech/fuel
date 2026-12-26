@@ -103,7 +103,7 @@ function healthPanel(date){
       `<small>${copy('No check-ins in this period.','Keine Einträge in diesem Zeitraum.')}</small>`}
   </section>`;
 }
-function reportContent(end,days,includeMedication=false,includeTriggers=false){
+function reportContent(end,days,includeMedication=false,includeTriggers=false,includeDoses=false){
   if(DATA?.profile?.chronic_illness!==true||![7,30,90].includes(days))return '';
   const {from,dates,checks,starts}=healthWindow(end,days);
   const flags={fatigue:'fatigue',tiredness:'tiredness',nausea:'nausea',light_sensitivity:'lightSensitivity',dizziness:'dizziness'};
@@ -124,6 +124,8 @@ function reportContent(end,days,includeMedication=false,includeTriggers=false){
       ${includeMedication&&a.medication?`<div>${copy('Medication','Medikation')}: ${esc(a.medication)}</div>`:''}
       ${includeTriggers&&a.triggers?`<div>${copy('Possible triggers','Mögliche Auslöser')}: ${esc(a.triggers)}</div>`:''}</li>`;
   }).join('');
+  const doses=includeDoses?medicationHistory(end,days).reverse().map(({date,entry})=>
+    `<li><b>${esc(date)}</b> · ${esc(doseText(entry))}</li>`).join(''):'';
   return `<h2>${copy('Health diary','Gesundheitstagebuch')}</h2>
     <p>${esc(from)} – ${esc(end)} · ${days} ${copy('days','Tage')}</p>
     <p>${copy('Self-reported. Scale: 0 = none, 10 = highest. Missing values (—) and omitted days are unknown.',
@@ -134,6 +136,7 @@ function reportContent(end,days,includeMedication=false,includeTriggers=false){
       'PEM: berichtete Verschlechterung nach Belastung. Nur markierte Symptome werden aufgeführt.')}</p>
     <h3>${copy('Migraine attacks starting in this period','Migräneattacken mit Beginn im Zeitraum')}: ${starts.length}</h3>
     <ul>${attacks}</ul>
+    ${doses?`<h3>${medicineLabel()}</h3><ul>${doses}</ul>`:''}
     <h3>${copy('Daily ratings and symptoms','Tageswerte und Symptome')}</h3><ul>${rows}</ul>`;
 }
 async function openHealthReview(end,button,show){
@@ -156,6 +159,7 @@ function showHealthReport(end){
       <select id="reportRange">${[7,30,90].map(days=>`<option value="${days}" ${days===30?'selected':''}>${days} ${copy('days','Tage')}</option>`).join('')}</select>
     </label>
     <label><input id="includeMedication" type="checkbox" autocomplete="off"> ${copy('Include medication notes','Medikamentennotizen einschließen')}</label>
+    <label><input id="includeDoses" type="checkbox" autocomplete="off"> ${copy('Include dose history and reported effects (without notes)','Dosisverlauf und berichtete Wirkung einschließen (ohne Notizen)')}</label>
     <label><input id="includeTriggers" type="checkbox" autocomplete="off"> ${copy('Include possible triggers','Mögliche Auslöser einschließen')}</label>
     <small>${copy('Review sensitive details first. Browser print headers may show the site address.',
       'Vertrauliche Angaben prüfen. Druckkopfzeilen können die Website-Adresse enthalten.')}</small>
@@ -163,7 +167,8 @@ function showHealthReport(end){
     </div><article id="healthReport"></article></section>`;
   const preview=host.querySelector('#healthReport');
   const show=()=>preview.innerHTML=reportContent(end,Number(host.querySelector('#reportRange').value),
-    host.querySelector('#includeMedication').checked,host.querySelector('#includeTriggers').checked);
+    host.querySelector('#includeMedication').checked,host.querySelector('#includeTriggers').checked,
+    host.querySelector('#includeDoses').checked);
   host.querySelector('.report-controls').onchange=show;
   show();
   host.querySelector('#printHealth').onclick=()=>window.print();

@@ -29,7 +29,7 @@ function app(language='en') {
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
-  for(const name of ['trackers','routines','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
+  for(const name of ['trackers','routines','medication','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
@@ -524,6 +524,25 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('medication schedule is not an intake; history and report are independently gated',()=>{
+  const {ctx,run}=app();
+  const date='2026-03-29';
+  run("DATA.medicationPlans={a:{name:'<Plan>',dose:'1 unit',weekdays:[7],start:'2026-03-29',end:'2026-03-29',time:'09:00'}}");
+  assert.equal(ctx.medicationPanel(date),'');
+  run('DATA.profile={chronic_illness:true}');
+  assert.match(ctx.medicationPanel(date),/Not recorded/);
+  assert.doesNotMatch(ctx.medicationPanel('2026-04-05'),/data-dose=/);
+  assert.equal(ctx.medicationHistory(date,30).length,0);
+  run("DATA.days['2026-03-29']={doses:{a:{name:'<Record>',dose:'2 units',scheduled:'09:00',time:'09:15',timezone:'UTC',status:'taken',effect:'helped',note:'private'}}}");
+  assert.doesNotMatch(ctx.medicationPanel(date),/Not recorded/);
+  assert.match(ctx.medicationPanel(date,true),/Taken: 1/);
+  assert.equal(ctx.medicationHistory('2026-04-28',30).length,0);
+  assert.doesNotMatch(ctx.reportContent(date,30,true,true),/Record|private/);
+  const printed=ctx.reportContent(date,30,false,false,true);
+  assert.match(printed,/&lt;Record&gt; · 2 units · Taken · 09:15 .*Helped/);
+  assert.doesNotMatch(printed,/private|&lt;Plan&gt;/);
+});
+
 test('weekly schedules use the selected calendar date and clone exact portions',()=>{
   const {ctx,run}=app('de');
   run("DATA.routines={first:{name:'<Brot>',time:'08:15',weekdays:[7],items:[{name:'Brot',qty:'100 g',per100:{kcal:200}}]}}");
@@ -747,8 +766,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v24', 'fuel-v25', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v25'); return cache; },
+    keys: async () => ['fuel-v25', 'fuel-v26', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v26'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -764,7 +783,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v24']);
+  assert.deepEqual(removed, ['fuel-v25']);
+  assert.ok(shell.has('/static/medication.js'));
   assert.ok(shell.has('/static/routines.js'));
   assert.ok(shell.has('/static/offline-editor.js'));
   assert.ok(shell.has('/static/vision.js'));

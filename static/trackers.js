@@ -10,6 +10,9 @@ const trackingModules=[
     mount:host=>host.querySelectorAll('[data-attack]').forEach(button=>{
       button.onclick=()=>editAttack(button.dataset.date,button.dataset.attack);
     })},
+  {id:'medication',chronic:true,label:()=>medicineLabel(),
+    diary:date=>medicationPanel(date),analysis:date=>medicationPanel(date,true),
+    mount:(host,date)=>mountMedication(host,date)},
   {id:'energy',chronic:true,label:()=>copy('Energy & PEM','Energie & PEM'),
     diary:date=>checkInPanel(date),analysis:date=>healthPanel(date),
     mount:(host,date)=>{
