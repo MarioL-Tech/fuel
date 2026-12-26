@@ -236,6 +236,9 @@ Authenticated `GET /api/vision` returns the configured model or null; it does no
 The [synthetic label check](RELEASE.md#optional-synthetic-label-check)
 generates fictional German and English test images without a model.
 ImageMagick is only needed for that source-tree check, not by Fuel.
+The [weighed plate check](RELEASE.md#weighed-plate-check) compares unedited
+meal suggestions with predeclared names and weighed portions offline.
+It does not read photos, call a model or access the diary.
 
 ### Local MCP
 
