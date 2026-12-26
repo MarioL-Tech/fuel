@@ -287,7 +287,14 @@ weight uses normal target recalculation.
 
 ## Diary patterns
 
-With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.
+With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration or quality can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.
+
+Choose **Sleep quality (1–5)** on either side to use your wake-date rating
+(1 poor, 5 excellent). The quick comparisons start with duration. Change the
+sleep selector to quality to keep the other measure and date offset.
+Unrated nights, including imported sleep without a rating, do not count
+toward quality comparisons. They still count for duration. Compare only
+one sleep measure at a time.
 
 - The selected date ends a 30- or 90-day window of **second-measure dates**. Compare the first measure on each such date or the preceding calendar date (which can fall just before the window). Gaps are never bridged. Sleep uses the wake date; these calendar dates do not prove which event occurred first.
 - For food, every logged meal must contain items and each item must have a nonnegative numeric value for the selected nutrient. This cannot detect omitted meals or distinguish recorded zeros from default zeros. Water requires a positive numeric log. Ratings of zero count. PEM uses explicit yes/no only. Migraine uses the highest recorded peak among attacks starting on that date, not occurrence risk. No entry does not mean no attack.

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Sleep quality comparisons
+
+- Compare recorded 1–5 sleep quality with fatigue, migraine peak pain and other ratings, or compare food and water with sleep quality. Unrated nights stay out of these comparisons. Available in Diary patterns and scoped local MCP comparisons. Shell v53.
+
 ## [Unreleased] - Add portions to weekly meals offline
 
 - Copy selected portions from unsent meal drafts into an existing recurring meal. Review the revised schedule independently of intake. Pending additions require shell v52 or newer.

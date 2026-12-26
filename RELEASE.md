@@ -88,6 +88,11 @@ For pattern comparisons remove each required grant in turn and disable the
 chronic profile. Compare counts and scores against the browser on the same
 saved records, including missing dates, prior-day inputs, ties and PEM limits.
 Check a corrected barcode and a recipe without exposing ingredient details.
+Test both directions of `sleepQuality` with and without `sleep:read`.
+Compare prior-day calories and wake-date quality, then quality and same-day
+fatigue or migraine peak. Check 1–5 units, missing ratings, tied ranks and
+the matched dates against the browser. Confirm duration still includes
+unrated nights, including recorded zero minutes.
 Revoke during an initialized session. Check disable survives
 restart and neither stderr nor client listings contain credentials. Never use
 an actual health diary to validate a new client.

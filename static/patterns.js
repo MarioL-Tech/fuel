@@ -1,6 +1,14 @@
 // Pair calendar dates, never adjacent records. Missing entries stay missing.
+function sleepMeasure(field){
+  return field==='sleep'||field==='sleepQuality';
+}
 function loggedAmount(day,field){
   if(field==='sleep')return day?.sleep?.minutes??null;
+  if(field==='sleepQuality'){
+    const {minutes,quality}=day?.sleep||{};
+    return Number.isInteger(minutes)&&minutes>0&&minutes<=1440&&
+      Number.isInteger(quality)&&quality>=1&&quality<=5?quality:null;
+  }
   if(field==='water'){
     const ml=day?.water;
     return Number.isFinite(ml)&&ml>0?ml:null;
@@ -18,7 +26,7 @@ function loggedAmount(day,field){
   return Number.isFinite(total)?total:null;
 }
 function patternRating(day,field){
-  if(field==='sleep')return day?.sleep?.minutes??null;
+  if(sleepMeasure(field))return loggedAmount(day,field);
   if(field==='pem'){
     const answer=day?.wellbeing?.pem;
     return answer==='yes'?1:answer==='no'?0:null;
@@ -33,6 +41,7 @@ function patternRating(day,field){
 }
 function patternPairs(end,days,input,outcome,lag){
   if(DATA?.profile?.chronic_illness!==true||outbox.length)return [];
+  if(sleepMeasure(input)&&sleepMeasure(outcome))return [];
   const cursor=new Date(end+'T12:00Z'),pairs=[];
   for(let i=0;i<days;i++){
     const date=cursor.toISOString().slice(0,10);
@@ -76,19 +85,22 @@ function patternResult(end,days,input,outcome,lag){
   };
   const yes=pairs.filter(p=>p.y===1).length;
   const unit=input==='water'?'ml':input==='kcal'?'kcal':'g';
-  const display=y=>outcome==='sleep'?sleepDuration(y):outcome==='pem'?(y?copy('Yes','Ja'):copy('No','Nein')):fmt(y,1)+'/10';
+  const displaySleep=(field,n)=>field==='sleep'?sleepDuration(n):n+'/5';
+  const display=y=>sleepMeasure(outcome)?displaySleep(outcome,y):outcome==='pem'?(y?copy('Yes','Ja'):copy('No','Nein')):fmt(y,1)+'/10';
   const result=reason?messages[reason]:'Spearman ρ = '+fmt(Math.round(rho*100)/100||0,2);
   return `<div class="pattern-score" role="status"><strong>${result}</strong>
     <div>${copy('Matched days','Passende Tage')}: ${pairs.length} / ${days}</div>
     ${outcome==='pem'?`<div>${copy('Yes','Ja')}: ${yes} · ${copy('No','Nein')}: ${pairs.length-yes}</div>`:''}</div>
     ${outcome==='migraine'?`<p>${copy('Highest recorded peak among attacks starting that day, not attack risk.',
       'Höchster erfasster Schmerz der an diesem Tag begonnenen Attacken, kein Attackenrisiko.')}</p>`:''}
-    ${input==='sleep'||outcome==='sleep'?`<p>${copy('Sleep is dated by waking. Calendar dates do not establish which event came first.',
+    ${input==='sleepQuality'||outcome==='sleepQuality'?`<p>${copy('Sleep quality: 1 = poor, 5 = excellent. Unrated nights are excluded.',
+      'Schlafqualität: 1 = schlecht, 5 = sehr gut. Nächte ohne Bewertung zählen nicht.')}</p>`:''}
+    ${sleepMeasure(input)||sleepMeasure(outcome)?`<p>${copy('Sleep is dated by waking. Calendar dates do not establish which event came first.',
       'Für Schlaf zählt das Aufwachdatum. Kalendertage belegen keine zeitliche Reihenfolge.')}</p>`:''}
     ${!reason?`<p>${copy('From −1 to +1: positive means higher values tend to occur together, negative means higher values of one measure tend to accompany lower values of the other. Near zero: little consistent rank trend.',
       'Von −1 bis +1: Positiv bedeutet, dass höhere Werte eher gemeinsam auftreten, negativ, dass höhere Werte eher mit niedrigeren einhergehen. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
     ${pairs.length?`<details><summary>${copy('Inspect matched days','Passende Tage ansehen')}</summary>
-      <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${input==='sleep'?sleepDuration(p.x):fmt(p.x,1)+' '+unit}</span>
+      <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${sleepMeasure(input)?displaySleep(input,p.x):fmt(p.x,1)+' '+unit}</span>
         <span>→ ${esc(p.date)} · ${display(p.y)}</span></li>`).join('')}</ol></details>`:''}`;
 }
 function showPatterns(end,startWithSleep=false){
@@ -98,7 +110,10 @@ function showPatterns(end,startWithSleep=false){
     protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
   const outcomes={fatigue:ratingNames().fatigue,energy:ratingNames().energy,pain:copy('Daily pain','Tagesschmerz'),
     migraine:copy('Migraine peak pain','Migräne · Schmerzspitze'),pem:'PEM'};
-  if(trackerEnabled('sleep'))inputs.sleep=outcomes.sleep=copy('Sleep duration','Schlafdauer');
+  if(trackerEnabled('sleep')){
+    inputs.sleep=outcomes.sleep=copy('Sleep duration','Schlafdauer');
+    inputs.sleepQuality=outcomes.sleepQuality=copy('Sleep quality (1–5)','Schlafqualität (1–5)');
+  }
   const select=(key,label,options)=>`<label class="field">${label}<select id="${key}">
     ${Object.entries(options).map(([v,name])=>`<option value="${v}">${esc(name)}</option>`).join('')}</select></label>`;
   host.innerHTML=`<section id="patterns"><h2>${title}</h2>
@@ -119,11 +134,9 @@ function showPatterns(end,startWithSleep=false){
   const value=id=>host.querySelector('#'+id).value;
   if(startWithSleep&&inputs.sleep)host.querySelector('#patternInput').value='sleep';
   const update=()=>{
-    const outcome=host.querySelector('#patternOutcome'),sleep=outcome.querySelector('option[value=sleep]');
-    if(sleep){
-      sleep.disabled=value('patternInput')==='sleep';
-      if(sleep.disabled&&outcome.value==='sleep')outcome.value='fatigue';
-    }
+    const outcome=host.querySelector('#patternOutcome'),usingSleep=sleepMeasure(value('patternInput'));
+    for(const option of outcome.options)if(sleepMeasure(option.value))option.disabled=usingSleep;
+    if(usingSleep&&sleepMeasure(outcome.value))outcome.value='fatigue';
     host.querySelector('#patternResult').innerHTML=patternResult(end,Number(value('patternDays')),
       value('patternInput'),value('patternOutcome'),Number(value('patternLag')));
   };

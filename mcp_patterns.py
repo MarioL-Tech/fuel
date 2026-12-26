@@ -2,13 +2,14 @@
 from datetime import date, timedelta
 import math
 
-INPUTS = ("water", "kcal", "protein", "carbs", "fat", "sleep")
-OUTCOMES = ("fatigue", "energy", "pain", "migraine", "pem", "sleep")
+SLEEP = ("sleep", "sleepQuality")
+INPUTS = ("water", "kcal", "protein", "carbs", "fat", *SLEEP)
+OUTCOMES = ("fatigue", "energy", "pain", "migraine", "pem", *SLEEP)
 
 
 def required(source, outcome):
-    return {"analysis:read", "sleep:read" if source == "sleep" else "nutrition:read",
-            "sleep:read" if outcome == "sleep" else "symptoms:read"}
+    return {"analysis:read", "sleep:read" if source in SLEEP else "nutrition:read",
+            "sleep:read" if outcome in SLEEP else "symptoms:read"}
 
 
 def available(grants):
@@ -21,7 +22,7 @@ def valid(args):
             and type(args["days"]) is int and args["days"] in (30, 90)
             and type(args["lag"]) is int and args["lag"] in (0, 1)
             and args["source"] in INPUTS and args["outcome"] in OUTCOMES
-            and args["source"] != args["outcome"])
+            and not (args["source"] in SLEEP and args["outcome"] in SLEEP))
 
 
 def _number(value, maximum=math.inf):
@@ -30,6 +31,12 @@ def _number(value, maximum=math.inf):
 
 
 def _amount(day, source):
+    if source == "sleepQuality":
+        sleep = day.get("sleep", {})
+        quality, minutes = sleep.get("quality"), sleep.get("minutes")
+        if type(quality) is int and 1 <= quality <= 5 and type(minutes) is int and 1 <= minutes <= 1440:
+            return quality
+        return None
     if source == "sleep":
         return _number(day.get("sleep", {}).get("minutes"), 1440)
     if source == "water":
@@ -49,8 +56,8 @@ def _amount(day, source):
 
 
 def _rating(day, outcome):
-    if outcome == "sleep":
-        return _amount(day, "sleep")
+    if outcome in SLEEP:
+        return _amount(day, outcome)
     if outcome == "migraine":
         peaks = (_number(a.get("pain"), 10) for a in day.get("attacks", {}).values())
         return max((p for p in peaks if p is not None), default=None)

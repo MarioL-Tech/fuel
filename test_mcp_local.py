@@ -100,6 +100,32 @@ class LocalTests(unittest.TestCase):
         del days['2026-03-07']
         self.assertEqual(result('kcal', 'sleep', 1)['matched'], 12)
 
+    def test_quality_keeps_sleep_permissions_in_both_directions(self):
+        args = dict(date=DATE, days=30, source='sleepQuality', outcome='fatigue', lag=0)
+        prior = dict(args, source='kcal', outcome='sleepQuality', lag=1)
+        days = self.data['days'] = {}
+        for i in range(15):
+            quality = 1 + i % 5
+            days[f'2026-03-{i+1:02}'] = {
+                'sleep': {'minutes': 400, 'quality': quality if i else None},
+                'wellbeing': {'fatigue': 6-quality},
+                'meals': [{'items': [{'kcal': 100 * (1 + (i+1) % 5)}]}]}
+        for query, grant, rho in [(args, 'symptoms:read', -1), (prior, 'nutrition:read', 1)]:
+            grants = {'analysis:read', 'sleep:read', grant}
+            for missing in grants:
+                limited = (grants | {'nutrition:read', 'symptoms:read'}) - {missing}
+                _, token = self.store.issue('limited', limited)
+                tools = DiaryTools(self.store, token, lambda: self.fail('unexpected load'), DEFAULT_TARGETS)
+                with self.assertRaises(PermissionError):
+                    tools.compare_patterns(query)
+            _, token = self.store.issue('quality', grants)
+            tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+            result = tools.compare_patterns(query)
+            self.assertEqual((result['matched'], result['rho']), (14, rho))
+            self.assertEqual(result.keys() - query.keys(), {'matched', 'rho', 'method', 'caution'})
+        days['2026-03-02']['sleep']['quality'] = None
+        self.assertEqual(tools.compare_patterns(prior)['reason'], 'few')
+
     def test_analysis_stdio(self):
         credential = self.root / 'analysis'
         cli = [sys.executable, '-B', str(Path(__file__).with_name('mcp_local.py'))]
@@ -112,6 +138,8 @@ class LocalTests(unittest.TestCase):
             msg['params']['arguments'] = dict(args, **changes)
             return msg
         bad = [request(days=31), request(lag=True), request(source='sleep'), request(date='2026-02-29'),
+               request(source='sleepQuality'), request(source='sleep', outcome='sleepQuality'),
+               request(source='sleepQuality', outcome='sleepQuality'),
                request(source='note'), request(outcome='weight'), request(includeDays=True)]
         with listener(self.root, self.store, lambda: self.data, DEFAULT_TARGETS):
             proc = subprocess.run(cli + ['stdio', '--runtime-dir', self.root, '--credential', credential],
@@ -121,6 +149,8 @@ class LocalTests(unittest.TestCase):
         replies = [json.loads(line) for line in proc.stdout.splitlines()]
         schema, = [t for t in replies[1]['result']['tools'] if t['name'] == 'compare_patterns']
         self.assertEqual(set(schema['inputSchema']['required']), set(args))
+        for axis in ('source', 'outcome'):
+            self.assertIn('sleepQuality', schema['inputSchema']['properties'][axis]['enum'])
         self.assertTrue(schema['annotations']['readOnlyHint'])
         summary = json.loads(replies[2]['result']['content'][0]['text'])
         self.assertEqual(set(summary), set(args) | {'rho', 'matched', 'method', 'reason', 'caution'})

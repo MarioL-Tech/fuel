@@ -18,7 +18,8 @@ READS = {
 }
 HEALTH = {"sleep", "symptoms", "medication"}
 TOOLS = {**READS, "compare_patterns": ("analysis", "Spearman association for matched calendar days. "
-         "Requires analysis:read plus sleep:read for sleep, nutrition:read for other sources and "
+         "Requires analysis:read plus sleep:read for sleep (minutes) or sleepQuality (1 poor to 5 excellent, "
+         "unrated nights excluded), nutrition:read for other sources and "
          "symptoms:read for other outcomes. Sleep uses wake date; migraine uses highest peak on start days, "
          "not attack risk. Never infer causation or diagnose."),
          "search_foods": ("foods", "Search local Core, Austrian and saved foods. "
