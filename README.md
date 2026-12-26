@@ -251,6 +251,23 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 - **Restricted access** — shared-password API login, loopback-only backend, and HTTPS reverse proxy required for remote access; review additional access restrictions.
 - **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
 
+## Android Health Connect
+
+[Fuel Bridge](android/README.md) is an optional, experimental Android 14+ companion.
+Transfer one completed day of weight, steps and staged sleep via a local file.
+Use **Settings → Backup & export → Android · Health Connect** to review and select
+entries. No automatic transfer or writes to Android. The file is unencrypted;
+delete it after use. This requires a separate Android build and device validation.
+
+`POST /api/diary/connect` accepts `{date,values}` with one or more of numeric
+`weight` (kg, >0 through 1000), integer `steps` (0–1000000) and `sleep`
+(1–1440 minutes and null quality, chronic profile only). Any existing selected
+field rejects the entire import with 409. Alternatively send `{date,removeSteps}`
+with the current count to remove only steps. Both return `{data}`. Analysis shows
+the selected day's steps; hide them via Tracking modules. Steps persist in daily
+JSON and backups without changing activity level or calorie targets. Imported
+weight uses normal target recalculation.
+
 ## Diary patterns
 
 With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.

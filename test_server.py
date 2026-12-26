@@ -165,6 +165,36 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_connect_review_is_atomic_and_never_replaces(self):
+        path, date = "/api/diary/connect", "2026-03-29"
+        def send(**values):
+            return self.request("POST", path, {"date": date, "values": values})
+        sleep = {"minutes": 410, "quality": None}
+        self.assertEqual(self.request("POST", path, {}, authenticated=False)[0], 401)
+        self.assertEqual(send(weight=65, sleep=sleep)[0], 403)
+        for bad in [{"steps": True}, {"steps": -1}, {"steps": 1.5}, {"weight": "70"},
+                    {"weight": 0}, {"activity": 1.55}, {"sleep": {**sleep, "quality": 3}}, {}]:
+            self.assertEqual(send(**bad)[0], 400)
+        self.assertEqual(send(weight=65)[0], 200)
+        self.assertEqual(send(weight=70, steps=899)[0], 409)
+        self.assertEqual(send(steps=0)[0], 200)
+        self.assertEqual(send(steps=0)[0], 409)
+        self.assertEqual(self.request("POST", path, {"date": date, "removeSteps": 5})[0], 409)
+        self.assertEqual(self.request("POST", path, {"date": date, "removeSteps": 0})[0], 200)
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 65, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        status, _, answer = send(steps=7200, sleep=sleep)
+        self.assertEqual(status, 200)
+        data = answer["data"]
+        server.validate_snapshot(data)
+        self.assertEqual(data["days"][date], {"weight": 65, "steps": 7200, "sleep": sleep, "meals": []})
+        self.assertEqual(data["profile"]["activity"], 1.55)
+        self.assertEqual(send(sleep={"minutes": 300, "quality": None})[0], 409)
+        data["days"][date]["steps"] = -1
+        with self.assertRaises(ValueError):
+            server.validate_snapshot(data)
+
     def test_sleep_wake_date_sync_compare_and_delete(self):
         path, date = "/api/diary/sleep", "2026-03-29"
         night = {"minutes": 415, "quality": 3}

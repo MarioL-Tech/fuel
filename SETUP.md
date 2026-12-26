@@ -2,6 +2,14 @@
 
 Fuel uses Python 3.13+ and its standard library; there are no pip packages, external database server, or frontend build step. The current authentication implementation requires Linux facilities including `/proc/self/fd`.
 
+## Optional Android transfer
+
+The [Android 14+ companion](android/README.md) is built separately and is not
+part of the server package. Fuel needs no new permissions, listener, account
+or Android SDK on the server. For a transfer, review a private local file in
+Settings → Backup & export → Android · Health Connect. Use HTTPS. Never put
+the export file in the server directory or the repository.
+
 ## First run
 
 ```bash

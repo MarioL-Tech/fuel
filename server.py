@@ -440,6 +440,11 @@ def validate_meal(value: Any) -> dict[str, Any]:
     return value
 
 
+def validate_steps(steps):
+    if type(steps) is not int or not 0 <= steps <= 1_000_000:
+        raise ValueError("invalid step count")
+
+
 def validate_sleep(entry):
     if not isinstance(entry, dict) or set(entry) != {"minutes", "quality"}:
         raise ValueError("invalid sleep entry")
@@ -602,6 +607,8 @@ def validate_import(value: Any) -> int:
             validate_wellbeing(day["wellbeing"])
         if "sleep" in day:
             validate_sleep(day["sleep"])
+        if "steps" in day:
+            validate_steps(day["steps"])
         attacks = day.get("attacks", {})
         if not isinstance(attacks, dict):
             raise ValueError("attacks must be an object")
@@ -1076,6 +1083,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                     db.write_data(self.config.db_path, data)
                 self._json(HTTPStatus.OK, {"data": data})
                 return
+            if path == "/api/diary/connect":
+                self._connect_day(payload)
+                return
             if path == "/api/diary/sync":
                 self._sync_diary(payload)
                 return
@@ -1209,6 +1219,47 @@ class FuelHandler(BaseHTTPRequestHandler):
                 routines[key] = value
             db.write_data(self.config.db_path, data)
         self._json(HTTPStatus.OK, data)
+
+    def _connect_day(self, payload):
+        """One reviewed day. Never replace a measurement, even on a delayed retry."""
+        date = validate_date(payload.get("date"))
+        values = payload.get("values")
+        remove = set(payload) == {"date", "removeSteps"}
+        if remove:
+            validate_steps(payload["removeSteps"])
+        else:
+            if (set(payload) != {"date", "values"} or not isinstance(values, dict) or not values
+                    or not set(values) <= {"weight", "steps", "sleep"}):
+                raise ValueError("invalid measurements")
+            if "weight" in values and (type(values["weight"]) not in (int, float)
+                                       or not 0 < values["weight"] <= 1000):
+                raise ValueError("invalid weight")
+            if "steps" in values:
+                validate_steps(values["steps"])
+            if "sleep" in values:
+                validate_sleep(values["sleep"])
+                if values["sleep"]["quality"] is not None or not values["sleep"]["minutes"]:
+                    raise ValueError("expected recorded sleep minutes only")
+        with DATA_LOCK:
+            data = read_data(self.config.db_path)
+            day = data["days"].setdefault(date, {"meals": []})
+            if remove:
+                if day.get("steps") != payload["removeSteps"]:
+                    self._error(HTTPStatus.CONFLICT, "step count changed")
+                    return
+                del day["steps"]
+            else:
+                if "sleep" in values and (data.get("profile") or {}).get("chronic_illness") is not True:
+                    self._error(HTTPStatus.FORBIDDEN, "sleep disabled")
+                    return
+                if values.keys() & day.keys():
+                    self._error(HTTPStatus.CONFLICT, "measurement already present")
+                    return
+                day.update(values)
+                if "weight" in values:
+                    recalculate_weight(data)
+            db.write_data(self.config.db_path, data)
+        self._json(HTTPStatus.OK, {"data": data})
 
     def _save_diary(self, payload, *, meals):
         with DATA_LOCK:
