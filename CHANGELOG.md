@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Fuel Bridge 0.4
+
+- Explain missing selected measurements before export, distinguish weight conflicts and preserve recorded zero steps. Restrict measurement collection in the day summary to the frozen field selection. No new permissions or file format changes.
+
 ## [Unreleased] - Recover evicted offline files
 
 - Restore missing same-release public assets when requested online. Require the dashboard's policy header on install and recovery. Device check exercises a temporary edit lock and independently checks the two cached food indexes. Shell v54.
