@@ -358,6 +358,28 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
         self.assertNotIn('attacks', db.read_data(self.db_path)['days'].get(DATE, {}))
 
+    def test_hydration_write_never_implies_meal_proposals_or_reads(self):
+        self.assertEqual(self.client('hydration:read'), ['get_hydration'])
+        self.assertTrue(self.submit()['result']['isError'])
+        self.assertEqual(self.client('hydration:write'), ['propose_water'])
+        for name in ('get_hydration', 'get_nutrition'):
+            self.assertTrue(self.submit({'date': DATE}, name)['result']['isError'])
+        self.assertEqual(self.state(), 'pending')
+        row, = self.pending()
+        self.assertNotIn(DATE, db.read_data(self.db_path)['days'])
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 200)
+        self.assertEqual(self.state(), 'approved')
+        self.assertEqual(db.read_data(self.db_path)['days'][DATE]['water'], 250)
+        names = self.client('hydration:write', 'foods:read', 'routines:read', 'routines:write')
+        self.assertEqual(set(names), {'propose_water', 'search_foods', 'get_routines'})
+        self.assertTrue(self.submit(MEAL, 'propose_meal')['result']['isError'])
+        self.assertEqual(self.state(), 'pending')
+        row, = self.pending()
+        self.store.revoke(self.identifier)
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
+        self.assertEqual(self.pending(), [])
+        self.assertEqual(db.read_data(self.db_path)['days'][DATE]['water'], 250)
+
     def test_grants_and_limits(self):
         self.assertEqual(self.client('nutrition:read'), ['get_nutrition'])
         self.assertTrue(self.submit()['result']['isError'])

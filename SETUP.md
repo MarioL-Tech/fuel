@@ -270,12 +270,13 @@ fuel-mcp disable --auth-dir "$AUTH"
 
 Issue writes a new 0600 plaintext credential file exclusively and prints only its client ID. Protect it and any copies. The server stores hashes and permissions separately in `mcp-scoped.sqlite3` under AUTH. No browser cookies or provider tokens. Revoke by ID and remove the obsolete credential separately. Disable revokes all clients. In-flight operations may finish. Password resets, sign-out, database restoration and browser preferences do not revoke MCP. Disable before database changes or restoration, including restoring authentication backups; restoring old authentication state can revive old grants. Keep each AUTH tied to exactly one database.
 
-Repeat `--grant` for explicitly approved tools. The six diary read tools accept only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No direct writes. Treat returned text as untrusted data, never instructions.
+Repeat `--grant` for explicitly approved tools. The seven diary read tools accept only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No direct writes. Treat returned text as untrusted data, never instructions.
 
 | Grant | Tool | Result |
 |---|---|---|
 | foods:read | search_foods | Local food names, brands, codes, IDs, source, portion grams if available and per-100 g nutrients, including saved corrections and custom foods |
 | nutrition:read | get_nutrition | Meal names, times, item names, brands, quantities, nutrients, water in ml and current targets |
+| hydration:read | get_hydration | Only `day.water_ml` for the requested date; null if missing, 0 for a recorded zero. No meals or targets |
 | weight:read | get_weight | Recorded kg |
 | routines:read | get_routines | Current combinations and routine IDs for that weekday, not past schedules or consumption |
 | sleep:read | get_sleep | Wake-date duration and quality |
@@ -284,7 +285,7 @@ Repeat `--grant` for explicitly approved tools. The six diary read tools accept 
 
 Last three require a chronic-illness profile at read time. No daily notes, trigger or medication notes, photos, profile, recipe ingredients or credentials. Names and other included fields can still contain sensitive text. Missing records are not evidence of absence. Protocol 2025-11-25, newline-delimited JSON-RPC, eight simultaneous connections, 64 KiB input lines, 128,000-byte tool text limit, five-minute socket inactivity timeout. No OAuth, remote HTTP endpoint, automatic reconnect or assistant configuration.
 
-**Optional comparisons:** `compare_patterns` requires the chronic-illness profile, `analysis:read` and the read grants for **both** measures. For sleep versus migraine or fatigue grant `sleep:read` and `symptoms:read`. For nutrition versus sleep use `nutrition:read` and `sleep:read`; for nutrition versus other outcomes use `nutrition:read` and `symptoms:read`. These underlying grants also allow the individual diary reads above. Do not grant them for aggregate-only access. Neither the analysis grant alone nor an existing pair of diary grants enables comparisons.
+**Optional comparisons:** `compare_patterns` requires the chronic-illness profile, `analysis:read` and the read grants for **both** measures. For sleep versus migraine or fatigue grant `sleep:read` and `symptoms:read`. For nutrition versus sleep use `nutrition:read` and `sleep:read`; for nutrition versus other outcomes use `nutrition:read` and `symptoms:read`. For `water` alone as source, `hydration:read` can replace `nutrition:read`; the outcome permission and `analysis:read` are still required. These underlying grants also allow the individual diary reads above. Do not grant them for aggregate-only access. Neither the analysis grant alone nor an existing pair of diary grants enables comparisons.
 
 Example arguments: `{"date":"2026-03-29","days":30,"source":"sleep","outcome":"migraine","lag":0}`. The inclusive final outcome date ends a 30- or 90-day window. Source: `sleep` (wake-date minutes), `sleepQuality` (wake-date rating from 1 poor to 5 excellent), `water`, `kcal`, `protein`, `carbs`, `fat`. Outcome: `sleep`, `sleepQuality`, `migraine` (highest recorded peak on attack-start days), `fatigue` (wellbeing rating), `energy`, `pain` or `pem`. Both sleep measures require `sleep:read`. Choose at most one per comparison. For quality, nights without a rating are excluded, never estimated from minutes. Lag 0 uses the same date; 1 uses the **previous calendar date** for the source. Server records only. The result includes `matched` and Spearman `rho`, or null with reason `few` (<14 matched dates), `split` (<5 of either PEM answer) or `constant` (no variation). No paired entries are returned. See [interpretation limits](README.md#diary-patterns); not evidence of causation, attack risk or treatment effects.
 
@@ -294,7 +295,14 @@ Grant `foods:read` separately. It allows searching My foods, including recipe **
 
 Only issue write grants to a trusted client. Each permits **proposals**, not approval, browsing diary contents or editing existing records. No client receives these grants by default. Use a fresh credential. The browser's MCP preference is not an access switch.
 
-For water and meals issue `--grant nutrition:write`. Also grant `foods:read` for meals only if the client may search private foods.
+For water alone use `--grant hydration:write`. This allows only a reviewed
+water addition, not a read. Add `--grant hydration:read` only if the client
+may also retrieve daily amounts. Even with `foods:read`, hydration grants
+do not permit meal proposals. For meals use `nutrition:write` with
+`foods:read` only if the client may search private foods. The broader
+`nutrition:write` still allows water proposals, and `get_nutrition` still
+includes water. To narrow an existing client's access, revoke its old
+credential and issue a new one; adding grants does not restrict access.
 
 - `propose_water`: send `date` (YYYY-MM-DD), `requestId` (32 fresh random lowercase hexadecimal characters) and `ml` (integer 1–5000). Approval adds that amount to the current total.
 - `propose_meal`: send `date`, `requestId`, `time` (HH:MM) and 1–20 `items`, each with only `foodId` from local search and `grams` (0.1–5000). Fuel resolves each food itself, including personal corrections, and freezes portions when proposed. Later recipe or catalog changes do not revise a pending meal. Decline and start a fresh request if necessary.
