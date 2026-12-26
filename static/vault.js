@@ -9,7 +9,13 @@ async function commitVault(prior,next,active){
     else localStorage.setItem(vaultKey,next);
   });
 }
-function vaultSnapshot(data,through){
+function vaultScope(data,requested=[]){
+  const allowed=['weight','note'];
+  if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing');
+  return allowed.filter(key=>requested.includes(key));
+}
+function vaultSnapshot(data,through,requested=[]){
+  const scope=vaultScope(data,requested);
   const cursor=new Date(through+'T12:00Z'),days=[];
   for(let i=0;i<30;i++){
     const date=cursor.toISOString().slice(0,10);
@@ -22,9 +28,17 @@ function vaultSnapshot(data,through){
         kcal:n(item.kcal),protein:n(item.protein),carbs:n(item.carbs),fat:n(item.fat)
       }))
     }));
-    if(meals.length||Number.isFinite(day.water))days.push({date,meals,water:day.water??null});
+    const daily={};
+    for(const field of scope){
+      const value=day[field];
+      if(value==null)continue;
+      if((field==='weight'&&Number.isFinite(value))||(field==='note'&&typeof value==='string'))daily[field]=value;
+      if(field==='sleep')daily.sleep={minutes:value.minutes,quality:value.quality};
+      if(field==='wellbeing')daily.wellbeing={energy:value.energy,fatigue:value.fatigue,exertion:value.exertion,pem:value.pem};
+    }
+    if(meals.length||Number.isFinite(day.water)||Object.keys(daily).length)days.push({date,meals,water:day.water??null,...daily});
   }
-  return {saved:new Date().toISOString(),through,days};
+  return {saved:new Date().toISOString(),through,days,scope};
 }
 async function vaultCipher(password,salt){
   const subtle=crypto.subtle;
@@ -62,6 +76,9 @@ function vaultSettings(){
       '30 Tage Mahlzeiten und Wasser speichern. Offline ergänzen, dann anmelden und hier prüfen. Bleibt nach Abmeldung verfügbar. Eigene lange Passphrase verwenden. Keine Wiederherstellung.')}</p>
     <button class="small-btn" id="reviewVault" type="button" ${savedDiary()?'':'hidden'}>${copy('Review offline entries','Offline-Einträge prüfen')}</button>
     <form id="vaultForm" autocomplete="off">
+      <fieldset><legend>${copy('Also save and edit offline (optional)','Auch offline speichern und bearbeiten (optional)')}</legend>
+        ${vaultScope(DATA,Object.keys(vaultLabels())).map(key=>`<label class="vault-choice"><input type="checkbox" name="scope" value="${key}"> ${vaultLabels()[key]}</label>`).join('')}
+      </fieldset>
       <label>${copy('Offline passphrase · 16+ characters','Offline-Passphrase · mind. 16 Zeichen')}<input class="logger-input" name="phrase" type="password" minlength="16" required autocomplete="new-password"></label>
       <label>${copy('Repeat passphrase','Passphrase wiederholen')}<input class="logger-input" name="repeat" type="password" minlength="16" required autocomplete="new-password"></label>
       <button class="small-btn" type="submit">${copy('Save encrypted copy','Verschlüsselte Kopie speichern')}</button>
@@ -94,6 +111,7 @@ function wireVault(){
   form.onsubmit=async event=>{
     event.preventDefault();
     const password=form.elements.phrase.value,epoch=authEpoch,prior=savedDiary();
+    const scope=Array.from(form.querySelectorAll('[name=scope]:checked'),box=>box.value);
     if(password.trim().length<16||password!==form.elements.repeat.value){
       status.textContent=copy('Enter matching passphrases of at least 16 characters.','Identische Passphrasen mit mindestens 16 Zeichen eingeben.');
       return;
@@ -109,7 +127,7 @@ function wireVault(){
     try{
       await writeQueue;
       if(epoch!==authEpoch||!form.isConnected||outbox.length)return;
-      const snapshot=vaultSnapshot(DATA,todayKey());
+      const snapshot=vaultSnapshot(DATA,todayKey(),scope);
       const {res,body}=await syncPost({start:true},epoch);
       if(!res.ok||!body.generation)throw Error();
       snapshot.generation=body.generation;
@@ -172,8 +190,9 @@ function unlockDiary(screen,online=false){
       content.innerHTML=`<p>${tr('Saved','Gespeichert')}: ${esc(data.saved)}<br>
         ${tr('30 days through','30 Tage bis')} ${esc(data.through)}</p>
         <p>${tr('No live updates. Locks after five minutes or on leaving this tab.','Keine Live-Aktualisierung. Sperre nach fünf Minuten oder beim Tabwechsel.')}</p>
-        ${data.days.map(day=>`<details><summary>${esc(day.date)} · ${day.meals.length?n(dayTotals(day).kcal).toFixed(0)+' kcal':tr('Water only','Nur Wasser')}</summary>
+        ${data.days.map(day=>`<details><summary>${esc(day.date)} · ${day.meals.length?n(dayTotals(day).kcal).toFixed(0)+' kcal':tr('No meals','Keine Mahlzeiten')}</summary>
           <p>${tr('Water','Wasser')}: ${day.water==null?'—':n(day.water)+' ml'}</p>
+          ${(data.scope||[]).filter(key=>day[key]!=null).map(field=>`<p class="vault-value">${esc(vaultEntrySummary({field,value:day[field]}))}</p>`).join('')}
           ${day.meals.map(meal=>`<h3>${esc(meal.name)}</h3>
             ${meal.items.map(item=>`<p>${esc(item.name)} · ${esc(item.qty)}<br>${n(item.kcal)} kcal · ${n(item.protein)} g ${tr('protein','Eiweiß')} · ${n(item.carbs)} g ${tr('carbs','Kohlenhydrate')} · ${n(item.fat)} g ${tr('fat','Fett')}</p>`).join('')}`).join('')}</details>`).join('')}`;
       if(data.generation&&navigator.locks)mountVaultEditor(editor,data,password,record,online);

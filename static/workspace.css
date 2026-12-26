@@ -407,6 +407,12 @@ html[data-theme="light"] .stars {display:none}
 #vaultReader fieldset {min-width:0;border:1px solid var(--border);border-radius:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
 #vaultReader :is(input,select) {display:block;width:100%;min-height:44px;background:var(--surface-2);color:inherit;border:1px solid var(--border);border-radius:10px;padding:8px}
 #vaultReader button {min-height:44px;white-space:normal;margin:4px 0}
+#vaultForm fieldset {min-width:0;border:1px solid var(--border);border-radius:14px}
+#vaultForm .vault-choice {display:flex;align-items:center;gap:8px;min-height:44px}
+#vaultForm .vault-choice input {width:22px;height:22px}
+#vaultReader .vault-value {white-space:pre-wrap;overflow-wrap:anywhere}
+#vaultReader textarea {width:100%;min-width:0;font:inherit;font-size:16px;background:var(--surface-2);color:inherit}
+#vaultReader [hidden] {display:none!important}
 #privateQueue section {border-bottom:1px solid var(--border);padding:10px 0}
 #drawerContent #vaultReader {max-height:none;overflow:visible;margin:0;padding:16px 0;box-shadow:none}
 #reviewPatterns {margin:14px 0 0;white-space:normal;min-height:44px;max-width:100%}
