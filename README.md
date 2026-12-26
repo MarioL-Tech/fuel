@@ -232,10 +232,17 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 - **Restricted access** — shared-password API login, loopback-only backend, and HTTPS reverse proxy required for remote access; review additional access restrictions.
 - **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
 
+## Diary patterns
+
+With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.
+
+- The selected date ends a 30- or 90-day window of **rating dates**. Compare intake on each rating date or the preceding calendar date (which can fall just before the window). Gaps are never bridged.
+- For food, every logged meal must contain items and each item must have a nonnegative numeric value for the selected nutrient. This cannot detect omitted meals or distinguish recorded zeros from default zeros. Water requires a positive numeric log. Ratings of zero count. PEM uses explicit yes/no only. Migraine uses the highest recorded peak among attacks starting on that date, not occurrence risk. No entry does not mean no attack.
+- Spearman’s rank correlation uses average ranks for ties, with PEM yes ranked above no. Scores require 14 matched days, variation on both sides and, for PEM, at least five of each response. These display rules do **not** establish statistical significance. Repeated observations, incomplete logging, symptoms affecting intake and trying many comparisons can produce misleading patterns. A score does not establish a trigger or guide treatment.
+
 ## Roadmap
 
 - Modular tracking architecture and optional modules.
-- Correlation insights across nutrition, hydration, symptoms, and attacks.
 - Private offline startup beyond the existing signed-in tab.
 - In-app photo-assisted meal logging.
 

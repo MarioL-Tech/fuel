@@ -1,0 +1,116 @@
+// Pair calendar dates, never adjacent records. Missing entries stay missing.
+function loggedAmount(day,field){
+  if(field==='water'){
+    const ml=day?.water;
+    return Number.isFinite(ml)&&ml>0?ml:null;
+  }
+  if(!day?.meals?.length)return null;
+  let total=0;
+  for(const meal of day.meals){
+    if(!meal.items?.length)return null;
+    for(const item of meal.items){
+      const amount=item[field];
+      if(!Number.isFinite(amount)||amount<0)return null;
+      total+=amount;
+    }
+  }
+  return Number.isFinite(total)?total:null;
+}
+function patternRating(day,field){
+  if(field==='pem'){
+    const answer=day?.wellbeing?.pem;
+    return answer==='yes'?1:answer==='no'?0:null;
+  }
+  const valid=v=>Number.isFinite(v)&&v>=0&&v<=10;
+  if(field==='migraine'){
+    const peaks=Object.values(day?.attacks||{}).map(a=>a.pain).filter(valid);
+    return peaks.length?Math.max(...peaks):null;
+  }
+  const value=field==='pain'?day?.symptoms?.pain:day?.wellbeing?.[field];
+  return valid(value)?value:null;
+}
+function patternPairs(end,days,input,outcome,lag){
+  if(DATA?.profile?.chronic_illness!==true||outbox.length)return [];
+  const cursor=new Date(end+'T12:00Z'),pairs=[];
+  for(let i=0;i<days;i++){
+    const date=cursor.toISOString().slice(0,10);
+    cursor.setUTCDate(cursor.getUTCDate()-1);
+    const source=lag?cursor.toISOString().slice(0,10):date;
+    const x=loggedAmount(DATA.days[source],input),y=patternRating(DATA.days[date],outcome);
+    if(x!==null&&y!==null)pairs.push({date,source,x,y});
+  }
+  return pairs;
+}
+// Spearman's rho is Pearson correlation on ranks, using mean ranks for ties.
+function rankCorrelation(pairs,binary=false){
+  if(pairs.length<14)return {reason:'few'};
+  if(binary){
+    const yes=pairs.filter(p=>p.y===1).length;
+    if(Math.min(yes,pairs.length-yes)<5)return {reason:'split'};
+  }
+  function centered(key){
+    const order=pairs.map((_,i)=>i).sort((a,b)=>pairs[a][key]-pairs[b][key]);
+    const ranks=[];
+    for(let i=0;i<order.length;){
+      let j=i+1;
+      while(j<order.length&&pairs[order[j]][key]===pairs[order[i]][key])j++;
+      const rank=(i+j-order.length)/2;
+      while(i<j)ranks[order[i++]]=rank;
+    }
+    return ranks;
+  }
+  const x=centered('x'),y=centered('y');
+  const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+  const divisor=Math.sqrt(dot(x,x)*dot(y,y));
+  return divisor?{rho:dot(x,y)/divisor}:{reason:'constant'};
+}
+function patternResult(end,days,input,outcome,lag){
+  const pairs=patternPairs(end,days,input,outcome,lag);
+  const {reason,rho}=rankCorrelation(pairs,outcome==='pem');
+  const messages={
+    few:copy('At least 14 matched days needed.','Mindestens 14 passende Tage erforderlich.'),
+    split:copy('Need at least 5 yes and 5 no answers among matched days.','Mindestens 5 Ja- und 5 Nein-Antworten an passenden Tagen erforderlich.'),
+    constant:copy('Both values must vary.','Beide Werte müssen variieren.')
+  };
+  const yes=pairs.filter(p=>p.y===1).length;
+  const unit=input==='water'?'ml':input==='kcal'?'kcal':'g';
+  const display=y=>outcome==='pem'?(y?copy('Yes','Ja'):copy('No','Nein')):fmt(y,1)+'/10';
+  const result=reason?messages[reason]:'Spearman ρ = '+fmt(Math.round(rho*100)/100||0,2);
+  return `<div class="pattern-score" role="status"><strong>${result}</strong>
+    <div>${copy('Matched days','Passende Tage')}: ${pairs.length} / ${days}</div>
+    ${outcome==='pem'?`<div>${copy('Yes','Ja')}: ${yes} · ${copy('No','Nein')}: ${pairs.length-yes}</div>`:''}</div>
+    ${outcome==='migraine'?`<p>${copy('Highest recorded peak among attacks starting that day, not attack risk.',
+      'Höchster erfasster Schmerz der an diesem Tag begonnenen Attacken, kein Attackenrisiko.')}</p>`:''}
+    ${!reason?`<p>${copy('From −1 to +1: positive means higher logged amounts tend to go with higher ratings; negative means lower ratings. Near zero: little consistent rank trend.',
+      'Von −1 bis +1: Positiv bedeutet, dass höhere Mengen eher mit höheren Bewertungen einhergehen, negativ mit niedrigeren. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
+    ${pairs.length?`<details><summary>${copy('Inspect matched days','Passende Tage ansehen')}</summary>
+      <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${fmt(p.x,1)} ${unit}</span>
+        <span>→ ${esc(p.date)} · ${display(p.y)}</span></li>`).join('')}</ol></details>`:''}`;
+}
+function showPatterns(end){
+  const title=copy('Diary patterns','Muster im Tagebuch');
+  const host=document.getElementById('drawerContent');
+  const inputs={water:copy('Water (ml)','Wasser (ml)'),kcal:copy('Food energy (kcal)','Nahrungsenergie (kcal)'),
+    protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
+  const outcomes={fatigue:ratingNames().fatigue,energy:ratingNames().energy,pain:copy('Daily pain','Tagesschmerz'),
+    migraine:copy('Migraine peak pain','Migräne · Schmerzspitze'),pem:'PEM'};
+  const select=(key,label,options)=>`<label class="field">${label}<select id="${key}">
+    ${Object.entries(options).map(([v,name])=>`<option value="${v}">${esc(name)}</option>`).join('')}</select></label>`;
+  host.innerHTML=`<section id="patterns"><h2>${title}</h2>
+    ${select('patternInput',copy('Logged amount','Erfasste Menge'),inputs)}
+    ${select('patternLag',copy('Amount from','Menge vom'),{0:copy('Same day','Selben Tag'),1:copy('Previous calendar day','Vortag')})}
+    ${select('patternOutcome',copy('Compare with','Vergleichen mit'),outcomes)}
+    ${select('patternDays',copy('Rating dates through ','Bewertungstage bis ')+esc(end),{30:copy('30 days','30 Tage'),90:copy('90 days','90 Tage')})}
+    <p>${copy('Exploratory only. Incomplete logs, illness and chance can affect results. A pattern does not prove a trigger or a cause.',
+      'Nur zur Orientierung. Unvollständige Einträge, Krankheit und Zufall können Ergebnisse beeinflussen. Ein Muster belegt weder Auslöser noch Ursache.')}</p>
+    <div id="patternResult"></div>
+    <small>${copy('Only recorded pairs count. Empty meals, missing nutrient amounts, water at zero and uncertain PEM are skipped for the relevant comparison.',
+      'Nur erfasste Paare zählen. Leere Mahlzeiten, fehlende Nährwerte, Wasser bei null und unsichere PEM-Angaben entfallen im jeweiligen Vergleich.')}</small></section>`;
+  const value=id=>host.querySelector('#'+id).value;
+  const update=()=>host.querySelector('#patternResult').innerHTML=patternResult(end,Number(value('patternDays')),
+    value('patternInput'),value('patternOutcome'),Number(value('patternLag')));
+  host.querySelector('#patterns').onchange=update;
+  update();
+  document.getElementById('drawerBackdrop').setAttribute('aria-label',title);
+  presentDrawer();
+}
