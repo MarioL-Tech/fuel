@@ -133,6 +133,9 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    missing fibre, zero sugars, serving-only and per-100 ml controls. Check
    that 1.25 g salt or 500 mg sodium produces 250 mg sodium at 50 g, never
    both together. Record model and errors separately from simulated results.
+   With a disposable simulated endpoint, repeat a label basis or portion
+   weight key with conflicting values. Verify no suggestion, automatic
+   retry or diary change, then explicitly retry a valid response.
    Revoke permission afterwards.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by

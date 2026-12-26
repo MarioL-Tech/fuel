@@ -197,6 +197,13 @@ recall an earlier upload. Remove the photo to discard the local draft.
 
 Disabled by default, independent of stored tokens and integration preferences. Manual logging, photo preview and barcode reading do not require a model.
 
+Fuel expects one complete UTF-8 JSON response from the model service, with
+`done: true`, no error field, and `done_reason` either absent or `"stop"`.
+The generated response must be a JSON string containing the requested object.
+Repeated keys at either level, non-finite numbers and values that underflow
+to zero fail the entire analysis. A failed request is not retried automatically.
+Check the image and model configuration before explicitly sending it again.
+
 1. Separately provision a trusted, local-only Ollama service on the Fuel host at `127.0.0.1:11434` with an installed vision model supporting images and JSON Schema structured output via `/api/generate`. Do not expose this port. Disable cloud use, restrict outbound networking for that service and verify its logging, retention and model provenance. A loopback URL and a model name alone do not prove local execution. Fuel cannot enforce how a separate service handles images. Do not enable this integration if unsure.
 2. Set `FUEL_VISION_MODEL` (NixOS: `services.fuel.visionModel`) to the installed model name, optionally with a tag. Use a simple name, not a URL, registry path or cloud model. No model is downloaded or started by Fuel. Remove this setting to disable the feature. Run behind trusted HTTPS except for localhost testing. All signed-in users share access. Restrict upstream access and request rates, disable body logging and allow time for inference. One request at a time; model socket timeout 60 seconds. Slow or incompatible models may fail.
 3. In Diary → Use a meal or label photo → Optional server analysis, choose the task. Review the **entire** preview. Crop out identifying details, apply the crop and verify the resulting preview before confirming. Confirming sends a re-encoded JPEG of the preview (not the original filename or EXIF), task, language and model selection to Fuel. Fuel passes the image and a fixed prompt/schema to the model. Cancelling before confirmation sends no image. Removing a photo later cannot recall a sent request.

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reject ambiguous photo analysis
+
+- Reject repeated JSON keys, invalid numeric readings and incomplete or contradictory model responses instead of silently selecting the last label or portion value.
+
 ## [Unreleased] - Edit recurring meals offline
 
 - Draft changes to saved meal names, times, weekdays and portion selections, or remove a schedule. Keep prior logs intact and compare the saved schedule before applying changes. Newly saved pending schedules require shell v48 or newer.
