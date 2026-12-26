@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Add portions to weekly meals offline
+
+- Copy selected portions from unsent meal drafts into an existing recurring meal. Review the revised schedule independently of intake. Pending additions require shell v52 or newer.
+
 ## [Unreleased] - Offline medication and migraine record removals
 
 - Draft removal of one saved dose record or migraine attack. Confirm separately after login. Other records and schedules stay intact. Pending removals of these records require shell v51 or newer.

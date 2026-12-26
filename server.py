@@ -1384,16 +1384,21 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.CONFLICT, "schedule changed")
             return False
         if plan is not None:
-            if not isinstance(plan, dict) or set(plan) != {"name", "time", "weekdays", "keep"}:
+            if not isinstance(plan, dict) or set(plan) - {"add"} != {"name", "time", "weekdays", "keep"}:
                 raise ValueError("invalid routine details")
-            keep = plan["keep"]
-            if (not isinstance(keep, list) or not keep or
+            keep, additions = plan["keep"], plan.get("add", [])
+            if (not isinstance(keep, list) or not isinstance(additions, list) or
+                    not 1 <= len(keep) + len(additions) <= 100 or
                     any(type(i) is not int or not 0 <= i < len(current["items"]) for i in keep)
                     or sorted(set(keep)) != keep):
                 raise ValueError("invalid portion selection")
+            for item in additions:
+                validate_item(item)
+                if not isinstance(item.get("name"), str) or not item["name"].strip() or item != private_routine_portion(item):
+                    raise ValueError("invalid additional portion")
             # Take complete items from the server, including metadata absent from the private copy.
             plan = dict(name=plan["name"], time=plan["time"], weekdays=plan["weekdays"],
-                        items=[current["items"][i] for i in keep])
+                        items=[current["items"][i] for i in keep] + additions)
         return self._change_schedule(data, {"id": key, "expected": current, "value": plan}, medication=False)
 
     def _sync_diary(self, payload):

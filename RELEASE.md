@@ -204,6 +204,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    one portion, remove another schedule and test conflicting portion changes.
    Verify retained metadata and history. Keep v48 or newer available until
    pending v5 schedule drafts are resolved.
+   In v52 copy portions from an unsent meal into a saved schedule, discard
+   the original meal draft and restart offline. Confirm the revised schedule
+   after login. Verify no intake, no duplicate portions on receipt replay,
+   and v51 refusal followed by v52 recovery for pending v8 copies.
    With v50, draft removal of saved zero sleep and a wellbeing check-in.
    Restart offline, cancel one removal locally and confirm the other after
    login. Test a conflicting change and a lost response followed by recreation
