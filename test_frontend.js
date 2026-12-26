@@ -712,6 +712,25 @@ test('sleep pairs use reported minutes, wake dates and adjacent nutrition across
   assert.equal(ctx.loggedAmount({},'sleep'),null);
 });
 
+test('quality comparisons count rated wake dates only and display 1–5 on either axis',()=>{
+  const {ctx,run}=app(),end='2026-03-29';
+  run("DATA.profile={chronic_illness:true};DATA.days={'2026-03-27':{sleep:{minutes:0,quality:null},wellbeing:{fatigue:0}},'2026-03-28':{sleep:{minutes:480,quality:null},wellbeing:{fatigue:8},meals:[{items:[{kcal:1700}]}]},'2026-03-29':{sleep:{minutes:430,quality:4},wellbeing:{fatigue:6},attacks:{a:{pain:0}}}}");
+  assert.equal(ctx.patternPairs(end,30,'sleep','fatigue',0).length,3);
+  assert.equal(ctx.patternPairs(end,30,'sleepQuality','fatigue',0).length,1);
+  assert.equal(ctx.patternPairs(end,30,'sleepQuality','migraine',0)[0].y,0);
+  assert.equal(ctx.patternPairs(end,30,'sleepQuality','fatigue',1).length,0);
+  assert.equal(ctx.patternPairs(end,30,'sleepQuality','sleep',0).length,0);
+  const [pair]=ctx.patternPairs(end,30,'kcal','sleepQuality',1);
+  assert.deepEqual({...pair},{date:end,source:'2026-03-28',x:1700,y:4});
+  for(const [x,y,lag] of [['sleepQuality','fatigue',0],['kcal','sleepQuality',1]]){
+    const result=ctx.patternResult(end,30,x,y,lag);
+    assert.match(result,/4\/5/);
+    assert.match(result,/Unrated nights/);
+    assert.doesNotMatch(result,/4\/10|4 g</);
+  }
+  for(const quality of [0,6,true,2.5,null])assert.equal(ctx.loggedAmount({sleep:{minutes:60,quality}},'sleepQuality'),null);
+});
+
 test('medication schedule is not an intake; history and report are independently gated',()=>{
   const {ctx,run}=app();
   const date='2026-03-29';
