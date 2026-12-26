@@ -396,6 +396,58 @@ test('use mine compares the reviewed value again; session changes stop retries',
   assert.equal(run('outbox.length'),0);
 });
 
+test('new scheduled doses compare the displayed plan, but independent and historical doses do not',()=>{
+  const {ctx}=app(),key='a'.repeat(32);
+  const plan={name:'Example',dose:'1 unit',time:'09:00',weekdays:[1]};
+  const entry={name:'Example',dose:'1 unit',scheduled:'09:00'};
+  const value=ctx.doseChange(key,entry,null,plan);
+  plan.weekdays.push(2);
+  assert.deepEqual(value.plan.weekdays,[1]);
+  assert.ok(!('plan' in ctx.doseChange(key,entry,null,null)));
+  assert.ok(!('plan' in ctx.doseChange(key,entry,entry,plan)));
+  assert.ok(!('plan' in ctx.doseChange(key,null,entry,plan)));
+});
+
+for(const error of ['schedule changed','changed']){
+  test('guarded dose conflict preserves unrelated queued work: '+error,async()=>{
+    const {ctx,pending,run,element}=offlineApp();
+    const key='a'.repeat(32),date='2026-01-01',plan={name:'<plan>',time:'09:00'};
+    const entry={name:'Example',dose:'1 unit',scheduled:'09:00'};
+    const queue=(date,key,expected)=>ctx.apiPost('/api/diary/dose',
+      {date,expected,value:ctx.doseChange(key,entry,expected,plan)});
+    await queue(date,key,null);
+    await ctx.adjustWater(date,250);
+    await queue(date,key,entry);
+    await queue('2026-01-02',key,null);
+    await queue(date,'b'.repeat(32),null);
+    const prior=pending();
+    assert.deepEqual(prior[0].value.plan,plan);
+    let attempts=0;
+    ctx.navigator.onLine=true;
+    ctx.fetch=async()=>{attempts++;return {ok:false,status:409,json:async()=>({error,current:entry})}};
+    await ctx.requestSync();
+    assert.equal(run('syncIssue'),'doseConflict');
+    const bar=element('syncBar').innerHTML;
+    assert.match(bar,/Discard these dose edits/);
+    assert.match(bar,/&lt;plan&gt;/);
+    assert.doesNotMatch(bar,/Use mine|retrySync|Discard queue|<plan>|2026-01-02/);
+    await ctx.requestSync('retry');
+    ctx.confirm=()=>false;
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),prior);
+    ctx.confirm=()=>true;
+    ctx.apiGet=async()=>{throw Error('offline')};
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),prior);
+    ctx.apiGet=async()=>({days:{},settings:{language:'en'}});
+    await ctx.requestSync('skip');
+    assert.equal(attempts,1);
+    assert.deepEqual(pending(),[prior[1],prior[3],prior[4]]);
+    assert.equal(run('syncIssue'),'resume');
+    assert.match(element('syncBar').innerHTML,/Send all/);
+  });
+}
+
 test('storage failure cannot report a local edit as saved',async()=>{
   const {ctx,run}=offlineApp();
   ctx.sessionStorage.setItem=()=>{throw Error('quota')};

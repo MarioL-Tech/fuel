@@ -456,6 +456,18 @@ Offline schedule changes are available in the encrypted editor, not the tab queu
 
 Sleep records, daily check-ins, migraine attacks, medication schedules, doses and notes are sensitive. Disabling chronic illness hides the controls and prevents new sleep, attack, check-in and medication writes; it does not erase records or restrict access to the shared diary. Stored records remain in authenticated diary responses, JSON exports and nutrition snapshots. If you enable offline logging, pending health edits and prior values are also in unencrypted tab storage. Schedule changes require a connection. Confirm each dose explicitly. The printed health report omits dose history unless selected, and excludes dose notes even then. Resolve pending edits before disabling the profile option.
 
+New dose records from a schedule prompt include the original plan for
+comparison. This also stores that plan in unencrypted tab storage when
+tab logging is enabled. If the schedule changed, was removed or the slot
+is already occupied, the queued creation cannot overwrite it. Check the
+displayed pending details privately before choosing **Discard these dose
+edits**. This drops all pending edits for that schedule ID on that date,
+including any follow-up edits or deletion, not other days or medications.
+The diary reloads server values; review remaining pending edits separately
+before sending. Check actual records before logging again. An unrecorded
+prompt does not imply a missed dose. Older drafts without the original
+plan cannot perform this comparison.
+
 The report preview uses this tab’s loaded diary, not a fresh download. Wait for saves and sync, then reload if another device made edits. Check the preview and printer destination before sharing. Browser headers may include your server address; turn them off in print settings. Keep PDF files private.
 
 This is **off by default**. On a private device, sign in while online and select **Settings → Backup & export → Offline logging → Enable for tab**. Use Manual, the cached Core reference, already loaded personal foods or favorites to add meals. You can also adjust hydration and log weight, notes, symptoms, daily check-ins, sleep, medication entries and migraine attacks where enabled. External search, server-side product lookup, meal and weight deletion, undo, profile and settings changes still need the server. Wait for sync before other diary changes. Targets and recent foods refresh from the server after sync.

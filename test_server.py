@@ -387,6 +387,17 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
               "value": {"key": key, "entry": dose, "plan": plan}}
         self.assertEqual(self.request("POST", sync, op)[0], 409)
         self.assertEqual(self.request("POST", plans, {"id": key, "expected": None, "value": plan})[0], 200)
+        # A second signed-in tab can change the schedule while the entry
+        # form is open. The direct endpoint must enforce the same guard.
+        direct = {k: op[k] for k in ("date", "expected", "value")}
+        replacement = dict(plan, dose="2 units")
+        update = {"id": key, "expected": plan, "value": replacement}
+        self.assertEqual(self.request("POST", plans, update)[0], 200)
+        status, _, error = self.request("POST", "/api/diary/dose", direct)
+        self.assertEqual((status, error), (409, {"error": "schedule changed"}))
+        self.assertNotIn(date, self.request("GET", "/api/data")[2]["days"])
+        restore = {"id": key, "expected": replacement, "value": plan}
+        self.assertEqual(self.request("POST", plans, restore)[0], 200)
         self.assertEqual(self.request("POST", sync, {**op, "date": "2026-03-30"})[0], 400)
         self.assertEqual(self.request("POST", sync, op)[0], 200)
         change = {"id": key, "expected": plan, "value": {**plan, "dose": "2 units"}}
