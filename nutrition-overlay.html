@@ -387,7 +387,7 @@ function renderAfterSync(){
 function queueDiary(path,payload,base,rerender){
   const date=payload.date||payload.day,day=DATA.days[date]||{};
   const field=path==='/api/meals'?'meal':Object.keys(payload.set)[0];
-  const value=field==='meal'?payload.meal:field==='water'?payload.set.water-getWaterFor(date):payload.set[field];
+  const value=field==='meal'?payload.meal:field==='water'?(payload.delta??payload.set.water-getWaterFor(date)):payload.set[field];
   const expected=['water','meal'].includes(field)?null:base===undefined?day[field]??null:base;
   const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
   const op={generation,id,date,field,value,expected};
@@ -420,6 +420,10 @@ function apiPost(path,payload,rerender=true,base=undefined){
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
     const body=typeof snapshot==='function'?snapshot():snapshot;
+    if(generation&&!syncIssue&&path==='/api/diary/water'){
+      const water=Math.max(0,getWaterFor(body.date)+body.delta);
+      return queueDiary(path,{day:body.date,set:{water},delta:body.delta},null,rerender);
+    }
     if(generation&&!syncIssue&&['/api/diary/attack','/api/diary/wellbeing','/api/diary/dose','/api/diary/sleep'].includes(path)){
       const field=path.split('/').pop();
       return queueDiary(path,{day:body.date,set:{[field]:body.value}},body.expected,rerender);
@@ -538,9 +542,10 @@ function getWater(){return getWaterFor(current)}
 async function adjustWater(date,delta){
   const epoch=authEpoch;
   try{
-    await apiPost('/api/data',()=>({day:date,set:{water:Math.max(0,getWaterFor(date)+delta)}}));
-  }catch(error){
-    if(epoch===authEpoch)showToast(error.message);
+    await apiPost('/api/diary/water',()=>({date,delta:Math.max(-getWaterFor(date),delta)}));
+  }catch{
+    if(epoch===authEpoch)showToast(copy('Water change not confirmed. Reload and check before retrying.',
+      'Wassermenge nicht bestätigt. Vor erneutem Versuch neu laden und prüfen.'));
   }
 }
 

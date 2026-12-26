@@ -503,6 +503,14 @@ portions. If search is unavailable, manual entry still works.
 
 ### Offline logging
 
+From shell v62, online hydration buttons adjust the latest saved total
+instead of replacing it from the tab's last view. Subtraction is limited
+to the amount shown in the tab and cannot take the stored total below zero.
+After a lost response, reload and check the diary before tapping again:
+each direct request counts separately. Tab and encrypted drafts still use
+sync receipts. Older tabs and explicit `/api/data` replacements can still
+overwrite a newer total. Close old tabs after resolving pending edits.
+
 Before sending a batch of tab edits, including on reconnect or manual
 retry, Fuel sends only `{"start":true}` as the request body and compares
 the current database generation with the loaded diary and queued entries.

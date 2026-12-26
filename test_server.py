@@ -844,6 +844,25 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/diary/sync", {"start": True})[2],
                          {"generation": replacement})
 
+    def test_water_buttons_adjust_the_latest_total(self):
+        path, date = "/api/diary/water", "2026-03-11"
+        glass = {"date": date, "delta": 250}
+        self.assertEqual(self.request("POST", path, glass, authenticated=False)[0], 401)
+        csrf, self.csrf = self.csrf, "invalid"
+        self.assertEqual(self.request("POST", path, glass)[0], 403)
+        self.csrf = csrf
+        self.request("POST", "/api/data", {"day": date, "set": {"water": 500, "note": "keep"}})
+        for delta, expected in [(250, 750), (-125.5, 624.5), (-1000, 0), (300, 300)]:
+            status, _, reply = self.request("POST", path, {**glass, "delta": delta})
+            self.assertEqual(status, 200, reply)
+            self.assertEqual(reply["data"]["days"][date], {"water": expected, "note": "keep", "meals": []})
+        before = self.request("GET", "/api/data")[2]
+        for invalid in [True, None, "250", -10001, 10001, {}]:
+            self.assertEqual(self.request("POST", path, {**glass, "delta": invalid})[0], 400)
+        for invalid in [{"date": date}, {**glass, "date": "invalid"}, {**glass, "set": {}}]:
+            self.assertEqual(self.request("POST", path, invalid)[0], 400)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
     def test_sync_receipts_merge_and_survive_other_writes(self):
         path, date = "/api/diary/sync", "2026-03-11"
         self.assertEqual(self.request("POST", path, {"start": True}, authenticated=False)[0], 401)
