@@ -69,31 +69,106 @@ function visionLabel(host,label){
   };
 }
 
-async function visionFoods(host,foods){
-  const core=await loadCore().catch(()=>null);
+function visionMatches(indexes,query){
+  const foods=localFoodMatches(indexes,mine(),query,lang());
+  const saved=new Set(mine());
+  foods.sort((a,b)=>Number(saved.has(b))-Number(saved.has(a)));
+  // Keep the strongest matches, but don't bury a local product below a
+  // whole page of generic matches. Corrections replace catalog records.
+  const top=foods.slice(0,6);
+  const product=foods.find(f=>f.market==='AT');
+  if(product&&!top.includes(product)&&!saved.has(top[5]))top[5]=product;
+  return top;
+}
+
+async function visionFoods(host,foods,tools){
+  if(!foods.length){
+    host.textContent=copy('No clear match. Use search or manual entry.','Kein eindeutiger Treffer. Suche oder manuelle Eingabe verwenden.');
+    return;
+  }
+  const indexes=await Promise.all([loadCore().catch(()=>null),loadAustria().catch(()=>null)]);
   if(!host.isConnected)return;
-  host.textContent=foods.length?copy('Pick the matching food and check the estimated portion. Nothing is logged yet.',
-    'Passendes Lebensmittel wählen und geschätzte Portion prüfen. Noch nichts eingetragen.'):
-    copy('No clear match. Use search or manual entry.','Kein eindeutiger Treffer. Suche oder manuelle Eingabe verwenden.');
+  host.textContent=copy('Choose each match and check the grams. Add portions here, then log the plate below.',
+    'Treffer auswählen und Gramm prüfen. Portionen hier hinzufügen, dann unten den Teller eintragen.');
   for(const {name,grams} of foods){
     const row=document.createElement('details');
-    row.innerHTML=`<summary>${esc(name)} · ≈ ${grams} g</summary>
-      <label>${copy('Find a match locally','Lokal suchen')}<input class="logger-input" value="${esc(name)}" maxlength="80"></label><div></div>`;
-    const input=row.querySelector('input'),list=row.querySelector('div');
+    row.className='vision-food';
+    row.innerHTML=`<summary></summary>
+      <label>${copy('Find a match locally','Lokal suchen')}<input class="logger-input" type="search" value="${esc(name)}" maxlength="80"></label>
+      <div class="vision-options"></div>
+      <div class="vision-portion" hidden>
+        <label>${copy('Portion (g)','Portion (g)')}<input class="logger-input" type="number" min="0.1" max="100000" step="0.1" required value="${grams}"></label>
+        <p role="status"></p>
+        <button type="button" class="small-btn" data-review>${copy('More options','Weitere Optionen')}</button>
+        <button type="button" class="small-btn" data-add>${copy('Add to plate','Auf den Teller')}</button>
+      </div>`;
+    const summary=row.querySelector('summary'),input=row.querySelector('input'),list=row.querySelector('.vision-options');
+    const review=row.querySelector('.vision-portion'),amount=review.querySelector('input'),preview=review.querySelector('p');
+    const add=review.querySelector('[data-add]'),more=review.querySelector('[data-review]');
+    const title=name+' · ≈ '+grams+' g';
+    summary.textContent=title;
+    let selected=null,added=false,loaded=false;
+    function portion(){
+      if(added||!selected||!amount.validity.valid)return null;
+      const source=mine().includes(selected)?'My foods':foodSource(selected);
+      return localFoodPortion({...selected,source},amount.valueAsNumber);
+    }
+    function update(){
+      const item=portion();
+      add.disabled=more.disabled=!item;
+      preview.textContent=added?copy('Remove the portion from the plate to change it.','Zum Ändern die Portion vom Teller entfernen.'):
+        item?item.name+' · '+item.qty+' · '+fmt(item.kcal,1)+' kcal':
+        copy('Check the portion.','Portion prüfen.');
+    }
     function suggest(){
-      const query=input.value.trim();
-      const matches=query.length<2?[]:mergeFoods(query,core?coreMatches(core,query):[]).slice(0,6);
-      list.innerHTML=matches.map((food,i)=>`<button type="button" class="small-btn" data-choice="${i}">${esc(food.name)} · ${fmt(food.per100.kcal)} kcal / 100 g</button>`).join('');
+      selected=null;
+      review.hidden=true;
+      const matches=visionMatches(indexes,input.value.trim());
+      list.innerHTML=matches.map((food,i)=>{
+        const source=mine().includes(food)?personalLabel():foodSource(food);
+        const label=[food.name,food.brand,source,food.code].filter(Boolean).join(' · ');
+        return `<button type="button" class="small-btn" data-choice="${i}" aria-pressed="false">${esc(label)} · ${fmt(food.per100.kcal)} kcal / 100 g</button>`;
+      }).join('');
       if(!matches.length)list.textContent=copy('Try a different search.','Anderen Suchbegriff versuchen.');
-      list.querySelectorAll('button').forEach(button=>button.onclick=()=>{
-        showFoodPicker(matches[button.dataset.choice]);
-        const portion=document.getElementById('portionGrams');
-        portion.value=grams;
-        portion.dispatchEvent(new Event('input'));
+      const buttons=list.querySelectorAll('button');
+      buttons.forEach(button=>button.onclick=()=>{
+        selected=matches[button.dataset.choice];
+        buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+        review.hidden=false;
+        update();
       });
     }
-    input.onchange=suggest;
-    row.ontoggle=()=>{if(row.open)suggest()};
+    amount.oninput=update;
+    input.oninput=()=>{loaded=true;suggest()};
+    row.ontoggle=()=>{
+      if(row.open&&!loaded){loaded=true;suggest()}
+    };
+    more.onclick=()=>{
+      if(!portion())return;
+      showFoodPicker(selected);
+      const picker=document.getElementById('portionGrams');
+      picker.value=amount.value;
+      picker.dispatchEvent(new Event('input'));
+      const toPlate=document.getElementById('toPlate');
+      if(toPlate)toPlate.onclick=()=>addSelectedFood(tools,stage);
+    };
+    function stage(item){
+      if(added||!item||!row.isConnected)return false;
+      if(!tools.addPortion(item,()=>{
+        if(!row.isConnected)return;
+        input.disabled=amount.disabled=list.hidden=added=false;
+        summary.textContent=title;
+        update();
+      }))return false;
+      input.disabled=amount.disabled=list.hidden=added=true;
+      amount.value=parseFloat(item.qty);
+      summary.textContent=copy('On plate','Auf dem Teller')+' · '+item.name+' · '+item.qty;
+      row.open=false;
+      update();
+      summary.focus();
+      return true;
+    }
+    add.onclick=()=>stage(portion());
     host.append(row);
   }
 }
@@ -148,7 +223,7 @@ function wireVision(tools,canvas){
       const answer=await response.json();
       if(!active())return;
       status.textContent='';
-      if(task==='plate')await visionFoods(result,answer.foods);
+      if(task==='plate')await visionFoods(result,answer.foods,tools);
       else visionLabel(result,answer.label);
     }catch{
       if(active())status.textContent=copy('Analysis unavailable. No automatic retry.','Analyse nicht verfügbar. Kein automatischer Neuversuch.');

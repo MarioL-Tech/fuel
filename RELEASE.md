@@ -94,7 +94,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    two reviewed portions as one meal. Rotate a sideways sample label. Test
    both drag and edge controls, cancellation, cropping and restoration. Verify
    the final preview contains only the intended region before any separately
-   approved model test. Compare printed per-100 g values with the raw model
+   approved model test. For a known two-food plate, record the suggested
+   names and gram errors before correction. Check a saved correction, change
+   a search, adjust grams, remove and re-add one portion. Verify no premature
+   diary entry and exactly two portions in one saved meal.
+   Compare printed per-100 g values with the raw model
    readings before correction. Include decimal commas, kJ beside kcal,
    missing fibre, zero sugars, serving-only and per-100 ml controls. Check
    that 1.25 g salt or 500 mg sodium produces 250 mg sodium at 50 g, never
