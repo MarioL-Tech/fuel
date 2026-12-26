@@ -28,7 +28,8 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Micronutrients** — fiber, sodium, sugars, saturated fat, cholesterol, potassium, calcium, iron, magnesium, zinc, vitamin C, vitamin D, and vitamin B12, with Open Food Facts mapping and editable targets.
 - **Timezone-aware** — choose an IANA timezone (default `Europe/Vienna`) so “today” follows your locale.
 - **Focused Settings** — profile and nutrition-target rows open floating panels: a bottom sheet on mobile and a centered modal on desktop. Settings groups stack on narrow screens.
-- **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first, while API data and writes still require the Fuel server; the app installs on Android phones when served over HTTPS.
+- **Offline logging** — while connected, choose **Settings → Backup & export → Offline logging → Enable for tab** on a private device. Keep the signed-in tab open. Add meals, adjust water, or record weight, notes and symptoms without a connection. Pending edits sync automatically on reconnect; conflicting values require your choice. [Limits and privacy](SETUP.md#offline-logging).
+- **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first; opening the diary from scratch still requires the server. The app installs on Android phones when served over HTTPS.
 - **No runtime CDN** — htmx 2.0.4 and Alpine.js 3.14.9 are vendored under `static/vendor/`.
 - **Responsive navigation** — top navigation on desktop and a bottom bar on mobile. **Log food** opens the diary logger from any page. Choose Search, Barcode, or Manual. Meals, favorites, water, and weight use the date selected in Diary or Analysis, not necessarily today. On phones, sign out at the bottom of Settings.
 - **Local access** — a shared password protects the API; the backend accepts loopback binds only.
@@ -78,6 +79,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `GET` | `/api/backups/status` | Scheduled backup state (`disabled`, `checking`, `waiting`, `verified`, `failed`), retention count `keep` and, when verified, UTC snapshot `date`. No paths or backup contents. |
 | `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Returns `{data, undo: {id, seconds}}`. |
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
+| `POST` | `/api/diary/sync` | Start with `{"start":true}` for a database generation. Submit one operation at a time as described below. |
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/product?code=…` | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
 | `POST` | `/api/profile` | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
@@ -87,7 +89,9 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 
 ## Data schema
 
-The diary endpoints return HTTP 409 for stale deletions or unavailable undo. Changes to that day's meal list block meal undo; changes to weights, profile or targets block weight undo. Other edits, such as hydration, survive. At most 32 sessions have pending undo records in server memory; old records may be evicted. Existing `/api/data` and `/api/meals` deletes do not create undo records.
+Sync operations carry `{generation,id,date,field,value,expected}`. Use a fresh random 32-character lowercase hex ID. For `meal` (append) and `water` (signed ml delta, clamped at zero), send null for `expected`. For `note`, `weight` and `symptoms`, send the previous field value or null if absent. HTTP 409 with `{error:"changed",current}` requires review; other 409 responses mean an invalidated generation or reused ID with different content. Retry an unconfirmed request unchanged. Accepted IDs and request digests are recorded in the local SQLite `sync_log` in the same transaction as the edit. An exact retry returns `{id,data}` with the current document without applying the operation twice. Receipts accumulate until restore or replacement by migration. Neither receipts nor the generation are included in API documents or snapshots.
+
+The delete and undo endpoints return HTTP 409 for stale deletions or unavailable undo. Changes to that day's meal list block meal undo; changes to weights, profile or targets block weight undo. Other edits, such as hydration, survive. At most 32 sessions have pending undo records in server memory; old records may be evicted. Existing `/api/data` and `/api/meals` deletes do not create undo records.
 
 Fuel stores runtime data in SQLite (`~/fuel-data/fuel.db` by default). `db.py` enables WAL mode and a 5-second `busy_timeout`; it stores metadata, the singleton profile, and date-keyed days separately while preserving the JSON-compatible API document below. Override the path with `FUEL_DB_FILE` or `--db`.
 
@@ -216,7 +220,7 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 - Modular tracking architecture and optional modules.
 - Migraine/chronic-patient module: attacks, aura, triggers, medication, energy/PEM, and clinician-friendly views. A daily symptom and pain tracker is already available on chronic-illness profiles.
 - Correlation insights across nutrition, hydration, symptoms, and attacks.
-- Offline data entry and later synchronization; the installable offline shell is already available.
+- Private offline startup beyond the existing signed-in tab.
 - In-app photo-assisted meal logging.
 
 ## Tests

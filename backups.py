@@ -66,6 +66,8 @@ def read(path, validate, *, snapshot=False):
         conn.execute("BEGIN")
         expected = TABLES | ({"fuel_snapshot"} if snapshot else set())
         objects = set(conn.execute("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"))
+        if not snapshot:
+            objects.discard(("table", "sync_log"))
         if objects != {("table", name) for name in expected}:
             raise ValueError("unexpected database schema")
         if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
@@ -147,5 +149,5 @@ def restore(database, source, validate):
         return None
     with database_lock(database, exclusive=True):
         safety = create(database, validate, safety=True)
-        db.write_data(database, data)
+        db.write_data(database, data, reset_sync=True)
         return safety

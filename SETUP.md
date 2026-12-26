@@ -48,7 +48,7 @@ Remote access requires a separately designed HTTPS reverse proxy terminating TLS
 
 Fuel does not issue certificates or configure a proxy. Arrange certificate validation and renewal, review proxy and network access controls, and test the complete configuration before any authorized deployment. TLS protects transport; it is not itself access control. Loopback port 8123 needs no firewall opening; expose only an appropriately restricted proxy port, not the backend. No existing HTTPS proxy is asserted here.
 
-The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. API responses and writes are not cached for offline use.
+The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. The service worker never caches API responses or writes.
 
 ## Optional NixOS flake
 
@@ -95,6 +95,15 @@ After login, onboarding collects profile and activity details, goal, weekly weig
 ## Data, backups, and migration
 
 The default runtime directory contains `fuel.db` (plus possible SQLite WAL and SHM files), `auth/auth.sqlite3` (password verifier and sessions), and, when created, `auth/providers/` (plaintext provider tokens). Protect all backups as sensitive secrets. For a file-level backup, stop Fuel so SQLite can checkpoint, then copy the database and, if preserving credentials and sessions, the auth database and provider files. A live backup requires a SQLite-aware tool or consistent filesystem snapshot. Restore only to verified paths with restrictive ownership and permissions. Restoring an auth backup can restore previously valid sessions; reset the password afterward if they must be revoked.
+
+### Offline logging
+
+This is **off by default**. On a private device, sign in while online and select **Settings → Backup & export → Offline logging → Enable for tab**. Use Manual, already loaded foods or favorites to add meals. You can also adjust hydration and log weight, notes and symptoms where enabled. Search, barcode lookup, deletion, undo, profile and settings changes still need the server. Wait for sync before other diary changes. Targets and recent foods refresh from the server after sync.
+
+- Keep the tab open. Fuel stores pending operations, including previous field values for conflict detection, **unencrypted** in this tab's `sessionStorage`, not a copy of the diary or login credentials. Other scripts from the same origin can read it. Do not use shared browsers. Closing the tab can lose unsent edits, and browsers may copy or restore tab storage. The queue is not a backup.
+- The pending count is not server confirmation. Fuel retries when connectivity returns and every 15 seconds while pending and unblocked; you can also retry manually. There is no background delivery after closing the app. A reload needs an online login/session check. After a reload or expired session, review remaining edits before selecting **Send all** or **Discard queue**. Re-enable offline logging for new entries. Explicit sign-out asks before discarding pending changes; already sent requests may still complete.
+- Meals append; water adjustments apply to the server's current total. If the note, weight or symptom group changed on the server, sync pauses. **Keep server** skips this edit. **Use mine** checks the displayed server value again before replacing it. The next queued edit can conflict independently. Confirmed edits are removed in order. This does not add conflict checks to legacy API clients.
+- Resolve queues before a restore or migration. A replacement database invalidates old queues; review and manually record missing entries instead of retrying against the wrong database. If sync is blocked, copy any needed values privately before discarding the queue. Check server entries first in case only the response was lost.
 
 ### Nutrition snapshots
 

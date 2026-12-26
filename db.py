@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -106,7 +107,18 @@ def _encode(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-def write_data(path: Path, value: dict[str, Any]) -> None:
+def sync_state(path: Path, identifier: str = "") -> tuple[str, str | None]:
+    """Local-only generation and receipts. Caller holds the server data lock."""
+    initialize_database(path)
+    with database(path) as connection:
+        connection.execute("CREATE TABLE IF NOT EXISTS sync_log (id TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+        connection.execute("INSERT OR IGNORE INTO sync_log VALUES ('generation', ?)", (secrets.token_hex(16),))
+        generation, = connection.execute("SELECT digest FROM sync_log WHERE id='generation'").fetchone()
+        row = connection.execute("SELECT digest FROM sync_log WHERE id=?", (identifier,)).fetchone()
+        return generation, row[0] if row else None
+
+
+def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=False) -> None:
     """Atomically replace stored application data while retaining JSON shapes."""
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
         raise ValueError("data store must contain an object with a days object")
@@ -120,6 +132,10 @@ def write_data(path: Path, value: dict[str, Any]) -> None:
         profile = {}
     with database(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
+        if reset_sync:
+            connection.execute("DROP TABLE IF EXISTS sync_log")
+        if receipt:
+            connection.execute("INSERT INTO sync_log VALUES (?, ?)", receipt)
         connection.execute("DELETE FROM meta")
         connection.executemany(
             "INSERT INTO meta(key, value_json) VALUES (?, ?)",

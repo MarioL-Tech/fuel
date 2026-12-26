@@ -38,7 +38,7 @@ def migrate(json_path: Path, db_path: Path, force: bool = False) -> dict[str, An
             "json": str(json_path), "backup": str(backup_path), "database": str(db_path),
         }
 
-    db.write_data(db_path, value)
+    db.write_data(db_path, value, reset_sync=True)
     return {
         "status": "migrated", "days": len(value["days"]),
         "meals": meal_count, "favorites": len(value.get("favorites", [])),

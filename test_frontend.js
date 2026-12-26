@@ -41,6 +41,96 @@ function app(language='en') {
   return {ctx, run, element, elements, timers, writes, days};
 }
 
+function offlineApp(language='en') {
+  const instance=app(language), {ctx, run}=instance;
+  const store=new Map();
+  ctx.sessionStorage={
+    getItem:key=>store.get(key), setItem:(key,value)=>store.set(key,value),
+    removeItem:key=>store.delete(key),
+  };
+  ctx.crypto=require('node:crypto').webcrypto;
+  ctx.AbortSignal=AbortSignal;
+  ctx.navigator.onLine=false;
+  ctx.showToast=()=>{};
+  run("generation='fixture-generation'");
+  return {...instance, store, pending:()=>JSON.parse(store.get('fuel.pending.v1')||'[]')};
+}
+
+test('offline outbox records only selected edits and waits for review after reload', async()=>{
+  const {ctx,run,pending,element}=offlineApp('de');
+  run("DATA.profile={private:'not in queue'}");
+  await ctx.adjustWater('2026-01-01',250);
+  await ctx.adjustWater('2026-01-01',250);
+  await ctx.logFoodItem({name:'<b>Fruit</b>',kcal:100});
+  await ctx.apiPost('/api/data',{day:'2026-01-02',set:{symptoms:{pain:5}}});
+  assert.deepEqual(pending().map(op=>op.field),['water','water','meal','symptoms']);
+  assert.equal(pending()[1].value,250);
+  assert.equal(pending()[3].date,'2026-01-02');
+  assert.equal(run("getWater()"),500);
+  assert.ok(!JSON.stringify(pending()).includes('not in queue'));
+  assert.ok(!JSON.stringify(pending()).includes('"fixture"'));
+  await assert.rejects(ctx.apiPost('/api/settings',{theme:'light'}));
+  run("resetSync();restoreOutbox()");
+  ctx.navigator.onLine=true;
+  await ctx.requestSync();
+  assert.equal(run("syncIssue"),'resume');
+  assert.equal(pending().length,4);
+  assert.match(element('syncBar').innerHTML,/&lt;b&gt;Fruit/);
+  assert.match(element('syncBar').innerHTML,/Alle senden/);
+});
+
+test('lost acknowledgement retries identical edits; new input persists while sending',async()=>{
+  const {ctx,pending,run}=offlineApp();
+  await ctx.adjustWater('2026-01-01',250);
+  const sent=[];
+  let fail;
+  ctx.navigator.onLine=true;
+  ctx.fetch=async (path,options)=>{
+    assert.equal(path,'/api/diary/sync');
+    assert.equal(options.headers['X-CSRF-Token'],'fixture');
+    const op=JSON.parse(options.body);
+    sent.push(op);
+    if(sent.length===1)return new Promise((_,reject)=>{fail=reject});
+    return {ok:true,json:async()=>({id:op.id,data:{days:{'2026-01-01':{water:500}}}})};
+  };
+  const sending=ctx.requestSync();
+  await ctx.adjustWater('2026-01-01',250);
+  assert.equal(pending().length,2);
+  fail(Error('lost acknowledgement'));
+  await sending;
+  await ctx.requestSync();
+  assert.deepEqual(sent[0],sent[1]);
+  assert.notEqual(sent[1].id,sent[2].id);
+  assert.equal(pending().length,0);
+  assert.equal(run('getWater()'),500);
+});
+
+test('use mine compares the reviewed value again; session changes stop retries',async()=>{
+  const {ctx,run,pending}=offlineApp();
+  await ctx.setWeight(70);
+  ctx.navigator.onLine=true;
+  ctx.fetch=async()=>({ok:false,status:409,json:async()=>({error:'changed',current:75})});
+  await ctx.requestSync();
+  assert.equal(run('syncIssue.current'),75);
+  ctx.fetch=async (_,options)=>{
+    assert.equal(JSON.parse(options.body).expected,75);
+    run('authEpoch++;resetSync();DATA=null');
+    return {ok:true,json:async()=>({id:pending()[0].id,data:{days:{}}})};
+  };
+  await ctx.requestSync('retry');
+  assert.equal(pending()[0].expected,75);
+  assert.equal(run('DATA'),null);
+  assert.equal(run('outbox.length'),0);
+});
+
+test('storage failure cannot report a local edit as saved',async()=>{
+  const {ctx,run}=offlineApp();
+  ctx.sessionStorage.setItem=()=>{throw Error('quota')};
+  await assert.rejects(ctx.apiPost('/api/data',{day:'2026-01-01',set:{weight:70}}),/storage/);
+  assert.equal(run('outbox.length'),0);
+  assert.equal(run('weightEntries().length'),0);
+});
+
 for (const language of ['en', 'de']) {
   test(language + ': pending notes survive rerender and save independently by date', async () => {
     const {ctx, run, timers, days, elements, element} = app(language);
@@ -213,8 +303,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v12', 'fuel-v13', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v13'); return cache; },
+    keys: async () => ['fuel-v13', 'fuel-v14', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v14'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -230,7 +320,7 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v12']);
+  assert.deepEqual(removed, ['fuel-v13']);
   assert.ok(shell.has('/static/workspace.css'));
   assert.ok([...shell].every(path => !path.startsWith('/api')));
   function request(method, path) {
