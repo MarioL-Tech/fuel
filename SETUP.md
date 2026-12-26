@@ -347,6 +347,22 @@ Sync compares the timezone, schedule details and the saved portion fields
 the private copy isn't compared; retained items keep it. A conflict requires
 manual reconciliation. Discard and recreate unsent drafts to correct them.
 
+**Remove a saved sleep or energy/PEM record.** In an unlocked offline
+copy with that field selected, choose the date and field. Use **Draft
+removal** beside the saved value, not zero hours or zero fatigue. This marks
+the entire selected record for removal, not the day. Discard an outstanding
+draft for that field and date first, checking the live diary before discarding
+any uncertain delivery. To cancel before sending, discard the removal locally.
+
+After login, check the date and old values and confirm removal in **Review
+offline entries**. No undo is provided. A changed value blocks removal; the
+comparison cannot distinguish an identical replacement before first delivery.
+After a lost response, retry only the same draft. If the receipt returns a
+record that exists again, check the diary manually. The retry does not remove
+that record. While any removal is pending the copy uses `pending:v6.` and
+requires shell v50 or newer, even if it also contains schedule drafts.
+On rollback keep the copy intact and reopen with v50 or newer.
+
 When saving a copy with any schedule draft, shell v48 uses `pending:v5.`
 and requires v48 or newer to reopen it. Existing v46 and v47 drafts still
 open in v48. Do not clear storage or replace the copy on rollback.

@@ -259,6 +259,38 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         result = self.request("POST", path, {"date": date, "value": None, "expected": corrected})[2]
         self.assertEqual(result["data"]["days"][date], {"water": 300, "meals": []})
 
+    def test_health_removal_sync_never_repeats_a_delete_after_recreation(self):
+        date, sync = "2026-03-29", "/api/diary/sync"
+        profile = dict(age=30, sex="other", height_cm=170, activity=1.55,
+                       goal="maintain", weight_kg=70, chronic_illness=True)
+
+        def post(path, payload):
+            return self.request("POST", path, payload)
+
+        self.assertEqual(post("/api/profile", profile)[0], 200)
+        start = post(sync, {"start": True})[2]
+        for field, saved, changed, identifier in (
+            ("sleep", dict(minutes=0, quality=None), dict(minutes=400, quality=3), "a"),
+            ("wellbeing", dict(energy=0, fatigue=None, exertion=None, pem="no"),
+             dict(energy=1, fatigue=None, exertion=None, pem="no"), "b"),
+        ):
+            path = "/api/diary/" + field
+            create = dict(date=date, value=saved, expected=None)
+            self.assertEqual(post(path, create)[0], 200)
+            op = dict(start, date=date, field=field, id=identifier * 32, value=None, expected=saved)
+            self.assertEqual(post(sync, dict(op, expected=changed))[0], 409)
+            self.assertEqual(post("/api/profile", dict(profile, chronic_illness=False))[0], 200)
+            self.assertEqual(post(sync, op)[0], 403)
+            self.assertEqual(post("/api/profile", profile)[0], 200)
+            status, _, answer = post(sync, op)
+            self.assertEqual(status, 200)
+            self.assertNotIn(field, answer["data"]["days"][date])
+            # Even an identical new record must survive replay of the receipt.
+            self.assertEqual(post(path, create)[0], 200)
+            status, _, replay = post(sync, op)
+            self.assertEqual(status, 200)
+            self.assertEqual(replay["data"]["days"][date][field], saved)
+
     def test_sleep_validation_on_import(self):
         for minutes, quality in [(True, None), (600.5, 1), (-1, 1), (1441, 2), (0, 3), (480, False),
                                  (180, 0), (600, 6), (None, None)]:
