@@ -82,7 +82,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    test, scan known EAN-8 and EAN-13 labels, check digits before Lookup and
    confirm camera stops on success, cancel, leaving the view and timeout.
    Try a curved label and dim light. Select a nonpersonal meal photo and log
-   two reviewed portions as one meal. Revoke permission afterwards.
+   two reviewed portions as one meal. Rotate a sideways sample label. Test
+   both drag and edge controls, cancellation, cropping and restoration. Verify
+   the final preview contains only the intended region before any separately
+   approved model test. Revoke permission afterwards.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
    leaving the app. Add a synthetic meal and water offline, edit the meal,

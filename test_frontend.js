@@ -767,6 +767,22 @@ test('offline diary Web Crypto round trip is separate from application login',as
   assert.equal(run('Object.keys(DATA.days).length'),0);
 });
 
+test('photo framing maps each displayed edge to original pixels after rotation',()=>{
+  const {ctx}=app();
+  const area={x:10,y:15,w:1000,h:500};
+  const expected=[
+    [110,165,700,150],[310,115,300,350],[210,215,700,150],[410,65,300,350]
+  ];
+  for(let turn=0;turn<4;turn++){
+    const region=ctx.cropRegion(area,turn,[10,20,30,40]);
+    assert.deepEqual(Object.values(region),expected[turn]);
+  }
+  const small=ctx.cropRegion({x:0,y:0,w:4000,h:3000},0,[25,50,10,50]);
+  assert.deepEqual(Array.from(ctx.previewSize(small,1)),[1200,1000]);
+  assert.equal(ctx.previewSize({w:63,h:500},0),null);
+  assert.equal(ctx.previewSize({w:160,h:5000},1),null);
+});
+
 test('vision is opt-in per photo, skips disabled models and drops late results',async()=>{
   const {ctx,run}=app();
   ctx.window.isSecureContext=true;
@@ -783,6 +799,10 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   await button.onclick();
   assert.equal(confirmed,0);
   ctx.apiGet=async()=>({model:'fixture'});
+  tools.framing=true;
+  await button.onclick();
+  assert.equal(confirmed,0);
+  tools.framing=false;
   await button.onclick();
   assert.equal(confirmed,1);
   assert.equal(encoded,0);
@@ -889,11 +909,11 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
       assert.equal(request.cache,'no-store');
       shell.add(new URL(request.url).pathname);
     }),
-    match: async path => shell.has(path) ? new Response('active '+path,{headers:{'X-Fuel-Shell':'fuel-v30'}}) : undefined
+    match: async path => shell.has(path) ? new Response('active '+path,{headers:{'X-Fuel-Shell':'fuel-v31'}}) : undefined
   };
   const caches = {
-    keys: async () => ['fuel-v29', 'fuel-v30', 'another-app', 'fuel-unrelated'],
-    open: async key => { assert.equal(key, 'fuel-v30'); return cache; },
+    keys: async () => ['fuel-v30', 'fuel-v31', 'another-app', 'fuel-unrelated'],
+    open: async key => { assert.equal(key, 'fuel-v31'); return cache; },
     delete: async key => removed.push(key),
   };
   const self = {
@@ -901,14 +921,14 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     addEventListener(name, fn) { handlers[name] = fn; },
   };
   vm.runInNewContext(fs.readFileSync(__dirname + '/static/sw.js', 'utf8'), {
-    self, caches, URL, Request, Response, fetch:async () => new Response('different release',{headers:{'X-Fuel-Shell':'fuel-v31'}}),
+    self, caches, URL, Request, Response, fetch:async () => new Response('different release',{headers:{'X-Fuel-Shell':'fuel-v32'}}),
   });
   let pending;
   for (const name of ['install','activate']) {
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v29']);
+  assert.deepEqual(removed, ['fuel-v30']);
   assert.ok(shell.has('/static/connect.js'));
   assert.ok(shell.has('/static/sleep.js'));
   assert.ok(shell.has('/static/medication.js'));
@@ -944,12 +964,12 @@ test('install aborts a package switch without removing the active shell',async()
   const deleted=[];
   const cache={
     addAll:async()=>{},
-    match:async path=>new Response('',{headers:{'X-Fuel-Shell':path==='/static/vault.js'?'fuel-v29':'fuel-v30'}})
+    match:async path=>new Response('',{headers:{'X-Fuel-Shell':path==='/static/vault.js'?'fuel-v30':'fuel-v31'}})
   };
   const install=vm.runInNewContext(fs.readFileSync(__dirname+'/static/sw.js','utf8')+';installShell',{
     self:{location:{origin:'https://fuel.test'},addEventListener(){}},URL,Request,
     caches:{open:async()=>cache,delete:async key=>deleted.push(key)}
   });
   await assert.rejects(install(),/Mixed shell/);
-  assert.deepEqual(deleted,['fuel-v30']);
+  assert.deepEqual(deleted,['fuel-v31']);
 });

@@ -76,14 +76,14 @@ function wireVision(tools,canvas){
     buttons.forEach(b=>b.disabled=false);
   }
   for(const button of buttons)button.onclick=async()=>{
-    if(controller||tools.hidden)return;
+    if(controller||tools.hidden||tools.framing||tools.inert)return;
     if(!window.isSecureContext){
       status.textContent=copy('Use HTTPS or localhost.','HTTPS oder localhost verwenden.');
       return;
     }
     const task=button.dataset.analyze,epoch=authEpoch,request=new AbortController();
     controller=request;
-    const active=()=>controller===request&&epoch===authEpoch&&tools.isConnected&&!tools.hidden;
+    const active=()=>controller===request&&epoch===authEpoch&&tools.isConnected&&!tools.hidden&&!tools.framing&&!tools.inert;
     buttons.forEach(b=>b.disabled=true);
     const result=document.createElement('div');
     section.querySelector('.vision-result').replaceChildren(result);

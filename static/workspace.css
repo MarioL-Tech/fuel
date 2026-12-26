@@ -398,7 +398,14 @@ html[data-theme="light"] .stars {display:none}
 .vision-result {overflow-wrap:anywhere}
 .meal-photo {border-bottom:1px solid var(--border);margin-bottom:14px}
 .meal-photo input {width:100%;max-width:100%;padding-block:12px}
-.meal-photo canvas {display:block;width:100%;max-height:42vh;object-fit:contain;margin:10px 0}
+.meal-photo [hidden] {display:none!important}
+.photo-frame {position:relative;width:fit-content;max-width:100%;margin:10px auto;overflow:hidden}
+.meal-photo .photo-frame canvas {display:block;width:auto;height:auto;max-width:100%;max-height:42vh;margin:0}
+.crop-box {position:absolute;pointer-events:none;outline:2px solid white;outline-offset:-2px;box-shadow:0 0 0 1px #111,0 0 0 100vmax #0009}
+.crop-edges {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.crop-edges label {min-width:0;overflow-wrap:anywhere}
+.crop-edges input {display:block;min-width:0;min-height:44px;margin:0}
+#frameActions button,#cropControls button {max-width:100%;overflow-wrap:anywhere}
 .meal-photo button,.vault-options button,#openVault,#lockVault {white-space:normal;min-height:44px;margin:6px 0}
 #vaultForm,#vaultReader form {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 #vaultReader {overflow-wrap:anywhere;margin:12px auto;max-height:90dvh;overflow:auto}
