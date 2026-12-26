@@ -18,6 +18,11 @@ LOGIN_FAILURE_LIMIT = 5
 LOGIN_LOCK_SECONDS = 60
 
 
+def elapsed_seconds() -> float:
+    """Linux same-boot deadlines only. Include suspend; never persist this clock."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
 class LoginThrottled(Exception):
     """The global login failure budget is temporarily exhausted."""
 

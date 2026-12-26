@@ -6,10 +6,10 @@ import json
 import math
 import re
 import secrets
-import time
 from datetime import date
 
 import db
+import fuel_auth
 import mcp_foods
 import products
 
@@ -233,7 +233,7 @@ class Reviews:
 
     def expire(self):
         """Drop stale portions even if nobody revisits the queue. Caller holds DATA_LOCK."""
-        now = time.monotonic()
+        now = fuel_auth.elapsed_seconds()
         for key, row in list(self.pending.items()):
             if now >= row["expires"]:
                 del self.pending[key]
@@ -310,7 +310,7 @@ class Reviews:
             self.pending[secrets.token_hex(16)] = {
                 "tool": name, "client": client["id"], "name": client["name"], "date": args["date"],
                 "value": value, "generation": generation, "receipt": receipt, "digest": digest,
-                "expires": time.monotonic() + 300, "schedule": schedule,
+                "expires": fuel_auth.elapsed_seconds() + 300, "schedule": schedule,
             }
             return {"status": "pending"}
 
@@ -384,6 +384,10 @@ class Reviews:
                                 or any(m.get("routineId") == key for m in data["days"].get(day, {}).get("meals", []))):
                             return None
                     handler._update_meals(data, {"date": day, "meal": row["value"]})
+                # The handler only changed our private document. A suspend
+                # during validation must not turn it into a late write.
+                if fuel_auth.elapsed_seconds() >= row["expires"]:
+                    return None
                 db.write_data(self.path, data, receipt=(row["receipt"], row["digest"]))
             else:
                 db.record_decline(self.path, row["receipt"], row["digest"])

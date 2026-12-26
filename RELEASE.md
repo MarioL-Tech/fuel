@@ -131,6 +131,13 @@ duplicate fields or fractional step counts. Verify the review is cleared,
 no entries are sent and selecting the original file works again.
 A JVM test or unsigned APK is not device acceptance.
 
+## Server deadlines
+
+Use simulated Linux boot time to check 30-second undo and five-minute
+review expiry, including a delay during validation. On an approved staging
+host, repeat across real suspend with synthetic entries. Check the stored
+diary and receipts, not only whether the browser button disappears.
+
 ## Optional local MCP gate
 
 Keep disabled unless the operator has reviewed the launcher, local account and

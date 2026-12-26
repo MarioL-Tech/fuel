@@ -333,9 +333,16 @@ For medication records, grant `medication:write` independently. This does not gr
 - For `taken`, send the reported actual local time (HH:MM) and reported relief (`none`, `partial`, `helped`, `unsure` or null if unreported). For an explicitly `skipped` scheduled dose, actual time and effect must both be null. Never assume a skipped dose from a blank record.
 - Pending does not establish that a plan exists. Approval requires one unchanged matching plan for scheduled entries (exact name, dose, scheduled time and applicable date), an empty slot and unchanged timezone. Fuel also rejects another taken entry with the same exact name and actual minute on that date. Different spellings or times may evade this check. Review the diary first; use the normal medication editor for corrections, ambiguous matches or different doses.
 
-Requests expire after five minutes, are held in memory (five per client, 32 overall) and are lost on restart. A `pending` response is not a logged entry. Retry only with identical arguments and ID on the same client. Approved and declined receipts are scoped to that client and database generation; an exact retry reports the recorded decision, not whether an entry still exists. Do not retry expired or lost requests automatically; a fresh review may be created. A different ID or a replacement client is a different request. Check the diary if a decision response is lost. Disable MCP before restore or migration; receipts do not travel with backups.
+Requests expire after five elapsed minutes (including server suspend), are held in memory (five per client, 32 overall) and are lost on restart. A `pending` response is not a logged entry. Retry only with identical arguments and ID on the same client. Approved and declined receipts are scoped to that client and database generation; an exact retry reports the recorded decision, not whether an entry still exists. Do not retry expired or lost requests automatically; a fresh review may be created. A different ID or a replacement client is a different request. Check the diary if a decision response is lost. Disable MCP before restore or migration; receipts do not travel with backups.
 
 Authenticated `GET /api/mcp/reviews` returns the pending list. CSRF-protected `POST /api/diary/mcp-review` accepts only the server-generated review `id` and boolean `approve`, returning `{data}` or 409 for a stale decision. Neither endpoint accepts an MCP credential in place of Fuel login.
+
+The server uses Linux `CLOCK_BOOTTIME` for pending reviews and the
+30-second deletion undo window. Time asleep counts; changing the calendar
+clock does not extend either window. A stale browser button can remain
+visible until refresh. A request accepted just before expiry can finish
+writing afterward. Completed review receipts do not expire with the prompt.
+This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
