@@ -444,6 +444,10 @@ html[data-theme="light"] .stars {display:none}
 #privateCombine input {width:100%;min-width:0}
 #privateQueue .vault-join {display:flex;align-items:center;gap:8px;min-height:44px;overflow-wrap:anywhere}
 #privateQueue .vault-join input {flex:0 0 22px;width:22px;height:22px}
+#privateQueue .private-plan form {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#privateQueue .private-plan fieldset {min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}
+#privateQueue .private-plan summary {cursor:pointer;padding:12px 0}
+#privateQueue .private-plan input:not([type=checkbox]) {min-width:0;width:100%}
 #privateQueue section {border-bottom:1px solid var(--border);padding:10px 0}
 #drawerContent #vaultReader {max-height:none;overflow:visible;margin:0;padding:16px 0;box-shadow:none}
 #reviewPatterns {margin:14px 0 0;white-space:normal;min-height:44px;max-width:100%}

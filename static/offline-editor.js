@@ -50,6 +50,7 @@ function vaultPem(){
   return {yes:vaultText('Yes','Ja'),no:vaultText('No','Nein'),unsure:vaultText('Unsure','Unsicher')};
 }
 function vaultEntrySummary(entry){
+  if(entry.field==='routinePlan')return privatePlanSummary(entry.value);
   if(entry.field==='water')return '+'+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
   if(field==='dailySymptoms'){
@@ -248,10 +249,14 @@ function mountVaultEditor(host,data,password,record,online){
     if(!currentCopy())throw Error();
     const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods));
     // A receipt acknowledges processing, not which device won this occurrence.
-    const differs=op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
-    const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict:'routine'}:row):
+    const plan=op.field==='routinePlan';
+    const differs=plan?JSON.stringify(snapshot.routines?.[op.id])!==JSON.stringify(privateRoutines({[op.id]:op.value})[op.id]):
+      op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
+    const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict:plan?'plan':'routine'}:row):
       data.pending.filter(row=>row.id!==op.id);
     await persist({...data,...snapshot,plans:snapshot.plans,pending});
+    if(differs&&plan)return tr('Check the current schedule. It differs or was removed.',
+      'Aktuellen Plan prüfen. Er wurde geändert oder entfernt.');
     if(differs)return tr('Review this date. The diary does not match your saved meal.',
       'Datum prüfen. Der Eintrag entspricht nicht deiner gespeicherten Mahlzeit.');
     return tr('Synced. Reopen to view the updated copy.','Abgeglichen. Aktualisierte Kopie erneut öffnen.');
@@ -267,12 +272,16 @@ function mountVaultEditor(host,data,password,record,online){
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
         const disabled=online&&['sleep','wellbeing','dose','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
-        const editable=!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
+        const plan=entry.field==='routinePlan';
+        const editable=!plan&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
-        <b>${esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
+        <b>${plan?tr('New schedule','Neuer Plan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
+        ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i):''}
         ${entry.expected!=null?`<p class="vault-value">${tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
-        ${entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',
+        ${entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
+          'Plan nach Übertragung geändert oder entfernt. Nicht erneut senden.')}</p>`:
+        entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',
           'Abweichender oder fehlender Eintrag. Vor lokalem Verwerfen prüfen. Nicht doppelt eintragen.')}</p>`:
         entry.conflict==='schedule changed'?`<p>${tr('Schedule changed. Check the current plan; this entry was not applied.',
           'Zeitplan geändert. Aktuellen Plan prüfen; Eintrag nicht übernommen.')}</p>`:entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
@@ -309,7 +318,8 @@ function mountVaultEditor(host,data,password,record,online){
     }
     host.querySelectorAll('[data-send]').forEach(button=>button.onclick=()=>{
       const entry=rows[button.dataset.send];
-      if(!confirm(tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?')+'\n'+entry.date+' · '+vaultEntrySummary(entry)))return;
+      if(!confirm(tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?')+'\n'+
+        (entry.field==='routinePlan'?'':entry.date+' · ')+vaultEntrySummary(entry)))return;
       change(()=>{
         const work=writeQueue.then(()=>send(entry));
         writeQueue=work.catch(()=>{});
@@ -321,6 +331,25 @@ function mountVaultEditor(host,data,password,record,online){
       change(()=>persist({...data,pending:rows.filter((_,i)=>i!==Number(button.dataset.discard))}));
     });
     if(online)return;
+    host.querySelectorAll('[data-plan]').forEach(planForm=>planForm.onsubmit=event=>{
+      event.preventDefault();
+      const index=Number(planForm.dataset.plan),pending=rows.slice(),f=planForm.elements;
+      try{
+        const weekdays=Array.from(planForm.querySelectorAll('[name=weekday]:checked'),box=>Number(box.value));
+        pending[index]=privatePlanDraft(data,rows[index],f.planName.value,f.planTime.value,weekdays);
+      }catch{
+        status.textContent=tr('Check name, time and weekdays.','Name, Uhrzeit und Wochentage prüfen.');
+        status.scrollIntoView({block:'nearest'});
+        return;
+      }
+      if(!confirm(tr('Replace this draft with a schedule? No meal will be logged. Unsaved fields will reset.',
+        'Entwurf durch Zeitplan ersetzen? Kein Verzehr wird erfasst. Ungespeicherte Felder werden zurückgesetzt.')+
+        '\n'+vaultEntrySummary(pending[index])))return;
+      change(async()=>{
+        await persist({...data,pending});
+        return tr('Schedule saved locally. Confirm intake separately.','Plan lokal gespeichert. Verzehr separat bestätigen.');
+      });
+    });
     const form=host.querySelector('#privateEntry'),fields=form.elements;
     let selected,revision=0;
     function choose(food,grams){
@@ -457,6 +486,7 @@ function mountVaultEditor(host,data,password,record,online){
       editing=Number(button.dataset.edit);
       const entry=rows[editing];
       if(groupForm)groupForm.hidden=true;
+      host.querySelectorAll('.private-plan').forEach(section=>section.hidden=true);
       host.querySelectorAll('[data-join],[data-split]').forEach(control=>control.disabled=true);
       form.reset();
       if(fields.query)fields.query.oninput();

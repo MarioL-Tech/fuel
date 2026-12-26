@@ -79,11 +79,12 @@ async function sealDiary(snapshot,password){
 }
 async function sealVaultDrafts(snapshot,password){
   // v44 and earlier edit only items[0]. Keep their overwrite guard but fail closed on unlock.
-  const prefix=snapshot.pending.some(row=>row.portions)?'pending:v2.':snapshot.pending.length?pendingVault:'';
+  const prefix=snapshot.pending.some(row=>row.field==='routinePlan')?'pending:v3.':
+    snapshot.pending.some(row=>row.portions)?'pending:v2.':snapshot.pending.length?pendingVault:'';
   return prefix+await sealDiary(snapshot,password);
 }
 async function readDiary(record,password){
-  const parts=record.replace(/^pending:(?:v2\.)?/,'').split('.');
+  const parts=record.replace(/^pending:(?:v[23]\.)?/,'').split('.');
   if(parts.length!==3)throw Error();
   const [salt,iv,bytes]=parts.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
   if(salt.length!==16||iv.length!==12)throw Error();

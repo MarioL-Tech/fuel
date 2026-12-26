@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Offline recurring meal creation
+
+- Turn an encrypted meal draft into a weekly schedule without logging intake. Review and synchronize schedules and confirmed meals independently. Pending schedules require shell v46 or newer.
+
 ## [Unreleased] - Encrypted multi-food meals
 
 - Combine same-date manual and catalog portions offline. Split unsent meals to edit individual portions, or review and send together. Shell v45; older readers cannot open a copy while grouped drafts are pending.
