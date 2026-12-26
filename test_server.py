@@ -412,6 +412,20 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertNotIn("private", str(body))
         self.assertEqual(self.request("GET", "/api/data")[2], before)
 
+    def test_label_extras_preserve_printed_units_and_missing_values(self):
+        label = dict(basis="100g", protein=12, fat=8, carbs=22, kcal=208,
+                     salt_g=1.25, sodium_mg=None, sat_fat=3, fiber=None, sugars=0)
+        self.assertEqual(vision.result("label", label)["label"], {k: v for k, v in label.items() if k != "basis"})
+        self.assertIsNone(vision.result("label", dict(label, basis="unknown"))["label"])
+        sodium = dict(label, salt_g=None, sodium_mg=500)
+        self.assertEqual(vision.result("label", sodium)["label"]["sodium_mg"], 500)
+        for invalid in [dict(salt_g=101), dict(fiber=True), dict(sugars=-1), dict(sat_fat="3"),
+                        dict(sodium_mg=100001), dict(sodium_mg=float("inf")), dict(salt_mg=110)]:
+            with self.assertRaises(ValueError):
+                vision.result("label", {**label, **invalid})
+        self.assertEqual(set(vision.LABEL["required"]), set(label))
+        self.assertEqual(set(vision.LABEL["properties"]), set(label))
+
     def test_vision_response_constraints_and_local_transport(self):
         for invalid in ("m:cloud", "name-cloud", "https://example.test", "", "a/b"):
             with self.assertRaises(ValueError):

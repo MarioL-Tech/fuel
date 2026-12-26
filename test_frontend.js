@@ -1000,6 +1000,23 @@ test('photo framing maps each displayed edge to original pixels after rotation',
   assert.equal(ctx.previewSize({w:160,h:5000},1),null);
 });
 
+test('label review checks printed sub-totals and converts salt exactly once',()=>{
+  const {ctx}=app();
+  const basic={kcal:208,protein:12,carbs:22,fat:8};
+  const printed={...basic,sugars:0,sat_fat:3,salt_g:1.25};
+  const reviewed=ctx.reviewedLabel(printed);
+  assert.deepEqual({...reviewed},{...basic,sugars:0,sat_fat:3,sodium_mg:500});
+  assert.equal(printed.salt_g,1.25);
+  assert.deepEqual({...ctx.reviewedLabel(reviewed)},{...reviewed});
+  assert.deepEqual({...ctx.reviewedLabel(basic)},basic);
+  assert.equal(ctx.reviewedLabel({...basic,salt_g:0}).sodium_mg,0);
+  assert.equal(ctx.reviewedLabel({...basic,fiber:5.25}).fiber,5.25);
+  for(const change of [{sodium_mg:0},{sugars:22.1},{sat_fat:8.1},{fiber:-1},{fiber:101},
+    {salt_g:NaN},{kcal:Infinity},{protein:undefined},{fat:90}]){
+    assert.throws(()=>ctx.reviewedLabel({...printed,...change}));
+  }
+});
+
 test('vision is opt-in per photo, skips disabled models and drops late results',async()=>{
   const {ctx,run}=app();
   ctx.window.isSecureContext=true;

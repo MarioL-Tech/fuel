@@ -8,6 +8,22 @@ function visionTools(){
     <div role="status" class="vision-state"></div><div class="vision-result"></div></details>`;
 }
 
+// Keep printed units through review. Never add salt and sodium together.
+function reviewedLabel(values){
+  const {salt_g,...per100}=values;
+  for(const [key,value] of Object.entries(values)){
+    const maximum=key==='kcal'?1000:key==='sodium_mg'?100000:100;
+    if(!Number.isFinite(value)||value<0||value>maximum)throw Error();
+  }
+  if(!(per100.protein+per100.carbs+per100.fat<=102)||!Number.isFinite(per100.kcal))throw Error();
+  if(per100.sugars>per100.carbs||per100.sat_fat>per100.fat)throw Error();
+  if(salt_g!=null){
+    if(per100.sodium_mg!=null)throw Error();
+    per100.sodium_mg=salt_g*400;
+  }
+  return per100;
+}
+
 function visionLabel(host,label){
   if(!label){
     host.textContent=copy('No clear per-100 g table. Try a sharper crop or enter manually.',
@@ -15,20 +31,38 @@ function visionLabel(host,label){
     return;
   }
   const fields={kcal:'kcal',protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
+  const extra={sugars:copy('Sugars','Zucker')+' (g)',sat_fat:copy('Saturated fat','Gesättigte Fettsäuren')+' (g)',
+    fiber:copy('Fibre','Ballaststoffe')+' (g)',salt_g:copy('Salt','Salz')+' (g)',sodium_mg:copy('Sodium','Natrium')+' (mg)'};
   host.innerHTML=`<form class="vision-label">
-    <p>${copy('Check every number against the 100 g column. Use kcal, not kJ. Fill blank values before continuing.',
-      'Alle Werte mit der Spalte pro 100 g vergleichen. kcal statt kJ verwenden. Leere Felder vor dem Fortfahren ergänzen.')}</p>
+    <p>${copy('Check the 100 g column. Use kcal, not kJ. Enter the name and all four values below.',
+      'Spalte pro 100 g prüfen. kcal statt kJ verwenden. Name und alle vier Werte unten eingeben.')}</p>
     <label>${copy('Food name','Lebensmittel')}<input class="logger-input" required maxlength="200" name="product"></label>
     ${Object.entries(fields).map(([key,title])=>`<label>${title}<input class="logger-input" name="${key}" required type="number" step="any"
       min="0" max="${key==='kcal'?1000:100}" value="${esc(label[key]??'')}"></label>`).join('')}
+    <p>${copy('Optional · leave unknowns blank. Use salt in g OR sodium in mg. Fuel stores 1 g salt as 400 mg sodium.',
+      'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
+    ${Object.entries(extra).map(([key,title])=>`<label>${title}<input class="logger-input" name="${key}" type="number" step="any"
+      min="0" max="${key==='sodium_mg'?100000:100}" value="${esc(label[key]??'')}"></label>`).join('')}
     <button type="submit" class="small-btn">${copy('Check portion','Portion prüfen')}</button><div role="alert"></div></form>`;
   const form=host.querySelector('form');
   form.onsubmit=event=>{
     event.preventDefault();
     const name=form.elements.product.value.trim();
-    const per100=Object.fromEntries(Object.keys(fields).map(k=>[k,form.elements[k].valueAsNumber]));
-    if(!name||per100.protein+per100.carbs+per100.fat>102){
-      form.querySelector('[role=alert]').textContent=copy('Check the name and totals.','Name und Summen prüfen.');
+    const values=Object.fromEntries(Object.keys(fields).map(k=>[k,form.elements[k].valueAsNumber]));
+    for(const key of Object.keys(extra)){
+      if(form.elements[key].value!=='')values[key]=form.elements[key].valueAsNumber;
+    }
+    let per100;
+    try{
+      if(!name)throw Error();
+      per100=reviewedLabel(values);
+    }catch{
+      form.querySelector('[role=alert]').textContent=values.salt_g!=null&&values.sodium_mg!=null?
+        copy('Clear either salt or sodium.','Entweder Salz oder Natrium löschen.'):
+        values.sugars>values.carbs||values.sat_fat>values.fat?
+        copy('Sugars cannot exceed total carbs. Saturated fat cannot exceed total fat.',
+          'Zucker darf die Kohlenhydrate nicht übersteigen. Gesättigte Fettsäuren dürfen das Gesamtfett nicht übersteigen.'):
+        copy('Check the name and totals.','Name und Summen prüfen.');
       return;
     }
     showFoodPicker({foodId:customId(),name,per100,serving:{g:100},source:copy('Reviewed label','Geprüftes Etikett')});
