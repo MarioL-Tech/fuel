@@ -378,13 +378,91 @@ for (const language of ['en', 'de']) {
   });
 }
 
+// Independent EAN bit patterns: L, G (reverse complement), R (complement).
+function bars(code,parity='LLLLLL'){
+  const left=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const flip=s=>Array.from(s,c=>c==='0'?'1':'0').join('');
+  const digits=code.length===13?code.slice(1):code;
+  const half=digits.length/2;
+  const a=Array.from(digits.slice(0,half),(c,i)=>parity[i]==='G'?flip([...left[c]].reverse().join('')):left[c]);
+  const b=Array.from(digits.slice(half),c=>flip(left[c]));
+  return '00000000000101'+a.join('')+'01010'+b.join('')+'10100000000000';
+}
+function pixels(pattern){
+  return Uint8ClampedArray.from([...pattern].flatMap(b=>Array(4).fill([0,b==='1'?20:227,0,255]).flat()));
+}
+const decoder=fs.readFileSync(__dirname+'/static/barcode.js','utf8');
+test('EAN scan lines work in both directions and require valid parity, guards and checksums',()=>{
+  const read=vm.runInNewContext(decoder+';readEAN');
+  for(const [code,parity] of [['04184188'],['4014500059570','LGLLGG'],['5901234123457','LGGLLG']]){
+    const pattern=bars(code,parity);
+    assert.equal(read(pixels(pattern)),code);
+    assert.equal(read(pixels([...pattern].reverse().join(''))),code);
+    assert.equal(read(pixels(pattern.slice(15))),undefined);
+  }
+  assert.equal(read(pixels(bars('04184189'))),undefined);
+  assert.equal(read(pixels(bars('4014500059570','GGGGGG'))),undefined);
+  assert.equal(read(pixels('0'.repeat(350))),undefined);
+});
+test('camera stops after two reads without sending a code and handles late permission',async()=>{
+  const {ctx,element,run,timers}=app();
+  run(decoder);
+  ctx.window.isSecureContext=true;
+  const video=element('barcodeVideo');
+  element('scanBarcode').setAttribute=()=>{};
+  Object.assign(video,{isConnected:true,play:async()=>{},videoWidth:356,videoHeight:180});
+  let stops=0,permission;
+  const stream={getVideoTracks:()=>[],getTracks:()=>[{stop(){stops++}}]};
+  ctx.navigator.mediaDevices={getUserMedia:options=>{
+    assert.equal(options.audio,false);
+    return new Promise(resolve=>{permission=resolve});
+  }};
+  ctx.document.createElement=()=>({getContext:()=>({drawImage(){},getImageData:()=>({data:pixels(bars('04184188'))})})});
+  const first=ctx.toggleScanner();
+  ctx.stopScanner();
+  permission(stream);
+  await first;
+  assert.equal(stops,1);
+  const next=ctx.toggleScanner();
+  permission(stream);
+  await next;
+  assert.equal(stops,1);
+  assert.equal(element('barcodeInput').value,undefined);
+  [...timers].at(-1)();
+  assert.equal(element('barcodeInput').value,'04184188');
+  assert.equal(stops,2);
+  assert.equal(video.srcObject,null);
+  assert.equal(video.hidden,true);
+});
+test('catalog revalidation caches fresh releases and keeps a working copy on errors', async()=>{
+  const saved=new Response('old',{headers:{ETag:'"old"'}});
+  let reply,stored;
+  const cache={match:async()=>saved,put:async(_,response)=>{stored=await response.text()}};
+  const get=vm.runInNewContext(fs.readFileSync(__dirname+'/static/sw.js','utf8')+';market',{
+    self:{addEventListener(){}},caches:{open:async()=>cache},AbortSignal,
+    fetch:async(_,options)=>{
+      assert.equal(options.headers['If-None-Match'],'"old"');
+      if(!reply)throw Error('offline');
+      return reply;
+    }
+  });
+  for(reply of [null,new Response(null,{status:304}),new Response('unavailable',{status:503}),new Response('<html>',{headers:{ETag:'"bad"'}})]){
+    assert.equal(await get({}),saved);
+    assert.equal(stored,undefined);
+  }
+  const fresh=JSON.stringify({license:'ODbL-1.0',products:{sample:{}}});
+  reply=new Response(fresh,{headers:{ETag:'"new"'}});
+  assert.equal(await (await get({})).text(),fresh);
+  assert.equal(stored,fresh);
+});
+
 test('shell upgrade retires the old cache, supports offline navigation and ignores API traffic', async () => {
   const handlers = {}, removed = [], shell = new Set();
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v15', 'fuel-v16', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v16'); return cache; },
+    keys: async () => ['fuel-v16', 'fuel-v17', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v17'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -400,7 +478,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v15']);
+  assert.deepEqual(removed, ['fuel-v16']);
+  assert.ok(shell.has('/static/barcode.js'));
   assert.ok(shell.has('/static/austria.json'));
   assert.ok(shell.has('/static/foods.json'));
   assert.ok(shell.has('/static/workspace.css'));

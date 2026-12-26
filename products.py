@@ -4,6 +4,7 @@ from contextlib import closing
 import csv
 from functools import lru_cache
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,11 +13,50 @@ import sqlite3
 import tempfile
 
 
-@lru_cache(maxsize=1)
+BASE = Path(__file__).with_name("static") / "austria.json"
+CATALOG = "fuel-austria.json"
+BASE_RELEASE = 1798193104  # OFF export 2026-12-25 10:05:04 UTC
+
+
+def encode_market(rows):
+    return json.dumps(rows, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+@lru_cache(maxsize=2)
+def _snapshot(path, inode, modified):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 32_000_000:
+        raise ValueError("invalid catalog file")
+    raw = path.read_bytes()
+    document = json.loads(raw)
+    if not isinstance(document, dict) or not isinstance(document.get("products"), dict):
+        raise ValueError("invalid catalog")
+    rows = document["products"]
+    if path != BASE:
+        if (set(document) != {"source", "license", "released", "digest", "products"}
+                or document["source"] != "Open Food Facts contributors" or document["license"] != "ODbL-1.0"
+                or type(document["released"]) is not int or document["released"] <= BASE_RELEASE
+                or len(rows) < 6500 or hashlib.sha256(encode_market(rows)).hexdigest() != document["digest"]):
+            raise ValueError("invalid catalog release")
+    return raw, rows, document.get("released", BASE_RELEASE), '"' + hashlib.sha256(raw).hexdigest() + '"'
+
+
+def snapshot(path=BASE):
+    info = path.stat()
+    return _snapshot(path, info.st_ino, info.st_mtime_ns)
+
+
+def current_snapshot():
+    directory = os.environ.get("FUEL_CATALOG_DIR")
+    if directory:
+        try:
+            return snapshot(Path(directory) / CATALOG)
+        except (OSError, ValueError, RecursionError):
+            pass
+    return snapshot()
+
+
 def austria():
-    """Public snapshot only; personal and operator overrides stay separate."""
-    with Path(__file__).with_name("static").joinpath("austria.json").open(encoding="utf-8") as source:
-        return json.load(source)["products"]
+    return current_snapshot()[1]
 
 
 def lookup(database, *, query=None, code=None):

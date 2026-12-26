@@ -679,6 +679,15 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def _serve_static(self, relative_path: str) -> None:
         try:
+            if relative_path == "austria.json":
+                raw, _, _, etag = products.current_snapshot()
+                if self.headers.get("If-None-Match") == etag:
+                    self.send_response(HTTPStatus.NOT_MODIFIED)
+                    self.send_header("ETag", etag)
+                    self.end_headers()
+                else:
+                    self._send(HTTPStatus.OK, raw, STATIC_TYPES[".json"], {"ETag": etag})
+                return
             relative = Path(unquote(relative_path))
             candidate = (STATIC_ROOT / relative).resolve()
             if relative.is_absolute() or not candidate.is_relative_to(STATIC_ROOT) or not candidate.is_file():

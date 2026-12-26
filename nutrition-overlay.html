@@ -108,6 +108,7 @@ html[data-theme="light"] :is(.nav-link,button,input,select,summary):focus-visibl
 </div>
 <div class="drawer-backdrop" id="drawerBackdrop" inert role="dialog" aria-modal="true" aria-label="Details"><div class="drawer" id="drawer"><div class="handle"></div><button class="drawer-close" id="drawerClose" aria-label="Close drawer">×</button><div id="drawerContent"></div></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/barcode.js"></script>
 <script>
 'use strict';
 const C={protein:'#ff5f5f',carbs:'#ffc02e',fat:'#3ecf8e',accent:'#5b8cff'};
@@ -627,7 +628,11 @@ function foodLoggerPanel(){
       <div class="market-pages" id="marketPages"></div>
       ${recent.length?`<div class="recent-strip" aria-label="${i18n('recentFoods')}">${recent.map((item,i)=>`<button class="recent-chip" data-recent-food="${i}">${esc(item.name)}</button>`).join('')}</div>`:''}
     </div>
-    <div data-log-panel="barcode" hidden><form class="barcode-row" id="barcodeForm"><input class="logger-input" id="barcodeInput" inputmode="numeric" pattern="[0-9]+" placeholder="Barcode" aria-label="Barcode"><button class="small-btn" type="submit">Lookup</button></form></div>
+    <div data-log-panel="barcode" hidden><form class="barcode-row" id="barcodeForm"><input class="logger-input" id="barcodeInput" inputmode="numeric" pattern="[0-9]+" placeholder="Barcode" aria-label="Barcode"><button class="small-btn" type="submit">Lookup</button></form>
+      <button type="button" class="small-btn" id="scanBarcode" aria-pressed="false">${copy('Scan with camera','Mit Kamera scannen')}</button>
+      <video id="barcodeVideo" muted playsinline hidden></video>
+      <small class="off-credit">${copy('EAN-8 / EAN-13 · 30 seconds. Frames stay on this device. Lookup may send the code to Open Food Facts.','EAN-8 / EAN-13 · 30 Sekunden. Bilder bleiben auf diesem Gerät. Die Suche kann den Code an Open Food Facts senden.')}</small>
+    </div>
     <div data-log-panel="manual" hidden>
       <form id="manualFoodForm"><div class="manual-fields"><label class="logger-field name-field">Food name<input name="name" required></label><label class="logger-field">Quantity (g)<input name="grams" type="number" min="0.1" step="0.1" value="100" required></label><label class="logger-field">kcal<input name="kcal" type="number" min="0" step="0.1" required></label><label class="logger-field">Protein (g)<input name="protein" type="number" min="0" step="0.1" value="0" required></label><label class="logger-field">Carbs (g)<input name="carbs" type="number" min="0" step="0.1" value="0" required></label><label class="logger-field">Fat (g)<input name="fat" type="number" min="0" step="0.1" value="0" required></label><label class="logger-field name-field">${copy('Barcode for My foods (optional)','Barcode für eigene Lebensmittel (optional)')}<input name="code" inputmode="numeric" pattern="[0-9]{1,24}"></label></div><button class="logger-add" type="submit">Add to diary</button><button class="small-btn" type="submit" id="saveManual">${copy('Save to My foods only','Nur als eigenes Lebensmittel speichern')}</button></form>
     </div>
@@ -642,6 +647,7 @@ function wireLogModes(){
   const buttons=logger.querySelectorAll('[data-mode]');
   buttons.forEach(button=>button.addEventListener('click',()=>{
     if(button.getAttribute('aria-pressed')==='true')return;
+    stopScanner();
     resetSearch();
     setFoodStatus('');
     buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
@@ -681,11 +687,12 @@ function loadCore(){
   }).then(indexCore).catch(error=>{corePromise=null;throw error});
 }
 let austriaPromise;
-function indexAustria({products}){
+function indexAustria({products,released}){
   const entries=Object.values(products).map(food=>({
     food,terms:foldFood([food.name,food.brand,...food.stores,food.code].join(' '))
   }));
-  return {products,entries};
+  const date=released?new Date(released*1000).toISOString().slice(0,10):'2026-12-25';
+  return {products,entries,date};
 }
 function loadAustria(){
   return austriaPromise??=fetch('/static/austria.json').then(response=>{
@@ -788,19 +795,19 @@ function resetSearch(){
   document.getElementById('foodResults')?.replaceChildren();
   document.getElementById('marketPages')?.replaceChildren();
 }
-function showMarketPage(items,market,offset=0){
+function showMarketPage(items,market,date,offset=0){
   const size=32,pages=document.getElementById('marketPages');
   FOOD_RESULTS=mergeFoods('',items.slice(offset,offset+size),market);
   renderFoodResults();
   document.getElementById('foodResults').scrollTop=0;
   const range=(offset?(offset+1)+'–':'')+(offset+FOOD_RESULTS.length);
-  setFoodStatus(copy(`${range} of ${items.length} · Reported stores, not live stock`,
-    `${range} von ${items.length} · Gemeldete Händler, kein Live-Bestand`));
+  setFoodStatus(copy(`${range} of ${items.length} · ${date} · Reported stores, not live stock`,
+    `${range} von ${items.length} · ${date} · Gemeldete Händler, kein Live-Bestand`));
   if(items.length<=size)return;
   pages.innerHTML=`<button class="small-btn" type="button" ${offset?'':'disabled'}>${copy('Previous','Zurück')}</button>
     <button class="small-btn" type="button" ${offset+size<items.length?'':'disabled'}>${copy('Next','Weiter')}</button>`;
-  pages.firstElementChild.onclick=()=>showMarketPage(items,market,offset-size);
-  pages.lastElementChild.onclick=()=>showMarketPage(items,market,offset+size);
+  pages.firstElementChild.onclick=()=>showMarketPage(items,market,date,offset-size);
+  pages.lastElementChild.onclick=()=>showMarketPage(items,market,date,offset+size);
 }
 async function searchFoods(remote=false){
   const input=document.getElementById('foodSearchInput'),query=input?.value.trim()||'';
@@ -817,7 +824,7 @@ async function searchFoods(remote=false){
   const local=core?coreMatches(core,query):[];
   const at=catalog?austrianMatches(catalog,query,market):[];
   if(market){
-    if(catalog)showMarketPage(at,market);
+    if(catalog)showMarketPage(at,market,catalog.date);
     else setFoodStatus(copy('Catalog unavailable','Katalog nicht verfügbar'),true);
     return;
   }
@@ -1021,7 +1028,82 @@ async function addSelectedFood(){
     if(button.isConnected&&selected===SELECTED_FOOD)showToast(error.message);
   }finally{button.disabled=false}
 }
+let scanner=null;
+function stopScanner(){
+  const session=scanner;
+  if(!session)return;
+  scanner=null;
+  clearTimeout(session.timer);
+  clearTimeout(session.limit);
+  session.stream?.getTracks().forEach(track=>track.stop());
+  session.video.srcObject=null;
+  session.video.hidden=true;
+  session.button.textContent=copy('Scan with camera','Mit Kamera scannen');
+  session.button.setAttribute('aria-pressed','false');
+  setFoodStatus('');
+}
+async function toggleScanner(){
+  if(scanner){stopScanner();return}
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||typeof readEAN!=='function'){
+    setFoodStatus(copy('Camera unavailable. Use HTTPS or enter the code.','Kamera nicht verfügbar. HTTPS nutzen oder Code eingeben.'),true);
+    return;
+  }
+  const video=document.getElementById('barcodeVideo'),button=document.getElementById('scanBarcode');
+  const session={video,button};
+  scanner=session;
+  searchVersion++;
+  button.textContent=copy('Stop camera','Kamera stoppen');
+  button.setAttribute('aria-pressed','true');
+  setFoodStatus(copy('Waiting for camera permission…','Warte auf Kamerazugriff…'));
+  function fail(){
+    if(scanner!==session)return;
+    stopScanner();
+    setFoodStatus(copy('Camera stopped. Try again or enter the code.','Kamera gestoppt. Erneut versuchen oder Code eingeben.'),true);
+  }
+  session.limit=setTimeout(fail,30000);
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+    if(scanner!==session){stream.getTracks().forEach(track=>track.stop());return}
+    session.stream=stream;
+    if(!video.isConnected||document.hidden){stopScanner();return}
+    stream.getVideoTracks().forEach(track=>track.addEventListener('ended',fail,{once:true}));
+    video.srcObject=stream;
+    video.hidden=false;
+    await video.play();
+    if(scanner!==session)return;
+    setFoodStatus(copy('Keep the bars vertical and centered.','Striche senkrecht in die Mitte halten.'));
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+    canvas.height=1;
+    canvas.width=Math.min(1920,video.videoWidth);
+    let previous;
+    function frame(){
+      if(scanner!==session)return;
+      if(document.hidden||!video.isConnected){stopScanner();return}
+      try{
+        let code;
+        for(const y of [.5,.4,.6]){
+          ctx.drawImage(video,0,Math.floor(video.videoHeight*y),video.videoWidth,1,0,0,canvas.width,1);
+          code=readEAN(ctx.getImageData(0,0,canvas.width,1).data);
+          if(code)break;
+        }
+        if(code&&code===previous){
+          stopScanner();
+          document.getElementById('barcodeInput').value=code;
+          setFoodStatus(copy('Check the code, then tap Lookup.','Code prüfen, dann nachschlagen.'));
+          return;
+        }
+        previous=code;
+        session.timer=setTimeout(frame,140);
+      }catch{fail()}
+    }
+    frame();
+  }catch{fail()}
+}
+window.addEventListener('pagehide',stopScanner);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopScanner()});
 function wireFoodLogger(){const search=document.getElementById('foodSearchInput');
+  document.getElementById('scanBarcode')?.addEventListener('click',toggleScanner);
+  document.getElementById('barcodeInput')?.addEventListener('input',()=>{stopScanner();searchVersion++});
   renderRecipe();
   const market=document.getElementById('foodMarket');
   market?.addEventListener('change',()=>searchFoods());
@@ -1031,6 +1113,7 @@ function wireFoodLogger(){const search=document.getElementById('foodSearchInput'
   search?.addEventListener('input',()=>{resetSearch();foodTimer=setTimeout(searchFoods,300)});
   document.getElementById('barcodeForm')?.addEventListener('submit',async event=>{
     event.preventDefault();
+    stopScanner();
     const code=document.getElementById('barcodeInput').value.trim(),date=current,version=++searchVersion;
     if(!/^\d+$/.test(code)){setFoodStatus(i18n('digitsBarcode'),true);return}
     setFoodStatus(i18n('lookingBarcode'));
@@ -1157,6 +1240,7 @@ async function loadBackupStatus(){
   }finally{button.disabled=false}
 }
 function render(){
+  stopScanner();
   showUndo();
   showSync();
   const day=mergedDay(current),meals=day.meals,t=dayTotals(day),g=settings();
@@ -1257,6 +1341,7 @@ root.querySelectorAll('[data-unstar]').forEach(b=>b.addEventListener('click',asy
 function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;const t=mealTotals(m),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${isFavorite(m)?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${isFavorite(m)?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${fmt(t.kcal)}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${fmt(t.protein)}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${fmt(t.carbs)}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${fmt(t.fat)}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${fmt(i.kcal)} kcal<div class="item-macros">P ${fmt(i.protein)} · C ${fmt(i.carbs)} · F ${fmt(i.fat)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;document.getElementById('drawerStar').addEventListener('click',()=>toggleFavorite(OPEN_MEAL));presentDrawer()}
 let drawerTrigger=null;
 function presentDrawer(){
+  stopScanner();
   drawerTrigger=document.activeElement;
   document.getElementById('drawerBackdrop').inert=false;
   document.getElementById('app').inert=true;
@@ -1288,7 +1373,7 @@ function shiftDay(delta){const d=new Date(current+'T12:00:00');d.setDate(d.getDa
 let csrfToken=null,authEpoch=0,authLanguage=(navigator.language||'').toLowerCase().startsWith('de')?'de':'en',chosenAuthLanguage=null;
 const authCopy={en:{title:'Sign in to Fuel',password:'Password',remember:'Remember me for 30 days',submit:'Sign in',setup:'Authentication is not initialized. Ask the server administrator to complete the authentication setup, then retry.',retry:'Retry',failed:'Sign in failed. Check your password and try again.',offline:'Unable to reach the server. Please retry.',address:'Access was denied. Check the address and origin with your server administrator, then retry.',languageSaveFailed:'Language could not be saved. You can try again in Settings.',expired:'Your session has ended. Please sign in again.',logoutFailed:'Sign out could not be confirmed by the server. Retry when connected.',language:'Language'},de:{title:'Bei Fuel anmelden',password:'Passwort',remember:'30 Tage angemeldet bleiben',submit:'Anmelden',setup:'Die Anmeldung ist noch nicht eingerichtet. Bitte die Serveradministration, die Authentifizierung einzurichten, und versuche es erneut.',retry:'Erneut versuchen',failed:'Anmeldung fehlgeschlagen. Prüfe dein Passwort und versuche es erneut.',offline:'Der Server ist nicht erreichbar. Bitte versuche es erneut.',address:'Der Zugriff wurde verweigert. Prüfe Adresse und Origin mit der Serveradministration und versuche es erneut.',languageSaveFailed:'Die Sprache konnte nicht gespeichert werden. Versuche es in den Einstellungen erneut.',expired:'Deine Sitzung ist beendet. Bitte melde dich erneut an.',logoutFailed:'Die Abmeldung konnte vom Server nicht bestätigt werden. Versuche es erneut, sobald eine Verbindung besteht.',language:'Sprache'}};
 function applyTheme(theme){const light=theme==='light';document.documentElement.dataset.theme=light?'light':'dark';document.querySelector('meta[name="theme-color"]').content=light?'#f4f6fb':'#0b0f17'}
-function clearUserData(){recipeDraft=emptyRecipe();resetSync();dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;clearTimeout(symptomTimer);clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');if(window.__fuelLastExport){URL.revokeObjectURL(window.__fuelLastExport.url);delete window.__fuelLastExport}}
+function clearUserData(){stopScanner();recipeDraft=emptyRecipe();resetSync();dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;clearTimeout(symptomTimer);clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');if(window.__fuelLastExport){URL.revokeObjectURL(window.__fuelLastExport.url);delete window.__fuelLastExport}}
 function showAuth(mode='login',message=''){const screen=document.getElementById('authScreen'),c=authCopy[authLanguage];screen.hidden=false;screen.innerHTML=`<section class="glass onboarding-shell auth-panel" aria-labelledby="authTitle"><div class="auth-landscape">${horizon()}<div class="auth-wordmark">fuel</div></div><label class="field" for="authLanguage">${c.language}</label><select id="authLanguage"><option value="en" ${authLanguage==='en'?'selected':''}>English</option><option value="de" ${authLanguage==='de'?'selected':''}>Deutsch</option></select><h1 id="authTitle" tabindex="-1">${c.title}</h1>${mode==='login'?`<form id="loginForm"><label class="field" for="authPassword">${c.password}</label><input class="logger-input" id="authPassword" type="password" autocomplete="current-password" required><label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input id="authRemember" type="checkbox"> ${c.remember}</label><div class="profile-actions"><button class="primary-btn" type="submit">${c.submit}</button></div></form>`:`<p>${mode==='setup'?c.setup:mode==='address'?c.address:c.offline}</p><button class="primary-btn" id="authRetry" type="button">${c.retry}</button>`}<p id="authMessage" class="form-message error" role="alert">${message?c[message]:''}</p></section>`;document.documentElement.lang=authLanguage;document.getElementById('authLanguage').onchange=e=>{authLanguage=e.target.value;chosenAuthLanguage=authLanguage;showAuth(mode,message)};document.getElementById('authRetry')?.addEventListener('click',boot);document.getElementById('loginForm')?.addEventListener('submit',login);document.getElementById(mode==='login'?'authPassword':'authTitle').focus()}
 function expireSession(){clearUserData();showAuth('login','expired')}
 async function loadData(epoch,loginSelection=null){const data=await apiGet('/api/data');if(epoch!==authEpoch)return;DATA=data;DATA.days=DATA.days&&typeof DATA.days==='object'?DATA.days:{};DATA.settings={timezone:'Europe/Vienna',language:'en',theme:'dark',...(DATA.settings||{})};applyTheme(DATA.settings.theme);let saveFailed=false;if(loginSelection){try{if(DATA.settings.language!==loginSelection)await apiPost('/api/settings',{language:loginSelection},false)}catch(err){if(epoch!==authEpoch)throw err;saveFailed=true}if(epoch!==authEpoch)return;DATA.settings={...DATA.settings,language:loginSelection}}authLanguage=DATA.settings.language==='de'?'de':'en';chosenAuthLanguage=null;document.documentElement.lang=authLanguage;current=todayKey();document.getElementById('authScreen').hidden=true;document.getElementById('authScreen').replaceChildren();document.getElementById('app').hidden=false;restoreOutbox();render();if(!DATA.profile||!Object.keys(DATA.profile).length)showOnboarding();if(saveFailed)showToast(authCopy[authLanguage].languageSaveFailed)}

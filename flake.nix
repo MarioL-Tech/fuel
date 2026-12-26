@@ -15,6 +15,7 @@
       checks = forAllSystems (pkgs: {
         package = pkgs.runCommand "fuel-package-check" { } ''
           ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/fuel --help > /dev/null
+          ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/fuel-update-catalog --help > /dev/null
           test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/nutrition-overlay.html
           test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/sw.js
           test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/workspace.css

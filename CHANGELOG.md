@@ -4,6 +4,13 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Catalog refresh and camera entry
+
+### Added
+
+- Opt-in monthly NixOS timer and standalone updater for the Austrian catalog. Validated atomic publication, export dates and conditional PWA cache refresh (v17).
+- Local EAN-8 and EAN-13 camera scanning with a visible preview, Stop, automatic timeout and separate lookup action.
+
 ## [Unreleased] - Austrian products
 
 ### Added
