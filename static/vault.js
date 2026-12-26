@@ -11,7 +11,7 @@ async function commitVault(prior,next,active){
 }
 function vaultScope(data,requested=[]){
   const allowed=['weight','note','routine'];
-  if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing','dose','attack');
+  if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing','dose','attack','dailySymptoms');
   return allowed.filter(key=>requested.includes(key));
 }
 function vaultSnapshot(data,through,requested=[],includeFoods=false){
@@ -30,6 +30,15 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
       }))
     }));
     const daily={};
+    if(scope.includes('dailySymptoms')&&day.symptoms){
+      // Unknown legacy fields must neither leak into the copy nor be silently
+      // replaced. The server compares the complete original record on sync.
+      const {pain}=day.symptoms;
+      daily.dailySymptoms=Number.isFinite(pain)?{pain}:{};
+      for(const key of Object.keys(vaultSymptomFlags())){
+        if(typeof day.symptoms[key]==='boolean')daily.dailySymptoms[key]=day.symptoms[key];
+      }
+    }
     if(scope.includes('attack')&&day.attacks)daily.attacks=structuredClone(day.attacks);
     if(scope.includes('dose')&&day.doses)daily.doses=structuredClone(day.doses);
     for(const field of scope){

@@ -680,6 +680,31 @@ test('weekly schedules use the selected calendar date and clone exact portions',
   assert.match(ctx.routinePanel('2026-03-29'),/data-log-routine="first" disabled/);
 });
 
+test('daily symptoms are separately opted in and distinguish blank, zero and no',()=>{
+  const {ctx}=app('en');
+  ctx.crypto=require('node:crypto').webcrypto;
+  const date='2026-03-29',symptoms={pain:0,nausea:false,extra:'omit'};
+  const source={days:{[date]:{symptoms}},profile:{chronic_illness:true}};
+  const save=()=>ctx.vaultSnapshot(source,date,['dailySymptoms']);
+  const data=save();
+  assert.doesNotMatch(JSON.stringify(data),/omit/);
+  assert.equal(ctx.vaultSnapshot(source,date).days.length,0);
+  source.profile.chronic_illness=false;
+  assert.equal(save().days.length,0);
+  const fields={date:{value:date},kind:{value:'dailySymptoms'},dailyPain:{value:''}};
+  for(const key of Object.keys(ctx.vaultSymptomFlags()))fields['flag_'+key]={value:''};
+  assert.throws(()=>ctx.newVaultEntry(fields,data));
+  fields.dailyPain={value:'0',valueAsNumber:0};
+  fields.flag_dizziness.value='no';
+  fields.flag_nausea.value='yes';
+  const row=ctx.newVaultEntry(fields,data);
+  assert.deepEqual({...row.expected},{pain:0,nausea:false});
+  assert.deepEqual({...row.value},{pain:0,dizziness:false,nausea:true});
+  assert.match(ctx.vaultEntrySummary(row),/Pain: 0.*Fatigue: —.*Nausea: Yes.*Dizziness: No/);
+  fields.dailyPain.valueAsNumber=11;
+  assert.throws(()=>ctx.newVaultEntry(fields,data));
+});
+
 test('private attacks preserve start date, original comparison, timezone and missing values',()=>{
   const {ctx}=app('de');
   ctx.crypto=require('node:crypto').webcrypto;

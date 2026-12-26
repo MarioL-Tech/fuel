@@ -1360,7 +1360,17 @@ class FuelHandler(BaseHTTPRequestHandler):
                 elif field in ("attack", "wellbeing", "dose", "sleep"):
                     if not self._change_health(data, field, date, value, payload["expected"]):
                         return
-                elif field in ("water", "note", "weight", "symptoms"):
+                elif field in ("water", "note", "weight", "symptoms", "dailySymptoms"):
+                    if field == "dailySymptoms":
+                        # The encrypted editor requires a live profile check even
+                        # when a different session disabled tracking after unlock.
+                        if data["profile"].get("chronic_illness") is not True:
+                            self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
+                            return
+                        if not isinstance(value, dict) or not value or any(
+                                answer is None or answer == "" for answer in value.values()):
+                            raise ValueError("record at least one symptom answer")
+                        field = "symptoms"
                     if field == "water":
                         # Glass buttons are relative, not replacements of a stale total.
                         value = max(0, finite_number(day.get(field, 0)) + finite_number(value))

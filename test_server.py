@@ -195,6 +195,28 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         with self.assertRaises(ValueError):
             server.validate_snapshot(data)
 
+    def test_private_symptoms_profile_conflicts_and_receipts(self):
+        path, date = "/api/diary/sync", "2026-03-29"
+        start = self.request("POST", path, {"start": True})[2]
+        value = {"pain": 0, "nausea": False, "dizziness": True}
+        op = {**start, "date": date, "id": "a"*32, "field": "dailySymptoms", "value": value, "expected": None}
+        self.assertEqual(self.request("POST", path, op)[0], 403)
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        for invalid in [None, {}, {"pain": None}, {"pain": 11}, {"nausea": 0}, {"unknown": True}]:
+            self.assertEqual(self.request("POST", path, {**op, "value": invalid})[0], 400)
+        self.assertEqual(self.request("POST", path, op)[2]["data"]["days"][date]["symptoms"], value)
+        changed = {"pain": 3.5}
+        self.request("POST", "/api/data", {"day": date, "set": {"symptoms": changed}})
+        retry = self.request("POST", path, op)[2]
+        self.assertEqual(retry["data"]["days"][date]["symptoms"], changed)
+        edit = {**op, "id": "b"*32, "expected": value}
+        self.assertEqual(self.request("POST", path, edit)[0], 409)
+        self.assertEqual(self.request("POST", path, {**edit, "expected": changed})[0], 200)
+        self.request("POST", "/api/profile", {**profile, "chronic_illness": False})
+        self.assertEqual(self.request("POST", path, {**edit, "id": "c"*32})[0], 403)
+
     def test_sleep_wake_date_sync_compare_and_delete(self):
         path, date = "/api/diary/sleep", "2026-03-29"
         night = {"minutes": 415, "quality": 3}
