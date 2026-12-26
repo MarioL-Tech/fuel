@@ -746,7 +746,7 @@ function foodSource(food){
   if(key.startsWith('custom:')||mine().includes(food))return '';
   return food.source||(food.code?'Open Food Facts':'');
 }
-function coreMatches(core,query){
+function coreMatches(core,query,language=lang()){
   const normalized=foldFood(query);
   if(!normalized)return [];
   const regional={semmel:'weizenbrotchen',semmeln:'weizenbrotchen',kaiserschmarrn:'kaiserschmarren',
@@ -768,7 +768,7 @@ function coreMatches(core,query){
   hits.sort((a,b)=>b.score-a.score||a.entry.terms.length-b.entry.terms.length);
   return hits.slice(0,20).map(({entry})=>{
     const per100=entry.per100||Object.fromEntries(core.fields.flatMap((k,i)=>entry.values[i]===null?[]:[[k,entry.values[i]]]));
-    return {foodId:entry.foodId,name:entry[lang()],brand:'',code:'',per100,serving:{g:entry.serving||100}};
+    return {foodId:entry.foodId,name:entry[language],brand:'',code:'',per100,serving:{g:entry.serving||100}};
   });
 }
 // Suggest a single spelling edit, never silently change a preparation or food.
@@ -788,10 +788,10 @@ function spellingHint(core,query){
   }
   return '';
 }
-function mergeFoods(query,items,market=''){
+function mergeFoods(query,items,market='',saved=mine()){
   const words=foldFood(query).split(' ');
-  const personal=market?[]:mine().filter(food=>words.every(w=>foldFood(food.name+' '+food.brand+' '+food.code).includes(w)));
-  const byKey=new Map(mine().map(f=>[f.foodId,f]));
+  const personal=market?[]:saved.filter(food=>words.every(w=>foldFood(food.name+' '+food.brand+' '+food.code).includes(w)));
+  const byKey=new Map(saved.map(f=>[f.foodId,f]));
   const results=new Map();
   for(const item of [...personal,...items]){
     const id=item.foodId||(item.code?'barcode:'+item.code:null);

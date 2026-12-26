@@ -23,14 +23,42 @@ function vaultEntrySummary(entry){
   if(field==='wellbeing')return Object.entries(vaultRatings()).map(([key,title])=>title+': '+(value[key]??'—')).join(' · ')+
     ' · PEM: '+(vaultPem()[value.pem]||'—');
   const meal=entry.value,item=meal.items[0];
-  return meal.time+' · '+meal.name+' · '+item.qty+' · '+item.kcal+' kcal · '+
-    item.protein+' g '+vaultText('protein','Eiweiß')+' · '+item.carbs+' g '+vaultText('carbs','Kohlenhydrate')+
-    ' · '+item.fat+' g '+vaultText('fat','Fett');
+  const amount=value=>Number.isFinite(value)?Number(value.toFixed(2)):'—';
+  const identity=[meal.name,item.brand,item.code,item.source==='My foods'?vaultText('My foods','Meine Lebensmittel'):item.source].filter(Boolean).join(' · ');
+  return meal.time+' · '+identity+' · '+item.qty+' · '+amount(item.kcal)+' kcal · '+
+    amount(item.protein)+' g '+vaultText('protein','Eiweiß')+' · '+amount(item.carbs)+' g '+vaultText('carbs','Kohlenhydrate')+
+    ' · '+amount(item.fat)+' g '+vaultText('fat','Fett');
 }
 function vaultBase(data,date,field){
   return data.days.find(day=>day.date===date)?.[field]??null;
 }
-function newVaultEntry(fields,data){
+// Never use loadCore/loadAustria here: the signed-in loaders can go online.
+async function vaultCatalogs(){
+  const name=await activeShellName().catch(()=>null);
+  if(!name)return [];
+  async function cached(path,index){
+    const response=await caches.match(path,{cacheName:name});
+    return response?.ok?index(await response.json()):null;
+  }
+  return Promise.all([cached('/static/foods.json',indexCore).catch(()=>null),
+    cached('/static/austria.json',indexAustria).catch(()=>null)]);
+}
+function vaultMatches([core,market],foods,query,language){
+  if(foldFood(query).length<2)return [];
+  const generic=core?coreMatches(core,query,language):[];
+  const products=market?austrianMatches(market,query,'AT').slice(0,32):[];
+  return mergeFoods(query,[...generic,...products],'',foods);
+}
+function vaultPortion(food,grams){
+  if(!food||!Number.isFinite(grams)||grams<0.1||grams>100000)throw Error();
+  const {name,brand,code,foodId,source,per100}=food;
+  const item={name,brand,code,foodId,source,qty:grams+' g',per100:{...per100},serving:{g:grams}};
+  for(const key of ['kcal','protein','carbs','fat',...MICRO.map(([k])=>k)]){
+    if(Number.isFinite(per100[key]))item[key]=per100[key]*(grams/100);
+  }
+  return item;
+}
+function newVaultEntry(fields,data,selected){
   const date=fields.date.value,id=crypto.randomUUID().replaceAll('-','');
   const field=fields.kind.value;
   if(data?.scope?.includes(field)){
@@ -59,13 +87,17 @@ function newVaultEntry(fields,data){
     return {id,date,field,value,expected};
   }
   if(fields.kind.value==='water')return {id,date,field:'water',value:fields.water.valueAsNumber};
+  if(field==='catalog'){
+    const item=vaultPortion(selected,fields.amount.valueAsNumber);
+    return {id,date,field:'meal',value:{name:item.name,time:fields.at.value,source:item.source,items:[item]}};
+  }
   const name=fields.food.value.trim();
   if(!name)throw Error();
   const item={name,qty:fields.grams.valueAsNumber+' g',override:true};
   for(const key of ['kcal','protein','carbs','fat'])item[key]=fields[key].valueAsNumber;
   return {id,date,field:'meal',value:{name,time:fields.time.value,source:'manual entry',items:[item]}};
 }
-function vaultFields(zone,scope=[]){
+function vaultFields(zone,scope=[],search=false){
   const tr=vaultText,now=attackNow(zone);
   const number=(key,label,max,min=0,required=true)=>`<label>${label}<input type="number" name="${key}" ${required?'required':''} min="${min}" max="${max}"></label>`;
   const options=values=>Object.entries(values).map(([v,label])=>`<option value="${v}">${label}</option>`).join('');
@@ -83,11 +115,21 @@ function vaultFields(zone,scope=[]){
   return `<form id="privateEntry" autocomplete="off">
     <label>${tr('Date','Datum')} · ${esc(zone)}<input type="date" name="date" required min="1900-01-01" max="${now.slice(0,10)}" value="${now.slice(0,10)}"></label>
     <label>${tr('Entry','Eintrag')}<select name="kind"><option value="meal">${tr('Meal','Mahlzeit')}</option>
+      ${search?`<option value="catalog">${tr('Find food offline','Lebensmittel offline suchen')}</option>`:''}
       <option value="water">${tr('Add water','Wasser hinzufügen')}</option>
       ${options(Object.fromEntries(scope.map(key=>[key,vaultLabels()[key]])))}</select></label>
     <div id="privateBase" hidden><p class="vault-value"></p>
       <button type="button" class="small-btn">${tr('Load saved value','Gespeicherten Wert laden')}</button></div>
     ${scope.map(key=>`<fieldset data-kind="${key}" hidden disabled>${daily[key]}</fieldset>`).join('')}
+    ${search?`<fieldset data-kind="catalog" hidden disabled>
+      <legend>${tr('Saved foods & cached catalogs','Gespeicherte Lebensmittel und lokale Kataloge')}</legend>
+      <label>${tr('Name or barcode','Name oder Barcode')}<input type="search" name="query" maxlength="100" spellcheck="false"></label>
+      <button type="button" class="small-btn" id="vaultSearch">${tr('Search offline','Offline suchen')}</button>
+      <div id="privateFoodResults" role="status"></div>
+      <label>${tr('Time','Uhrzeit')}<input name="at" type="time" required value="${now.slice(11)}"></label>
+      <label>${tr('Portion (g)','Portion (g)')}<input name="amount" type="number" step="0.1" min="0.1" max="100000" required></label>
+      <div id="privateFoodPreview" role="status"></div>
+    </fieldset>`:''}
     <fieldset data-kind="meal">
       <legend>${tr('Totals for this portion','Gesamtwerte der Portion')}</legend>
       <label>${tr('Time','Uhrzeit')}<input name="time" type="time" required value="${now.slice(11)}"></label>
@@ -106,7 +148,7 @@ function vaultFields(zone,scope=[]){
 
 function mountVaultEditor(host,data,password,record,online){
   const tr=vaultText,epoch=authEpoch;
-  let busy=false;
+  let busy=false,catalogs;
   const active=()=>host.isConnected&&!document.hidden&&epoch===authEpoch;
   const currentCopy=()=>active()&&savedDiary()===record;
   async function persist(next){
@@ -138,7 +180,7 @@ function mountVaultEditor(host,data,password,record,online){
     DATA=body.data;
     render();
     if(!currentCopy())throw Error();
-    const snapshot=vaultSnapshot(DATA,todayKey(),data.scope);
+    const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods));
     await persist({...data,...snapshot,pending:data.pending.filter(row=>row.id!==op.id)});
     return tr('Synced. Reopen to view the updated copy.','Abgeglichen. Aktualisierte Kopie erneut öffnen.');
   }
@@ -164,7 +206,7 @@ function mountVaultEditor(host,data,password,record,online){
         ${!online&&editable?`<button class="small-btn" data-edit="${i}">${tr('Edit','Ändern')}</button>`:''}
         <button class="small-btn" data-discard="${i}">${tr('Discard local entry','Lokalen Eintrag verwerfen')}</button>
       </section>`}).join('')}</div>
-      ${online?'':vaultFields(data.zone,data.scope)}`;
+      ${online?'':vaultFields(data.zone,data.scope,Array.isArray(data.foods))}`;
     const status=host.querySelector('[role=status]');
     async function change(action){
       if(busy||!currentCopy())return;
@@ -196,6 +238,62 @@ function mountVaultEditor(host,data,password,record,online){
     });
     if(online)return;
     const form=host.querySelector('#privateEntry'),fields=form.elements;
+    let selected,revision=0;
+    function choose(food,grams){
+      revision++;
+      selected=food;
+      fields.query.value=food.name;
+      fields.amount.value=grams;
+      host.querySelector('#privateFoodResults').replaceChildren();
+      fields.amount.oninput();
+    }
+    if(fields.query){
+      const results=host.querySelector('#privateFoodResults'),preview=host.querySelector('#privateFoodPreview');
+      fields.query.oninput=()=>{
+        revision++;
+        selected=null;
+        preview.textContent=results.textContent='';
+      };
+      fields.amount.oninput=()=>{
+        preview.textContent='';
+        if(!selected||!fields.amount.validity.valid)return;
+        const item=vaultPortion(selected,fields.amount.valueAsNumber);
+        preview.textContent=vaultEntrySummary({field:'meal',value:{name:item.name,time:fields.at.value,items:[item]}});
+      };
+      fields.at.oninput=fields.amount.oninput;
+      const search=host.querySelector('#vaultSearch');
+      fields.query.onkeydown=event=>{
+        if(event.key==='Enter'){event.preventDefault();search.click()}
+      };
+      search.onclick=async()=>{
+        fields.query.oninput();
+        const query=fields.query.value.trim(),turn=revision;
+        if(foldFood(query).length<2){
+          results.textContent=tr('Enter at least two characters.','Mindestens zwei Zeichen eingeben.');
+          return;
+        }
+        results.textContent=tr('Searching…','Suche…');
+        const indexes=await (catalogs??=vaultCatalogs());
+        if(!currentCopy()||!form.isConnected||turn!==revision)return;
+        const hits=vaultMatches(indexes,data.foods,query,authLanguage);
+        results.textContent=indexes[0]&&indexes[1]?'':tr('Some catalogs are unavailable. ','Einige Kataloge sind nicht verfügbar. ');
+        if(!hits.length)results.textContent+=tr('No match. Try manual entry.','Kein Treffer. Bitte manuell eingeben.');
+        for(const food of hits){
+          const button=document.createElement('button');
+          const source=data.foods.includes(food)?'My foods':foodSource(food);
+          button.type='button';
+          button.className='small-btn';
+          button.textContent=[food.name,food.brand,food.code,source==='My foods'?tr('My foods','Meine Lebensmittel'):source,
+            food.per100.kcal+' kcal / 100 g'].filter(Boolean).join(' · ');
+          button.onclick=()=>{
+            choose({...food,source},100);
+            fields.amount.focus();
+            fields.amount.select();
+          };
+          results.append(button);
+        }
+      };
+    }
     let editing=-1;
     const base=host.querySelector('#privateBase');
     function populate(field,value){
@@ -225,11 +323,18 @@ function mountVaultEditor(host,data,password,record,online){
     host.querySelectorAll('[data-edit]').forEach(button=>button.onclick=()=>{
       editing=Number(button.dataset.edit);
       const entry=rows[editing];
+      form.reset();
+      if(fields.query)fields.query.oninput();
       fields.date.value=entry.date;
-      fields.kind.value=entry.field;
+      const product=entry.field==='meal'&&entry.value.items[0].per100;
+      fields.kind.value=product?'catalog':entry.field;
       fields.kind.onchange();
       if(entry.field!=='meal')populate(entry.field,entry.value);
-      else{
+      else if(product){
+        fields.at.value=entry.value.time;
+        const item=entry.value.items[0];
+        choose(item,parseFloat(item.qty));
+      }else{
         const item=entry.value.items[0];
         fields.food.value=item.name;
         fields.time.value=entry.value.time;
@@ -246,9 +351,13 @@ function mountVaultEditor(host,data,password,record,online){
         status.textContent=tr('Enter a meal name.','Name der Mahlzeit eingeben.');
         return;
       }
+      if(fields.kind.value==='catalog'&&!selected){
+        status.textContent=tr('Choose a food first.','Zuerst ein Lebensmittel auswählen.');
+        return;
+      }
       const pending=rows.slice();
       let entry;
-      try{entry=newVaultEntry(fields,data)}
+      try{entry=newVaultEntry(fields,data,selected)}
       catch{
         status.textContent=tr('Check the duration, enter a note or provide at least one rating.',
           'Dauer prüfen, Notiz eintragen oder mindestens einen Wert angeben.');

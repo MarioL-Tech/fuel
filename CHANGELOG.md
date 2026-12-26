@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Search foods after offline restart
+
+- Opt in to include My foods and corrections in the encrypted copy. Search cached Core and Austrian entries, adjust portions and review individual meal sync. Shell v32.
+
 ## [Unreleased] - Local photo framing
 
 - Rotate and crop meals, nutrition labels and barcodes locally before review. Crop from the original resolution, block analysis while adjusting and require a new confirmation after framing. Shell v31.

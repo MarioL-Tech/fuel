@@ -91,7 +91,9 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    leaving the app. Add a synthetic meal and water offline, edit the meal,
    restart offline and verify both entries. Reconnect and sign in. Check that
    nothing was sent before review. Confirm each entry and verify exact dates,
-   quantities and counts. Repeat with optional weight, notes, sleep and energy
+   quantities and counts. With Food search enabled, check a saved correction,
+   an Austrian barcode and an edited portion after an offline restart.
+   Repeat with optional weight, notes, sleep and energy
    fields. Change a note in another session before sending: the newer server
    value must survive. Check that unselected fields remain absent from a new
    copy. Delete the copy and repeat the offline launch to
