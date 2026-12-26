@@ -277,6 +277,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the original meal draft and restart offline. Confirm the revised schedule
    after login. Verify no intake, no duplicate portions on receipt replay,
    and v51 refusal followed by v52 recovery for pending v8 copies.
+   In v57 draft removal of a weight, daily note and symptom group offline.
+   Verify v56 refuses the pending v9 copy without losing it. Reopen in v57,
+   cancel and confirm separately. Check target recalculation, a changed note,
+   disabled chronic tracking and identical symptoms recreated after a lost
+   response. The retry must not delete the replacement.
    With v50, draft removal of saved zero sleep and a wellbeing check-in.
    Restart offline, cancel one removal locally and confirm the other after
    login. Test a conflicting change and a lost response followed by recreation

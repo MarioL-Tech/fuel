@@ -57,6 +57,8 @@ function vaultEntrySummary(entry){
   const {field,value}=entry,label=vaultLabels()[field];
   if(isVaultRemoval(entry)){
     const action=vaultText('Remove saved entry','Gespeicherten Eintrag entfernen');
+    if(field==='weight')return action+' · '+label+' · '+vaultText('May recalculate targets.','Ziele können neu berechnet werden.');
+    if(field==='dailySymptoms')return action+' · '+vaultText('All daily pain and symptom answers.','Alle täglichen Schmerz- und Symptomangaben.');
     if(field==='dose')return action+' · '+vaultText('Dose record only. Schedule unchanged. Not a dosing instruction.',
       'Nur Einnahmeeintrag. Zeitplan unverändert. Keine Dosierungsanweisung.');
     return action+' · '+(field==='attack'?vaultText('Migraine attack','Migräneattacke'):label);
@@ -97,19 +99,25 @@ function vaultBase(data,date,field){
 function isKeyedRemoval(entry){
   return ['attack','dose'].includes(entry.field)&&entry.value?.entry===null;
 }
+function isDailyRemoval(entry){
+  return ['weight','note','dailySymptoms'].includes(entry.field)&&entry.value===null;
+}
 function isVaultRemoval(entry){
-  return isKeyedRemoval(entry)||(['sleep','wellbeing'].includes(entry.field)&&entry.value===null);
+  return isDailyRemoval(entry)||isKeyedRemoval(entry)||(['sleep','wellbeing'].includes(entry.field)&&entry.value===null);
 }
 function vaultRemoval(data,date,field,key){
-  if(!data.scope?.includes(field)||!['sleep','wellbeing','dose','attack'].includes(field))return null;
+  if(!data.scope?.includes(field))return null;
   const keyed=field==='dose'||field==='attack';
+  const value=keyed?{key,entry:null}:null;
+  if(!isVaultRemoval({field,value}))return null;
   if(keyed&&!/^[0-9a-f]{32}$/.test(key))return null;
   const expected=keyed?vaultBase(data,date,field+'s')?.[key]:vaultBase(data,date,field);
   if(expected==null||data.pending.some(row=>row.date===date&&row.field===field&&
      (!keyed||row.value.key===key)))return null;
-  return {date,field,value:keyed?{key,entry:null}:null,expected};
+  return {date,field,value,expected};
 }
 function vaultRemovalSurvives(day,op){
+  if(op.field==='dailySymptoms')return day?.symptoms!=null;
   return isKeyedRemoval(op)?day?.[op.field+'s']?.[op.value.key]!=null:day?.[op.field]!=null;
 }
 // Never use loadCore/loadAustria here: the signed-in loaders can go online.
