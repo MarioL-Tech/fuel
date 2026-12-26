@@ -48,14 +48,26 @@ function wireConnect(){
   if(!file)return;
   let revision=0;
   file.onchange=async()=>{
+    if(file.disabled)return;
     const source=file.files[0],ticket=++revision,epoch=authEpoch;
+    const currentReview=()=>ticket===revision&&epoch===authEpoch&&host.isConnected;
     file.value='';
+    host.onchange=null;
     host.replaceChildren();
     if(!source)return;
+    const invalid=copy('Invalid Fuel Bridge file.','Ungültige Fuel-Bridge-Datei.');
+    if(source.size>1024){host.textContent=invalid;return}
+    host.textContent=copy('Reading file…','Datei wird gelesen…');
+    let raw;
     try{
-      if(source.size>1024)throw Error();
-      const raw=await source.text();
-      if(ticket!==revision||epoch!==authEpoch||!host.isConnected)return;
+      raw=await source.text();
+    }catch{
+      if(currentReview())host.textContent=copy('Cannot read this file. Select it again.',
+        'Datei nicht lesbar. Bitte erneut auswählen.');
+      return;
+    }
+    if(!currentReview())return;
+    try{
       const {date,values,hasSleep}=parseBridgeFile(raw);
       const day=DATA.days[date]||{};
       const labels={weight:copy('Weight','Gewicht')+' · '+values.weight+' kg',
@@ -72,18 +84,20 @@ function wireConnect(){
       const button=host.querySelector('button'),chosen=()=>Array.from(host.querySelectorAll('input:checked:enabled'));
       host.onchange=()=>button.disabled=!chosen().length;
       button.onclick=async()=>{
-        if(epoch!==authEpoch||ticket!==revision||!button.isConnected||!chosen().length)return;
+        if(!currentReview()||file.disabled||!button.isConnected||!chosen().length)return;
         const selected=Object.fromEntries(chosen().map(box=>[box.value,values[box.value]]));
         host.inert=file.disabled=true;
         try{
           await apiPost('/api/diary/connect',{date,values:selected});
           showToast(copy('Imported · ','Importiert · ')+date);
         }catch{
-          host.textContent=copy('Import not confirmed. Reload and check the date before retrying.',
+          if(currentReview())host.textContent=copy('Import not confirmed. Reload and check the date before retrying.',
             'Import nicht bestätigt. Neu laden und Tag vor erneutem Versuch prüfen.');
         }finally{host.inert=file.disabled=false}
       };
-    }catch{host.textContent=copy('Invalid Fuel Bridge file.','Ungültige Fuel-Bridge-Datei.')}
+    }catch{
+      if(currentReview())host.textContent=invalid;
+    }
   };
 }
 function stepsPanel(date){

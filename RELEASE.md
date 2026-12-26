@@ -129,6 +129,10 @@ summed. Record any malformed fixtures rejected by Android separately from
 Bridge validation. In the browser replace a valid preview with synthetic
 duplicate fields or fractional step counts. Verify the review is cleared,
 no entries are sent and selecting the original file works again.
+Delay reading a first file, then choose a second and check a measurement.
+Neither late success nor failure of the first read should replace the
+second review. A failed current read must clear all actions. Check that
+two quick presses during one import send only one request.
 A JVM test or unsigned APK is not device acceptance.
 
 ## Server deadlines

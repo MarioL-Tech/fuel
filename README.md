@@ -283,7 +283,8 @@ Bridge 0.5 omits invalid or conflicting latest weights without substituting
 older readings. Invalid step totals no longer block other measurements.
 The preview distinguishes omitted steps from a recorded zero.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
-entries. Fuel rejects repeated file fields and requires whole decimal counts
+entries. Only the latest file selection can update the review. Fuel
+rejects repeated file fields and requires whole decimal counts
 for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;
 delete it after use. This requires a separate Android build and device validation.
 
