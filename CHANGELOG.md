@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Correct saved water totals offline
+
+- Draft a replacement total separately from adding a glass. Compare the saved amount at signed-in review and preserve later changes on retry. Pending corrections require shell v63 or newer.
+
 ## [Unreleased] - Keep concurrent water changes
 
 - Apply online glass buttons to the latest diary total under the server lock. Warn on unconfirmed changes instead of retrying. Shell v62.
