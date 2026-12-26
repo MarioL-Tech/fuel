@@ -109,6 +109,11 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `GET` | `/api/provider-credentials` | Returns `{"providers":{"openai":false,"anthropic":false,"google":false,"other":false}}` with a boolean per provider indicating whether a token is stored; never returns token values. |
 | `POST` | `/api/provider-credentials` | Save or replace with `{"provider":"openai","action":"set","token":"…"}`; remove with `{"provider":"openai","action":"delete"}`. Provider is `openai`, `anthropic`, `google`, or `other`. Returns the same status object. Tokens must be 1–4096 printable ASCII characters without spaces. Requires a session, exact Origin, and CSRF token. |
 
+From shell v58 the authenticated `GET /api/data` response header
+`X-Fuel-Generation` ties offline setup to the loaded database. Preserve it
+through the proxy. The tab checks the generation before sending a batch;
+each operation still requires the server-side generation check.
+
 ## Data schema
 
 Optional `days[date].sleep` holds one record per wake date: `{"minutes":440,"quality":4}`. Duration is a self-reported whole number of minutes from 0 to 1440, not calculated from wall times. Explicit zero means a sleepless night, not missing data. Quality is 1–5 or null, and must be null for zero minutes. Use the previous object for `expected` (null when creating), and null `value` to delete. Tab sync field `sleep` uses the same comparison. Sleep is included in JSON exports and snapshots, not the printable report.

@@ -87,6 +87,14 @@ if any version marker is missing or different. A proxy sign-in redirect or
 cookie requirement on shell assets can prevent offline availability. Keep
 network access restricted; do not make the API public to solve this.
 
+From shell v58, also preserve `X-Fuel-Generation` on authenticated
+`GET /api/data` responses. Do not log, cache or synthesize this header.
+It identifies the local database generation, not a credential or a version
+of individual records. A missing or mismatched header blocks enabling tab
+logging, saving an encrypted copy and sending offline entries. Check the
+proxy and backend version, then reload the original diary. Keep pending
+edits intact. Unlocking an existing encrypted copy offline needs no header.
+
 From shell v54, if a public shell file is evicted, the worker tries to
 cache it again on its next online request. It checks the release marker
 and requires a Content-Security-Policy header for HTML. An online load
@@ -463,6 +471,16 @@ Confirmed sync refreshes the opted-in food list without rewriting pending
 portions. If search is unavailable, manual entry still works.
 
 ### Offline logging
+
+Before sending a batch of tab edits, including on reconnect or manual
+retry, Fuel sends only `{"start":true}` as the request body and compares
+the current database generation with the loaded diary and queued entries.
+The encrypted editor checks before each send. This helps avoid disclosing
+queued values to a replacement diary. It cannot detect a raw database
+clone retaining its generation or prevent transmission if the database
+changes after the check. The server still checks every operation. This is
+not protection against an untrusted server or proxy. Stop all writers and
+resolve pending edits before replacing a database.
 
 Offline schedule changes are available in the encrypted editor, not the tab queue. In an open tab with offline logging enabled, confirming a scheduled meal queues its exact portions and time. The first confirmation received for that routine and date wins while present, even if a different device used an older version. Removing a schedule does not remove a pending meal. Check the diary after sync.
 

@@ -932,7 +932,11 @@ class FuelHandler(BaseHTTPRequestHandler):
         if path == "/api/data":
             try:
                 with DATA_LOCK:
-                    self._json(HTTPStatus.OK, read_data(self.config.db_path))
+                    data = read_data(self.config.db_path)
+                    generation, _ = db.sync_state(self.config.db_path)
+                    if not re.fullmatch("[0-9a-f]{32}", generation):
+                        raise ValueError("invalid diary generation")
+                    self._json(HTTPStatus.OK, data, {"X-Fuel-Generation": generation})
             except (OSError, ValueError, json.JSONDecodeError, sqlite3.Error):
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
             return

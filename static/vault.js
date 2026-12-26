@@ -163,7 +163,12 @@ function wireVault(){
       if(epoch!==authEpoch||!form.isConnected||outbox.length)return;
       const snapshot=vaultSnapshot(DATA,todayKey(),scope,includeFoods);
       const {res,body}=await syncPost({start:true},epoch);
-      if(!res.ok||!body.generation)throw Error();
+      if(!res.ok)throw Error();
+      if(!matchesLoadedDiary(body)){
+        status.textContent=copy('Cannot verify diary. Reload before saving a copy.',
+          'Tagebuch nicht bestätigt. Vor dem Speichern der Kopie neu laden.');
+        return;
+      }
       snapshot.generation=body.generation;
       snapshot.zone=DATA.settings.timezone;
       snapshot.pending=[];

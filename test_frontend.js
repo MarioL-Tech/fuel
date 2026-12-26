@@ -325,7 +325,7 @@ function offlineApp(language='en') {
   ctx.AbortSignal=AbortSignal;
   ctx.navigator.onLine=false;
   ctx.showToast=()=>{};
-  run("generation='fixture-generation'");
+  run("loadedGeneration=generation='fixture-generation'");
   return {...instance, store, pending:()=>JSON.parse(store.get('fuel.pending.v1')||'[]')};
 }
 
@@ -352,21 +352,60 @@ test('offline outbox records only selected edits and waits for review after relo
   assert.match(element('syncBar').innerHTML,/Alle senden/);
 });
 
+function generationReply(){
+  return {ok:true,json:async()=>({generation:'fixture-generation'})};
+}
+
+test('tab sync withholds values from a replacement diary, including after reload and retry',async()=>{
+  const {ctx,run,pending,element}=offlineApp();
+  await ctx.apiPost('/api/data',{day:'2026-01-01',set:{note:'private fixture'}});
+  const original=pending(),requests=[];
+  ctx.navigator.onLine=true;
+  ctx.fetch=async(_,options)=>{
+    requests.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({generation:'replacement'})};
+  };
+  await ctx.requestSync();
+  assert.equal(run('syncIssue'),'generation');
+  assert.match(element('syncBar').innerHTML,/Queue paused/);
+  await ctx.requestSync('retry');
+  run("resetSync();loadedGeneration='replacement';restoreOutbox()");
+  await ctx.requestSync('retry');
+  assert.equal(run('syncIssue'),'generation');
+  assert.deepEqual(requests,[{start:true},{start:true},{start:true}]);
+  assert.deepEqual(pending(),original);
+  run('resetSync()');
+  assert.equal(ctx.matchesLoadedDiary({generation:'replacement'}),false);
+});
+
+test('cannot enable a queue with a missing or stale diary header',async()=>{
+  const {ctx,run}=offlineApp();
+  ctx.fetch=async()=>generationReply();
+  for(const loaded of [null,'old','fixture-generation']){
+    run('generation=null;loadedGeneration='+JSON.stringify(loaded));
+    await ctx.toggleOffline({currentTarget:{}});
+    assert.equal(run('generation'),loaded==='fixture-generation'?loaded:null);
+  }
+});
+
 test('lost acknowledgement retries identical edits; new input persists while sending',async()=>{
   const {ctx,pending,run}=offlineApp();
   await ctx.adjustWater('2026-01-01',250);
   const sent=[];
-  let fail;
+  let fail,started;
+  const inFlight=new Promise(resolve=>{started=resolve});
   ctx.navigator.onLine=true;
   ctx.fetch=async (path,options)=>{
     assert.equal(path,'/api/diary/sync');
     assert.equal(options.headers['X-CSRF-Token'],'fixture');
     const op=JSON.parse(options.body);
+    if(op.start)return generationReply();
     sent.push(op);
-    if(sent.length===1)return new Promise((_,reject)=>{fail=reject});
+    if(sent.length===1)return new Promise((_,reject)=>{fail=reject;started()});
     return {ok:true,json:async()=>({id:op.id,data:{days:{'2026-01-01':{water:500}}}})};
   };
   const sending=ctx.requestSync();
+  await inFlight;
   await ctx.adjustWater('2026-01-01',250);
   assert.equal(pending().length,2);
   fail(Error('lost acknowledgement'));
@@ -382,10 +421,12 @@ test('use mine compares the reviewed value again; session changes stop retries',
   const {ctx,run,pending}=offlineApp();
   await ctx.setWeight(70);
   ctx.navigator.onLine=true;
-  ctx.fetch=async()=>({ok:false,status:409,json:async()=>({error:'changed',current:75})});
+  ctx.fetch=async(_,options)=>JSON.parse(options.body).start?generationReply():
+    {ok:false,status:409,json:async()=>({error:'changed',current:75})};
   await ctx.requestSync();
   assert.equal(run('syncIssue.current'),75);
   ctx.fetch=async (_,options)=>{
+    if(JSON.parse(options.body).start)return generationReply();
     assert.equal(JSON.parse(options.body).expected,75);
     run('authEpoch++;resetSync();DATA=null');
     return {ok:true,json:async()=>({id:pending()[0].id,data:{days:{}}})};
@@ -424,7 +465,11 @@ for(const error of ['schedule changed','changed']){
     assert.deepEqual(prior[0].value.plan,plan);
     let attempts=0;
     ctx.navigator.onLine=true;
-    ctx.fetch=async()=>{attempts++;return {ok:false,status:409,json:async()=>({error,current:entry})}};
+    ctx.fetch=async(_,options)=>{
+      if(JSON.parse(options.body).start)return generationReply();
+      attempts++;
+      return {ok:false,status:409,json:async()=>({error,current:entry})};
+    };
     await ctx.requestSync();
     assert.equal(run('syncIssue'),'doseConflict');
     const bar=element('syncBar').innerHTML;

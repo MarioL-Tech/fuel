@@ -190,6 +190,11 @@ inventory, not an installed browser or the behavior of your proxy.
   unexpected hosts, preserve the exact Host (including nondefault port) and
   browser Origin, and pass cookies and CSRF headers. Never synthesize Origin.
   Preserve the response policies and `X-Fuel-Shell` on all shell responses.
+  Preserve `X-Fuel-Generation` on signed-in diary reads. In v58 queue a
+  synthetic note offline, then stop the disposable backend and restore a
+  test snapshot. On reconnect verify the queue pauses after a start-only
+  request without sending the note. Before reloading, check that the stale
+  tab cannot enable logging or save a copy. Repeat with the header stripped.
   Do not rewrite or minify the dashboard:
   the script hashes must match its inline script bytes. Disable proxy caching
   and logging of request bodies, cookies, credentials and query strings.
