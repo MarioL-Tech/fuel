@@ -107,8 +107,44 @@ public final class DayTest {
         assert !partial.preview(false).contains("conflicting");
     }
 
+    private static void invalidSamples(ZoneId zone) throws IOException {
+        LocalDate date = LocalDate.parse("2026-03-29");
+        for (double bad : new double[]{0, -1, 1000.1, Double.NaN, Double.POSITIVE_INFINITY}) {
+            for (boolean invalidFirst : new boolean[]{true, false}) {
+                Day day = new Day(date, zone, Set.of(READ_WEIGHT, READ_STEPS, READ_SLEEP));
+                Instant newest = day.start.plusSeconds(60);
+                day.weigh(day.start, 70);
+                if (!invalidFirst) day.weigh(newest, 71);
+                day.weigh(newest, bad);
+                assert day.json() == null;
+                day.weigh(day.start.plusSeconds(1), 73);
+                if (invalidFirst) day.weigh(newest, 71);
+                day.countSteps(0L);
+                assert day.preview(false).contains("invalid latest reading");
+                assert day.preview(true).contains("ungültige letzte Messung");
+                assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"2026-03-29\",\"steps\":0}");
+                day.countSteps(-1L);
+                assert day.json() == null;
+                day.night(newest, Duration.ofMinutes(398));
+                day.countSteps(1000001L);
+                assert day.preview(false).contains("invalid step count");
+                assert day.preview(true).contains("ungültige Schrittzahl");
+                String expected = "{\"format\":\"fuel.day.1\",\"date\":\"2026-03-29\",\"minutes\":398}";
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                assert day.export(expected, () -> true, () -> bytes);
+                assert bytes.toString("UTF-8").equals(expected);
+                day.weigh(newest.plusSeconds(1), 1000);
+                day.weigh(day.end, bad);
+                day.countSteps(1000000L);
+                assert day.json().contains("\"weight\":1000.0,\"steps\":1000000");
+                assert !day.preview(false).contains("invalid");
+            }
+        }
+    }
+
     public static void main(String[] args) throws IOException {
         ZoneId zone = ZoneId.of("Europe/Vienna");
+        invalidSamples(zone);
         stageChecks(zone);
         previewChecks(zone);
         Set<String> fields = new HashSet<>(Arrays.asList(READ_WEIGHT, READ_STEPS, READ_SLEEP));

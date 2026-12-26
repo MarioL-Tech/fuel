@@ -119,6 +119,9 @@ Android 14+ profile, verify the reviewed transfer, cancellation and permission
 loss during the picker with synthetic records. For each nonempty selection
 compare preview, exported keys and import choices. Test zero steps alongside
 conflicting weights and unstaged sleep: only steps should transfer.
+Check a valid weight followed by a zero reading and an excessive step
+total alongside valid staged sleep. Only sleep should be exported; no
+older weight should appear in the preview or import.
 Record Android and Health
 Connect versions. Compare known overnight intervals across DST with the
 preview, excluding awake stages and gaps. Verify separate providers are not

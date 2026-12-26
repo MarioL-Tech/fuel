@@ -273,8 +273,9 @@ that can erase the encrypted offline copy.
 Transfer one completed day of weight, steps and staged sleep via a local file.
 Bridge rechecks selected permissions, date and device time zone before saving.
 Bridge skips sleep sessions with overlapping or out-of-session stages.
-Version 0.4 shows which selected measurements will be omitted, including
-conflicting latest weights. Missing steps are distinct from a recorded zero.
+Bridge 0.5 omits invalid or conflicting latest weights without substituting
+older readings. Invalid step totals no longer block other measurements.
+The preview distinguishes omitted steps from a recorded zero.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
 entries. Fuel rejects repeated file fields and requires whole decimal counts
 for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;

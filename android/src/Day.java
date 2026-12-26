@@ -18,6 +18,7 @@ final class Day {
     private Long steps;
     private Instant latest;
     private Double weight;
+    private boolean invalidWeight, invalidSteps;
     private long minutes;
 
     Day(LocalDate date, ZoneId zone, Set<String> selection) {
@@ -60,18 +61,24 @@ final class Day {
     }
 
     void weigh(Instant time, double kg) {
-        if (!selection.contains(READ_WEIGHT)) return;
-        if (!contains(time) || !(kg > 0 && kg <= 1000)) return;
+        if (!selection.contains(READ_WEIGHT) || !contains(time)) return;
+        // Choose the latest instant before checking the value. Otherwise a
+        // bad sample could make an earlier weight appear to be the latest.
+        boolean invalid = !(kg > 0 && kg <= 1000);
         if (latest == null || time.isAfter(latest)) {
             latest = time;
-            weight = kg;
-        } else if (latest.equals(time) && (weight == null || kg != weight)) {
-            weight = null; // Conflicting latest samples: don't choose by provider order.
+            invalidWeight = invalid;
+            weight = invalid ? null : kg;
+        } else if (latest.equals(time)) {
+            invalidWeight |= invalid;
+            if (invalidWeight || weight == null || kg != weight) weight = null;
         }
     }
 
     void countSteps(Long total) {
-        if (selection.contains(READ_STEPS)) steps = total;
+        if (!selection.contains(READ_STEPS)) return;
+        invalidSteps = total != null && (total < 0 || total > 1000000);
+        steps = invalidSteps ? null : total;
     }
 
     void night(Instant wake, Duration asleep) {
@@ -85,6 +92,9 @@ final class Day {
         if (selection.contains(READ_WEIGHT)) {
             text.append(de ? "\nGewicht: " : "\nWeight: ");
             if (weight != null) text.append(weight).append(" kg");
+            else if (invalidWeight) text.append(de
+                ? "ungültige letzte Messung – nicht gespeichert"
+                : "invalid latest reading – not exported");
             else if (latest != null) text.append(de
                 ? "widersprüchliche letzte Messungen – nicht gespeichert"
                 : "conflicting latest readings – not exported");
@@ -92,7 +102,10 @@ final class Day {
         }
         if (selection.contains(READ_STEPS)) {
             text.append(de ? "\nSchritte: " : "\nSteps: ");
-            if (steps == null) text.append(missing);
+            if (invalidSteps) text.append(de
+                ? "ungültige Schrittzahl – nicht gespeichert"
+                : "invalid step count – not exported");
+            else if (steps == null) text.append(missing);
             else text.append(steps);
         }
         if (selection.contains(READ_SLEEP)) {
@@ -105,7 +118,6 @@ final class Day {
     }
 
     String json() {
-        if (steps != null && (steps < 0 || steps > 1000000)) throw new IllegalArgumentException();
         if (steps == null && weight == null && minutes == 0) return null;
         return "{\"format\":\"fuel.day.1\",\"date\":\"" + date + "\""
             + (weight == null ? "" : ",\"weight\":" + weight)

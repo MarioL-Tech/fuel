@@ -13,7 +13,9 @@ day if the phone changes time zones or Health Connect permissions change
 between preview and export. Use the original Bridge file. Repeated fields,
 empty transfers and fractional or exponent notation for steps or sleep
 minutes are rejected before review. Export a fresh file rather than editing
-an ambiguous one.
+an ambiguous one. Bridge 0.5 explains invalid latest weights and out-of-range
+step totals in the preview and leaves them out of the transfer. Review the
+remaining measurements before saving. Check missing values in Health Connect.
 
 ## First run
 

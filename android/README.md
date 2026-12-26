@@ -25,8 +25,8 @@ health files or APKs. No signing or installation occurs in the script.
 1. On a private phone open Fuel Bridge. Choose a completed day (previous 28 days)
    and select only the desired fields. Read selection requests the corresponding
    permissions. If denied, uncheck that field and try again. Review the date,
-   device zone and each selected measurement. Bridge 0.4 distinguishes
-   conflicting latest weights, unavailable readings and no usable whole
+   device zone and each selected measurement. Bridge 0.5 distinguishes
+   invalid or conflicting latest weights, invalid step counts, unavailable readings and no usable whole
    minutes of staged sleep. These fields are omitted from the file. Zero
    steps is a recorded value. Without any usable values Save stays disabled.
    No sleep value does not mean a sleepless night.
@@ -51,8 +51,12 @@ or interrupted save can leave an empty or partial document. Remove it locally.
 
 ## Semantics
 
-- The device zone defines midnight boundaries. Latest weight in kg; conflicting
-  same-instant latest weights are omitted. Android aggregates steps; Fuel does not
+- The device zone defines midnight boundaries. Bridge chooses the latest
+  weight timestamp in the day first. If any reading at that instant is
+  invalid (not finite, ≤0 or >1000 kg) or the readings disagree, weight is
+  omitted. It never substitutes an older sample. Android aggregates steps;
+  a total outside 0–1,000,000 is omitted, not clamped. Other valid fields
+  remain available for review. Fuel does not
   add provider counts or infer exercise calories. Step deletion is in Analysis.
 - Sleep reads an extra 24 hours to find overnight sessions and uses session end
   as wake date. Only explicitly sleeping, light, deep and REM stages count; awake,
@@ -78,7 +82,8 @@ or interrupted save can leave an empty or partial document. Remove it locally.
 
 On a disposable Android profile with synthetic data verify permission rationale,
 all seven nonempty selections, partial results (including zero steps with
-conflicting latest weights), no export without a usable result,
+conflicting latest weights), an invalid latest weight after a valid one,
+out-of-range steps alongside usable sleep, no export without a usable result,
 partial denial, revocation, rotation, no-data days, provider overlap, unstaged and
 overnight sleep, DST, picker cancellation and local file removal. Compare the
 preview and imported records with known inputs. Check both languages, narrow
