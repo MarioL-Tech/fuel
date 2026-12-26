@@ -3,6 +3,8 @@ function visionTools(){
   return `<details class="vision"><summary>${copy('Optional server analysis','Optionale Serveranalyse')}</summary>
     <p>${copy('Requires a vision model on your Fuel server. Check the entire image for private details. Large previews may be resized locally. Crop small print first. Estimates may be wrong.',
       'Benötigt ein Bildmodell auf deinem Fuel-Server. Ganzes Bild auf private Inhalte prüfen. Große Vorschauen werden ggf. lokal verkleinert. Kleingedrucktes vorher zuschneiden. Schätzungen können falsch sein.')}</p>
+    <p>${copy('Closing this panel or leaving the tab cancels local preparation only. A sent image cannot be recalled.',
+      'Schließen oder Tabwechsel bricht nur die lokale Vorbereitung ab. Ein gesendetes Bild lässt sich nicht zurückholen.')}</p>
     <button class="small-btn" type="button" data-analyze="plate">${copy('Suggest foods & grams','Speisen und Gramm schätzen')}</button>
     <button class="small-btn" type="button" data-analyze="label">${copy('Read label per 100 g','Nährwerte pro 100 g lesen')}</button>
     <div role="status" class="vision-state"></div><div class="vision-result"></div></details>`;
@@ -210,6 +212,8 @@ async function visionJpeg(canvas,active){
 
 function wireVision(tools,canvas){
   const section=tools.querySelector('.vision'),status=section.querySelector('.vision-state');
+  const panel=tools.closest('.meal-photo');
+  const reviewing=()=>panel.open&&section.open&&!document.hidden;
   const buttons=section.querySelectorAll('[data-analyze]');
   let controller;
   function reset(){
@@ -220,7 +224,7 @@ function wireVision(tools,canvas){
     buttons.forEach(b=>b.disabled=false);
   }
   for(const button of buttons)button.onclick=async()=>{
-    if(controller||tools.hidden||tools.framing||tools.inert)return;
+    if(controller||!reviewing()||tools.hidden||tools.framing||tools.inert)return;
     if(!window.isSecureContext){
       status.textContent=copy('Use HTTPS or localhost.','HTTPS oder localhost verwenden.');
       return;
@@ -228,13 +232,38 @@ function wireVision(tools,canvas){
     const task=button.dataset.analyze,epoch=authEpoch,request=new AbortController();
     controller=request;
     const active=()=>controller===request&&epoch===authEpoch&&tools.isConnected&&!tools.hidden&&!tools.framing&&!tools.inert;
+    // Closing and reopening a review must not revive an earlier confirmation.
+    // Stop watching at dispatch: a sent image cannot be recalled.
+    let preparing=true;
+    function cancel(){
+      if(!preparing||controller!==request)return;
+      reset();
+      status.textContent=copy('Cancelled before sending. Review again to send.',
+        'Vor dem Senden abgebrochen. Zum Senden erneut prüfen.');
+    }
+    const observer=new MutationObserver(cancel);
+    for(const node of [panel,section])observer.observe(node,{attributeFilter:['open']});
+    document.addEventListener('visibilitychange',cancel);
+    window.addEventListener('pagehide',cancel);
+    function unwatch(){
+      if(!preparing)return;
+      preparing=false;
+      observer.disconnect();
+      document.removeEventListener('visibilitychange',cancel);
+      window.removeEventListener('pagehide',cancel);
+    }
+    request.signal.addEventListener('abort',unwatch,{once:true});
+    function ready(){
+      if(!reviewing()||observer.takeRecords().length)cancel();
+      return active();
+    }
     buttons.forEach(b=>b.disabled=true);
     const result=document.createElement('div');
     section.querySelector('.vision-result').replaceChildren(result);
     status.textContent=copy('Checking server…','Server wird geprüft…');
     try{
       const {model}=await apiGet('/api/vision');
-      if(!active())return;
+      if(!ready())return;
       if(!model){
         status.textContent=copy('No model configured. The image stayed on this device.','Kein Modell eingerichtet. Das Bild blieb auf diesem Gerät.');
         return;
@@ -242,14 +271,15 @@ function wireVision(tools,canvas){
       status.textContent='';
       if(!confirm(copy('Send this entire preview once to Fuel and its server-side model for ',
         'Diese ganze Vorschau einmal an Fuel und sein serverseitiges Modell senden für ')+button.textContent+'?\n'+model))return;
-      if(!active())return;
+      if(!ready())return;
       status.textContent=copy('Preparing image locally…','Bild wird lokal vorbereitet…');
-      const image=await visionJpeg(canvas,active);
-      if(!active())return;
+      const image=await visionJpeg(canvas,ready);
+      if(!ready())return;
       if(!image||image.length>900000){
         status.textContent=copy('Cannot prepare image. Crop it and try again.','Bild nicht verwendbar. Bitte zuschneiden und erneut versuchen.');
         return;
       }
+      unwatch();
       status.textContent=copy('Reading image…','Bild wird gelesen…');
       const response=await fetch('/api/vision',{method:'POST',redirect:'error',cache:'no-store',
         headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
@@ -265,6 +295,7 @@ function wireVision(tools,canvas){
     }catch{
       if(active())status.textContent=copy('Analysis unavailable. No automatic retry.','Analyse nicht verfügbar. Kein automatischer Neuversuch.');
     }finally{
+      unwatch();
       if(controller===request){
         controller=null;
         buttons.forEach(b=>b.disabled=false);

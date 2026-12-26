@@ -267,7 +267,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    preview whose JPEG exceeds 675,000 bytes. Check that the single sent
    JPEG fits, both opposite corners remain visible, and the original preview
    stays unchanged. Start cropping during local encoding and verify no image
-   is sent. For a known two-food plate, record the suggested
+   is sent. Hold local encoding for both plate and label tasks. Close and
+   reopen each panel, then test switching tabs. Release the encoder and
+   verify zero image requests until a fresh confirmation. Separately test
+   leaving the page after dispatch; never assume the upload was recalled.
+   For a known two-food plate, record the suggested
    names and gram errors before correction. Check a saved correction, change
    a search, adjust grams, remove and re-add one portion. Verify no premature
    diary entry and exactly two portions in one saved meal.
