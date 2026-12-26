@@ -164,6 +164,68 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_attack_profile_gate_independent_edits_and_snapshot(self):
+        path, date = "/api/diary/attack", "2026-03-28"
+        entry = {"start": "22:30", "end": None, "timezone": "Europe/Vienna", "pain": None,
+                 "aura": None, "triggers": "", "medication": ""}
+        create = {"date": date, "expected": None, "value": {"key": "a"*32, "entry": entry}}
+        self.assertEqual(self.request("POST", path, create, authenticated=False)[0], 401)
+        self.assertEqual(self.request("POST", path, create)[0], 403)
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        self.assertEqual(self.request("POST", path, create)[0], 200)
+        self.assertEqual(self.request("POST", path, create)[0], 409)
+        other = {**entry, "start": "10:00", "end": date+"T11:00", "pain": 0, "aura": False}
+        self.assertEqual(self.request("POST", path, {**create, "value": {"key": "b"*32, "entry": other}})[0], 200)
+        self.request("POST", "/api/data", {"day": date, "set": {"water": 250, "symptoms": {"pain": 4}}})
+        closed = {**entry, "end": "2026-03-29T04:30", "pain": 8, "aura": True, "medication": "Example"}
+        edit = {"date": date, "expected": entry, "value": {"key": "a"*32, "entry": closed}}
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        operation = {**edit, **start, "id": "c"*32, "field": "attack"}
+        for _ in range(2):
+            status, _, reply = self.request("POST", sync, operation)
+            self.assertEqual(status, 200)
+            day = reply["data"]["days"][date]
+            self.assertEqual(day["attacks"], {"a"*32: closed, "b"*32: other})
+            self.assertEqual(day["water"], 250)
+            self.assertEqual(day["symptoms"], {"pain": 4})
+        status, _, conflict = self.request("POST", sync, {**operation, "id": "d"*32})
+        self.assertEqual(status, 409)
+        self.assertEqual(conflict, {"error": "changed", "current": closed})
+        delete = {**edit, "value": {"key": "a"*32, "entry": None}}
+        self.assertEqual(self.request("POST", path, delete)[0], 409)
+        self.assertEqual(self.request("POST", "/api/profile", {**profile, "chronic_illness": False})[0], 200)
+        delete["expected"] = closed
+        self.assertEqual(self.request("POST", path, delete)[0], 403)
+        snapshot = backups.create(self.db_path, server.validate_snapshot)
+        self.assertEqual(backups.read(snapshot, server.validate_snapshot, snapshot=True)["days"][date], day)
+        self.request("POST", "/api/profile", profile)
+        result = self.request("POST", path, delete)[2]["data"]
+        self.assertEqual(result["days"][date]["attacks"], {"b"*32: other})
+        self.assertEqual(result["days"][date]["symptoms"], {"pain": 4})
+
+    def test_attack_validation_for_import_and_server_writes(self):
+        date = "2026-03-29"
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.request("POST", "/api/profile", profile)
+        before = db.read_data(self.db_path)
+        original = {"start": "01:45", "end": None, "timezone": "Europe/Vienna", "pain": 2,
+                    "aura": None, "triggers": "", "medication": ""}
+        for changes in [{"pain": True}, {"pain": 11}, {"pain": 3.5}, {"aura": 0}, {"start": "24:00"},
+                        {"start": "02:30"}, {"end": date+"T02:30"}, {"end": date+"T01:40"},
+                        {"end": "2026-02-31T12:00"}, {"timezone": "Missing/Place"}, {"triggers": "x"*1001},
+                        {"medication": []}, {"extra": "field"}]:
+            bad = {**original, **changes}
+            with self.subTest(fields=changes.keys()):
+                with self.assertRaises(ValueError):
+                    server.validate_import({"days": {date: {"attacks": {"1"*32: bad}}}})
+                payload = {"date": date, "expected": None, "value": {"key": "1"*32, "entry": bad}}
+                self.assertEqual(self.request("POST", "/api/diary/attack", payload)[0], 400)
+        self.assertEqual(db.read_data(self.db_path), before)
+
     def test_sync_receipts_merge_and_survive_other_writes(self):
         path, date = "/api/diary/sync", "2026-03-11"
         self.assertEqual(self.request("POST", path, {"start": True}, authenticated=False)[0], 401)

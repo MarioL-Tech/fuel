@@ -22,6 +22,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime
 from http import HTTPStatus
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -436,6 +437,34 @@ def validate_meal(value: Any) -> dict[str, Any]:
     return value
 
 
+def validate_attack(date, key, entry):
+    if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
+        raise ValueError("invalid attack key")
+    fields = {"start", "end", "timezone", "pain", "aura", "triggers", "medication"}
+    if not isinstance(entry, dict) or set(entry) != fields:
+        raise ValueError("invalid attack fields")
+    validate_settings({"timezone": entry["timezone"]})
+    zone = ZoneInfo(entry["timezone"])
+    if not isinstance(entry["start"], str):
+        raise ValueError("invalid attack start")
+    start = date + "T" + entry["start"]
+    end = entry["end"]
+    for stamp in [start] if end is None else [start, end]:
+        if not isinstance(stamp, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", stamp):
+            raise ValueError("invalid attack timestamp")
+        local = datetime.fromisoformat(stamp).replace(tzinfo=zone)
+        if datetime.fromtimestamp(local.timestamp(), zone) != local:
+            raise ValueError("nonexistent local time")
+    if end is not None and end <= start:
+        raise ValueError("attack end must follow start")
+    if entry["pain"] is not None and (type(entry["pain"]) is not int or not 0 <= entry["pain"] <= 10):
+        raise ValueError("invalid attack pain")
+    if entry["aura"] is not None and not isinstance(entry["aura"], bool):
+        raise ValueError("invalid aura")
+    if any(not isinstance(entry[k], str) or len(entry[k]) > 1000 for k in ("triggers", "medication")):
+        raise ValueError("invalid attack notes")
+
+
 def validate_import(value: Any) -> int:
     """Check nested records and compute the summary before touching the destination."""
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
@@ -462,6 +491,11 @@ def validate_import(value: Any) -> int:
         validate_date(date)
         if not isinstance(day, dict) or not isinstance(day.get("meals", []), list):
             raise ValueError("expected a day object with an optional meals array")
+        attacks = day.get("attacks", {})
+        if not isinstance(attacks, dict):
+            raise ValueError("attacks must be an object")
+        for key, entry in attacks.items():
+            validate_attack(date, key, entry)
         for key in ("weight", "water"):
             if day.get(key) not in (None, ""):
                 finite_number(day[key])
@@ -866,6 +900,16 @@ class FuelHandler(BaseHTTPRequestHandler):
             if path == "/api/my-foods":
                 self._save_food(payload)
                 return
+            if path == "/api/diary/attack":
+                if set(payload) != {"date", "value", "expected"}:
+                    raise ValueError("invalid attack change")
+                with DATA_LOCK:
+                    data = read_data(self.config.db_path)
+                    if not self._change_attack(data, validate_date(payload["date"]), payload["value"], payload["expected"]):
+                        return
+                    db.write_data(self.config.db_path, data)
+                self._json(HTTPStatus.OK, {"data": data})
+                return
             if path == "/api/diary/sync":
                 self._sync_diary(payload)
                 return
@@ -981,6 +1025,40 @@ class FuelHandler(BaseHTTPRequestHandler):
             db.write_data(self.config.db_path, data)
         self._json(HTTPStatus.OK, data)
 
+    def _change_attack(self, data, date, value, expected):
+        # Compare one attack, never replace an entire day's history.
+        if data["profile"].get("chronic_illness") is not True:
+            self._error(HTTPStatus.FORBIDDEN, "attack logging disabled")
+            return False
+        if not isinstance(value, dict) or set(value) != {"key", "entry"}:
+            raise ValueError("invalid attack change")
+        key, entry = value["key"], value["entry"]
+        if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
+            raise ValueError("invalid attack key")
+        if expected is not None:
+            validate_attack(date, key, expected)
+        if entry is not None:
+            validate_attack(date, key, entry)
+        day = data["days"].get(date, {})
+        attacks = day.get("attacks", {})
+        previous = attacks.get(key)
+        if previous != expected:
+            self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": previous})
+            return False
+        if entry is None:
+            if previous is None:
+                return True
+            attacks.pop(key)
+            if not attacks:
+                day.pop("attacks")
+        else:
+            attacks[key] = entry
+            day["attacks"] = attacks
+            day.setdefault("meals", [])
+            data["days"][date] = day
+        data["updated"] = date
+        return True
+
     def _sync_diary(self, payload):
         with DATA_LOCK:
             if payload == {"start": True}:
@@ -1003,6 +1081,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                 day = data["days"].get(date, {})
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
+                elif field == "attack":
+                    if not self._change_attack(data, date, value, payload["expected"]):
+                        return
                 elif field in ("water", "note", "weight", "symptoms"):
                     if field == "water":
                         # Glass buttons are relative, not replacements of a stale total.

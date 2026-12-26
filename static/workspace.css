@@ -168,6 +168,25 @@ html .app :is(.drink-card,.summary-card) {padding-bottom:10px}
 .journal .timeline-card details {border:0;padding:0;margin:0}
 html .app .timeline-card {padding-block:10px}
 .journal .note-area {margin-top:14px}
+.attacks .section-head {gap:10px;flex-wrap:wrap;margin-bottom:0}
+.attacks .small-btn,.attacks summary {min-height:44px}
+.attack-row {width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;
+  min-height:50px;border:0;border-top:1px solid var(--line-subtle);color:var(--text);background:none;text-align:left}
+.attack-row span:last-child,.attacks summary {color:var(--action);font-weight:650}
+.attack-row small,.attack-summary small {display:block;color:var(--muted);margin:5px 0;line-height:1.45}
+.attack-summary {grid-column:1/-1}
+.attack-summary summary {cursor:pointer;padding:12px 0}
+.attack-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.attack-metrics div {padding:12px 8px;border-radius:14px;background:var(--surface-2);font-size:13px;overflow-wrap:anywhere}
+.attack-metrics b {display:block;font-size:24px;color:var(--action)}
+#attackForm {display:grid;gap:12px;min-width:0}
+#attackForm .eyebrow {padding-right:44px;overflow-wrap:anywhere}
+#attackForm .field {min-width:0;margin:0}
+#attackForm :is(input,textarea,select) {min-width:0;width:100%;font-size:16px}
+#attackForm button {min-height:46px}
+#attackForm .logger-add {background:var(--solid);color:white}
+.attack-pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+#attackError:empty {display:none}
 .app .analysis-flow,.app .settings-stack,.settings-page>.settings-tools {gap:var(--gap)}
 .app .analysis-flow {margin-top:0;display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
 .analysis-flow .trend,.analysis-flow .weekly {grid-column:span 6}

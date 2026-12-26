@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Migraine diary
+
+### Added
+
+- Chronic-illness profiles can log and edit individual migraine attacks across midnight, including peak pain, aura, possible triggers and medication notes. Analysis counts recorded starts over 30 days. English and German controls, per-attack offline conflict checks and shell cache v18.
+
 ## [Unreleased] - Catalog refresh and camera entry
 
 ### Added

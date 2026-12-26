@@ -1,0 +1,128 @@
+// Attack IDs are scoped to the start date. Times are local to the recorded zone.
+function attackNow(zone,instant=new Date()){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',
+    day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(instant);
+  const get=key=>parts.find(p=>p.type===key).value;
+  return get('year')+'-'+get('month')+'-'+get('day')+'T'+get('hour')+':'+get('minute');
+}
+function validAttackTime(stamp,zone){
+  // Try the offsets either side of a daylight-saving transition. A skipped
+  // wall minute has no matching instant; a repeated minute may have two.
+  const wall=Date.parse(stamp+'Z');
+  if(!Number.isFinite(wall))return false;
+  return [-86400000,86400000].some(delta=>{
+    const sample=wall+delta;
+    const offset=Date.parse(attackNow(zone,new Date(sample))+'Z')-sample;
+    return attackNow(zone,new Date(wall-offset))===stamp;
+  });
+}
+function attackHistory(){
+  if(DATA?.profile?.chronic_illness!==true)return [];
+  return Object.entries(DATA.days).flatMap(([date,day])=>
+    Object.entries(day.attacks||{}).map(([key,entry])=>({date,key,entry}))
+  ).sort((a,b)=>b.date.localeCompare(a.date)||b.entry.start.localeCompare(a.entry.start));
+}
+function attackRow({date,key,entry}){
+  const end=entry.end?(entry.end.startsWith(date+'T')?entry.end.slice(11):entry.end.replace('T',' ')):copy('Ongoing','Laufend');
+  const facts=[entry.pain===null?null:copy('Pain ','Schmerz ')+entry.pain+'/10',
+    entry.aura===true?'Aura':entry.aura===false?copy('No aura','Keine Aura'):null,
+    entry.medication?copy('Medication noted','Medikation notiert'):null].filter(Boolean);
+  return `<button class="attack-row" type="button" data-attack="${esc(key)}" data-date="${esc(date)}">
+    <span><b>${esc(date)} · ${esc(entry.start)} – ${esc(end)}</b><small>${esc(facts.join(' · '))}</small></span>
+    <span>${copy('Edit','Ändern')}</span></button>`;
+}
+function attackPanel(date,summary=false){
+  if(DATA?.profile?.chronic_illness!==true)return '';
+  const history=attackHistory();
+  if(!summary){
+    const active=history.filter(a=>a.date<=date&&(!a.entry.end||a.entry.end>date+'T00:00'));
+    return `<section class="glass section attacks">
+      <div class="section-head"><h2>${copy('Migraine','Migräne')}</h2>
+      <button type="button" id="newAttack" class="small-btn" data-attack="" data-date="${esc(date)}">${copy('+ Attack','+ Attacke')}</button></div>
+      ${active.map(attackRow).join('')}</section>`;
+  }
+  const first=new Date(date+'T12:00Z');
+  first.setUTCDate(first.getUTCDate()-29);
+  const from=first.toISOString().slice(0,10);
+  const starts=history.filter(a=>a.date>=from&&a.date<=date);
+  const metrics=[[starts.length,copy('Attacks','Attacken')],[new Set(starts.map(a=>a.date)).size,copy('Days with starts','Tage mit Beginn')],
+    [starts.filter(a=>a.entry.aura===true).length,copy('With aura','Mit Aura')]];
+  return `<section class="glass section attacks attack-summary">
+    <div class="eyebrow">${esc(from)} – ${esc(date)}</div>
+    <h2>${copy('Migraine · 30 days','Migräne · 30 Tage')}</h2>
+    <div class="attack-metrics">${metrics.map(([value,label])=>`<div><b>${value}</b>${label}</div>`).join('')}</div>
+    <small>${copy('Counts logged starts only. Missing days are unknown.','Nur erfasste Anfänge. Tage ohne Eintrag sind unbekannt.')}</small>
+    ${starts.length?`<details><summary>${copy('View attacks','Attacken anzeigen')}</summary>${starts.map(attackRow).join('')}</details>`:''}
+  </section>`;
+}
+function editAttack(date,key){
+  if(DATA?.profile?.chronic_illness!==true)return;
+  const previous=key?DATA.days[date]?.attacks?.[key]:null;
+  if(key&&!previous)return;
+  const id=key||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  const timezone=previous?.timezone||DATA.settings.timezone;
+  const now=attackNow(timezone);
+  const host=document.getElementById('drawerContent');
+  const title=previous?copy('Edit attack','Attacke bearbeiten'):copy('Log attack','Attacke erfassen');
+  const unknown=copy('Not recorded','Nicht erfasst');
+  host.innerHTML=`<form id="attackForm">
+    <div class="eyebrow">${esc(date)} · ${esc(timezone)}</div>
+    <h2>${title}</h2>
+    <label class="field">${copy('Start time','Beginn')}<input type="time" name="start" required value="${esc(previous?.start??(now.startsWith(date)?now.slice(11):''))}"></label>
+    <label class="field">${copy('End · leave blank if ongoing','Ende · bei laufender Attacke leer lassen')}<input type="datetime-local" name="end" value="${esc(previous?.end||'')}"></label>
+    <button class="small-btn" id="attackNow" type="button">${copy('Set end to now','Jetzt als Ende setzen')}</button>
+    <div class="attack-pair">
+      <label class="field">${copy('Peak pain','Max. Schmerz')}<select name="pain">
+      <option value="">${unknown}</option>${Array.from({length:11},(_,n)=>`<option value="${n}" ${previous?.pain===n?'selected':''}>${n} / 10</option>`).join('')}</select></label>
+      <label class="field">Aura<select name="aura"><option value="">${unknown}</option>
+        <option value="yes" ${previous?.aura===true?'selected':''}>${copy('Yes','Ja')}</option>
+        <option value="no" ${previous?.aura===false?'selected':''}>${copy('No','Nein')}</option></select></label>
+    </div>
+    <label class="field">${copy('Possible triggers','Mögliche Auslöser')}<textarea name="triggers" rows="2" maxlength="1000">${esc(previous?.triggers)}</textarea></label>
+    <label class="field">${copy('Medication and time','Medikamente und Uhrzeit')}<textarea name="medication" rows="2" maxlength="1000">${esc(previous?.medication)}</textarea></label>
+    <div role="alert" id="attackError"></div>
+    <button type="submit" class="logger-add">${copy('Save attack','Attacke speichern')}</button>
+    ${previous?`<button type="button" class="small-btn" id="deleteAttack">${copy('Delete attack','Attacke löschen')}</button>`:''}
+  </form>`;
+  const form=host.querySelector('form'),fields=form.elements,error=host.querySelector('#attackError');
+  host.querySelector('#attackNow').onclick=()=>{fields.end.value=attackNow(timezone)};
+  let busy=false;
+  async function save(entry){
+    if(busy)return;
+    const epoch=authEpoch;
+    busy=true;
+    for(const control of fields)control.disabled=true;
+    try{
+      const answer=await apiPost('/api/diary/attack',{date,expected:previous,value:{key:id,entry}});
+      if(epoch!==authEpoch||!form.isConnected)return;
+      closeDrawer();
+      showToast(answer.queued?queuedMessage():entry?copy('Attack saved','Attacke gespeichert'):copy('Attack deleted','Attacke gelöscht'));
+    }catch(err){
+      error.textContent=err.status===409?copy('Entry changed. Reload before editing.','Eintrag geändert. Vor dem Bearbeiten neu laden.'):
+        copy('Save not confirmed. Check the times and connection.','Speichern nicht bestätigt. Zeiten und Verbindung prüfen.');
+    }finally{
+      busy=false;
+      for(const control of fields)control.disabled=false;
+    }
+  }
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const start=fields.start.value,end=fields.end.value||null;
+    if(end&&end<=date+'T'+start){
+      error.textContent=copy('End must be after start.','Das Ende muss nach dem Beginn liegen.');
+      return;
+    }
+    if(!validAttackTime(date+'T'+start,timezone)||(end&&!validAttackTime(end,timezone))){
+      error.textContent=copy('Check the local time. That minute does not exist in this time zone.','Ortszeit prüfen. Diese Minute gibt es in dieser Zeitzone nicht.');
+      return;
+    }
+    save({start,end,timezone,pain:fields.pain.value===''?null:Number(fields.pain.value),
+      aura:fields.aura.value===''?null:fields.aura.value==='yes',
+      triggers:fields.triggers.value.trim(),medication:fields.medication.value.trim()});
+  };
+  if(previous)host.querySelector('#deleteAttack').onclick=()=>{
+    if(confirm(copy('Delete this attack? This cannot be undone.','Attacke unwiderruflich löschen?')))save(null);
+  };
+  document.getElementById('drawerBackdrop').setAttribute('aria-label',title);
+  presentDrawer();
+}
