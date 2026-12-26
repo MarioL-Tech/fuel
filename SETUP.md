@@ -20,6 +20,16 @@ Selecting another file cancels the previous review, not an already submitted
 import. If a local file cannot be read, select it again. If an import is
 unconfirmed, reload and check the date before retrying.
 
+## Camera scan deadline
+
+From shell v65 the scanner counts 30 seconds from **Scan with camera**,
+including the permission prompt and video startup. It checks both device
+and browser elapsed time before sampling and before accepting a barcode.
+If the deadline passes or a clock moves backwards, start another scan.
+Fuel cannot dismiss a browser permission dialog or release a camera while
+scripts are suspended. It stops late streams when control returns. Use
+the browser or device camera controls to revoke permission independently.
+
 ## First run
 
 ```bash

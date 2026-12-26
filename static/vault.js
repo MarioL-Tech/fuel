@@ -195,19 +195,6 @@ function offerVault(screen){
   button.onclick=()=>unlockDiary(screen);
   screen.querySelector('.auth-panel').append(button);
 }
-// Browser timers and performance.now() can pause during device sleep.
-// Check both clocks on use, not just when a timeout callback runs.
-function vaultLifetime(){
-  const start=Date.now(),tick=performance.now();
-  let valid=true,lastWall=0,lastTick=0;
-  return ()=>{
-    const wall=Date.now()-start,elapsed=performance.now()-tick;
-    valid=valid&&wall>=lastWall&&wall<300000&&elapsed>=lastTick&&elapsed<300000;
-    lastWall=wall;
-    lastTick=elapsed;
-    return valid;
-  };
-}
 let vaultTimeout,checkVault;
 function lockDiary(){
   clearTimeout(vaultTimeout);
@@ -237,7 +224,7 @@ function unlockDiary(screen,online=false){
     input.disabled=true;
     form.querySelector('button').disabled=true;
     try{
-      const live=vaultLifetime();
+      const live=browserLifetime(300000);
       const data=await readDiary(record,password);
       if(!reader.isConnected)return;
       if(document.hidden||!live()||record!==savedDiary())return lockDiary();

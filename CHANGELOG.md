@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Enforce the camera scan deadline
+
+- Count permission and playback delays against the 30-second scan limit. Stop late streams and ignore expired barcode results. Shell v65.
+
 ## [Unreleased] - Keep the current Health Connect review
 
 - Ignore delayed errors from earlier file selections, distinguish unreadable files from invalid transfers, and block repeated clicks during import. Shell v64.

@@ -256,6 +256,9 @@ version, build revision and outcomes, not identifiers or personal screenshots.
 3. Deny camera and confirm manual entry still works. Grant camera only for the
    test, scan known EAN-8 and EAN-13 labels, check digits before Lookup and
    confirm camera stops on success, cancel, leaving the view and timeout.
+   Leave permission unanswered for over 30 seconds, then grant it. Verify
+   no frames are processed or digits entered, the camera indicator clears,
+   and a fresh scan works. Check sleep/resume during scanning separately.
    Try a curved label and dim light. Select a nonpersonal meal photo and log
    two reviewed portions as one meal. Rotate a sideways sample label. Test
    both drag and edge controls, cancellation, cropping and restoration. Verify

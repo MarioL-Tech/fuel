@@ -152,6 +152,19 @@ const root=document.getElementById('root');
 let DATA=null,current=null,OPEN_MEAL=null,symptomTimer=null,foodTimer=null,FOOD_RESULTS=[],SELECTED_FOOD=null,FOOD_OVERRIDE=false;
 const noteDrafts=new Map();
 let searchVersion=0,writeQueue=Promise.resolve();
+// Browser timers and performance.now() can pause during device sleep.
+// Check both clocks on use, not just when a timeout callback runs.
+function browserLifetime(ms){
+  const start=Date.now(),tick=performance.now();
+  let valid=true,lastWall=0,lastTick=0;
+  return ()=>{
+    const wall=Date.now()-start,elapsed=performance.now()-tick;
+    valid=valid&&wall>=lastWall&&wall<ms&&elapsed>=lastTick&&elapsed<ms;
+    lastWall=wall;
+    lastTick=elapsed;
+    return valid;
+  };
+}
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const n=v=>Number.isFinite(+v)?+v:0;
 const sum=(a,k)=>a.reduce((t,x)=>t+n(x[k]),0);
@@ -1202,6 +1215,8 @@ async function toggleScanner(){
     return;
   }
   const video=document.getElementById('barcodeVideo'),button=document.getElementById('scanBarcode');
+  if(document.hidden||!video?.isConnected)return;
+  const limit=30000,live=browserLifetime(limit);
   const session={video,button};
   scanner=session;
   searchVersion++;
@@ -1213,32 +1228,38 @@ async function toggleScanner(){
     stopScanner();
     setFoodStatus(copy('Camera stopped. Try again or enter the code.','Kamera gestoppt. Erneut versuchen oder Code eingeben.'),true);
   }
-  session.limit=setTimeout(fail,30000);
+  function active(){
+    if(scanner!==session)return false;
+    if(document.hidden||!video.isConnected){stopScanner();return false}
+    if(!live()){fail();return false}
+    return true;
+  }
+  session.limit=setTimeout(fail,limit);
   try{
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
     if(scanner!==session){stream.getTracks().forEach(track=>track.stop());return}
     session.stream=stream;
-    if(!video.isConnected||document.hidden){stopScanner();return}
+    if(!active())return;
     stream.getVideoTracks().forEach(track=>track.addEventListener('ended',fail,{once:true}));
     video.srcObject=stream;
     video.hidden=false;
     await video.play();
-    if(scanner!==session)return;
+    if(!active())return;
     setFoodStatus(copy('Keep the bars vertical and centered.','Striche senkrecht in die Mitte halten.'));
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
     canvas.height=1;
     canvas.width=Math.min(1920,video.videoWidth);
     let previous;
     function frame(){
-      if(scanner!==session)return;
-      if(document.hidden||!video.isConnected){stopScanner();return}
       try{
         let code;
         for(const y of [.5,.4,.6]){
+          if(!active())return;
           ctx.drawImage(video,0,Math.floor(video.videoHeight*y),video.videoWidth,1,0,0,canvas.width,1);
           code=readEAN(ctx.getImageData(0,0,canvas.width,1).data);
           if(code)break;
         }
+        if(!active())return;
         if(code&&code===previous){
           stopScanner();
           document.getElementById('barcodeInput').value=code;
