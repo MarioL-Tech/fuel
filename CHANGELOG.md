@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Daily symptoms after offline restart
+
+- Separately opt in to encrypted daily pain and symptom editing. Distinguish unanswered flags from No and zero pain. Recheck the chronic profile and prior record on sync. Shell v37.
+
 ## [Unreleased] - Local MCP read access
 
 - Add an experimental, disabled-by-default Unix socket and stdio launcher with separate revocable client grants for six read tools. Browser preferences do not control the listener. Shell v36.

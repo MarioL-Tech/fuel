@@ -6,10 +6,17 @@ function vaultOperation(data,entry){
 function vaultLabels(){
   const tr=vaultText;
   return {weight:tr('Weight','Gewicht'),note:tr('Daily note','Tagesnotiz'),
+    dailySymptoms:tr('Daily pain and symptoms','Tägliche Schmerzen und Symptome'),
     routine:tr('Recurring meals and portions','Regelmäßige Mahlzeiten und Portionen'),
     attack:tr('Migraine attacks · triggers and medication notes','Migräneattacken · Auslöser und Medikamentennotizen'),
     dose:tr('Medication · schedules, records and notes','Medikamente · Zeitpläne, Einträge und Notizen'),
     sleep:tr('Sleep · wake date','Schlaf · Aufwachdatum'),wellbeing:tr('Energy & PEM','Energie & PEM')};
+}
+function vaultSymptomFlags(){
+  const tr=vaultText;
+  return {fatigue:tr('Fatigue','Erschöpfung'),tiredness:tr('Tiredness','Müdigkeit'),
+    nausea:tr('Nausea','Übelkeit'),light_sensitivity:tr('Light sensitivity','Lichtempfindlichkeit'),
+    dizziness:tr('Dizziness','Schwindel')};
 }
 function vaultRatings(){
   return {energy:vaultText('Energy','Energie'),fatigue:vaultText('Fatigue','Erschöpfung'),exertion:vaultText('Exertion','Anstrengung')};
@@ -20,6 +27,11 @@ function vaultPem(){
 function vaultEntrySummary(entry){
   if(entry.field==='water')return '+'+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
+  if(field==='dailySymptoms'){
+    const answers=vaultPem();
+    return [vaultText('Pain','Schmerz')+': '+(value.pain??'—'),...Object.entries(vaultSymptomFlags()).map(
+      ([key,title])=>title+': '+(value[key]==null?'—':value[key]?answers.yes:answers.no))].join(' · ');
+  }
   if(field==='attack')return vaultAttackSummary(value.entry||value);
   if(field==='dose'){
     const text=vaultDoseSummary(value.entry||value),plan=value.plan;
@@ -81,6 +93,19 @@ function newVaultEntry(fields,data,selected){
   if(data?.scope?.includes(field)){
     const expected=vaultBase(data,date,field);
     let value;
+    if(field==='dailySymptoms'){
+      value={};
+      if(fields.dailyPain.value!==''){
+        const pain=fields.dailyPain.valueAsNumber;
+        if(!Number.isFinite(pain)||pain<0||pain>10)throw Error();
+        value.pain=pain;
+      }
+      for(const key of Object.keys(vaultSymptomFlags())){
+        const answer=fields['flag_'+key].value;
+        if(answer==='yes'||answer==='no')value[key]=answer==='yes';
+      }
+      if(!Object.keys(value).length)throw Error();
+    }
     if(field==='weight'){
       value=fields.weight.valueAsNumber;
       if(!(value>=0.01&&value<=1000))throw Error();
@@ -119,6 +144,13 @@ function vaultFields(zone,scope=[],search=false){
   const number=(key,label,max,min=0,required=true)=>`<label>${label}<input type="number" name="${key}" ${required?'required':''} min="${min}" max="${max}"></label>`;
   const options=values=>Object.entries(values).map(([v,label])=>`<option value="${v}">${label}</option>`).join('');
   const daily={
+    dailySymptoms:`<label>${tr('Pain','Schmerz')} (0–10)<input name="dailyPain" type="number" step="any" min="0" max="10"></label>
+      ${Object.entries(vaultSymptomFlags()).map(([key,title])=>`<label>${title}<select name="flag_${key}">
+        <option value="">${tr('Not recorded','Nicht erfasst')}</option>
+        <option value="yes">${vaultPem().yes}</option><option value="no">${vaultPem().no}</option>
+      </select></label>`).join('')}
+      <small>${tr('Replaces this entire check-in. Blank fields clear previous answers.',
+        'Ersetzt alle Tagesangaben zu Symptomen. Leere Felder löschen frühere Antworten.')}</small>`,
     attack:`<label>${tr('Attack by start date','Attacke nach Startdatum')}<select name="attackChoice" required></select></label>
       <div id="privateAttack"></div>`,
     routine:`<label>${tr('Saved schedule','Gespeicherter Zeitplan')}<select name="routine" required></select></label>
@@ -223,7 +255,7 @@ function mountVaultEditor(host,data,password,record,online){
       <p role="status">${esc(message)}</p>
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
-        const disabled=online&&['sleep','wellbeing','dose','attack'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
+        const disabled=online&&['sleep','wellbeing','dose','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
         const editable=!entry.sent&&!entry.value?.routineId&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
@@ -330,7 +362,12 @@ function mountVaultEditor(host,data,password,record,online){
     let editing=-1;
     const base=host.querySelector('#privateBase');
     function populate(field,value){
-      if(field==='sleep'){
+      if(field==='dailySymptoms'){
+        fields.dailyPain.value=value?.pain??'';
+        for(const key of Object.keys(vaultSymptomFlags())){
+          fields['flag_'+key].value=value?.[key]==null?'':value[key]?'yes':'no';
+        }
+      }else if(field==='sleep'){
         fields.hours.value=Math.floor(value.minutes/60);
         fields.minutes.value=value.minutes%60;
         fields.quality.value=value.quality??'';
@@ -360,6 +397,7 @@ function mountVaultEditor(host,data,password,record,online){
       if(base.hidden)return;
       const original=rows[editing];
       const value=original?.date===date&&original.field===field?original.expected:vaultBase(data,date,field);
+      if(field==='dailySymptoms')populate(field,value);
       base.querySelector('p').textContent=value==null?tr('Only if not already logged.','Nur falls noch nicht erfasst.'):
         tr('Would replace: ','Ersetzt: ')+vaultEntrySummary({field,value});
       const load=base.querySelector('button');
@@ -415,6 +453,10 @@ function mountVaultEditor(host,data,password,record,online){
         else entry=newVaultEntry(fields,data,selected);
       }
       catch{
+        if(fields.kind.value==='dailySymptoms'){
+          status.textContent=tr('Record pain or at least one symptom answer.','Schmerz oder mindestens eine Antwort erfassen.');
+          return;
+        }
         if(attack){
           status.textContent=tr('Check local times. End must follow start.','Ortszeiten prüfen. Ende muss nach Beginn liegen.');
           return;
