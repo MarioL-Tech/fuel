@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Offline medication schedule drafts
+
+- Draft new, changed or removed medication plans with the existing encrypted medication opt-in. Review after login; check the current plan and timezone without changing dose records. Shell v47 reads older copies; newly saved pending schedules require v47 or newer.
+
 ## [Unreleased] - Offline recurring meal creation
 
 - Turn an encrypted meal draft into a weekly schedule without logging intake. Review and synchronize schedules and confirmed meals independently. Pending schedules require shell v46 or newer.

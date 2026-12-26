@@ -1,5 +1,82 @@
 // Private records use the same date/key and expected-value protocol as the diary.
 // Never use a saved schedule as evidence of intake or as a live instruction.
+function vaultPlanBusy(data,key){
+  return (data.pending||[]).some(row=>row.value?.key===key&&
+    (row.field==='medicationPlan'||(row.field==='dose'&&row.value.plan)));
+}
+function vaultPlanText(plan){
+  const week=vaultText(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
+  return [plan.name,plan.dose,plan.time,plan.weekdays.map(d=>week[d-1]).join(' '),
+    plan.start+' – '+(plan.end||'…')].join(' · ');
+}
+function vaultPlanSummary(row){
+  const tr=vaultText,{plan,timezone}=row.value;
+  const action=!plan?tr('Delete medication schedule','Medikamentenplan löschen'):
+    row.expected?tr('Change medication schedule','Medikamentenplan ändern'):tr('New medication schedule','Neuer Medikamentenplan');
+  return [action+' · '+timezone,row.expected&&tr('Before: ','Bisher: ')+vaultPlanText(row.expected),
+    plan&&tr('New: ','Neu: ')+vaultPlanText(plan),tr('Dose records stay unchanged.','Einnahmen bleiben unverändert.')].filter(Boolean).join('\n');
+}
+function vaultPlanEntry(data,key,plan){
+  const expected=key?data.plans?.[key]:null;
+  if(!data.scope?.includes('dose')||!data.zone||(key&&(!expected||vaultPlanBusy(data,key)))||(!plan&&!expected))throw Error();
+  if(plan&&(!plan.name.trim()||!plan.dose.trim()||!plan.weekdays.length||!plan.start||
+      (plan.end&&plan.end<plan.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)))throw Error();
+  const id=crypto.randomUUID().replaceAll('-','');
+  return {id,field:'medicationPlan',date:(plan||expected).start,expected,
+    value:{key:key||id,plan,timezone:data.zone}};
+}
+function sameVaultPlan(data,row){
+  const current=data.medicationPlans?.[row.value.key]??null,plan=row.value.plan;
+  return data.settings.timezone===row.value.timezone&&(plan===null?current===null:
+    !!current&&['name','dose','time','start','end'].every(k=>plan[k]===current[k])&&
+    plan.weekdays.join()===current.weekdays.join());
+}
+function vaultPlanForm(data){
+  const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
+  return `<details class="private-plan" id="privateMedPlan"><summary>${tr('Medication schedules','Medikamentenpläne')}</summary>
+    <p>${tr('Offline draft only. Not a dosing instruction. Check the current plan before sending.',
+      'Nur Offline-Entwurf. Keine Dosierungsanweisung. Vor dem Senden aktuellen Plan prüfen.')} · ${esc(data.zone)}</p>
+    <form autocomplete="off">
+      <label>${tr('Schedule','Zeitplan')}<select name="planKey"><option value="">${tr('New','Neu')}</option>
+        ${Object.entries(data.plans||{}).map(([key,plan])=>`<option value="${esc(key)}" ${vaultPlanBusy(data,key)?'disabled':''}>${esc(vaultPlanText(plan))}</option>`).join('')}
+      </select></label>
+      <label>${tr('Medication','Medikament')}<input name="medicine" maxlength="120" spellcheck="false" required></label>
+      <label>${tr('Dose including unit','Dosis mit Einheit')}<input name="dose" maxlength="120" required></label>
+      <label>${tr('Time','Uhrzeit')}<input type="time" name="clock" required></label>
+      <label>${tr('From','Ab')}<input type="date" name="start" required></label>
+      <label>${tr('Through (optional)','Bis (optional)')}<input type="date" name="end"></label>
+      <fieldset><legend>${tr('Weekdays','Wochentage')}</legend>
+        ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
+      </fieldset>
+      <button class="small-btn" type="submit">${tr('Save draft','Entwurf speichern')}</button>
+      <button class="small-btn" type="button" data-remove-plan hidden>${tr('Draft removal','Löschung vormerken')}</button>
+      <p role="alert"></p>
+    </form></details>`;
+}
+function wireVaultPlan(form,data,save){
+  const f=form.elements,tr=vaultText,remove=form.querySelector('[data-remove-plan]'),error=form.querySelector('[role=alert]');
+  f.planKey.onchange=()=>{
+    const plan=data.plans?.[f.planKey.value];
+    remove.hidden=!plan;
+    error.textContent='';
+    f.medicine.value=plan?.name||'';
+    for(const k of ['dose','start','end'])f[k].value=plan?.[k]||'';
+    f.clock.value=plan?.time||'';
+    for(const box of f.weekday)box.checked=!!plan?.weekdays.includes(Number(box.value));
+  };
+  function draft(plan){
+    let row;
+    try{row=vaultPlanEntry(data,f.planKey.value,plan)}
+    catch{error.textContent=tr('Check name, dose, dates and weekdays.','Name, Dosis, Datum und Wochentage prüfen.');return}
+    if(confirm(vaultPlanSummary(row)+'\n'+tr('Save locally? Unsaved fields reset.','Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row);
+  }
+  form.onsubmit=event=>{
+    event.preventDefault();
+    draft({name:f.medicine.value.trim(),dose:f.dose.value.trim(),time:f.clock.value,start:f.start.value,end:f.end.value||null,
+      weekdays:Array.from(f.weekday).filter(box=>box.checked).map(box=>Number(box.value))});
+  };
+  remove.onclick=()=>draft(null);
+}
 function vaultDoseSummary(entry){
   return doseText(entry,vaultText)+(entry.note?'\n'+entry.note:'');
 }
@@ -8,7 +85,7 @@ function vaultDoseChoices(data,date){
   const doses=vaultBase(data,date,'doses')||{};
   const choices=Object.entries(doses).map(([key,entry])=>({key,entry,expected:entry}));
   for(const [key,plan] of Object.entries(data.plans||{})){
-    if(!doses[key]&&planApplies(plan,date)){
+    if(!doses[key]&&planApplies(plan,date)&&!(data.pending||[]).some(row=>row.field==='medicationPlan'&&row.value.key===key)){
       choices.push({key,plan,expected:null,entry:{name:plan.name,dose:plan.dose,scheduled:plan.time,timezone:data.zone}});
     }
   }

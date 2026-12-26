@@ -1214,6 +1214,14 @@ class FuelHandler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, {"myFoods": foods})
 
     def _save_schedule(self, payload, *, medication):
+        with DATA_LOCK:
+            data = read_data(self.config.db_path)
+            if not self._change_schedule(data, payload, medication=medication):
+                return
+            db.write_data(self.config.db_path, data)
+        self._json(HTTPStatus.OK, data)
+
+    def _change_schedule(self, data, payload, *, medication):
         if set(payload) != {"id", "value", "expected"}:
             raise ValueError("invalid schedule change")
         key, value, expected = payload["id"], payload["value"], payload["expected"]
@@ -1223,21 +1231,18 @@ class FuelHandler(BaseHTTPRequestHandler):
         for item in (expected, value):
             if item is not None:
                 validate(key, item)
-        with DATA_LOCK:
-            data = read_data(self.config.db_path)
-            if medication and data["profile"].get("chronic_illness") is not True:
-                self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
-                return
-            routines = data.setdefault("medicationPlans" if medication else "routines", {})
-            if routines.get(key) != expected:
-                self._error(HTTPStatus.CONFLICT, "schedule changed")
-                return
-            if value is None:
-                del routines[key]
-            else:
-                routines[key] = value
-            db.write_data(self.config.db_path, data)
-        self._json(HTTPStatus.OK, data)
+        if medication and data["profile"].get("chronic_illness") is not True:
+            self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
+            return False
+        routines = data.setdefault("medicationPlans" if medication else "routines", {})
+        if routines.get(key) != expected:
+            self._error(HTTPStatus.CONFLICT, "schedule changed")
+            return False
+        if value is None:
+            del routines[key]
+        else:
+            routines[key] = value
+        return True
 
     def _connect_day(self, payload):
         """One reviewed day. Never replace a measurement, even on a delayed retry."""
@@ -1372,6 +1377,15 @@ class FuelHandler(BaseHTTPRequestHandler):
                 day = data["days"].get(date, {})
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
+                elif field == "medicationPlan":
+                    if not isinstance(value, dict) or set(value) != {"key", "plan", "timezone"}:
+                        raise ValueError("invalid medication schedule change")
+                    if value["timezone"] != data["settings"]["timezone"]:
+                        self._error(HTTPStatus.CONFLICT, "schedule changed")
+                        return
+                    change = {"id": value["key"], "value": value["plan"], "expected": payload["expected"]}
+                    if not self._change_schedule(data, change, medication=True):
+                        return
                 elif field == "routinePlan":
                     # The operation ID is also the new schedule ID. Never edit
                     # an existing plan or infer intake from the draft date.

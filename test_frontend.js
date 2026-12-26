@@ -861,7 +861,8 @@ test('offline schedule creation is opt-in and separates the plan from its intake
   assert.match(ctx.vaultEntrySummary(plan),/Nur Wochenplan · So\n08:00 · Sunday\nOats/);
   const pass='offline routine test';
   const sealed=await ctx.sealVaultDrafts(data,pass);
-  assert.match(sealed,/^pending:v3\./);
+  assert.match(sealed,/^pending:v4\./);
+  assert.equal((await ctx.readDiary(sealed.replace('pending:v4.','pending:v3.'),pass)).pending[0].field,'routinePlan');
   const copy=await ctx.readDiary(sealed,pass);
   assert.equal(copy.pending.length,1);
   assert.equal(copy.pending[0].field,'routinePlan');
@@ -943,6 +944,43 @@ test('encrypted pending records preserve operation identity and exclude local re
   assert.equal(water.value,250);
   assert.equal(water.field,'water');
   assert.notEqual(water.id,op.id);
+});
+
+test('offline medication schedule changes are separate from dose history and keep the original comparison',async()=>{
+  const {ctx}=app('de');
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const key='a'.repeat(32),date='2026-03-29',zone='Europe/Vienna';
+  const old={name:'Example <x>',dose:'1 unit',weekdays:[7],time:'09:15',start:date,end:null};
+  const plan={...old,dose:'2 units',end:'2026-04-15'};
+  const data={scope:[],plans:{[key]:old},days:[],pending:[],zone};
+  assert.throws(()=>ctx.vaultPlanEntry(data,key,plan));
+  data.scope=['dose'];
+  assert.match(ctx.vaultPlanForm(data),/Example &lt;x&gt;/);
+  assert.throws(()=>ctx.vaultPlanEntry(data,'',null));
+  assert.throws(()=>ctx.vaultPlanEntry(data,key,{...plan,weekdays:[]}));
+  assert.throws(()=>ctx.vaultPlanEntry(data,key,{...plan,end:'2025-01-01'}));
+  assert.equal(ctx.vaultDoseChoices(data,date).length,1);
+  const create=ctx.vaultPlanEntry(data,'',plan),edit=ctx.vaultPlanEntry(data,key,plan),remove=ctx.vaultPlanEntry(data,key,null);
+  assert.equal(create.value.key,create.id);
+  assert.equal(create.expected,null);
+  assert.match(ctx.vaultEntrySummary(edit),/Bisher: .*1 unit.*\nNeu: .*2 units/);
+  assert.match(ctx.vaultEntrySummary(remove),/Medikamentenplan löschen/);
+  data.pending=[edit];
+  assert.throws(()=>ctx.vaultPlanEntry(data,key,null));
+  assert.equal(ctx.vaultDoseChoices(data,date).length,0);
+  const record=await ctx.sealVaultDrafts(data,'offline schedule fixture');
+  assert.match(record,/^pending:v4\./);
+  assert.ok(!record.includes('Example'));
+  const copy=await ctx.readDiary(record,'offline schedule fixture');
+  copy.plans[key]=plan;
+  assert.equal(ctx.vaultOperation(copy,copy.pending[0]).expected.dose,'1 unit');
+  const server={settings:{timezone:zone},medicationPlans:{[key]:plan}};
+  assert.ok(ctx.sameVaultPlan(server,edit));
+  assert.ok(!ctx.sameVaultPlan(server,remove));
+  delete server.medicationPlans[key];
+  assert.ok(ctx.sameVaultPlan(server,remove));
+  data.pending=[{field:'dose',value:{key,plan:old}}];
+  assert.throws(()=>ctx.vaultPlanEntry(data,key,plan));
 });
 
 test('encrypted medication is opt-in, gated and never turns a plan into a dose',()=>{

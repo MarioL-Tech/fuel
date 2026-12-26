@@ -291,6 +291,40 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         delete = {**change, "expected": updated, "value": {"key": key, "entry": None}}
         self.assertEqual(self.request("POST", doses, delete)[2]["data"]["days"][date]["doses"], {"b"*32: skipped})
 
+    def test_medication_schedule_sync_and_retries_preserve_history(self):
+        sync = '/api/diary/sync'
+        start = self.request('POST', sync, {'start': True})[2]
+        date, key = '2026-03-29', 'd'*32
+        plan = dict(name='Example', dose='1 unit', time='09:00', weekdays=[7], start=date, end=None)
+        value = dict(key=key, plan=plan, timezone='Europe/Vienna')
+        create = dict(start, id=key, field='medicationPlan', date=date, value=value, expected=None)
+        self.assertEqual(self.request('POST', sync, create)[0], 403)
+        profile = dict(age=31, sex='other', height_cm=175, activity=1.55,
+                       goal='maintain', weight_kg=70, chronic_illness=True)
+        self.assertEqual(self.request('POST', '/api/profile', profile)[0], 200)
+        for bad in [dict(value, plan=None), dict(value, key='bad'), dict(value, plan=dict(plan, weekdays=[]))]:
+            self.assertEqual(self.request('POST', sync, dict(create, value=bad))[0], 400)
+        self.assertEqual(self.request('POST', sync, dict(create, value=dict(value, timezone='UTC')))[0], 409)
+        status, _, reply = self.request('POST', sync, create)
+        self.assertEqual(status, 200)
+        self.assertNotIn(date, reply['data']['days'])
+        dose = dict(name='Example', dose='1 unit', scheduled='09:00', time='09:03',
+                    timezone='Europe/Vienna', status='taken', effect='partial', note='fixture')
+        change = dict(date=date, expected=None, value=dict(key=key, entry=dose, plan=plan))
+        self.assertEqual(self.request('POST', '/api/diary/dose', change)[0], 200)
+        revised = dict(plan, dose='2 units')
+        edit = dict(create, id='e'*32, expected=plan, value=dict(value, plan=revised))
+        self.assertEqual(self.request('POST', sync, edit)[0], 200)
+        delete = dict(create, id='f'*32, expected=plan, value=dict(value, plan=None))
+        self.assertEqual(self.request('POST', sync, delete)[0], 409)
+        self.assertIsNone(db.sync_state(self.db_path, delete['id'])[1])
+        delete['expected'] = revised
+        for op in [delete, create, edit, delete]:
+            status, _, reply = self.request('POST', sync, op)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply['data']['medicationPlans'], {})
+            self.assertEqual(reply['data']['days'][date]['doses'], {key: dose})
+
     def test_encrypted_dose_schedule_guard_and_receipt(self):
         profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
                    "goal": "maintain", "weight_kg": 70, "chronic_illness": True}

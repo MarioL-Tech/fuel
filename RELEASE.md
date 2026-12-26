@@ -149,6 +149,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    matching weekdays after restart, separate meal confirmation, a lost
    schedule response and deletion before retry. Keep v46 or newer available
    until pending schedule drafts are resolved.
+   Draft a medication schedule addition, change and removal. Verify the
+   affected schedules are unavailable for new doses after an offline restart.
+   Exercise stale plan, timezone and profile checks and a lost-response retry.
+   Preserve existing doses. Keep v47 available for pending v4 copies.
    Opt in to recurring meals, confirm a two-item combination offline, restart
    and check both portions. Log a different version for the same date and
    schedule from another client. Verify only the first entry survives on
