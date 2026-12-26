@@ -1,10 +1,11 @@
-const CACHE_NAME = 'fuel-v18';
+const CACHE_NAME = 'fuel-v19';
 const APP_SHELL = [
   '/nutrition-overlay.html',
   '/manifest.webmanifest',
   '/static/workspace.css',
   '/static/barcode.js',
   '/static/attacks.js',
+  '/static/health.js',
   '/static/foods.json',
   '/static/austria.json',
   '/static/food-sources.txt',

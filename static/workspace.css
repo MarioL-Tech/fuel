@@ -352,3 +352,28 @@ html[data-theme="light"] .stars {display:none}
   .app .nav-link span {max-width:none}
   .day-heading .streak-label {font-size:11px}
 }
+.checkin .section-head {flex-wrap:wrap;gap:8px;margin:0}
+.checkin .section-head h2 {margin:0}
+.checkin small,#healthReport small,.report-controls small {display:block;margin-top:8px;color:var(--muted)}
+#checkInForm,.report-controls {display:grid;gap:14px;padding-top:18px}
+.rating-field {display:grid;grid-template-columns:1fr minmax(0,55%);align-items:center;gap:6px;overflow-wrap:anywhere}
+.rating-field select,#checkInForm select,.report-controls select {width:100%;min-width:0;min-height:44px;background:var(--surface-2);color:inherit;border:1px solid var(--border);border-radius:12px;padding:8px;font-size:16px}
+.report-controls label:not(.field) {display:flex;align-items:center;min-height:44px;gap:10px}
+.report-controls input[type=checkbox] {width:20px;height:20px;flex-shrink:0}
+#healthReport {margin-top:22px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+#healthReport ul {padding:0;list-style:none}
+#healthReport li {padding:10px 0;border-bottom:1px solid var(--border);white-space:pre-wrap}
+#healthReport h3 {margin-top:22px}
+@media print {
+  body.report-mode>:not(#drawerBackdrop),body.report-mode #drawer>:not(#drawerContent),
+  body.report-mode .report-controls,body.report-mode::before,body.report-mode::after {display:none!important}
+  body.report-mode,body.report-mode :is(#drawerBackdrop,#drawer,#drawerContent,#reportReview,#healthReport) {
+    display:block!important;position:static!important;overflow:visible!important;transform:none!important;
+    background:white!important;width:auto!important;height:auto!important;max-height:none!important;max-width:none!important;
+    padding:0!important;margin:0!important;box-shadow:none!important;border:none!important;opacity:1!important;backdrop-filter:none!important
+  }
+  #healthReport,#healthReport * {font-size:10pt!important;line-height:1.35!important;color:#111!important;background:white!important}
+  #healthReport :is(h2,h3) {font-size:13pt!important;break-after:avoid}
+  #healthReport li {break-inside:avoid;border-color:#aaa;padding:4pt 0}
+  #healthReport .attack-metrics div {padding:0}
+}

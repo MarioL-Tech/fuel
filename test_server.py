@@ -164,6 +164,46 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_check_in_gate_compare_and_sync(self):
+        path, date = "/api/diary/wellbeing", "2026-03-29"
+        value = {"energy": 0, "fatigue": 10, "exertion": None, "pem": "unsure"}
+        create = {"date": date, "value": value, "expected": None}
+        self.assertEqual(self.request("POST", path, create, authenticated=False)[0], 401)
+        self.assertEqual(self.request("POST", path, create)[0], 403)
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        self.assertEqual(self.request("POST", path, create)[0], 200)
+        self.request("POST", "/api/data", {"day": date, "set": {"symptoms": {"fatigue": False}}})
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        edit = {**create, **start, "id": "d"*32, "field": "wellbeing",
+                "expected": value, "value": {**value, "pem": "no"}}
+        for _ in range(2):
+            status, _, reply = self.request("POST", sync, edit)
+            self.assertEqual(status, 200)
+            server.validate_snapshot(reply["data"])
+            day = reply["data"]["days"][date]
+            self.assertEqual(day["wellbeing"], edit["value"])
+            self.assertEqual(day["symptoms"], {"fatigue": False})
+        status, _, conflict = self.request("POST", sync, {**edit, "id": "e"*32})
+        self.assertEqual(status, 409)
+        self.assertEqual(conflict["current"], edit["value"])
+        delete = {"date": date, "expected": value, "value": None}
+        self.assertEqual(self.request("POST", path, delete)[0], 409)
+        reply = self.request("POST", path, {**delete, "expected": edit["value"]})[2]
+        self.assertNotIn("wellbeing", reply["data"]["days"][date])
+        self.assertIn("symptoms", reply["data"]["days"][date])
+
+    def test_check_in_rejects_bad_snapshot_and_edit_values(self):
+        valid = {"energy": 1, "fatigue": None, "exertion": None, "pem": None}
+        for bad in [None, [], {}, dict.fromkeys(valid), {**valid, "extra": 1},
+                    {**valid, "energy": True}, {**valid, "fatigue": 1.5},
+                    {**valid, "energy": -1}, {**valid, "exertion": 11},
+                    {**valid, "pem": True}, {**valid, "pem": "maybe"}]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                server.validate_import({"days": {"2026-01-01": {"wellbeing": bad}}})
+
     def test_attack_profile_gate_independent_edits_and_snapshot(self):
         path, date = "/api/diary/attack", "2026-03-28"
         entry = {"start": "22:30", "end": None, "timezone": "Europe/Vienna", "pain": None,
