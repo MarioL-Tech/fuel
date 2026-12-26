@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.fueltracker.bridge" android:versionCode="4" android:versionName="0.4">
+    package="org.fueltracker.bridge" android:versionCode="5" android:versionName="0.5">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.health.READ_WEIGHT"/>
     <uses-permission android:name="android.permission.health.READ_STEPS"/>
