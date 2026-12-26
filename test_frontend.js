@@ -513,6 +513,17 @@ function pixels(pattern){
   return Uint8ClampedArray.from([...pattern].flatMap(b=>Array(4).fill([0,b==='1'?20:227,0,255]).flat()));
 }
 const decoder=fs.readFileSync(__dirname+'/static/barcode.js','utf8');
+test('device checks report blocked storage and missing capabilities without prompting',async()=>{
+  const {ctx,run}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  let prompts=0;
+  ctx.navigator.mediaDevices={getUserMedia(){prompts++}};
+  const checks=await ctx.deviceChecks();
+  assert.equal(checks.length,7);
+  assert.deepEqual(Array.from(checks.filter(([,ok])=>ok),r=>r[0]),['Camera API available']);
+  assert.equal(prompts,0);
+});
+
 test('tracker registry applies profile gate and local visibility independently',()=>{
   const {ctx,run}=app();
   const hidden=new Map();
@@ -636,8 +647,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v20', 'fuel-v21', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v21'); return cache; },
+    keys: async () => ['fuel-v21', 'fuel-v22', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v22'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -653,7 +664,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v20']);
+  assert.deepEqual(removed, ['fuel-v21']);
+  assert.ok(shell.has('/static/device.js'));
   for(const name of ['trackers','photo','vault'])assert.ok(shell.has('/static/'+name+'.js'));
   assert.ok(shell.has('/static/patterns.js'));
   assert.ok(shell.has('/static/health.js'));

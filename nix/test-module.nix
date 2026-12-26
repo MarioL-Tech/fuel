@@ -11,6 +11,7 @@ let
   custom = (evaluate { services.fuel = { enable = true; host = "127.0.0.2"; port = 9000; backupKeep = 0; catalogUpdates = true; }; }).config;
   proxied = (evaluate { services.fuel = { enable = true; origin = "https://fuel.example.com:8443"; }; }).config;
   valid = origin: (builtins.tryEval ((evaluate { services.fuel.origin = origin; }).config.services.fuel.origin)).success;
+  validHost = host: (builtins.tryEval ((evaluate { services.fuel.host = host; }).config.services.fuel.host)).success;
   service = enabled.systemd.services.fuel;
   repeat = count: text: lib.concatStrings (lib.replicate count text);
   label63 = repeat 63 "a";
@@ -20,6 +21,11 @@ assert !(disabled.systemd.services ? fuel);
 assert !(disabled.users.users ? fuel);
 assert service.environment.FUEL_DATA_DIR == "/var/lib/fuel";
 assert service.environment.FUEL_HOST == "127.0.0.1";
+assert builtins.all validHost [ "127.0.0.1" "127.255.255.255" "localhost" "::1" ];
+assert builtins.all (host: !(validHost host)) [
+  "0.0.0.0" "::" "192.168.1.1" "localhost.example" "127.1" "127.0.0.256" "127.0.0.01"
+];
+assert !(builtins.tryEval ((evaluate { services.fuel.port = 0; }).config.services.fuel.port)).success;
 assert service.environment.FUEL_PORT == "8123";
 assert service.environment.FUEL_BACKUP_KEEP == "7";
 assert !(enabled.systemd.timers ? fuel-catalog);

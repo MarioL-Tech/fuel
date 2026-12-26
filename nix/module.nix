@@ -1,6 +1,12 @@
 self: { config, lib, pkgs, ... }:
 let
   cfg = config.services.fuel;
+  validLoopback = host:
+    host == "localhost" || host == "::1" ||
+    (let octets = lib.splitString "." host; in
+      builtins.length octets == 4 && builtins.head octets == "127" &&
+      builtins.all (n: builtins.match "(0|[1-9][0-9]{0,2})" n != null &&
+        builtins.fromJSON n <= 255) octets);
   # Deliberately restrict this option to canonical DNS names and IPv4. The
   # backend also accepts canonical IPv6, but Nix cannot reliably parse it here.
   validOrigin = origin:
@@ -30,12 +36,12 @@ in {
       description = "Fuel package to run.";
     };
     host = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.addCheck lib.types.str validLoopback;
       default = "127.0.0.1";
-      description = "Address on which Fuel listens. Access must be restricted externally.";
+      description = "Loopback only: canonical 127.x.x.x, ::1 or localhost. Remote access needs a separate HTTPS proxy.";
     };
     port = lib.mkOption {
-      type = lib.types.port;
+      type = lib.types.ints.between 1 65535;
       default = 8123;
       description = "TCP port on which Fuel listens.";
     };

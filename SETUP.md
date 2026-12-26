@@ -45,6 +45,14 @@ Login issues a revocable cookie and session-specific CSRF token. Normal sessions
 
 ## TLS / reverse proxy
 
+Follow the [release gates](RELEASE.md) before deploying. Fuel sends a dashboard
+Content Security Policy allowing same-origin scripts and hashed built-in inline
+scripts, same-origin connections and no framing or native form submission.
+Inline styling is still required. Do not modify the HTML at the proxy. The
+dashboard allows same-origin camera use subject to browser consent, and
+disables geolocation and microphone access. Settings → Backup & export →
+Device check runs local capability checks without a permission prompt.
+
 Remote access requires a separately designed HTTPS reverse proxy terminating TLS and forwarding to the loopback backend. Start Fuel with, for example, `--origin https://fuel.example.com` (illustrative only; not an existing deployment). Use a canonical lowercase hostname (or canonical IP literal); include a non-default public port when it appears in the browser's origin, for example `https://fuel.example.com:8443`. Omit port 443, paths, trailing slash, query, and fragment. The proxy must forward exactly one `Host` header equal to the origin's authority, including any port, and preserve the browser's `Origin` header. Do not use a proxy setting that strips a non-default port. Forward cookies and `X-CSRF-Token` unchanged. The backend does not infer its origin from forwarded headers.
 
 Fuel does not issue certificates or configure a proxy. Arrange certificate validation and renewal, review proxy and network access controls, and test the complete configuration before any authorized deployment. TLS protects transport; it is not itself access control. Loopback port 8123 needs no firewall opening; expose only an appropriately restricted proxy port, not the backend. No existing HTTPS proxy is asserted here.
@@ -52,6 +60,10 @@ Fuel does not issue certificates or configure a proxy. Arrange certificate valid
 The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. The service worker never caches API responses or writes.
 
 ## Optional NixOS flake
+
+The module validates the backend host at evaluation: use canonical IPv4
+loopback (127.x.x.x), `::1` or `localhost`, and a port from 1 to 65535.
+This is independent of the public HTTPS origin.
 
 Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules.default`, and set `services.fuel.enable = true;` in the consuming configuration. For example, the module list may include:
 
