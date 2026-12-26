@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reviewed recurring meal logging
+
+- Return schedule IDs in local MCP routine search and allow separately authorized proposals for a single scheduled occurrence. Reject stale or duplicate approvals. Show missing calories separately from zero. Shell v42.
+
 ## [Unreleased] - Reviewed local MCP daily records
 
 - Add separately scoped weight, sleep, symptom and wellbeing proposals. Preserve existing records and unreported answers. Turning off chronic illness clears pending health proposals. Shell v41.

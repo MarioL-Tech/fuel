@@ -16,6 +16,7 @@ import products
 PROPOSALS = {
     "propose_water": ("nutrition:write",),
     "propose_meal": ("nutrition:write", "foods:read"),
+    "propose_routine": ("routines:read", "routines:write", "nutrition:write"),
     "propose_weight": ("weight:write",),
     "propose_sleep": ("sleep:write",),
     "propose_symptoms": ("symptoms:write",),
@@ -33,6 +34,8 @@ def schema(name):
     fields = {"requestId": dict(_ID), "date": {"type": "string", "format": "date"}}
     if name == "propose_water":
         fields["ml"] = {"type": "integer", "minimum": 1, "maximum": 5000}
+    elif name == "propose_routine":
+        fields["routineId"] = dict(_ID, description="Use get_routines for this date. Only propose reported intake.")
     elif name == "propose_weight":
         fields["kg"] = {"type": "number", "exclusiveMinimum": 0, "maximum": 1000,
                         "description": "Measured weight only. May recalculate nutrition targets."}
@@ -108,6 +111,10 @@ def validate(name, args):
         raise ValueError
     if name in DAILY:
         _daily(name, args)
+        return
+    if name == "propose_routine":
+        if not isinstance(args["routineId"], str) or not re.fullmatch("[a-f0-9]{32}", args["routineId"]):
+            raise ValueError
         return
     if name == "propose_water":
         if type(args["ml"]) is not int or not 1 <= args["ml"] <= 5000:
@@ -203,7 +210,15 @@ class Reviews:
                     return {"status": "pending"}
             if len(self.pending) >= 32 or sum(r["client"] == client["id"] for r in self.pending.values()) >= 5:
                 raise ValueError
-            if name in DAILY:
+            schedule = None
+            if name == "propose_routine":
+                key = args["routineId"]
+                schedule = self.load(self.path).get("routines", {}).get(key)
+                if not schedule or date.fromisoformat(args["date"]).isoweekday() not in schedule["weekdays"]:
+                    raise ValueError
+                value = dict(routineId=key, source="routine", name=schedule["name"],
+                             time=schedule["time"], items=schedule["items"])
+            elif name in DAILY:
                 if name in CHRONIC and self.load(self.path)["profile"].get("chronic_illness") is not True:
                     raise PermissionError
                 # Don't disclose to a write-only client whether the field is populated.
@@ -215,7 +230,7 @@ class Reviews:
             self.pending[secrets.token_hex(16)] = {
                 "tool": name, "client": client["id"], "name": client["name"], "date": args["date"],
                 "value": value, "generation": generation, "receipt": receipt, "digest": digest,
-                "expires": time.monotonic() + 300,
+                "expires": time.monotonic() + 300, "schedule": schedule,
             }
             return {"status": "pending"}
 
@@ -264,6 +279,14 @@ class Reviews:
                     total = float(data["days"].get(day, {}).get("water", 0)) + row["value"]
                     handler._update_data(data, {"day": day, "set": {"water": total}})
                 else:
+                    if row["tool"] == "propose_routine":
+                        key = row["value"]["routineId"]
+                        current = data.get("routines", {}).get(key)
+                        # The normal sync path acknowledges a competing occurrence as a no-op.
+                        # Never issue an approval receipt for a portion we did not save.
+                        if (json.dumps(current, sort_keys=True) != json.dumps(row["schedule"], sort_keys=True)
+                                or any(m.get("routineId") == key for m in data["days"].get(day, {}).get("meals", []))):
+                            return None
                     handler._update_meals(data, {"date": day, "meal": row["value"]})
                 db.write_data(self.path, data, receipt=(row["receipt"], row["digest"]))
             else:

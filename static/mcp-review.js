@@ -15,9 +15,12 @@ function mcpDescription(row){
   if(row.tool==='propose_sleep')return vaultEntrySummary({field:'sleep',value});
   if(row.tool==='propose_symptoms')return vaultLabels().dailySymptoms+'\n'+vaultEntrySummary({field:'dailySymptoms',value});
   if(row.tool==='propose_wellbeing')return vaultLabels().wellbeing+'\n'+vaultEntrySummary({field:'wellbeing',value});
-  if(row.tool!=='propose_meal')throw Error();
-  return [value.time+' · '+value.name,...value.items.map(item=>
-    [item.name,item.brand,item.code,item.source,item.qty,fmt(item.kcal,1)+' kcal'].filter(Boolean).join(' · ')
+  const routine=row.tool==='propose_routine';
+  if(!routine&&row.tool!=='propose_meal')throw Error();
+  const prefix=routine?copy('Recurring meal','Regelmäßige Mahlzeit')+' · ':'';
+  return [prefix+value.time+' · '+value.name,...value.items.map(item=>
+    [item.name||'—',item.brand,item.code,item.source,item.qty,
+      (item.kcal==null||item.kcal===''?'—':fmt(item.kcal,1))+' kcal'].filter(Boolean).join(' · ')
   )].join('\n');
 }
 function wireMcpReviews(){
@@ -41,8 +44,9 @@ function wireMcpReviews(){
         section.innerHTML=`<hr><strong>${esc(row.date)}</strong>
           <p>${copy('Client','Anwendung')}: <bdi>${esc(row.name)}</bdi> · ${esc(row.client)}</p>
           <p class="mcp-summary">${esc(text)}</p>
-          ${row.tool==='propose_meal'?`<details><summary>${copy('All portion values','Alle Portionswerte')}</summary>
-          ${row.value.items.map(item=>`<p>${esc(item.name)}: ${esc(Object.keys(item.per100).map(key=>key+' '+item[key]).join(' · '))}</p>`).join('')}</details>`:''}
+          ${['propose_meal','propose_routine'].includes(row.tool)?`<details><summary>${copy('All portion values','Alle Portionswerte')}</summary>
+          ${row.value.items.map(item=>`<p>${esc(item.name||'—')}: ${esc(['kcal','protein','carbs','fat',...MICRO.map(([k])=>k)]
+            .filter(key=>item[key]!=null&&item[key]!=='').map(key=>key+' '+item[key]).join(' · ')||'—')}</p>`).join('')}</details>`:''}
           <button type="button" class="small-btn" data-deny>${copy('Decline','Ablehnen')}</button>
           <button type="button" class="small-btn" data-approve>${copy('Add once','Einmal eintragen')}</button>`;
         async function decide(approve){
@@ -56,8 +60,8 @@ function wireMcpReviews(){
           }catch(error){
             if(active()){
               list.replaceChildren();
-              status.textContent=error.status===409?copy('Not applied. Request expired, access changed or an entry already exists. Check the diary.',
-                'Nicht übernommen. Anfrage abgelaufen, Zugriff geändert oder Eintrag bereits vorhanden. Tagebuch prüfen.'):
+              status.textContent=error.status===409?copy('Not applied. Request expired, access or schedule changed, or entry already exists. Check the diary.',
+                'Nicht übernommen. Anfrage abgelaufen, Zugriff oder Zeitplan geändert oder Eintrag bereits vorhanden. Tagebuch prüfen.'):
                 copy('Decision unconfirmed. Check the diary and pending requests before retrying.',
                 'Entscheidung nicht bestätigt. Tagebuch und offene Anfragen vor erneutem Versuch prüfen.');
             }

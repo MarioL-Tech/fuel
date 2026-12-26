@@ -66,7 +66,8 @@ def project(area, data, day_key, targets):
                 "current_targets": _fields({**targets, **data.get("targets", {})}, targets, (float, int))}
     if area == "routines":
         weekday = date.fromisoformat(day_key).isoweekday()
-        return {"routines": [_meal(r, nutrients) for r in data.get("routines", {}).values()
+        return {"routines": [dict(_meal(r, nutrients), routineId=key)
+                             for key, r in data.get("routines", {}).items()
                              if weekday in r["weekdays"]]}
     raise PermissionError
 

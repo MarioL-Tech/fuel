@@ -231,7 +231,7 @@ Repeat `--grant` for explicitly approved tools. The six diary read tools accept 
 | foods:read | search_foods | Local food names, brands, codes, IDs, source, portion grams if available and per-100 g nutrients, including saved corrections and custom foods |
 | nutrition:read | get_nutrition | Meal names, times, item names, brands, quantities, nutrients, water in ml and current targets |
 | weight:read | get_weight | Recorded kg |
-| routines:read | get_routines | Current combinations for that weekday, not past schedules or consumption |
+| routines:read | get_routines | Current combinations and routine IDs for that weekday, not past schedules or consumption |
 | sleep:read | get_sleep | Wake-date duration and quality |
 | symptoms:read | get_symptoms | Flags, pain, wellbeing, migraine starts, ends, time zones, peaks and aura |
 | medication:read | get_medication | Dose names, amounts, scheduled and actual times, zones, status and reported effect |
@@ -248,6 +248,8 @@ For water and meals issue `--grant nutrition:write`. Also grant `foods:read` for
 
 - `propose_water`: send `date` (YYYY-MM-DD), `requestId` (32 fresh random lowercase hexadecimal characters) and `ml` (integer 1–5000). Approval adds that amount to the current total.
 - `propose_meal`: send `date`, `requestId`, `time` (HH:MM) and 1–20 `items`, each with only `foodId` from local search and `grams` (0.1–5000). Fuel resolves each food itself, including personal corrections, and freezes portions when proposed. Later recipe or catalog changes do not revise a pending meal. Decline and start a fresh request if necessary.
+
+For a saved combination, grant `routines:read`, `routines:write` **and** `nutrition:write` to the same client. This also permits proposing water, but not reading the diary. Only after someone reports eating it, use `get_routines` for the date and send `propose_routine` with that `date`, a fresh `requestId` and the selected `routineId` from `day.routines`. Do not send replacement portions or infer intake from a schedule. Fuel copies the scheduled time and portions, not a new catalog lookup. Check the portions before confirming. A changed or deleted schedule or an existing occurrence blocks approval. This does not create or edit schedules.
 
 For daily records, use the same `date` and fresh `requestId` convention. Supply all listed fields, using null for each unreported optional answer. Do not infer measurements. Approval only fills an **empty** record of the selected type. A proposal does not tell a write-only client whether a record exists. If another device fills it, approval fails instead of overwriting.
 
