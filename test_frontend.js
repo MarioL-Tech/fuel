@@ -1742,10 +1742,22 @@ test('vision JPEG fitting keeps the reviewed frame and bounds local work',async(
 test('vision is opt-in per photo, skips disabled models and drops late results',async()=>{
   const {ctx,run}=app();
   ctx.window.isSecureContext=true;
+  const listeners=new Map();
+  for(const node of [ctx.document,ctx.window]){
+    node.addEventListener=(name,fn)=>listeners.set(name,fn);
+    node.removeEventListener=(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name)};
+  }
+  let changed=false;
+  ctx.MutationObserver=class{
+    observe(){}
+    disconnect(){changed=false}
+    takeRecords(){return changed?[{}]:[]}
+  };
   const status={},button={dataset:{analyze:'plate'},textContent:'Review'};
   const result={replaceChildren(){}};
-  const section={querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:result};
-  const tools={isConnected:true,hidden:false,querySelector:()=>section};
+  const panel={open:true};
+  const section={open:true,querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:result};
+  const tools={isConnected:true,hidden:false,querySelector:()=>section,closest:()=>panel};
   let encoded=0,confirmed=0,sent=0,displayed=0,finish;
   ctx.document.createElement=()=>({});
   ctx.AbortController=AbortController;
@@ -1778,6 +1790,22 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   finishEncoding();
   await replaced;
   assert.equal(sent,0);
+  assert.equal(listeners.size,0);
+  for(const interrupt of ['visibilitychange','pagehide','reopen',panel,section]){
+    encoded=0;
+    const pending=button.onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    if(interrupt==='reopen')changed=true;
+    else if(typeof interrupt==='string')listeners.get(interrupt)();
+    else interrupt.open=false;
+    finishEncoding();
+    await pending;
+    if(typeof interrupt!=='string')interrupt.open=true;
+    assert.equal(sent,0);
+    assert.equal(button.disabled,false);
+    assert.equal(listeners.size,0);
+    assert.match(status.textContent,/Cancelled before sending/);
+  }
   ctx.fetch=(path,options)=>{
     sent++;
     assert.equal(path,'/api/vision');
@@ -1788,6 +1816,7 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   const pending=button.onclick();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(sent,1);
+  assert.equal(listeners.size,0);
   reset();
   finish({ok:true,status:200,json:async()=>({foods:[]})});
   await pending;
