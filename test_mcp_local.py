@@ -273,6 +273,14 @@ class LocalTests(unittest.TestCase):
                 conn.connect(str(path))
                 conn.sendall(token.encode() + b'\n' + b'{"id":1,"id":2}\n')
                 self.assertEqual(json.loads(conn.recv(4096))['error']['code'], -32700)
+                for number in (b'1e-500', b'1e500', b'NaN'):
+                    conn.sendall(b'{"jsonrpc":"2.0","id":1,"method":"ping","params":{"v":' + number + b'}}\n')
+                    self.assertEqual(json.loads(conn.recv(4096))['error']['code'], -32700)
+                conn.sendall(json.dumps(INIT).encode() + b'\n')
+                self.assertIn('result', json.loads(conn.recv(4096)))
+                conn.sendall(json.dumps(READY).encode() + b'\n')
+                conn.sendall(b'{"jsonrpc":"2.0","id":2,"method":"ping"}\n')
+                self.assertEqual(json.loads(conn.recv(4096))['result'], {})
                 conn.sendall(b'x' * 65537)
                 self.assertEqual(conn.recv(4096), b'')
 

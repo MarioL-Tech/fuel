@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reject ambiguous diary input
+
+- Reject duplicate JSON fields and numeric underflow to zero before accepting API writes or migrating a diary. Share the same decoding checks with local MCP and vision responses. Existing records are unchanged.
+
 ## [Unreleased] - Strict Bridge file review
 
 - Reject repeated fields and empty transfers before displaying measurements. Reject fractional and exponent step or sleep counts rather than rounding them into valid-looking values. Shell v49.

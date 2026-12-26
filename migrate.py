@@ -4,13 +4,13 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 from pathlib import Path
 from typing import Any
 
 import db
+import fuel_json
 from server import validate_import
 
 DEFAULT_DATA_DIR = Path(os.environ.get("FUEL_DATA_DIR", Path.home() / "fuel-data"))
@@ -23,7 +23,7 @@ def migrate(json_path: Path, db_path: Path, force: bool = False) -> dict[str, An
     json_path = Path(json_path)
     db_path = Path(db_path)
     with json_path.open(encoding="utf-8") as handle:
-        value = json.load(handle)
+        value = fuel_json.decode(handle.read())
     meal_count = validate_import(value)
 
     backup_path = json_path.with_name(json_path.name + ".bak")

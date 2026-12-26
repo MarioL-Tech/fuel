@@ -431,6 +431,11 @@ For an existing target, Fuel must successfully validate and save a separate pre-
 
 ### Migrate from JSON
 
+Repeated keys (including duplicate dates and escaped spellings of the same
+key), non-finite numbers and numeric underflow to zero cause an invalid JSON
+error before backup or replacement. Review the original text privately.
+Do not pass it through a formatter that silently keeps only the last value.
+
 Use distinct source, backup, and database paths. Before refreshing the backup or replacing data, Fuel checks date keys, day and meal structures, item objects, and finite numbers, and computes import counts. Correct malformed input in an isolated copy before retrying. This is not a repair tool for existing databases.
 
 For a non-production test copy of an older `food-log.json`, `migrate.py --data PATH --db PATH` validates the JSON, refreshes `food-log.json.bak`, and imports data without deleting the source. It skips a populated database unless `--force` is supplied; `--force` can replace data. Do not migrate production without explicit authorization, verified paths, and backups. Verify reported paths and counts before starting against the intended database. For example, after putting a test copy in a dedicated temporary directory, pass explicit paths:
