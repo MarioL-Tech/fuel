@@ -93,6 +93,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    nothing was sent before review. Confirm each entry and verify exact dates,
    quantities and counts. With Food search enabled, check a saved correction,
    an Austrian barcode and an edited portion after an offline restart.
+   Opt in to recurring meals, confirm a two-item combination offline, restart
+   and check both portions. Log a different version for the same date and
+   schedule from another client. Verify only the first entry survives on
+   the server and the local draft remains for comparison without a retry.
    Repeat with optional weight, notes, sleep and energy
    fields. Change a note in another session before sending: the newer server
    value must survive. With medication opted in, record a synthetic skipped

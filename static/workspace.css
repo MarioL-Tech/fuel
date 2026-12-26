@@ -422,7 +422,10 @@ html[data-theme="light"] .stars {display:none}
 #vaultReader [hidden] {display:none!important}
 #vaultReader .private-dose,#doseInputs,#privateTaken {display:grid;min-width:0;gap:8px;grid-template-columns:minmax(0,1fr)}
 #vaultReader .private-dose select {min-width:0;max-width:100%}
-#vaultReader fieldset[data-kind=catalog] {grid-template-columns:minmax(0,1fr)}
+#vaultReader fieldset:is([data-kind=catalog],[data-kind=routine]) {grid-template-columns:minmax(0,1fr)}
+#vaultReader [name=routine] {min-width:0}
+#vaultReader .routine-confirm {display:flex;align-items:center;gap:8px;min-height:44px}
+#vaultReader .routine-confirm input {width:22px;flex-shrink:0}
 #privateFoodResults button {display:block;text-align:start;max-width:100%;overflow-wrap:anywhere}
 #privateFoodPreview {font-variant-numeric:tabular-nums}
 #privateQueue section {border-bottom:1px solid var(--border);padding:10px 0}

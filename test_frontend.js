@@ -680,6 +680,46 @@ test('weekly schedules use the selected calendar date and clone exact portions',
   assert.match(ctx.routinePanel('2026-03-29'),/data-log-routine="first" disabled/);
 });
 
+test('encrypted routines require a scheduled day and explicit confirmation; freeze each portion',()=>{
+  const {ctx}=app('de');
+  ctx.crypto=require('node:crypto').webcrypto;
+  const date='2026-03-29',id='a'.repeat(32);
+  const routine={time:'08:00',name:'Breakfast',weekdays:[7],items:[
+    {name:'Oats',qty:'100 g',kcal:311,protein:10,sodium_mg:0,per100:{kcal:311,other:'omit'},note:'omit'},
+    {name:'Pear',qty:'50 g',kcal:30,fiber:1}
+  ]};
+  const data={days:{},routines:{[id]:routine}};
+  assert.ok(!ctx.vaultSnapshot(data,date).routines);
+  const snapshot={...ctx.vaultSnapshot(data,date,['routine']),pending:[]};
+  assert.ok(!JSON.stringify(snapshot).includes('omit'));
+  const fields={kind:{value:'routine'},date:{value:date},routine:{value:id},consumed:{checked:false}};
+  const add=()=>ctx.newVaultEntry(fields,snapshot);
+  assert.throws(add);
+  fields.consumed.checked=true;
+  fields.date.value='2026-03-30';
+  assert.throws(add);
+  fields.date.value=date;
+  routine.items[0].per100.kcal=15;
+  const row=add();
+  snapshot.pending.push(row);
+  assert.throws(add);
+  assert.equal(row.value.items[0].per100.kcal,311);
+  assert.equal(row.value.items[0].sodium_mg,0);
+  assert.ok(!('sodium_mg' in row.value.items[1]));
+  assert.match(ctx.vaultEntrySummary(row),/Oats.*100 g[\s\S]*Pear.*50 g/);
+  assert.ok(ctx.sameRoutineOccurrence({meals:[row.value]},row.value));
+  assert.ok(!ctx.sameRoutineOccurrence(undefined,row.value));
+  assert.ok(!ctx.sameRoutineOccurrence({meals:[{...row.value,items:[row.value.items[0]]}]},row.value));
+  const saved={meals:[{...row.value,items:row.value.items.map(i=>Object.fromEntries(Object.entries(i).reverse()))}]};
+  assert.ok(ctx.sameRoutineOccurrence(saved,row.value));
+  data.days[date]=saved;
+  assert.ok(!JSON.stringify(ctx.vaultSnapshot(data,date)).includes(id));
+  const refreshed={...ctx.vaultSnapshot(data,date,['routine']),pending:[]};
+  assert.throws(()=>ctx.newVaultEntry(fields,refreshed));
+  fields.date.value='2026-04-05';
+  assert.equal(ctx.newVaultEntry(fields,refreshed).value.items[0].per100.kcal,15);
+});
+
 test('tracker registry applies profile gate and local visibility independently',()=>{
   const {ctx,run}=app();
   const hidden=new Map();

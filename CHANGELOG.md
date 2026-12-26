@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Recurring meals after offline restart
+
+- Opt in to save weekly meals and portions in the encrypted copy. Review and confirm individual occurrences. Keep conflicting versions for manual review. Shell v34.
+
 ## [Unreleased] - Encrypted medication records
 
 - Opt in to save medication plans, dose history and notes for offline recording. Compare the original schedule before accepting new scheduled drafts. Shell v33.
