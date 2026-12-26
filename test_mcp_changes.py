@@ -195,6 +195,55 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
                 self.assertEqual(reply['error']['code'], -32602)
         self.assertEqual(self.pending(), [])
 
+    def routine(self):
+        key = 'b'*32
+        routine = dict(name='Sunday', time='08:15', weekdays=[7],
+                       items=[dict(name='Oats', qty='40 g', kcal=152, extra='PRIVATE'), dict(name='Water', kcal=0)])
+        self.assertEqual(self.request('POST', '/api/routines', dict(id=key, expected=None, value=routine))[0], 200)
+        return routine, dict(date=DATE, requestId='a'*32, routineId=key)
+
+    def test_schedule_discovery_grants_and_confirm(self):
+        routine, op = self.routine()
+        scopes = {'routines:read', 'routines:write', 'nutrition:write'}
+        for missing in scopes:
+            self.assertNotIn('propose_routine', self.client(*(scopes - {missing})))
+            self.assertTrue(self.submit(op, 'propose_routine')['result']['isError'])
+        self.assertIn('propose_routine', self.client(*scopes))
+        result = self.submit(dict(date=DATE), 'get_routines')['result']['content'][0]['text']
+        self.assertNotIn('PRIVATE', result)
+        self.assertEqual(json.loads(result)['day']['routines'][0]['routineId'], op['routineId'])
+        for invalid in [dict(date='2026-03-28'), dict(routineId='e'*32)]:
+            self.assertTrue(self.submit(dict(op, **invalid), 'propose_routine')['result']['isError'])
+        for invalid in [dict(items=[]), dict(routineId='bad')]:
+            self.assertEqual(self.submit(dict(op, **invalid), 'propose_routine')['error']['code'], -32602)
+        self.assertEqual(self.state(op, 'propose_routine'), 'pending')
+        row, = self.pending()
+        self.assertEqual(row['value']['items'], routine['items'])
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 200)
+        self.assertEqual(self.state(op, 'propose_routine'), 'approved')
+        self.assertEqual(db.read_data(self.db_path)['days'][DATE]['meals'], [row['value']])
+
+    def test_changed_deleted_or_competing_routine(self):
+        routine, op = self.routine()
+        self.client('routines:read', 'routines:write', 'nutrition:write')
+        for change in ('edit', 'delete', 'logged'):
+            self.assertEqual(self.state(op, 'propose_routine'), 'pending')
+            row, = self.pending()
+            if change == 'logged':
+                meal = dict(row['value'], name='Other device')
+                self.assertEqual(self.request('POST', '/api/meals', dict(date=DATE, meal=meal))[0], 200)
+            else:
+                new = None if change == 'delete' else dict(routine, weekdays=[6, 7])
+                self.assertEqual(self.request('POST', '/api/routines',
+                                              dict(id=op['routineId'], expected=routine, value=new))[0], 200)
+            self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
+            meals = db.read_data(self.db_path)['days'].get(DATE, {}).get('meals', [])
+            self.assertEqual(meals, [meal] if change == 'logged' else [])
+            self.assertIsNone(db.sync_state(self.db_path, 'mcp:' + self.identifier + ':' + op['requestId'])[1])
+            if change != 'logged':
+                self.assertEqual(self.request('POST', '/api/routines',
+                                              dict(id=op['routineId'], expected=new, value=routine))[0], 200)
+
     def test_grants_and_limits(self):
         self.assertEqual(self.client('nutrition:read'), ['get_nutrition'])
         self.assertTrue(self.submit()['result']['isError'])

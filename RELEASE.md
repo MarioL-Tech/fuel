@@ -8,7 +8,10 @@ headers, URLs with queries, or private host details into release evidence.
 For proposals, check write-only water vs. food search plus write for meals.
 Verify no diary edit before a signed-in decision, rejection, expiry, client
 revocation, duplicate clicks and retry after a lost response. Verify frozen
-portions include corrections. Test daily proposals with write-only grants.
+portions include corrections. For a recurring meal verify its weekday and
+saved portions, then test schedule edits and a competing confirmation before
+approval. Neither conflict should produce a second meal or approval receipt.
+Test daily proposals with write-only grants.
 Verify zero sleep, explicit false and missing answers; enter a competing
 record before approval and check no replacement. Toggle off chronic illness
 while a health request is pending. Never approve a live request for testing.
