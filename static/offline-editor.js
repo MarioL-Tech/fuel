@@ -55,7 +55,12 @@ function vaultEntrySummary(entry){
   if(entry.field==='routinePlan')return privatePlanSummary(entry.value);
   if(entry.field==='water')return '+'+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
-  if(isVaultRemoval(entry))return vaultText('Remove saved entry','Gespeicherten Eintrag entfernen')+' · '+label;
+  if(isVaultRemoval(entry)){
+    const action=vaultText('Remove saved entry','Gespeicherten Eintrag entfernen');
+    if(field==='dose')return action+' · '+vaultText('Dose record only. Schedule unchanged. Not a dosing instruction.',
+      'Nur Einnahmeeintrag. Zeitplan unverändert. Keine Dosierungsanweisung.');
+    return action+' · '+(field==='attack'?vaultText('Migraine attack','Migräneattacke'):label);
+  }
   if(field==='dailySymptoms'){
     const answers=vaultPem();
     return [vaultText('Pain','Schmerz')+': '+(value.pain??'—'),...Object.entries(vaultSymptomFlags()).map(
@@ -89,14 +94,23 @@ function vaultEntrySummary(entry){
 function vaultBase(data,date,field){
   return data.days.find(day=>day.date===date)?.[field]??null;
 }
-function isVaultRemoval(entry){
-  return ['sleep','wellbeing'].includes(entry.field)&&entry.value===null;
+function isKeyedRemoval(entry){
+  return ['attack','dose'].includes(entry.field)&&entry.value?.entry===null;
 }
-function vaultRemoval(data,date,field){
-  const expected=vaultBase(data,date,field);
-  if(!['sleep','wellbeing'].includes(field)||!data.scope?.includes(field)||expected==null||
-     data.pending.some(row=>row.date===date&&row.field===field))return null;
-  return {date,field,value:null,expected};
+function isVaultRemoval(entry){
+  return isKeyedRemoval(entry)||(['sleep','wellbeing'].includes(entry.field)&&entry.value===null);
+}
+function vaultRemoval(data,date,field,key){
+  if(!data.scope?.includes(field)||!['sleep','wellbeing','dose','attack'].includes(field))return null;
+  const keyed=field==='dose'||field==='attack';
+  if(keyed&&!/^[0-9a-f]{32}$/.test(key))return null;
+  const expected=keyed?vaultBase(data,date,field+'s')?.[key]:vaultBase(data,date,field);
+  if(expected==null||data.pending.some(row=>row.date===date&&row.field===field&&
+     (!keyed||row.value.key===key)))return null;
+  return {date,field,value:keyed?{key,entry:null}:null,expected};
+}
+function vaultRemovalSurvives(day,op){
+  return isKeyedRemoval(op)?day?.[op.field+'s']?.[op.value.key]!=null:day?.[op.field]!=null;
 }
 // Never use loadCore/loadAustria here: the signed-in loaders can go online.
 async function vaultCatalogs(){
@@ -264,7 +278,7 @@ function mountVaultEditor(host,data,password,record,online){
     // A receipt acknowledges processing, not which device won this occurrence.
     const plan=['routinePlan','routineChange','medicationPlan'].includes(op.field);
     const removal=isVaultRemoval(entry);
-    const differs=removal?DATA.days[op.date]?.[op.field]!=null:
+    const differs=removal?vaultRemovalSurvives(DATA.days[op.date],op):
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
       plan?!samePrivateRoutine(snapshot,entry):
       op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
@@ -468,6 +482,7 @@ function mountVaultEditor(host,data,password,record,online){
         change(()=>persist({...data,pending:splitVaultMeal(rows,Number(button.dataset.split))}));
     });
     const base=host.querySelector('#privateBase');
+    const baseAnchor=base.previousElementSibling;
     function populate(field,value){
       if(field==='dailySymptoms'){
         fields.dailyPain.value=value?.pain??'';
@@ -485,19 +500,31 @@ function mountVaultEditor(host,data,password,record,online){
     fields.date.onchange=fields.kind.onchange=()=>{
       for(const field of form.querySelectorAll('fieldset'))field.hidden=field.disabled=field.dataset.kind!==fields.kind.value;
       const field=fields.kind.value,date=fields.date.value;
+      baseAnchor.after(base);
       if(field==='routine'){
         base.hidden=true;
         wirePrivateRoutines(form,data);
         return;
       }
-      if(field==='attack'){
+      if(field==='attack'||field==='dose'){
         base.hidden=true;
-        wireVaultAttack(form,data,rows[editing]);
-        return;
-      }
-      if(field==='dose'){
-        base.hidden=true;
-        wireVaultDose(form,data,rows[editing]);
+        const select=field==='attack'?fields.attackChoice:fields.doseChoice;
+        select.closest('label').after(base);
+        const wire=field==='attack'?wireVaultAttack:wireVaultDose;
+        wire(form,data,rows[editing]);
+        const populateChoice=select.onchange;
+        select.onchange=()=>{
+          populateChoice();
+          base.hidden=true;
+          if(editing>=0)return;
+          const draft=vaultRemoval(data,date,field,select.value);
+          if(!draft)return;
+          base.hidden=false;
+          base.querySelector('button').hidden=true;
+          base.querySelector('p').textContent=tr('Saved record: ','Gespeicherter Eintrag: ')+
+            vaultEntrySummary({field,value:draft.expected});
+          offerRemoval(draft,select);
+        };
         return;
       }
       base.hidden=!data.scope?.includes(field);
@@ -510,17 +537,20 @@ function mountVaultEditor(host,data,password,record,online){
       const load=base.querySelector('button');
       load.hidden=value==null;
       load.onclick=()=>populate(field,value);
+      offerRemoval(editing<0&&vaultRemoval(data,date,field));
+    };
+    function offerRemoval(draft,select){
       const remove=base.querySelector('#privateRemove');
-      const draft=editing<0&&vaultRemoval(data,date,field);
       remove.hidden=!draft;
       remove.onclick=()=>{
-        if(!draft||fields.date.value!==date||fields.kind.value!==field||editing>=0)return;
+        if(!draft||fields.date.value!==draft.date||fields.kind.value!==draft.field||editing>=0||
+           (select&&select.value!==draft.value.key))return;
         if(!confirm(tr('Draft removal for online review? Unsaved fields will reset.',
           'Löschung zur Online-Prüfung vormerken? Ungespeicherte Eingaben werden verworfen.')+
-          '\n'+date+' · '+vaultEntrySummary({field,value})))return;
+          '\n'+draft.date+' · '+vaultEntrySummary({field:draft.field,value:draft.expected})))return;
         saveDraft({...draft,id:crypto.randomUUID().replaceAll('-','')});
       };
-    };
+    }
     const cancel=host.querySelector('#cancelPrivateEdit');
     cancel.onclick=()=>draw();
     host.querySelectorAll('[data-edit]').forEach(button=>button.onclick=()=>{

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Offline medication and migraine record removals
+
+- Draft removal of one saved dose record or migraine attack. Confirm separately after login. Other records and schedules stay intact. Pending removals of these records require shell v51 or newer.
+
 ## [Unreleased] - Offline sleep and wellbeing removals
 
 - Draft removal of a saved sleep or energy/PEM record in an opted-in encrypted copy. Review and confirm after login. Preserve newer entries on conflicts and receipt retries. Pending removals need shell v50 or later.

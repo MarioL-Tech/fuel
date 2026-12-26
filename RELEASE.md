@@ -209,6 +209,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    login. Test a conflicting change and a lost response followed by recreation
    before retry. Neither should delete the surviving record. Keep v50 available
    for copies with pending v6 removals.
+   In v51 remove one of two same-day attacks and one scheduled dose record.
+   Verify other records, symptoms and plans remain intact. Check cancellation,
+   changed notes, disabled tracking and retry after identical recreation.
+   Keep v51 available for pending v7 copies.
    Draft a medication schedule addition, change and removal. Verify the
    affected schedules are unavailable for new doses after an offline restart.
    Exercise stale plan, timezone and profile checks and a lost-response retry.

@@ -400,6 +400,22 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(body["error"], "schedule changed")
         self.assertNotIn(stale["date"], self.request("GET", "/api/data")[2]["days"])
 
+        removal = {**op, "id": "3"*32, "expected": dose, "value": {"key": key, "entry": None}}
+        outdated = {**removal, "expected": {**dose, "note": "prior"}}
+        self.assertEqual(self.request("POST", sync, outdated)[0], 409)
+        self.assertEqual(self.request("POST", "/api/profile", {**profile, "chronic_illness": False})[0], 200)
+        self.assertEqual(self.request("POST", sync, removal)[0], 403)
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        status, _, answer = self.request("POST", sync, removal)
+        self.assertEqual(status, 200)
+        self.assertNotIn("doses", answer["data"]["days"][date])
+        self.assertEqual(answer["data"]["medicationPlans"][key], change["value"])
+        recreate = {"date": date, "expected": None, "value": {"key": key, "entry": dose}}
+        self.assertEqual(self.request("POST", "/api/diary/dose", recreate)[0], 200)
+        status, _, replay = self.request("POST", sync, removal)
+        self.assertEqual(status, 200)
+        self.assertEqual(replay["data"]["days"][date]["doses"], {key: dose})
+
     def test_medication_import_and_local_time(self):
         key, date = "a"*32, "2026-03-29"
         plan = {"name": "Example", "dose": "1 unit", "time": "09:00", "weekdays": [7],

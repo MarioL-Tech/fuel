@@ -1094,6 +1094,36 @@ test('encrypted medication is opt-in, gated and never turns a plan into a dose',
   assert.equal(prompt.entry.scheduled,'09:00');
 });
 
+test('keyed removal targets only a saved dose or attack and never a schedule',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',key='a'.repeat(32),other='b'.repeat(32),plan='c'.repeat(32);
+  const dose={time:'09:15',name:'Example',dose:'1 unit',status:'taken',note:'private note'};
+  const attack={start:'09:10',pain:0,aura:false,triggers:'private note'};
+  const day={date,doses:{[key]:dose,[other]:dose},attacks:{[key]:attack,[other]:attack}};
+  const data={days:[day],scope:['dose'],plans:{[plan]:{}},pending:[]};
+  assert.equal(ctx.vaultRemoval(data,date,'attack',key),null);
+  data.scope.push('attack');
+  for(const field of data.scope){
+    for(const choice of [undefined,'new',plan])assert.equal(ctx.vaultRemoval(data,date,field,choice),null);
+    const draft=ctx.vaultRemoval(data,date,field,key);
+    assert.equal(draft.expected,day[field+'s'][key]);
+    assert.deepEqual({...draft.value},{key,entry:null});
+    assert.match(ctx.vaultEntrySummary(draft),/Remove saved entry/);
+    assert.equal(ctx.vaultRemovalSurvives(day,draft),true);
+    assert.equal(ctx.vaultRemovalSurvives({[field+'s']:{[other]:draft.expected}},draft),false);
+    assert.equal(ctx.vaultRemovalSurvives(undefined,draft),false);
+    data.pending.push(draft);
+    assert.equal(ctx.vaultRemoval(data,date,field,key),null);
+    assert.ok(ctx.vaultRemoval(data,date,field,other));
+  }
+  const record=await ctx.sealVaultDrafts(data,'temporary phrase');
+  assert.match(record,/^pending:v7\./);
+  assert.ok(!record.includes('private note'));
+  const restored=await ctx.readDiary(record,'temporary phrase');
+  assert.deepEqual(JSON.parse(JSON.stringify(restored)),JSON.parse(JSON.stringify(data)));
+});
+
 test('private dose drafts keep record identity, enforce local times and exclude skipped effects',()=>{
   const {ctx,run}=app();
   ctx.crypto=require('node:crypto').webcrypto;
