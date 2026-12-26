@@ -69,7 +69,10 @@ quality, real packaging accuracy, food identification or portion error.
 Follow [Bridge build and device checks](android/README.md) separately from the
 web release. Verify the actual APK permissions. On an approved disposable
 Android 14+ profile, verify the reviewed transfer, cancellation and permission
-loss during the picker with synthetic records. Record Android and Health
+loss during the picker with synthetic records. For each nonempty selection
+compare preview, exported keys and import choices. Test zero steps alongside
+conflicting weights and unstaged sleep: only steps should transfer.
+Record Android and Health
 Connect versions. Compare known overnight intervals across DST with the
 preview, excluding awake stages and gaps. Verify separate providers are not
 summed. Record any malformed fixtures rejected by Android separately from

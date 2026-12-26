@@ -5,10 +5,11 @@ import java.io.IOException;
 import java.time.*;
 import java.util.*;
 import static android.health.connect.datatypes.SleepSessionRecord.StageType.*;
+import static android.health.connect.HealthPermissions.*;
 
 public final class DayTest {
     private static void stageChecks(ZoneId zone) {
-        Day day = new Day(LocalDate.parse("2026-03-29"), zone, Collections.singleton("sleep"));
+        Day day = new Day(LocalDate.parse("2026-03-29"), zone, Collections.singleton(READ_SLEEP));
         Instant start = day.start.minusSeconds(3600);
         Instant wake = day.start.plusSeconds(3600);
         new SleepStages(start, wake).record(day);
@@ -44,41 +45,88 @@ public final class DayTest {
         mixed.add(start.plusSeconds(120), start.plusSeconds(720), STAGE_TYPE_SLEEPING_DEEP);
         mixed.record(day);
         mixed.record(day); // Another provider with identical staging must not double the total.
-        assert day.minutes == 71;
+        assert day.json().endsWith("\"minutes\":71}");
         SleepStages boundary = new SleepStages(day.start, day.end);
         boundary.add(day.start, day.end, STAGE_TYPE_SLEEPING);
         boundary.record(day);
-        assert day.minutes == 71;
+        assert day.json().endsWith("\"minutes\":71}");
         for (String date : new String[] {"2026-03-29", "2026-10-25"}) {
-            Day dst = new Day(LocalDate.parse(date), zone, Collections.singleton("sleep"));
+            Day dst = new Day(LocalDate.parse(date), zone, Collections.singleton(READ_SLEEP));
             Instant bedtime = dst.date.minusDays(1).atTime(23, 0).atZone(zone).toInstant();
             Instant morning = dst.date.atTime(7, 0).atZone(zone).toInstant();
             SleepStages overnight = new SleepStages(bedtime, morning);
             overnight.add(bedtime, morning, STAGE_TYPE_SLEEPING);
             overnight.record(dst);
-            assert dst.minutes == (dst.date.getMonthValue() == 3 ? 420 : 540);
+            assert dst.json().endsWith("\"minutes\":" + (dst.date.getMonthValue() == 3 ? 420 : 540) + "}");
         }
+    }
+
+    private static void previewChecks(ZoneId zone) throws IOException {
+        LocalDate date = LocalDate.parse("2026-03-29");
+        String[] permissions = {READ_WEIGHT, READ_STEPS, READ_SLEEP};
+        for (int mask = 0; mask < 8; mask++) {
+            Set<String> selected = new HashSet<>();
+            for (int i = 0; i < permissions.length; i++)
+                if ((mask & (1 << i)) != 0) selected.add(permissions[i]);
+            Day day = new Day(date, zone, selected);
+            assert day.json() == null;
+            String empty = day.preview(false);
+            assert empty.contains("Weight: no value") == ((mask & 1) != 0);
+            assert empty.contains("Steps: no value") == ((mask & 2) != 0);
+            assert empty.contains("Sleep: no usable staged minutes") == ((mask & 4) != 0);
+            // Inject all three even when the activity would only query a subset.
+            day.weigh(day.start, 72.5);
+            day.countSteps(0L);
+            day.night(day.start, Duration.ofMinutes(398));
+            String en = day.preview(false), de = day.preview(true);
+            assert en.contains("Weight: 72.5 kg") == ((mask & 1) != 0);
+            assert de.contains("Gewicht: 72.5 kg") == ((mask & 1) != 0);
+            assert en.contains("Steps: 0") == ((mask & 2) != 0);
+            assert de.contains("Schritte: 0") == ((mask & 2) != 0);
+            assert en.contains("Sleep: 398 min") == ((mask & 4) != 0);
+            assert de.contains("Schlaf: 398 min") == ((mask & 4) != 0);
+            if (mask == 0) { assert day.json() == null; continue; }
+            String expected = "{\"format\":\"fuel.day.1\",\"date\":\"2026-03-29\""
+                + ((mask & 1) != 0 ? ",\"weight\":72.5" : "")
+                + ((mask & 2) != 0 ? ",\"steps\":0" : "")
+                + ((mask & 4) != 0 ? ",\"minutes\":398" : "") + "}";
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            assert day.export(expected, () -> true, () -> bytes);
+            assert bytes.toString("UTF-8").equals(expected);
+        }
+        Day partial = new Day(date, zone, Set.of(permissions));
+        partial.weigh(partial.start, 71);
+        partial.weigh(partial.start, 72);
+        partial.countSteps(0L);
+        assert partial.preview(false).contains("conflicting latest readings");
+        assert partial.preview(true).contains("widersprüchliche letzte Messungen");
+        assert partial.preview(true).contains("keine nutzbaren Schlafminuten");
+        assert partial.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"2026-03-29\",\"steps\":0}");
+        partial.weigh(partial.start.plusSeconds(1), 73);
+        assert partial.preview(false).contains("Weight: 73.0 kg");
+        assert !partial.preview(false).contains("conflicting");
     }
 
     public static void main(String[] args) throws IOException {
         ZoneId zone = ZoneId.of("Europe/Vienna");
         stageChecks(zone);
-        Set<String> fields = new HashSet<>(Arrays.asList("weight", "steps", "sleep"));
+        previewChecks(zone);
+        Set<String> fields = new HashSet<>(Arrays.asList(READ_WEIGHT, READ_STEPS, READ_SLEEP));
         Day day = new Day(LocalDate.parse("2026-03-29"), zone, fields);
         assert Duration.between(day.start, day.end).toHours() == 23;
         Day autumn = new Day(LocalDate.parse("2026-10-25"), zone, fields);
         assert Duration.between(autumn.start, autumn.end).toHours() == 25;
         Clock next = Clock.fixed(day.end, zone);
         assert day.authorized(next, day.date, fields, key -> true);
-        assert !day.authorized(next, day.date, fields, key -> !key.equals("steps"));
+        assert !day.authorized(next, day.date, fields, key -> !key.equals(READ_STEPS));
         assert !day.authorized(next, day.date.minusDays(1), fields, key -> true);
         assert !day.authorized(next.withZone(ZoneId.of("Europe/Paris")), day.date, fields, key -> true);
         assert !day.eligible(Clock.fixed(day.end.minusMillis(1), zone));
         assert day.eligible(Clock.fixed(day.date.plusDays(28).atStartOfDay(zone).toInstant(), zone));
         assert !day.eligible(Clock.fixed(day.date.plusDays(29).atStartOfDay(zone).toInstant(), zone));
         assert !new Day(day.date, zone, Collections.emptySet()).eligible(next);
-        fields.remove("sleep");
-        assert day.selection.contains("sleep");
+        fields.remove(READ_SLEEP);
+        assert day.selection.contains(READ_SLEEP);
         assert !day.authorized(next, day.date, fields, key -> true);
         assert !day.authorized(next, day.date, fields, fields::contains);
         assert day.json() == null;
@@ -95,36 +143,36 @@ public final class DayTest {
         SleepStages staged = new SleepStages(bedtime, day.start.plusSeconds(25000));
         staged.add(bedtime, bedtime.plusSeconds(25260), STAGE_TYPE_SLEEPING_LIGHT);
         staged.record(day);
-        assert day.minutes == 421;
+        assert day.json().endsWith("\"minutes\":421}");
         day.night(day.start.plusSeconds(36000), Duration.ofMinutes(42));
-        day.steps = 0L;
+        day.countSteps(0L);
         assert day.json().contains("\"steps\":0");
-        day.steps = 7354L;
+        day.countSteps(7354L);
         assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"2026-03-29\",\"weight\":71.5,\"steps\":7354,\"minutes\":421}");
         String preview = day.json();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        fields.add("sleep");
+        fields.add(READ_SLEEP);
         assert day.export(preview, () -> day.authorized(next, day.date, fields, fields::contains), () -> output);
         assert output.toString("UTF-8").equals(preview);
         output.reset();
         // Revocation while the picker was open must not open the destination.
-        assert !day.export(preview, () -> day.authorized(next, day.date, fields, k -> !k.equals("steps")),
+        assert !day.export(preview, () -> day.authorized(next, day.date, fields, k -> !k.equals(READ_STEPS)),
             () -> { throw new AssertionError("Opened after revocation"); });
         // A permission can also disappear during the provider call.
         Set<String> granted = new HashSet<>(fields);
         assert !day.export(preview, () -> day.authorized(next, day.date, fields, granted::contains),
-            () -> { granted.remove("sleep"); return output; });
+            () -> { granted.remove(READ_SLEEP); return output; });
         assert output.size() == 0;
         assert !day.export(preview, () -> day.authorized(next.withZone(ZoneOffset.UTC), day.date, fields, k -> true),
             () -> { throw new AssertionError("Opened after time zone change"); });
-        day.steps = 10L;
+        day.countSteps(10L);
         try {
             day.export(preview, () -> true, () -> output);
             throw new AssertionError("Stale preview accepted");
         } catch (IOException expected) {
             assert output.size() == 0;
         }
-        day.steps = 7354L;
+        day.countSteps(7354L);
         System.out.println(day.json());
     }
 }

@@ -202,7 +202,7 @@ public final class Bridge extends Activity {
         if (!day.selection.contains(READ_STEPS)) { sleep(); return; }
         manager.aggregate(new AggregateRecordsRequest.Builder<Long>(range(day.start))
             .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL).build(), getMainExecutor(), handle(answer -> {
-                day.steps = answer.get(StepsRecord.STEPS_COUNT_TOTAL);
+                day.countSteps(answer.get(StepsRecord.STEPS_COUNT_TOTAL));
                 sleep();
             }));
     }
@@ -228,15 +228,8 @@ public final class Bridge extends Activity {
         if (!checkAccess()) return;
         busy(false);
         previewJson = day.json();
-        if (previewJson == null) {
-            result.setText(t("No usable measurements selected.", "Keine nutzbaren Messwerte ausgewählt."));
-            return;
-        }
-        result.setText(day.date + " · " + day.zone
-            + (day.weight == null ? "" : "\n" + day.weight + " kg")
-            + (day.steps == null ? "" : "\n" + day.steps + t(" steps", " Schritte"))
-            + (day.minutes == 0 ? "" : "\n" + day.minutes + t(" min asleep", " min Schlaf")));
-        save.setEnabled(true);
+        result.setText(day.preview(de));
+        save.setEnabled(previewJson != null);
     }
 
     @Override protected void onActivityResult(int code, int status, Intent data) {

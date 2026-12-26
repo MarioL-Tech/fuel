@@ -7,6 +7,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import static android.health.connect.HealthPermissions.*;
 
 // One device-local calendar date. No identifiers, raw samples or health notes in the file.
 final class Day {
@@ -14,10 +15,10 @@ final class Day {
     final ZoneId zone;
     final Set<String> selection;
     final Instant start, end;
-    Long steps;
+    private Long steps;
     private Instant latest;
-    Double weight;
-    long minutes;
+    private Double weight;
+    private long minutes;
 
     Day(LocalDate date, ZoneId zone, Set<String> selection) {
         this.date = date;
@@ -59,6 +60,7 @@ final class Day {
     }
 
     void weigh(Instant time, double kg) {
+        if (!selection.contains(READ_WEIGHT)) return;
         if (!contains(time) || !(kg > 0 && kg <= 1000)) return;
         if (latest == null || time.isAfter(latest)) {
             latest = time;
@@ -68,9 +70,38 @@ final class Day {
         }
     }
 
+    void countSteps(Long total) {
+        if (selection.contains(READ_STEPS)) steps = total;
+    }
+
     void night(Instant wake, Duration asleep) {
-        if (contains(wake) && asleep.compareTo(Duration.ofDays(1)) <= 0)
+        if (selection.contains(READ_SLEEP) && contains(wake) && asleep.compareTo(Duration.ofDays(1)) <= 0)
             minutes = Math.max(minutes, asleep.toMinutes());
+    }
+
+    String preview(boolean de) {
+        StringBuilder text = new StringBuilder(date + " · " + zone);
+        String missing = de ? "kein Wert – nicht gespeichert" : "no value – not exported";
+        if (selection.contains(READ_WEIGHT)) {
+            text.append(de ? "\nGewicht: " : "\nWeight: ");
+            if (weight != null) text.append(weight).append(" kg");
+            else if (latest != null) text.append(de
+                ? "widersprüchliche letzte Messungen – nicht gespeichert"
+                : "conflicting latest readings – not exported");
+            else text.append(missing);
+        }
+        if (selection.contains(READ_STEPS)) {
+            text.append(de ? "\nSchritte: " : "\nSteps: ");
+            if (steps == null) text.append(missing);
+            else text.append(steps);
+        }
+        if (selection.contains(READ_SLEEP)) {
+            text.append(de ? "\nSchlaf: " : "\nSleep: ");
+            if (minutes > 0) text.append(minutes).append(" min");
+            else text.append(de ? "keine nutzbaren Schlafminuten – nicht gespeichert"
+                                : "no usable staged minutes – not exported");
+        }
+        return text.toString();
     }
 
     String json() {
