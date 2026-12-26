@@ -507,7 +507,7 @@ For an existing target, Fuel must successfully validate and save a separate pre-
 ### Migrate from JSON
 
 Repeated keys (including duplicate dates and escaped spellings of the same
-key), non-finite numbers and numeric underflow to zero cause an invalid JSON
+key), unpaired Unicode surrogates, non-finite numbers and numeric underflow to zero cause an invalid JSON
 error before backup or replacement. Review the original text privately.
 Do not pass it through a formatter that silently keeps only the last value.
 
@@ -518,6 +518,15 @@ For a non-production test copy of an older `food-log.json`, `migrate.py --data P
 ```bash
 python3 migrate.py --data /tmp/fuel-test/food-log.json --db /tmp/fuel-test/fuel.db
 ```
+
+Stop all writers first and use a trusted private directory. Keep the JSON
+and its backup separate from SQLite's `-wal`, `-shm` and `-journal` files.
+The backup must be absent or a regular file without links. Fuel stages
+the exact validated input bytes in a private file, then atomically replaces
+the backup (mode 0600). It does not change the original file's permissions.
+This plaintext backup is of the JSON input, **not** of the previous SQLite
+database. Publication precedes opening SQLite, so even a skipped import or
+a later failure can leave a refreshed backup. Keep independent copies.
 
 The example assumes `/tmp/fuel-test` is an isolated directory prepared for testing; do not substitute production paths without the authorization and safeguards above.
 

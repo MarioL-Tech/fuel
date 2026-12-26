@@ -647,7 +647,12 @@ def validate_import(value: Any) -> int:
         for meal in day.get("meals", []):
             validate_meal(meal)
             count += 1
-    json.dumps(value, allow_nan=False)
+    # Match SQLite TEXT encoding before migration publishes a new backup.
+    # JSON escapes can otherwise introduce lone surrogates even in UTF-8 input.
+    try:
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("invalid JSON") from None
     return count
 
 

@@ -1913,6 +1913,8 @@ class SQLiteStorageTests(unittest.TestCase):
             db.write_data(target, original)
             generation = db.sync_state(target)
             for raw in ('{"days":{"2026-03-29":{"water":500}},"days":{}}',
+                        r'{"days":{},"meta":"\ud800"}',
+                        r'{"days":{"2026-03-29":{"\udfff":0}}}',
                         '{"days":{"2026-03-29":{"water":500,"water":0}}}',
                         '{"days":{"2026-03-29":{"water":1e-500}}}'):
                 source.write_text(raw)
@@ -1922,6 +1924,79 @@ class SQLiteStorageTests(unittest.TestCase):
                 self.assertEqual(backup.read_text(), "previous backup")
                 self.assertEqual(db.read_data(target)["days"], original["days"])
                 self.assertEqual(db.sync_state(target), generation)
+
+    def test_migration_publishes_only_validated_bytes_privately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, backup, target = root / "log", root / "log.bak", root / "fuel.db"
+            raw = b'{"days":{}, "example":"\\ud83c\\udf4e"}\r\n'
+            source.write_bytes(raw)
+            source.chmod(0o644)
+            backup.write_bytes(b"old")
+            backup.chmod(0o644)
+
+            def validate_then_change(value):
+                count = server.validate_import(value)
+                source.write_bytes(b"later unvalidated contents")
+                return count
+
+            with patch.object(migrate, "validate_import", validate_then_change):
+                migrate.migrate(source, target)
+            self.assertEqual(source.read_bytes(), b"later unvalidated contents")
+            self.assertEqual(backup.read_bytes(), raw)
+            self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+            self.assertEqual(db.read_data(target)["example"], "🍎")
+
+    def test_migration_staging_failure_preserves_backup_and_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, backup, target = root / "log", root / "log.bak", root / "fuel.db"
+            source.write_bytes(b'{"days":{}}')
+            backup.write_bytes(b"previous")
+            db.write_data(target, {"days": {"2026-03-29": {"water": 500}}})
+            state = db.read_data(target), db.sync_state(target)
+            for operation in ("fsync", "replace"):
+                with patch.object(migrate.os, operation, side_effect=OSError("fixture failure")):
+                    with self.assertRaises(OSError):
+                        migrate.migrate(source, target, force=True)
+                self.assertEqual(backup.read_bytes(), b"previous")
+                self.assertEqual((db.read_data(target), db.sync_state(target)), state)
+                self.assertFalse(list(root.glob(".fuel-import-*")))
+
+    def test_migration_rejects_directory_backup_and_sqlite_aliases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, backup, target = root / "log", root / "log.bak", root / "fuel.db"
+            raw = b'{"days":{}}'
+            source.write_bytes(raw)
+            backup.mkdir()
+            nested = backup / source.name
+            nested.write_bytes(b"previous")
+            with self.assertRaises(ValueError):
+                migrate.migrate(source, target)
+            self.assertEqual(nested.read_bytes(), b"previous")
+            self.assertFalse(target.exists())
+            nested.unlink()
+            backup.rmdir()
+            for link in (backup.symlink_to, backup.hardlink_to):
+                link(source)
+                with self.assertRaises(ValueError):
+                    migrate.migrate(source, target)
+                self.assertEqual(source.read_bytes(), raw)
+                backup.unlink()
+            target.hardlink_to(source)
+            with self.assertRaises(ValueError):
+                migrate.migrate(source, target)
+            self.assertFalse(backup.exists())
+            target.unlink()
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                alias = root / ("fuel.db" + suffix)
+                alias.write_bytes(raw)
+                with self.assertRaises(ValueError):
+                    migrate.migrate(alias, target, force=True)
+                self.assertEqual(alias.read_bytes(), raw)
+                self.assertFalse(alias.with_name(alias.name + ".bak").exists())
+                alias.unlink()
 
     def test_migration_backs_up_json_and_is_idempotent(self):
         fixture = {

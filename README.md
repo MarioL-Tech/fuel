@@ -136,7 +136,7 @@ level. Fuel rejects non-finite numbers and nonzero numeric literals that
 would be stored as zero. Ordinary decimal values still use floating-point
 precision. These checks do not repair previously saved data.
 
-Existing `food-log.json` installations can be imported with `python3 migrate.py`. The migration creates `food-log.json.bak`, skips a populated database unless `--force` is supplied, and leaves the source JSON intact. See [SETUP.md](SETUP.md#migrate-from-json) for the safe migration procedure.
+Existing `food-log.json` installations can be imported with `python3 migrate.py`. The migration atomically refreshes a private plaintext `food-log.json.bak` from the validated input, skips a populated database unless `--force` is supplied, and leaves the source JSON intact. See [SETUP.md](SETUP.md#migrate-from-json) for the safe migration procedure.
 
 ```json
 {

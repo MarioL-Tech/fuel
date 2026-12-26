@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect legacy migration backups
+
+- Publish the validated JSON bytes atomically with private permissions. Reject unsafe backup paths, SQLite sidecar collisions and unpaired Unicode surrogates before replacing the backup.
+
 ## [Unreleased] - Weighed plate evaluation
 
 - Add an offline release check for food identification and individual portion errors against a weighed reference. No runtime or model changes.
