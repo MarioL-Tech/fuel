@@ -877,7 +877,7 @@ test('private view expires on either clock, including sleep, rollback and lost t
   ctx.Date={now:()=>wall};
   ctx.performance={now:()=>tick};
   for(const [ms,awake] of [[300000,1],[1,300000],[NaN,1],[1,NaN],[0,2],[2,0]]){
-    const live=ctx.vaultLifetime();
+    const live=ctx.browserLifetime(300000);
     wall+=1;tick+=1;
     assert.ok(live());
     const previous=[wall,tick];
@@ -886,7 +886,7 @@ test('private view expires on either clock, including sleep, rollback and lost t
     [wall,tick]=previous;
     assert.equal(live(),false);
   }
-  const live=ctx.vaultLifetime();
+  const live=ctx.browserLifetime(300000);
   wall+=299999;tick+=299999;
   assert.ok(live());
   tick++;
@@ -1817,8 +1817,44 @@ test('EAN scan lines work in both directions and require valid parity, guards an
   assert.equal(read(pixels(bars('4014500059570','GGGGGG'))),undefined);
   assert.equal(read(pixels('0'.repeat(350))),undefined);
 });
+test('camera checks the original deadline at permission, playback, frame and result',async()=>{
+  for(const phase of ['permission','playback','between','result','timely']){
+    const {ctx,element,run,timers}=app();
+    run(decoder);
+    ctx.window.isSecureContext=true;
+    let ms=0,plays=0,reads=0,stops=0;
+    ctx.Date={now:()=>ms};
+    ctx.performance={now:()=>1};
+    const video=element('barcodeVideo');
+    element('scanBarcode').setAttribute=()=>{};
+    Object.assign(video,{isConnected:true,videoWidth:356,videoHeight:180,
+      play:async()=>{plays++;if(phase==='playback')ms=30000}});
+    ctx.navigator.mediaDevices={getUserMedia:async()=>{
+      if(phase==='permission')ms=30000;
+      return {getVideoTracks:()=>[],getTracks:()=>[{stop(){stops++}}]};
+    }};
+    ctx.document.createElement=()=>({getContext:()=>({drawImage(){},getImageData(){
+      reads++;
+      if(phase==='result'&&reads===2)ms=30000;
+      return {data:pixels(bars('04184188'))};
+    }})});
+    await ctx.toggleScanner();
+    if(reads){
+      ms=phase==='between'?30000:29999;
+      [...timers].at(-1)();
+    }
+    assert.equal(plays,phase==='permission'?0:1,phase);
+    assert.equal(reads,({permission:0,playback:0,between:1,result:2,timely:2})[phase]);
+    assert.equal(element('barcodeInput').value,phase==='timely'?'04184188':undefined,phase);
+    assert.equal(stops,1);
+    assert.equal(timers.size,0);
+    assert.equal(video.srcObject,null);
+  }
+});
+
 test('camera stops after two reads without sending a code and handles late permission',async()=>{
   const {ctx,element,run,timers}=app();
+  ctx.performance=performance;
   run(decoder);
   ctx.window.isSecureContext=true;
   const video=element('barcodeVideo');
