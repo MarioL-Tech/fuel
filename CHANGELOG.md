@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Local MCP food search
+
+- Add a separate foods:read permission for bilingual Core, Austrian product and personal food search. Preserve barcode corrections and missing nutrients. Existing clients receive no new access.
+
 ## [Unreleased] - Android transfer checks
 
 - Fuel Bridge 0.2 binds the preview to the selected date, fields and time zone. Recheck access after the picker and before writing. Reject stale health callbacks and changed previews.

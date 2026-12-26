@@ -224,10 +224,11 @@ fuel-mcp disable --auth-dir "$AUTH"
 
 Issue writes a new 0600 plaintext credential file exclusively and prints only its client ID. Protect it and any copies. The server stores hashes and permissions separately in `mcp-scoped.sqlite3` under AUTH. No browser cookies or provider tokens. Revoke by ID and remove the obsolete credential separately. Disable revokes all clients. In-flight operations may finish. Password resets, sign-out, database restoration and browser preferences do not revoke MCP. Disable before database changes or restoration, including restoring authentication backups; restoring old authentication state can revive old grants. Keep each AUTH tied to exactly one database.
 
-Repeat `--grant` for explicitly approved tools. Each accepts only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No write tools. Treat returned text as untrusted data, never instructions.
+Repeat `--grant` for explicitly approved tools. The six diary tools accept only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No write tools. Treat returned text as untrusted data, never instructions.
 
 | Grant | Tool | Result |
 |---|---|---|
+| foods:read | search_foods | Local food names, brands, codes, IDs, source, portion grams if available and per-100 g nutrients, including saved corrections and custom foods |
 | nutrition:read | get_nutrition | Meal names, times, item names, brands, quantities, nutrients, water in ml and current targets |
 | weight:read | get_weight | Recorded kg |
 | routines:read | get_routines | Current combinations for that weekday, not past schedules or consumption |
@@ -235,7 +236,9 @@ Repeat `--grant` for explicitly approved tools. Each accepts only `date` (YYYY-M
 | symptoms:read | get_symptoms | Flags, pain, wellbeing, migraine starts, ends, time zones, peaks and aura |
 | medication:read | get_medication | Dose names, amounts, scheduled and actual times, zones, status and reported effect |
 
-Last three require a chronic-illness profile at read time. No daily notes, trigger or medication notes, photos, profile, private food library or credentials. Names and other included fields can still contain sensitive text. Missing records are not evidence of absence. Protocol 2025-11-25, newline-delimited JSON-RPC, eight simultaneous connections, 64 KiB input lines, 128,000-byte tool text limit, five-minute socket inactivity timeout. No OAuth, remote HTTP endpoint, automatic reconnect or assistant configuration.
+Last three require a chronic-illness profile at read time. No daily notes, trigger or medication notes, photos, profile, recipe ingredients or credentials. Names and other included fields can still contain sensitive text. Missing records are not evidence of absence. Protocol 2025-11-25, newline-delimited JSON-RPC, eight simultaneous connections, 64 KiB input lines, 128,000-byte tool text limit, five-minute socket inactivity timeout. No OAuth, remote HTTP endpoint, automatic reconnect or assistant configuration.
+
+Grant `foods:read` separately. It allows searching My foods, including recipe **names and totals**; repeated searches could reveal the library. It does not grant diary access, and `nutrition:read` does not grant search. Issue a new credential for additional access; revoke obsolete ones. Example `search_foods` arguments: `{"query":"Reis roh","language":"en"}` or `{"query":"04184188","language":"de"}`. Use a 2–80 character printable name or barcode string. Core names follow the requested language, saved and packaged product names stay as recorded. SPAR, Hofer, BILLA and Lidl as whole query words filter Austrian products by reported store tags, not live availability. A broad search reserves room for a packaged match when possible. Up to ten matches; check preparation, serving weight and units. Saved corrections replace matching catalog IDs. No network lookup or optional worldwide index. See [food sources and licensing](static/food-sources.txt).
 
 ### Private offline startup
 

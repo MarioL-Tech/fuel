@@ -12,7 +12,8 @@ from datetime import date
 import json
 from typing import Any
 
-from mcp_tools import READS
+from mcp_foods import valid_query
+from mcp_tools import TOOLS
 
 PROTOCOL_VERSION = "2025-11-25"
 
@@ -25,6 +26,20 @@ _TOOL = {
     },
     "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
 }
+
+
+def _tool(name):
+    schema = json.loads(json.dumps(_TOOL))
+    if name == "search_foods":
+        schema["inputSchema"] = {
+            "type": "object", "additionalProperties": False, "required": ["query", "language"],
+            "properties": {
+                "query": {"type": "string", "minLength": 2, "maxLength": 80,
+                          "description": "German or English food name or barcode (keep leading zeros)"},
+                "language": {"type": "string", "enum": ["en", "de"]},
+            },
+        }
+    return dict(schema, name=name, description=TOOLS[name][1])
 
 
 def _valid_date(value: Any) -> bool:
@@ -92,26 +107,34 @@ class MCPSession:
             result = {}
         elif method == "tools/list":
             try:
-                result = {"tools": [dict(json.loads(json.dumps(_TOOL)), name=name, description=READS[name][1])
-                                    for name in self._tools.available()]}
+                result = {"tools": [_tool(name) for name in self._tools.available()]}
             except Exception:
                 return error(-32603, "Tools unavailable")
         elif method == "tools/call":
             if not isinstance(params.get("name"), str) or not isinstance(params.get("arguments", {}), dict):
                 return error(-32602, "Invalid params")
-            if params["name"] not in READS:
+            if params["name"] not in TOOLS:
                 return error(-32602, "Unknown tool")
             arguments = params.get("arguments", {})
-            if set(arguments) != {"date"} or not _valid_date(arguments["date"]):
+            search = params["name"] == "search_foods"
+            if search:
+                if (set(arguments) != {"query", "language"} or not valid_query(arguments["query"])
+                        or arguments["language"] not in ("de", "en")):
+                    return error(-32602, "Invalid food search arguments")
+            elif set(arguments) != {"date"} or not _valid_date(arguments["date"]):
                 return error(-32602, "Invalid date arguments")
             try:
-                day = self._tools.call(params["name"], arguments["date"])
-                text = json.dumps({"date": arguments["date"], "day": day}, ensure_ascii=False, allow_nan=False)
+                if search:
+                    answer = self._tools.search_foods(**arguments)
+                else:
+                    day = self._tools.call(params["name"], arguments["date"])
+                    answer = {"date": arguments["date"], "day": day}
+                text = json.dumps(answer, ensure_ascii=False, allow_nan=False)
                 if len(text.encode()) > 128_000:
                     raise ValueError
                 result = {"content": [{"type": "text", "text": text}]}
             except Exception:
-                result = {"content": [{"type": "text", "text": "Day lookup unavailable"}], "isError": True}
+                result = {"content": [{"type": "text", "text": "Lookup unavailable"}], "isError": True}
         else:
             return error(-32601, "Method not found")
         return {"jsonrpc": "2.0", "id": request_id, "result": result}

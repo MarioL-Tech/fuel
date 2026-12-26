@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import db
 from mcp_auth import MCPAuthStore
@@ -71,6 +72,87 @@ class LocalTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     tools.call(tool, DATE)
                 self.data['profile']['chronic_illness'] = True
+
+    def test_food_grant_is_independent_and_projects_corrected_values(self):
+        _, token = self.store.issue('food', {'foods:read'})
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        self.assertEqual(tools.available(), ['search_foods'])
+        for name in READS:
+            with self.assertRaises(PermissionError):
+                tools.call(name, DATE)
+        _, diary = self.store.issue('diary', {'nutrition:read'})
+        with self.assertRaises(PermissionError):
+            DiaryTools(self.store, diary, lambda: self.fail('loaded without permission'),
+                       DEFAULT_TARGETS).search_foods('Semmel', 'de')
+        saved = dict(foodId='bls:B511000', name='House roll', brand='', code='', serving={'g': 75},
+                     per100={'kcal': 290, 'sugars': 0, 'extra': 'PRIVATE'})
+        recipe = dict(saved, foodId='custom:roll', name='Special roll',
+                      recipe={'ingredients': [{'name': 'PRIVATE', 'g': 45}]})
+        self.data['myFoods'] = [saved, recipe]
+        rows = tools.search_foods('Semmel', 'de')['foods']
+        self.assertEqual(rows[0]['name'], 'House roll')
+        self.assertEqual(rows[0]['serving_g'], 75)
+        self.assertEqual(rows[0]['per100'], {'kcal': 290, 'sugars': 0})
+        self.assertEqual(sum(f['foodId'] == saved['foodId'] for f in rows), 1)
+        self.assertNotIn('PRIVATE', json.dumps(tools.search_foods('roll', 'en')))
+        self.data['myFoods'] = []
+        self.assertEqual(tools.search_foods('Semmel', 'en')['foods'][0]['name'], 'Wheat roll')
+        with patch('mcp_foods.products.austria', side_effect=OSError):
+            raw = tools.search_foods('Reis roh', 'en')['foods'][0]
+            self.assertEqual(raw['name'], 'White rice raw')
+            self.assertEqual(raw['per100']['vitamin_d_ug'], 0)
+            self.assertNotIn('vitamin_c_mg', raw['per100'])
+            self.assertLess(tools.search_foods('cooked rice', 'de')['foods'][0]['per100']['kcal'], 150)
+
+    def test_food_search_reserves_market_result_and_respects_retailer_tags(self):
+        import products
+        _, token = self.store.issue('food', {'foods:read'})
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        with patch.dict('os.environ', {'FUEL_CATALOG_DIR': ''}):
+            market = products.austria()
+            for store in ('SPAR', 'Hofer', 'BILLA', 'Lidl'):
+                rows = tools.search_foods(store.lower(), 'de')['foods']
+                self.assertEqual(len(rows), 10)
+                self.assertTrue(all(store in market[row['code']]['stores'] for row in rows))
+            mixed = tools.search_foods('rice', 'en')['foods']
+            self.assertTrue(any(f.get('code') in market for f in mixed))
+            self.assertTrue(mixed[0]['foodId'].startswith('staple:'))
+            for hit in tools.search_foods('raw rice', 'en')['foods']:
+                self.assertNotIn('strawberry', hit['name'].lower())
+
+    def test_food_stdio_schema_queries_and_barcode_correction(self):
+        credential = self.root / 'food'
+        cli = [sys.executable, '-B', str(Path(__file__).with_name('mcp_local.py'))]
+        subprocess.run(cli + ['issue', '--auth-dir', self.root / 'auth', '--name', 'sample',
+                              '--grant', 'foods:read', '--credential', credential],
+                       capture_output=True, check=True, timeout=10)
+        def find(**arguments):
+            return dict(jsonrpc='2.0', id=4, method='tools/call',
+                        params={'name': 'search_foods', 'arguments': arguments})
+        good = dict(query='04184188', language='de')
+        invalid = [dict(good, query=q) for q in (4184188, None, ' ', '!!', 'a', 'x'*81, 'abc\n')]
+        invalid += [dict(good, language='fr'), dict(good, remote=True), {'query': 'rice'}]
+        with patch.dict('os.environ', {'FUEL_CATALOG_DIR': ''}):
+            with listener(self.root, self.store, lambda: self.data, DEFAULT_TARGETS):
+                def run():
+                    proc = subprocess.run(cli + ['stdio', '--runtime-dir', self.root, '--credential', credential],
+                                          input=lines(INIT, READY, LIST, find(**good), call('get_nutrition'),
+                                                      *(find(**args) for args in invalid)),
+                                          capture_output=True, check=True, timeout=10)
+                    replies = [json.loads(line) for line in proc.stdout.splitlines()]
+                    schema, = replies[1]['result']['tools']
+                    self.assertEqual(schema['name'], 'search_foods')
+                    self.assertEqual(set(schema['inputSchema']['required']), {'query', 'language'})
+                    self.assertTrue(schema['annotations']['readOnlyHint'])
+                    self.assertTrue(replies[3]['result']['isError'])
+                    self.assertEqual([x['error']['code'] for x in replies[4:]], [-32602]*len(invalid))
+                    return json.loads(replies[2]['result']['content'][0]['text'])['foods']
+                self.assertEqual(run()[0]['name'], 'Bio-Pesto rosso')
+                self.data['myFoods'] = [dict(name='Pesto', brand='', code='04184188',
+                    foodId='barcode:04184188', serving={'g': 75}, per100={'kcal': 290})]
+                corrected, = run()
+                self.assertEqual(corrected['source'], 'My foods')
+                self.assertEqual(corrected['per100'], {'kcal': 290})
 
     def test_cli_stdio(self):
         path = self.root / 'test.db'
