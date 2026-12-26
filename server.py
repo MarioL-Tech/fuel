@@ -760,7 +760,7 @@ def delete_entry(data, payload):
         recalculate_weight(data)
         after = backups.digest(weight_state(data))
     return Deletion(date, index, removed, previous, after, secrets.token_hex(16),
-                    time.monotonic() + UNDO_SECONDS)
+                    fuel_auth.elapsed_seconds() + UNDO_SECONDS)
 
 
 def dashboard_policy(document: bytes) -> str:
@@ -1198,8 +1198,9 @@ class FuelHandler(BaseHTTPRequestHandler):
             data = read_data(self.config.db_path)
             if undo:
                 entry = records.get(session)
-                if (not entry or entry.expires <= time.monotonic()
-                        or payload != {"id": entry.identifier} or not entry.restore(data)):
+                if (not entry or entry.expires <= fuel_auth.elapsed_seconds()
+                        or payload != {"id": entry.identifier} or not entry.restore(data)
+                        or entry.expires <= fuel_auth.elapsed_seconds()):
                     self._error(HTTPStatus.CONFLICT, "undo unavailable")
                     return
             else:
@@ -1648,10 +1649,16 @@ class FuelServer(ThreadingHTTPServer):
             try:
                 if self.mcp_reviews:
                     self.mcp_reviews.expire()
-                now = time.monotonic()
+                now = fuel_auth.elapsed_seconds()
                 for key, entry in list(self.deletions.items()):
                     if entry.expires <= now:
                         del self.deletions[key]
+            except OSError:
+                # If the deadline clock is unavailable, retire temporary
+                # permissions instead of stopping the HTTP service.
+                self.deletions.clear()
+                if self.mcp_reviews:
+                    self.mcp_reviews.pending.clear()
             finally:
                 DATA_LOCK.release()
 

@@ -1,6 +1,7 @@
 """Synthetic MCP client -> authenticated Fuel browser review -> real SQLite."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import time
 import unittest
 from unittest.mock import patch
 
@@ -102,8 +103,7 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
                 self.assertEqual(self.state(dict(WATER, requestId=str(i)*32)), 'declined')
                 self.assertEqual(self.pending(), [])
             elif action == 'timeout':
-                with patch('mcp_changes.time') as clock:
-                    clock.monotonic.return_value = float('inf')
+                with patch('fuel_auth.elapsed_seconds', return_value=float('inf')):
                     self.assertEqual(self.pending(), [])
             elif action == 'restore':
                 db.write_data(self.db_path, db.read_data(self.db_path), reset_sync=True)
@@ -111,6 +111,55 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
                 self.store.revoke(self.identifier)
             self.assertEqual(self.request('POST', DECIDE, decision)[0], 409)
             self.assertNotIn(DATE, db.read_data(self.db_path)['days'])
+
+    def test_suspend_counts_through_review_validation(self):
+        with patch.object(time, 'clock_gettime', return_value=100.0) as clock:
+            self.assertEqual(self.state(), 'pending')
+            row, = self.pending()
+            clock.assert_called_with(time.CLOCK_BOOTTIME)
+            clock.return_value = 399.999
+            self.assertEqual(self.pending(), [row])
+            update = server.FuelHandler._update_data
+
+            def suspend(handler, data, payload):
+                update(handler, data, payload)
+                clock.return_value = 400.0
+
+            with patch.object(server.FuelHandler, '_update_data', suspend):
+                self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
+            self.assertNotIn(DATE, db.read_data(self.db_path)['days'])
+            self.assertEqual(self.pending(), [])
+            # A new proposal needs a fresh review, not an approval receipt.
+            self.assertEqual(self.state(), 'pending')
+            fresh, = self.pending()
+            self.assertNotEqual(fresh['id'], row['id'])
+            clock.return_value = 699.999
+            self.assertEqual(self.request('POST', DECIDE, dict(id=fresh['id'], approve=True))[0], 200)
+            clock.return_value = 1001.0
+            self.assertEqual(self.state(), 'approved')
+            self.assertEqual(db.read_data(self.db_path)['days'][DATE]['water'], 250)
+
+    def test_suspended_pending_review_expires_before_decline(self):
+        with patch('fuel_auth.elapsed_seconds', return_value=100.0) as clock:
+            self.assertEqual(self.state(), 'pending')
+            row, = self.pending()
+            clock.return_value = 400.0
+            self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=False))[0], 409)
+            self.assertEqual(self.pending(), [])
+            self.assertEqual(self.state(), 'pending')
+
+    def test_deadline_clock_failure_retires_temporary_actions(self):
+        self.assertEqual(self.state(), 'pending')
+        row, = self.pending()
+        self.request('POST', '/api/data', {'day': DATE, 'set': {'weight': 70}})
+        reply = self.request('POST', '/api/diary/delete', {
+            'kind': 'weight', 'date': DATE, 'expected': 70})[2]
+        with patch('fuel_auth.elapsed_seconds', side_effect=OSError('clock unavailable')):
+            self.httpd.service_actions()
+        self.assertEqual(self.pending(), [])
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
+        self.assertEqual(self.request('POST', '/api/diary/undo', {'id': reply['undo']['id']})[0], 409)
+        self.assertEqual(self.request('GET', '/api/data')[2]['days'][DATE], {'meals': []})
 
     def test_revocation_during_decision_and_changed_request(self):
         self.assertEqual(self.state(), 'pending')

@@ -954,6 +954,19 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/diary/undo", {"id": reply["undo"]["id"]})[0], 409)
         self.assertEqual(db.read_data(self.db_path)["days"][date], {"meals": [{"name": "Replacement"}]})
 
+    def test_undo_counts_suspended_time_and_expires_at_deadline(self):
+        date = "2026-03-11"
+        remove = {"kind": "weight", "date": date, "expected": 70}
+        self.request("POST", "/api/data", {"day": date, "set": {"weight": 70}})
+        with patch("fuel_auth.time.clock_gettime", return_value=100.0) as clock:
+            for delay, expected in ((29.999, 200), (30.0, 409)):
+                reply = self.request("POST", "/api/diary/delete", remove)[2]
+                clock.assert_called_with(server.time.CLOCK_BOOTTIME)
+                clock.return_value += delay
+                status, _, _ = self.request("POST", "/api/diary/undo", {"id": reply["undo"]["id"]})
+                self.assertEqual(status, expected)
+            self.assertNotIn("weight", db.read_data(self.db_path)["days"][date])
+
     def test_weight_undo_preserves_targets_and_never_replaces_new_weight(self):
         date = "2026-03-11"
         self.request("POST", "/api/profile", {"age": 31, "goal": "maintain", "sex": "other",
