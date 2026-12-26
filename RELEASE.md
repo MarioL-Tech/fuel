@@ -18,7 +18,9 @@ Connect versions. A JVM test or unsigned APK is not device acceptance.
 Keep disabled unless the operator has reviewed the launcher, local account and
 downstream data handling. With synthetic records only, verify no socket by
 default, restricted file permissions, single-scope discovery and denial of
-ungranted calls. Revoke during an initialized session. Check disable survives
+ungranted calls. Test nutrition-only and food-search-only clients separately.
+Check a corrected barcode and a recipe without exposing ingredient details.
+Revoke during an initialized session. Check disable survives
 restart and neither stderr nor client listings contain credentials. Never use
 an actual health diary to validate a new client.
 

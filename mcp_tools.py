@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 from datetime import date
 
+import mcp_foods
+
 READS = {
     "get_nutrition": ("nutrition", "Logged meals, portion nutrients, water (ml) and current targets."),
     "get_weight": ("weight", "Recorded weight in kg, or null if absent."),
@@ -13,6 +15,8 @@ READS = {
     "get_routines": ("routines", "Current meal schedules matching this weekday, not recorded intake."),
 }
 HEALTH = {"sleep", "symptoms", "medication"}
+TOOLS = {**READS, "search_foods": ("foods", "Search local Core, Austrian and saved foods. "
+         "Check preparation and match before using per-100 g nutrients. Missing values are unknown.")}
 
 
 def _fields(obj, names, types):
@@ -79,7 +83,11 @@ class DiaryTools:
         client = self.store.authenticate(self.token)
         if not client:
             raise PermissionError
-        return [name for name, (area, _) in READS.items() if area + ":read" in client["grants"]]
+        return [name for name, (area, _) in TOOLS.items() if area + ":read" in client["grants"]]
+
+    def search_foods(self, query, language):
+        self.store.authorize(self.token, "foods:read")
+        return mcp_foods.search(query, language, self.load().get("myFoods", []), self.targets)
 
     def call(self, name, day_key):
         area, _ = READS[name]

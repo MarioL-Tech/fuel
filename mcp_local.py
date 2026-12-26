@@ -15,7 +15,7 @@ import threading
 
 from mcp_auth import MCPAuthStore
 from mcp_protocol import MCPSession
-from mcp_tools import DiaryTools, READS
+from mcp_tools import DiaryTools, TOOLS
 
 
 def _unique(pairs):
@@ -157,7 +157,7 @@ def main():
         if name == 'issue':
             action.add_argument('--name', required=True)
             action.add_argument('--grant', action='append', required=True,
-                                choices=sorted(area + ':read' for area, _ in READS.values()))
+                                choices=sorted(area + ':read' for area, _ in TOOLS.values()))
             action.add_argument('--credential', type=Path, required=True)
     bridge = actions.add_parser('stdio')
     bridge.add_argument('--runtime-dir', type=Path, required=True)
