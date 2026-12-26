@@ -169,8 +169,9 @@ let toastTimer;function showToast(message){const el=document.getElementById('toa
 // queued edit into a new session. Water deltas need the latest committed day.
 // Opt-in for this tab only. Never persist the diary, credentials or responses.
 const outboxKey='fuel.pending.v1';
-let generation=null,outbox=[],syncIssue=null,syncTimer,syncBusy=false;
+let loadedGeneration=null,generation=null,outbox=[],syncIssue=null,syncTimer,syncBusy=false;
 function resetSync(){
+  loadedGeneration=null;
   clearTimeout(syncTimer);
   generation=null;
   outbox=[];
@@ -212,6 +213,9 @@ async function syncPost(payload,epoch){
   if(epoch!==authEpoch)throw new Error('Session changed');
   return {res,body};
 }
+function matchesLoadedDiary(body){
+  return !!loadedGeneration&&body?.generation===loadedGeneration;
+}
 async function toggleOffline(event){
   const button=event.currentTarget,epoch=authEpoch;
   if(outbox.length){showToast(queuedMessage());return}
@@ -222,7 +226,12 @@ async function toggleOffline(event){
       saveOutbox([]);
       const {res,body}=await syncPost({start:true},epoch);
       if(epoch!==authEpoch)return;
-      if(!res.ok||!body.generation)throw new Error();
+      if(!res.ok)throw Error();
+      if(!matchesLoadedDiary(body)){
+        showToast(copy('Cannot verify diary. Reload before enabling offline logging.',
+          'Tagebuch nicht bestätigt. Vor dem Offline-Erfassen neu laden.'));
+        return;
+      }
       generation=body.generation;
     }
     render();
@@ -248,6 +257,8 @@ function showSync(){
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
   if(guarded)message=copy('Schedule changed or dose already recorded. Check your records. These edits were not applied.',
     'Zeitplan geändert oder Einnahme bereits erfasst. Einträge prüfen. Diese Änderungen wurden nicht übernommen.');
+  else if(syncIssue==='generation')message=copy('Diary changed or not verified. Queue paused. Check the original diary.',
+    'Tagebuch geändert oder nicht bestätigt. Abgleich pausiert. Ursprüngliches Tagebuch prüfen.');
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
@@ -297,9 +308,21 @@ async function requestSync(action='',op=outbox[0]){
     syncIssue=null;
     // One sender, independent of writeQueue: continue recording local edits
     // while a request is stalled. Other writes wait for an empty outbox.
+    let verified=null;
     while(outbox.length&&navigator.onLine!==false){
       showSync();
       const op=outbox[0];
+      // Check once per drain, including after reconnects and manual retries.
+      // The server still checks every write in case of replacement mid-drain.
+      if(!verified){
+        const check=await syncPost({start:true},epoch);
+        if(epoch!==authEpoch)return;
+        if(check.res.ok&&matchesLoadedDiary(check.body))verified=check.body.generation;
+      }
+      if(!verified||op.generation!==verified){
+        syncIssue='generation';
+        break;
+      }
       const {res,body}=await syncPost(op,epoch);
       if(epoch!==authEpoch)return;
       if(!res.ok){
@@ -705,7 +728,7 @@ function wireLogModes(){
     if(button.dataset.mode==='search'&&(logger.querySelector('#foodSearchInput').value||logger.querySelector('#foodMarket').value))searchFoods();
   }));
 }
-async function apiGet(path){const epoch=authEpoch;if(!csrfToken)throw new Error('Not authenticated');const res=await fetch(path,{cache:'no-store'});if(epoch!==authEpoch)throw new Error('Session changed');if(res.status===401){expireSession();throw new Error('Session expired')}if(res.status===403){const error=new Error('Access denied');error.status=403;throw error}const body=await res.json();if(epoch!==authEpoch)throw new Error('Session changed');if(!res.ok)throw new Error(body.error||`Request failed (${res.status})`);return body}
+async function apiGet(path,onSuccess){const epoch=authEpoch;if(!csrfToken)throw new Error('Not authenticated');const res=await fetch(path,{cache:'no-store'});if(epoch!==authEpoch)throw new Error('Session changed');if(res.status===401){expireSession();throw new Error('Session expired')}if(res.status===403){const error=new Error('Access denied');error.status=403;throw error}const body=await res.json();if(epoch!==authEpoch)throw new Error('Session changed');if(!res.ok)throw new Error(body.error||`Request failed (${res.status})`);onSuccess?.(res);return body}
 function setFoodStatus(message,error=false){const el=document.getElementById('foodStatus');if(el){el.textContent=message;el.classList.toggle('error',error)}}
 // Only the public food reference is shared with the service worker.
 // Keep personal overlays out of both the index and the public cache.
@@ -1457,7 +1480,7 @@ function applyTheme(theme){const light=theme==='light';document.documentElement.
 function clearUserData(){stopScanner();recipeDraft=emptyRecipe();resetSync();dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;clearTimeout(symptomTimer);symptomTimer=null;clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');if(window.__fuelLastExport){URL.revokeObjectURL(window.__fuelLastExport.url);delete window.__fuelLastExport}}
 function showAuth(mode='login',message=''){const screen=document.getElementById('authScreen'),c=authCopy[authLanguage];screen.hidden=false;screen.innerHTML=`<section class="glass onboarding-shell auth-panel" aria-labelledby="authTitle"><div class="auth-landscape">${horizon()}<div class="auth-wordmark">fuel</div></div><label class="field" for="authLanguage">${c.language}</label><select id="authLanguage"><option value="en" ${authLanguage==='en'?'selected':''}>English</option><option value="de" ${authLanguage==='de'?'selected':''}>Deutsch</option></select><h1 id="authTitle" tabindex="-1">${c.title}</h1>${mode==='login'?`<form id="loginForm"><label class="field" for="authPassword">${c.password}</label><input class="logger-input" id="authPassword" type="password" autocomplete="current-password" required><label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input id="authRemember" type="checkbox"> ${c.remember}</label><div class="profile-actions"><button class="primary-btn" type="submit">${c.submit}</button></div></form>`:`<p>${mode==='setup'?c.setup:mode==='address'?c.address:c.offline}</p><button class="primary-btn" id="authRetry" type="button">${c.retry}</button>`}<p id="authMessage" class="form-message error" role="alert">${message?c[message]:''}</p></section>`;if(mode==='offline')offerVault(screen);document.documentElement.lang=authLanguage;document.getElementById('authLanguage').onchange=e=>{authLanguage=e.target.value;chosenAuthLanguage=authLanguage;showAuth(mode,message)};document.getElementById('authRetry')?.addEventListener('click',boot);document.getElementById('loginForm')?.addEventListener('submit',login);document.getElementById(mode==='login'?'authPassword':'authTitle').focus()}
 function expireSession(){clearUserData();showAuth('login','expired')}
-async function loadData(epoch,loginSelection=null){const data=await apiGet('/api/data');if(epoch!==authEpoch)return;DATA=data;DATA.days=DATA.days&&typeof DATA.days==='object'?DATA.days:{};DATA.settings={timezone:'Europe/Vienna',language:'en',theme:'dark',...(DATA.settings||{})};applyTheme(DATA.settings.theme);let saveFailed=false;if(loginSelection){try{if(DATA.settings.language!==loginSelection)await apiPost('/api/settings',{language:loginSelection},false)}catch(err){if(epoch!==authEpoch)throw err;saveFailed=true}if(epoch!==authEpoch)return;DATA.settings={...DATA.settings,language:loginSelection}}authLanguage=DATA.settings.language==='de'?'de':'en';chosenAuthLanguage=null;document.documentElement.lang=authLanguage;current=todayKey();document.getElementById('authScreen').hidden=true;document.getElementById('authScreen').replaceChildren();document.getElementById('app').hidden=false;restoreOutbox();render();if(!DATA.profile||!Object.keys(DATA.profile).length)showOnboarding();if(saveFailed)showToast(authCopy[authLanguage].languageSaveFailed)}
+async function loadData(epoch,loginSelection=null){const data=await apiGet('/api/data',res=>{loadedGeneration=res.headers.get('X-Fuel-Generation')});if(epoch!==authEpoch)return;DATA=data;DATA.days=DATA.days&&typeof DATA.days==='object'?DATA.days:{};DATA.settings={timezone:'Europe/Vienna',language:'en',theme:'dark',...(DATA.settings||{})};applyTheme(DATA.settings.theme);let saveFailed=false;if(loginSelection){try{if(DATA.settings.language!==loginSelection)await apiPost('/api/settings',{language:loginSelection},false)}catch(err){if(epoch!==authEpoch)throw err;saveFailed=true}if(epoch!==authEpoch)return;DATA.settings={...DATA.settings,language:loginSelection}}authLanguage=DATA.settings.language==='de'?'de':'en';chosenAuthLanguage=null;document.documentElement.lang=authLanguage;current=todayKey();document.getElementById('authScreen').hidden=true;document.getElementById('authScreen').replaceChildren();document.getElementById('app').hidden=false;restoreOutbox();render();if(!DATA.profile||!Object.keys(DATA.profile).length)showOnboarding();if(saveFailed)showToast(authCopy[authLanguage].languageSaveFailed)}
 async function acceptSession(body,epoch,loginSelection=null){if(epoch!==authEpoch)return;if(!body||body.authenticated!==true||typeof body.csrf_token!=='string'||!body.csrf_token)throw new Error('Invalid session response');csrfToken=body.csrf_token;await loadData(epoch,loginSelection)}
 async function login(e){e.preventDefault();const form=e.currentTarget,input=document.getElementById('authPassword'),button=form.querySelector('button'),password=input.value,remember=document.getElementById('authRemember').checked,epoch=authEpoch;input.value='';button.disabled=true;try{const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password,remember}),cache:'no-store'});if(epoch!==authEpoch)return;if(res.status===503){showAuth('setup');return}if(res.status===403){showAuth('address');return}if(!res.ok){showAuth('login','failed');return}await acceptSession(await res.json(),epoch,chosenAuthLanguage)}catch(err){if(epoch===authEpoch){clearUserData();showAuth(err.status===403?'address':'offline')}}finally{button.disabled=false}}
 async function unavailableMode(res){

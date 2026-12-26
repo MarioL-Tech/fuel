@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check the offline sync destination
+
+- Bind tab logging and private copies to the loaded database generation. Check before sending queued edits on reconnect or retry. Shell v58 needs the authenticated X-Fuel-Generation header.
+
 ## [Unreleased] - Encrypted daily removals
 
 - Draft removal of saved weight, notes and daily pain and symptoms offline. Compare originals at signed-in review and protect recreated records on retry. Pending removals of these fields require shell v57.

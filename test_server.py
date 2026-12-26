@@ -826,6 +826,24 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 self.assertEqual(self.request("POST", "/api/diary/attack", payload)[0], 400)
         self.assertEqual(db.read_data(self.db_path), before)
 
+    def test_authenticated_diary_header_tracks_database_not_individual_edits(self):
+        header = "X-Fuel-Generation"
+        self.assertNotIn(header, self.request("GET", "/api/data", authenticated=False)[1])
+        status, headers, data = self.request("GET", "/api/data")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertNotIn("generation", data)
+        original = headers[header]
+        self.assertRegex(original, "^[0-9a-f]{32}$")
+        self.request("POST", "/api/data", {"day": "2026-03-29", "set": {"water": 100}})
+        self.assertEqual(self.request("GET", "/api/data")[1][header], original)
+        with server.DATA_LOCK:
+            db.write_data(self.db_path, data, reset_sync=True)
+        replacement = self.request("GET", "/api/data")[1][header]
+        self.assertNotEqual(original, replacement)
+        self.assertEqual(self.request("POST", "/api/diary/sync", {"start": True})[2],
+                         {"generation": replacement})
+
     def test_sync_receipts_merge_and_survive_other_writes(self):
         path, date = "/api/diary/sync", "2026-03-11"
         self.assertEqual(self.request("POST", path, {"start": True}, authenticated=False)[0], 401)

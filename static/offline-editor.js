@@ -264,7 +264,9 @@ function mountVaultEditor(host,data,password,record,online){
     // Check generation before disclosing the edit to a restored/replaced diary.
     const check=await syncPost({start:true},epoch);
     if(!check.res.ok)throw Error();
-    if(check.body.generation!==data.generation)return tr('Diary replaced. Do not retry on this database.','Tagebuch ersetzt. Nicht an diese Datenbank senden.');
+    if(!matchesLoadedDiary(check.body)||check.body.generation!==data.generation)
+      return tr('Diary changed or not verified. Check the original diary before retrying.',
+        'Tagebuch geändert oder nicht bestätigt. Vor erneutem Versuch das ursprüngliche Tagebuch prüfen.');
     if(!entry.sent){
       const pending=data.pending.map(row=>row.id===entry.id?{...row,sent:true}:row);
       await persist({...data,pending});
