@@ -50,6 +50,7 @@ function vaultPem(){
   return {yes:vaultText('Yes','Ja'),no:vaultText('No','Nein'),unsure:vaultText('Unsure','Unsicher')};
 }
 function vaultEntrySummary(entry){
+  if(entry.field==='medicationPlan')return vaultPlanSummary(entry);
   if(entry.field==='routinePlan')return privatePlanSummary(entry.value);
   if(entry.field==='water')return '+'+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
@@ -249,8 +250,9 @@ function mountVaultEditor(host,data,password,record,online){
     if(!currentCopy())throw Error();
     const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods));
     // A receipt acknowledges processing, not which device won this occurrence.
-    const plan=op.field==='routinePlan';
-    const differs=plan?JSON.stringify(snapshot.routines?.[op.id])!==JSON.stringify(privateRoutines({[op.id]:op.value})[op.id]):
+    const plan=op.field==='routinePlan'||op.field==='medicationPlan';
+    const differs=op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
+      plan?JSON.stringify(snapshot.routines?.[op.id])!==JSON.stringify(privateRoutines({[op.id]:op.value})[op.id]):
       op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
     const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict:plan?'plan':'routine'}:row):
       data.pending.filter(row=>row.id!==op.id);
@@ -271,13 +273,13 @@ function mountVaultEditor(host,data,password,record,online){
       <p role="status">${esc(message)}</p>
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
-        const disabled=online&&['sleep','wellbeing','dose','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
-        const plan=entry.field==='routinePlan';
+        const disabled=online&&['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
+        const plan=entry.field==='routinePlan'||entry.field==='medicationPlan';
         const editable=!plan&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
-        <b>${plan?tr('New schedule','Neuer Plan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
+        <b>${plan?tr('Schedule','Zeitplan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
         ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i):''}
-        ${entry.expected!=null?`<p class="vault-value">${tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
+        ${!plan&&entry.expected!=null?`<p class="vault-value">${tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
         ${entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
           'Plan nach Übertragung geändert oder entfernt. Nicht erneut senden.')}</p>`:
@@ -299,6 +301,7 @@ function mountVaultEditor(host,data,password,record,online){
         <label>${tr('Meal time','Uhrzeit der Mahlzeit')}<input class="logger-input" name="mealTime" type="time" required></label>
         <button class="small-btn" type="submit">${tr('Combine into one meal','Zu einer Mahlzeit kombinieren')}</button>
       </form>`:''}
+      ${!online&&data.scope?.includes('dose')?vaultPlanForm(data):''}
       ${online?'':vaultFields(data.zone,data.scope,Array.isArray(data.foods))}`;
     const status=host.querySelector('[role=status]');
     async function change(action){
@@ -319,7 +322,7 @@ function mountVaultEditor(host,data,password,record,online){
     host.querySelectorAll('[data-send]').forEach(button=>button.onclick=()=>{
       const entry=rows[button.dataset.send];
       if(!confirm(tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?')+'\n'+
-        (entry.field==='routinePlan'?'':entry.date+' · ')+vaultEntrySummary(entry)))return;
+        (['routinePlan','medicationPlan'].includes(entry.field)?'':entry.date+' · ')+vaultEntrySummary(entry)))return;
       change(()=>{
         const work=writeQueue.then(()=>send(entry));
         writeQueue=work.catch(()=>{});
@@ -331,6 +334,11 @@ function mountVaultEditor(host,data,password,record,online){
       change(()=>persist({...data,pending:rows.filter((_,i)=>i!==Number(button.dataset.discard))}));
     });
     if(online)return;
+    const medForm=host.querySelector('#privateMedPlan form');
+    if(medForm)wireVaultPlan(medForm,data,row=>change(async()=>{
+      await persist({...data,pending:[...rows,row]});
+      return tr('Draft saved locally. Review online before applying.','Entwurf lokal gespeichert. Vor Übernahme online prüfen.');
+    }));
     host.querySelectorAll('[data-plan]').forEach(planForm=>planForm.onsubmit=event=>{
       event.preventDefault();
       const index=Number(planForm.dataset.plan),pending=rows.slice(),f=planForm.elements;

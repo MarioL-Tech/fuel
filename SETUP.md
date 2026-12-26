@@ -289,7 +289,7 @@ Select **Recurring meals and portions** to include weekly meal schedules, identi
 
 1. On a private device and trusted HTTPS origin (or localhost), load Fuel online and wait for the service worker. Refresh after an upgrade. Sync pending edits and reload if another device made changes.
 2. In **Settings → Backup & export → Private offline startup**, enter a separate strong passphrase twice (at least 16 characters, not the Fuel login). Save the copy. It includes the last 30 calendar days through today from the loaded diary: dates, meal and item names, quantities, macros, water, snapshot time, time zone and the database generation for safe synchronization. Select extra fields individually before saving: weight, daily notes and, with chronic illness enabled, sleep, daily pain and symptoms, energy/PEM, medication and migraine attacks. These include previous values for comparison. Daily notes may contain sensitive text. Attack history includes triggers and medication notes for attacks starting within the window. No login, profile record, photos, API responses or tab queue. Saving requires Web Crypto, Web Locks, writable local storage, the cached app and a connection. Older reading copies remain readable; save a new one to enable editing.
-3. When the server is unreachable on a fresh launch, choose **Open offline copy**. Unlock locally. You can add manual meals (enter totals for the portion), add water in ml and edit or remove unsent entries. Check the date and clock. Each save re-encrypts the copy with pending changes. Wait for save confirmation before switching apps. The list of pending changes is separate from the saved 30-day history. For selected daily fields choose a date, check the saved value and use **Load saved value** to edit it. A check-in replaces all its ratings together. Daily pain and symptoms load automatically for the selected date. Leave a flag blank for unknown, choose No for an explicit negative and enter 0 for no pain. Blank fields clear previous answers; at least one answer is required. Sleep uses the wake date. Only one pending change per daily field or individual dose or attack and date is allowed. Outside the snapshot, daily fields can only be added if absent. This editor does not delete server records or include the full online UI, external search or editing existing schedules. For migraine attacks, select the start date and a saved attack or create a new one. Use the displayed attack time zone; leave the end blank while ongoing. To finish a pending attack, edit that draft.
+3. When the server is unreachable on a fresh launch, choose **Open offline copy**. Unlock locally. You can add manual meals (enter totals for the portion), add water in ml and edit or remove unsent entries. Check the date and clock. Each save re-encrypts the copy with pending changes. Wait for save confirmation before switching apps. The list of pending changes is separate from the saved 30-day history. For selected daily fields choose a date, check the saved value and use **Load saved value** to edit it. A check-in replaces all its ratings together. Daily pain and symptoms load automatically for the selected date. Leave a flag blank for unknown, choose No for an explicit negative and enter 0 for no pain. Blank fields clear previous answers; at least one answer is required. Sleep uses the wake date. Only one pending change per daily field or individual dose or attack and date is allowed. Outside the snapshot, daily fields can only be added if absent. This editor does not delete logged diary records or include the full online UI, external search or editing existing meal schedules. For migraine attacks, select the start date and a saved attack or create a new one. Use the displayed attack time zone; leave the end blank while ongoing. To finish a pending attack, edit that draft.
 4. The viewer locks after five minutes, on leaving the tab or with **Lock & exit**. Unsaved fields are discarded. Sign in normally once connected, resolve any separate tab queue first, then open **Private offline startup → Review offline entries**, unlock and confirm each **Send once**. There is no automatic delivery. Meals append, water is added to the current total, and the saved history is refreshed after confirmation. Daily updates compare the original saved value even if another sync refreshed the copy. A conflict preserves the server value: review the draft, reconcile manually in the diary and discard the local draft. Weight can recalculate targets. Disabling chronic illness prevents new health sync but cannot revoke an existing private copy. Dates outside the 30-day window still sync but won't appear in the refreshed snapshot.
 5. The encrypted entry is marked as attempted before sending. If delivery is uncertain, it cannot be edited; retry the same entry so the server can recognize its receipt. Discarding locally does not undo a delivered change. If the database was replaced, check saved values against the new diary and manually reconcile. Concurrent changes from another tab block stale writes. Storage errors can prevent saving: free space without clearing site data, reopen and check before retrying.
 6. Pending entries block replacement. **Delete local copy** deletes all pending changes too. Signing out, revoking a session or changing the server password does **not** revoke an independent offline copy. There is no passphrase recovery or background refresh.
@@ -321,8 +321,10 @@ Confirm any actual intake separately. Schedule and meal are independent:
 discarding the schedule does not remove a confirmed meal. After an uncertain
 send, check the server and retry only the same request. If the returned
 schedule is changed or missing, compare manually rather than recreating it.
-While a schedule draft remains, the copy uses `pending:v3.` and requires
-shell v46 or newer. Do not clear storage or replace the copy on rollback.
+When saving a copy with a meal or medication schedule draft, shell v47 uses
+`pending:v4.` and requires v47 or newer to reopen it. Existing v46 meal
+schedule drafts (`pending:v3.`) still open in v47. Do not clear storage
+or replace the copy on rollback.
 
 **Medication** is a separate opt-in for chronic-illness profiles. It includes
 all medication plans and the last 30 days of dose records with notes. The
@@ -332,6 +334,20 @@ records independently. Select the saved entry, schedule or a new as-needed
 record. Choose taken or skipped explicitly for each new record. Only taken
 entries have an actual time and optional reported effect. An as-needed entry
 is independent; it does not mark a schedule as recorded.
+
+Open **Medication schedules** in the offline editor to draft a new plan,
+change a saved plan or mark one for removal. Use one time per plan, include
+the dose unit, choose weekdays, and check the inclusive start and optional
+end dates. These are tracking settings, not medication instructions.
+Nothing is applied until you review the before/after details and send the
+change after login. No dose is added, removed or revised. Discard and
+recreate an unsent draft to correct it.
+
+A plan with an outstanding schedule change is withheld from new scheduled
+dose choices. Resolve any pending dose linked to the saved plan before
+changing it. Sync checks the current profile, diary time zone and entire
+original plan. On conflict check the live schedule, reconcile manually,
+then refresh the encrypted copy once pending entries are resolved.
 
 On review, a new scheduled draft sends the original plan for comparison
 alongside the entry. A changed or removed schedule blocks that draft. Updates
