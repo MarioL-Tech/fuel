@@ -396,6 +396,12 @@ html[data-theme="light"] .stars {display:none}
 .vision-label {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
 .vision-label :is(p,label:first-of-type,button,[role=alert]) {grid-column:1/-1}
 .vision-result {overflow-wrap:anywhere}
+.vision-food {border-top:1px solid var(--border);padding:4px 0}
+.vision-options {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0}
+.vision-options button {min-height:44px;text-align:start}
+.vision-options [aria-pressed=true] {outline:2px solid currentColor}
+.vision-options [aria-pressed=true]::before {content:"✓ "}
+.vision-options[hidden],.vision-portion[hidden] {display:none}
 .meal-photo {border-bottom:1px solid var(--border);margin-bottom:14px}
 .meal-photo input {width:100%;max-width:100%;padding-block:12px}
 .meal-photo [hidden] {display:none!important}

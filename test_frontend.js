@@ -97,6 +97,25 @@ test('public reference contains complete bilingual macro records and preserves m
   assert.equal(ctx.spellingHint(core,'Reis roh'),'');
 });
 
+test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
+  const {ctx,run}=app('en');
+  const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);
+  const matches=query=>ctx.visionMatches([core,market],query);
+  const product=matches('04184188')[0];
+  assert.equal(product.name,'Bio-Pesto rosso');
+  assert.ok(matches('rice').some(row=>row.market==='AT'));
+  assert.equal(matches('Reis roh')[0].name,'White rice raw');
+  assert.equal(matches('!!').length,0);
+  run("DATA.myFoods=[{foodId:'barcode:04184188',name:'Custom sauce',code:'04184188',brand:'',per100:{kcal:280,sugars:0}}]");
+  const corrected=matches('Pesto rosso').find(item=>item.foodId===product.foodId);
+  assert.equal(corrected.name,'Custom sauce');
+  const item=ctx.localFoodPortion(corrected,75);
+  assert.equal(item.kcal,210);
+  assert.equal(item.sugars,0);
+  assert.ok(!('sodium_mg' in item));
+  assert.equal(ctx.visionMatches([null,null],'Custom')[0].name,'Custom sauce');
+});
+
 test('private catalog search is opt-in, cache-only and isolated from authenticated food state',async()=>{
   const {ctx,run}=app();
   const food={name:'Local roll',foodId:'bls:B511000',brand:'',code:'',recipe:{ingredients:['omit']},
@@ -117,14 +136,14 @@ test('private catalog search is opt-in, cache-only and isolated from authenticat
   let requests=0;
   ctx.fetch=()=>{requests++;throw Error('unexpected network')};
   const catalogs=await ctx.vaultCatalogs();
-  const find=(text,language='de')=>ctx.vaultMatches(catalogs,snapshot.foods,text,language)[0];
+  const find=(text,language='de')=>ctx.localFoodMatches(catalogs,snapshot.foods,text,language)[0];
   assert.equal(find('Semmel').name,'Local roll');
   assert.equal(find('Semmel').per100.kcal,275);
   assert.equal(find('Reis roh','en').name,'White rice raw');
   assert.equal(find('04184188').name,'Bio-Pesto rosso');
   assert.deepEqual(reads,['/static/foods.json','/static/austria.json']);
   ctx.caches.match=async()=>{throw Error('cache evicted')};
-  assert.equal(ctx.vaultMatches(await ctx.vaultCatalogs(),snapshot.foods,'local roll','en')[0].name,'Local roll');
+  assert.equal(ctx.localFoodMatches(await ctx.vaultCatalogs(),snapshot.foods,'local roll','en')[0].name,'Local roll');
   assert.equal(requests,0);
 });
 
@@ -143,9 +162,9 @@ test('offline portion edits preserve measured zero, missing nutrients and origin
   assert.equal(entry.field,'meal');
   assert.equal(entry.value.time,'10:05');
   food.per100.kcal=2;
-  assert.equal(ctx.vaultPortion(item,200).kcal,702);
-  assert.throws(()=>ctx.vaultPortion(item,0));
-  assert.throws(()=>ctx.vaultPortion(null,100));
+  assert.equal(ctx.localFoodPortion(item,200).kcal,702);
+  assert.throws(()=>ctx.localFoodPortion(item,0));
+  assert.throws(()=>ctx.localFoodPortion(null,100));
 });
 
 test('offline search resolves a correction ahead of a changed core without sending its query',async()=>{

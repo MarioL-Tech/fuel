@@ -801,6 +801,22 @@ function mergeFoods(query,items,market='',saved=mine()){
   }
   return [...results.values()].slice(0,32);
 }
+// Pure local search and scaling shared by photo review and the encrypted editor.
+function localFoodMatches([core,market],foods,query,language){
+  if(foldFood(query).length<2)return [];
+  const generic=core?coreMatches(core,query,language):[];
+  const products=market?austrianMatches(market,query,'AT').slice(0,32):[];
+  return mergeFoods(query,[...generic,...products],'',foods);
+}
+function localFoodPortion(food,grams){
+  if(!food||!Number.isFinite(grams)||grams<0.1||grams>100000)throw Error();
+  const {name,brand,code,foodId,source,per100}=food;
+  const item={name,brand,code,foodId,source,qty:grams+' g',per100:{...per100},serving:{g:grams}};
+  for(const key of ['kcal','protein','carbs','fat',...MICRO.map(([k])=>k)]){
+    if(Number.isFinite(per100[key]))item[key]=per100[key]*(grams/100);
+  }
+  return item;
+}
 function renderFoodResults(){
   const host=document.getElementById('foodResults');
   if(!host)return;
@@ -1029,7 +1045,7 @@ async function logFoodItem(item){
   const result=await apiPost('/api/meals',{date:current,action:'append',meal});
   showToast(result.queued?queuedMessage():copy('Added to diary','Im Tagebuch gespeichert'));
 }
-async function addSelectedFood(plate=null){
+async function addSelectedFood(plate=null,stage=null){
   const selected=SELECTED_FOOD,button=document.getElementById('addFoodButton');
   if(!selected||button.disabled)return;
   const portion=document.getElementById('portionGrams');
@@ -1048,7 +1064,7 @@ async function addSelectedFood(plate=null){
       foodId:selected.foodId||(selected.code?'barcode:'+selected.code:undefined),source:mine().includes(selected)?'My foods':foodSource(selected),
       qty:`${grams.toFixed(1)} g`,...values,per100:selected.per100,serving:selected.serving,override:FOOD_OVERRIDE};
     if(plate){
-      if(!plate.addPortion(item))return;
+      if(!(stage?stage(item):plate.addPortion(item)))return;
     }else await logFoodItem(item);
     if(button.isConnected&&selected===SELECTED_FOOD)closeDrawer();
     if(plate)plate.scrollIntoView({block:'nearest'});

@@ -71,21 +71,6 @@ async function vaultCatalogs(){
   return Promise.all([cached('/static/foods.json',indexCore).catch(()=>null),
     cached('/static/austria.json',indexAustria).catch(()=>null)]);
 }
-function vaultMatches([core,market],foods,query,language){
-  if(foldFood(query).length<2)return [];
-  const generic=core?coreMatches(core,query,language):[];
-  const products=market?austrianMatches(market,query,'AT').slice(0,32):[];
-  return mergeFoods(query,[...generic,...products],'',foods);
-}
-function vaultPortion(food,grams){
-  if(!food||!Number.isFinite(grams)||grams<0.1||grams>100000)throw Error();
-  const {name,brand,code,foodId,source,per100}=food;
-  const item={name,brand,code,foodId,source,qty:grams+' g',per100:{...per100},serving:{g:grams}};
-  for(const key of ['kcal','protein','carbs','fat',...MICRO.map(([k])=>k)]){
-    if(Number.isFinite(per100[key]))item[key]=per100[key]*(grams/100);
-  }
-  return item;
-}
 function newVaultEntry(fields,data,selected){
   if(fields.kind.value==='routine')return privateRoutineEntry(fields,data);
   const date=fields.date.value,id=crypto.randomUUID().replaceAll('-','');
@@ -130,7 +115,7 @@ function newVaultEntry(fields,data,selected){
   }
   if(fields.kind.value==='water')return {id,date,field:'water',value:fields.water.valueAsNumber};
   if(field==='catalog'){
-    const item=vaultPortion(selected,fields.amount.valueAsNumber);
+    const item=localFoodPortion(selected,fields.amount.valueAsNumber);
     return {id,date,field:'meal',value:{name:item.name,time:fields.at.value,source:item.source,items:[item]}};
   }
   const name=fields.food.value.trim();
@@ -322,7 +307,7 @@ function mountVaultEditor(host,data,password,record,online){
       fields.amount.oninput=()=>{
         preview.textContent='';
         if(!selected||!fields.amount.validity.valid)return;
-        const item=vaultPortion(selected,fields.amount.valueAsNumber);
+        const item=localFoodPortion(selected,fields.amount.valueAsNumber);
         preview.textContent=vaultEntrySummary({field:'meal',value:{name:item.name,time:fields.at.value,items:[item]}});
       };
       fields.at.oninput=fields.amount.oninput;
@@ -340,7 +325,7 @@ function mountVaultEditor(host,data,password,record,online){
         results.textContent=tr('Searching…','Suche…');
         const indexes=await (catalogs??=vaultCatalogs());
         if(!currentCopy()||!form.isConnected||turn!==revision)return;
-        const hits=vaultMatches(indexes,data.foods,query,authLanguage);
+        const hits=localFoodMatches(indexes,data.foods,query,authLanguage);
         results.textContent=indexes[0]&&indexes[1]?'':tr('Some catalogs are unavailable. ','Einige Kataloge sind nicht verfügbar. ');
         if(!hits.length)results.textContent+=tr('No match. Try manual entry.','Kein Treffer. Bitte manuell eingeben.');
         for(const food of hits){

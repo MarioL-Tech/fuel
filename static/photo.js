@@ -78,18 +78,21 @@ function wirePhoto(host){
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const resetVision=wireVision(tools,canvas);
   const items=[],date=current,save=tools.querySelector('#savePlate'),list=tools.querySelector('#plateItems');
+  const removed=new WeakMap();
   function drawPlate(){
     list.innerHTML=items.map((item,i)=>`<div>${esc(item.name)} · ${esc(item.qty)} · ${fmt(item.kcal)} kcal
       <button type="button" class="small-btn" data-remove="${i}">${copy('Remove','Entfernen')}</button></div>`).join('');
     list.querySelectorAll('button').forEach(button=>button.onclick=()=>{
-      items.splice(Number(button.dataset.remove),1);
+      const [item]=items.splice(Number(button.dataset.remove),1);
+      removed.get(item)?.();
       drawPlate();
     });
     save.hidden=!items.length;
     save.textContent=copy('Log plate','Teller eintragen')+' · '+fmt(mealTotals({items}).kcal)+' kcal · '+date;
   }
-  tools.addPortion=item=>{
-    if(!tools.isConnected||tools.hidden||save.disabled||current!==date)return false;
+  tools.addPortion=(item,onRemove)=>{
+    if(!tools.isConnected||tools.hidden||tools.inert||tools.framing||save.disabled||current!==date)return false;
+    if(onRemove)removed.set(item,onRemove);
     items.push(item);
     panel.open=true;
     drawPlate();
