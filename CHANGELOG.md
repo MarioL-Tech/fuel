@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep the current Health Connect review
+
+- Ignore delayed errors from earlier file selections, distinguish unreadable files from invalid transfers, and block repeated clicks during import. Shell v64.
+
 ## [Unreleased] - Correct saved water totals offline
 
 - Draft a replacement total separately from adding a glass. Compare the saved amount at signed-in review and preserve later changes on retry. Pending corrections require shell v63 or newer.

@@ -816,6 +816,39 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('only the current Bridge file can change a review, even on a delayed read failure',async()=>{
+  const {ctx,element,run}=app();
+  const file=element('connectFile'),host=element('connectReview');
+  host.isConnected=true;
+  host.replaceChildren=()=>{host.textContent=host.innerHTML=''};
+  host.querySelector=()=>({});
+  const read=text=>{file.files=text?[{size:20,text}]:[];return file.onchange()};
+  ctx.wireConnect();
+  for(const stale of ['success','failure','cancel','logout','removed']){
+    let resolve,reject;
+    const pending=read(()=>new Promise((yes,no)=>{resolve=yes;reject=no}));
+    assert.match(host.textContent,/Reading/);
+    if(stale==='cancel')await read();
+    else if(stale==='logout')run('authEpoch++');
+    else if(stale==='removed')host.isConnected=false;
+    else await read(async()=>'{"format":"fuel.day.1","date":"2026-03-30","steps":25}');
+    const status=host.textContent;
+    const markup=host.innerHTML;
+    if(stale==='success'||stale==='failure')assert.match(markup,/2026-03-30/);
+    if(stale==='success')resolve('{"format":"fuel.day.1","date":"2026-03-29","steps":1}');
+    else reject(Error('test read failure'));
+    await pending;
+    assert.equal(host.textContent,status);
+    assert.equal(host.innerHTML,markup);
+    host.isConnected=true;
+  }
+  await read(async()=>{throw Error('private file path')});
+  assert.match(host.textContent,/Cannot read/);
+  assert.ok(!host.textContent.includes('private'));
+  await read(async()=>'{');
+  assert.match(host.textContent,/Invalid Fuel Bridge/);
+});
+
 test('Bridge rejects repeated fields and counts rounded to integers before review',()=>{
   const {ctx,run}=app();
   const base='{"format":"fuel.day.1","date":"2026-03-29"';
