@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Additional nutrition label fields
+
+- Review sugars, saturated fat, fibre, salt and sodium from optional per-100 g label analysis. Preserve missing values and convert confirmed salt to sodium once. Shell v38.
+
 ## [Unreleased] - Daily symptoms after offline restart
 
 - Separately opt in to encrypted daily pain and symptom editing. Distinguish unanswered flags from No and zero pain. Recheck the chronic profile and prior record on sync. Shell v37.

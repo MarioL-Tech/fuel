@@ -10,6 +10,7 @@ import unicodedata
 SLOT = threading.BoundedSemaphore(1)
 MAX_RESPONSE = 64_000
 MACROS = ("kcal", "protein", "carbs", "fat")
+LABEL_EXTRA = ("sugars", "sat_fat", "fiber", "salt_g", "sodium_mg")
 FOODS = {
     "type": "object", "required": ["foods"], "additionalProperties": False,
     "properties": {"foods": {"type": "array", "maxItems": 12, "items": {
@@ -18,9 +19,9 @@ FOODS = {
     }}},
 }
 LABEL = {
-    "type": "object", "required": ["basis", *MACROS], "additionalProperties": False,
+    "type": "object", "required": ["basis", *MACROS, *LABEL_EXTRA], "additionalProperties": False,
     "properties": {"basis": {"enum": ["100g", "unknown"]},
-                   **{key: {"type": ["number", "null"]} for key in MACROS}},
+                   **{key: {"type": ["number", "null"]} for key in (*MACROS, *LABEL_EXTRA)}},
 }
 
 
@@ -63,18 +64,21 @@ def result(task, value):
                     or type(grams) is not int or not 1 <= grams <= 5000):
                 raise ValueError
         return value
-    if set(value) != {"basis", *MACROS} or value["basis"] not in ("100g", "unknown"):
+    required = {"basis", *MACROS}
+    if not required <= value.keys() <= required.union(LABEL_EXTRA) or value["basis"] not in ("100g", "unknown"):
         raise ValueError
     if value["basis"] != "100g":
         return {"label": None}
-    for key in MACROS:
+    for key in value.keys() - {"basis"}:
         number = value[key]
+        limit = {"kcal": 1000, "sodium_mg": 100_000}.get(key, 100)
         if number is not None and (type(number) not in (int, float) or not math.isfinite(number)
-                                   or not 0 <= number <= (1000 if key == "kcal" else 100)):
+                                   or not 0 <= number <= limit):
             raise ValueError
     if sum(value[k] or 0 for k in ("protein", "fat", "carbs")) > 102:
         raise ValueError
-    return {"label": {k: value[k] for k in MACROS} if any(value[k] is not None for k in MACROS) else None}
+    label = {key: value[key] for key in (*MACROS, *LABEL_EXTRA) if key in value}
+    return {"label": label if any(number is not None for number in label.values()) else None}
 
 
 def analyze(model, payload):
@@ -86,7 +90,10 @@ def analyze(model, payload):
                   "grams. Include cooking method when visible. Return foods: [] if unclear. No nutrient guesses.")
     else:
         prompt = ("Transcribe the printed nutrition table, only the per 100 g column. Use kcal, not kJ. "
-                  "Protein, total carbohydrates and total fat in grams. Convert decimal commas to decimal points. "
+                  "Protein, total carbohydrates, total fat, sugars, saturated fat (sat_fat) and fiber in grams. "
+                  "Transcribe salt (Salz) in grams as salt_g OR sodium (Natrium) in mg as sodium_mg, "
+                  "exactly as printed. Never convert between them. Convert decimal commas to decimal points. "
+                  "Use null for less-than values, ambiguous units and other units. "
                   "Use null for missing or unclear numbers, never infer values. Use basis unknown if there is no "
                   "clear 100 g column, including per portion or per 100 ml only.")
     request = {

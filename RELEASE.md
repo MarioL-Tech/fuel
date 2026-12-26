@@ -94,7 +94,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    two reviewed portions as one meal. Rotate a sideways sample label. Test
    both drag and edge controls, cancellation, cropping and restoration. Verify
    the final preview contains only the intended region before any separately
-   approved model test. Revoke permission afterwards.
+   approved model test. Compare printed per-100 g values with the raw model
+   readings before correction. Include decimal commas, kJ beside kcal,
+   missing fibre, zero sugars, serving-only and per-100 ml controls. Check
+   that 1.25 g salt or 500 mg sodium produces 250 mg sodium at 50 g, never
+   both together. Record model and errors separately from simulated results.
+   Revoke permission afterwards.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
    leaving the app. Add a synthetic meal and water offline, edit the meal,
