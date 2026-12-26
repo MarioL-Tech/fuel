@@ -96,6 +96,57 @@ test('public reference contains complete bilingual macro records and preserves m
   assert.equal(ctx.spellingHint(core,'Reis roh'),'');
 });
 
+test('private catalog search is opt-in, cache-only and isolated from authenticated food state',async()=>{
+  const {ctx,run}=app();
+  const food={name:'Local roll',foodId:'bls:B511000',brand:'',code:'',recipe:{ingredients:['omit']},
+    serving:{g:70},per100:{kcal:275,protein:7,carbs:51,fat:2}};
+  const diary={days:{},myFoods:[food]};
+  assert.ok(!('foods' in ctx.vaultSnapshot(diary,'2026-03-29')));
+  const snapshot=ctx.vaultSnapshot(diary,'2026-03-29',[],true);
+  assert.doesNotMatch(JSON.stringify(snapshot),/recipe|omit/);
+  food.per100.kcal=899;
+  run("DATA.myFoods=[{name:'Not in this copy',foodId:'bls:B511000'}]");
+  const reads=[];
+  ctx.activeShellName=async()=>'fuel-v32';
+  ctx.caches={match:async(path,{cacheName})=>{
+    assert.equal(cacheName,'fuel-v32');
+    reads.push(path);
+    return {ok:true,json:async()=>path.includes('austria')?austria:reference};
+  }};
+  let requests=0;
+  ctx.fetch=()=>{requests++;throw Error('unexpected network')};
+  const catalogs=await ctx.vaultCatalogs();
+  const find=(text,language='de')=>ctx.vaultMatches(catalogs,snapshot.foods,text,language)[0];
+  assert.equal(find('Semmel').name,'Local roll');
+  assert.equal(find('Semmel').per100.kcal,275);
+  assert.equal(find('Reis roh','en').name,'White rice raw');
+  assert.equal(find('04184188').name,'Bio-Pesto rosso');
+  assert.deepEqual(reads,['/static/foods.json','/static/austria.json']);
+  ctx.caches.match=async()=>{throw Error('cache evicted')};
+  assert.equal(ctx.vaultMatches(await ctx.vaultCatalogs(),snapshot.foods,'local roll','en')[0].name,'Local roll');
+  assert.equal(requests,0);
+});
+
+test('offline portion edits preserve measured zero, missing nutrients and original food values',()=>{
+  const {ctx,run}=app();
+  run('DATA=null');
+  ctx.crypto=require('node:crypto').webcrypto;
+  const food=ctx.coreMatches(ctx.indexCore(reference),'rice raw','en')[0];
+  const fields={date:{value:'2026-03-29'},kind:{value:'catalog'},at:{value:'10:05'},amount:{valueAsNumber:50}};
+  const entry=ctx.newVaultEntry(fields,{foods:[]},food);
+  const item=entry.value.items[0];
+  assert.equal(item.kcal,175.5);
+  assert.equal(item.sodium_mg,7.884);
+  assert.equal(item.vitamin_d_ug,0);
+  assert.ok(!('vitamin_c_mg' in item));
+  assert.equal(entry.field,'meal');
+  assert.equal(entry.value.time,'10:05');
+  food.per100.kcal=2;
+  assert.equal(ctx.vaultPortion(item,200).kcal,702);
+  assert.throws(()=>ctx.vaultPortion(item,0));
+  assert.throws(()=>ctx.vaultPortion(null,100));
+});
+
 test('offline search resolves a correction ahead of a changed core without sending its query',async()=>{
   const {ctx,run,element}=app();
   const calls=[];
@@ -899,6 +950,8 @@ test('catalog revalidation caches fresh releases and keeps a working copy on err
   assert.equal(stored,fresh);
 });
 
+const workerSource=fs.readFileSync(__dirname+'/static/sw.js','utf8');
+const shellName=workerSource.match(/^const CACHE_NAME = '(fuel-v\d+)';/)[1];
 test('shell upgrade retires the old cache, supports offline navigation and ignores API traffic', async () => {
   const handlers = {}, removed = [], shell = new Set();
   const origin = 'https://fuel.test';
@@ -909,26 +962,26 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
       assert.equal(request.cache,'no-store');
       shell.add(new URL(request.url).pathname);
     }),
-    match: async path => shell.has(path) ? new Response('active '+path,{headers:{'X-Fuel-Shell':'fuel-v31'}}) : undefined
+    match: async path => shell.has(path) ? new Response('active '+path,{headers:{'X-Fuel-Shell':shellName}}) : undefined
   };
   const caches = {
-    keys: async () => ['fuel-v30', 'fuel-v31', 'another-app', 'fuel-unrelated'],
-    open: async key => { assert.equal(key, 'fuel-v31'); return cache; },
+    keys: async () => ['fuel-v31', shellName, 'another-app', 'fuel-unrelated'],
+    open: async key => { assert.equal(key, shellName); return cache; },
     delete: async key => removed.push(key),
   };
   const self = {
     location:{origin}, clients:{claim() {}}, skipWaiting() { assert.fail('forced takeover'); },
     addEventListener(name, fn) { handlers[name] = fn; },
   };
-  vm.runInNewContext(fs.readFileSync(__dirname + '/static/sw.js', 'utf8'), {
-    self, caches, URL, Request, Response, fetch:async () => new Response('different release',{headers:{'X-Fuel-Shell':'fuel-v32'}}),
+  vm.runInNewContext(workerSource, {
+    self, caches, URL, Request, Response, fetch:async () => new Response('different release',{headers:{'X-Fuel-Shell':'fuel-v31'}}),
   });
   let pending;
   for (const name of ['install','activate']) {
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v30']);
+  assert.deepEqual(removed, ['fuel-v31']);
   assert.ok(shell.has('/static/connect.js'));
   assert.ok(shell.has('/static/sleep.js'));
   assert.ok(shell.has('/static/medication.js'));
@@ -964,12 +1017,12 @@ test('install aborts a package switch without removing the active shell',async()
   const deleted=[];
   const cache={
     addAll:async()=>{},
-    match:async path=>new Response('',{headers:{'X-Fuel-Shell':path==='/static/vault.js'?'fuel-v30':'fuel-v31'}})
+    match:async path=>new Response('',{headers:{'X-Fuel-Shell':path==='/static/vault.js'?'fuel-v31':shellName}})
   };
-  const install=vm.runInNewContext(fs.readFileSync(__dirname+'/static/sw.js','utf8')+';installShell',{
+  const install=vm.runInNewContext(workerSource+';installShell',{
     self:{location:{origin:'https://fuel.test'},addEventListener(){}},URL,Request,
     caches:{open:async()=>cache,delete:async key=>deleted.push(key)}
   });
   await assert.rejects(install(),/Mixed shell/);
-  assert.deepEqual(deleted,['fuel-v31']);
+  assert.deepEqual(deleted,[shellName]);
 });

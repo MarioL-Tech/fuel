@@ -14,7 +14,7 @@ function vaultScope(data,requested=[]){
   if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing');
   return allowed.filter(key=>requested.includes(key));
 }
-function vaultSnapshot(data,through,requested=[]){
+function vaultSnapshot(data,through,requested=[],includeFoods=false){
   const scope=vaultScope(data,requested);
   const cursor=new Date(through+'T12:00Z'),days=[];
   for(let i=0;i<30;i++){
@@ -38,7 +38,12 @@ function vaultSnapshot(data,through,requested=[]){
     }
     if(meals.length||Number.isFinite(day.water)||Object.keys(daily).length)days.push({date,meals,water:day.water??null,...daily});
   }
-  return {saved:new Date().toISOString(),through,days,scope};
+  const snapshot={saved:new Date().toISOString(),through,days,scope};
+  if(includeFoods){
+    snapshot.foods=(data.myFoods||[]).map(({foodId,name,brand,code,per100,serving})=>
+      ({foodId,name,brand,code,per100:{...per100},serving:{g:serving.g}}));
+  }
+  return snapshot;
 }
 async function vaultCipher(password,salt){
   const subtle=crypto.subtle;
@@ -77,6 +82,8 @@ function vaultSettings(){
     <button class="small-btn" id="reviewVault" type="button" ${savedDiary()?'':'hidden'}>${copy('Review offline entries','Offline-Einträge prüfen')}</button>
     <form id="vaultForm" autocomplete="off">
       <fieldset><legend>${copy('Also save and edit offline (optional)','Auch offline speichern und bearbeiten (optional)')}</legend>
+        <label class="vault-choice"><input type="checkbox" name="includeFoods"> ${copy('Food search · include My foods and corrections',
+          'Lebensmittelsuche · eigene Lebensmittel und Korrekturen einschließen')}</label>
         ${vaultScope(DATA,Object.keys(vaultLabels())).map(key=>`<label class="vault-choice"><input type="checkbox" name="scope" value="${key}"> ${vaultLabels()[key]}</label>`).join('')}
       </fieldset>
       <label>${copy('Offline passphrase · 16+ characters','Offline-Passphrase · mind. 16 Zeichen')}<input class="logger-input" name="phrase" type="password" minlength="16" required autocomplete="new-password"></label>
@@ -112,6 +119,7 @@ function wireVault(){
     event.preventDefault();
     const password=form.elements.phrase.value,epoch=authEpoch,prior=savedDiary();
     const scope=Array.from(form.querySelectorAll('[name=scope]:checked'),box=>box.value);
+    const includeFoods=form.elements.includeFoods.checked;
     if(password.trim().length<16||password!==form.elements.repeat.value){
       status.textContent=copy('Enter matching passphrases of at least 16 characters.','Identische Passphrasen mit mindestens 16 Zeichen eingeben.');
       return;
@@ -127,7 +135,7 @@ function wireVault(){
     try{
       await writeQueue;
       if(epoch!==authEpoch||!form.isConnected||outbox.length)return;
-      const snapshot=vaultSnapshot(DATA,todayKey(),scope);
+      const snapshot=vaultSnapshot(DATA,todayKey(),scope,includeFoods);
       const {res,body}=await syncPost({start:true},epoch);
       if(!res.ok||!body.generation)throw Error();
       snapshot.generation=body.generation;
