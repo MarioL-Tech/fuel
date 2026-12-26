@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Optional trackers, private offline viewing and meal photos
+
+- Added a browser-local module registry for optional diary, analysis and food logger panels.
+- Added an opt-in encrypted, read-only 30-day meal and water copy for offline startup, separate from login and queued writes.
+- Added local photo preview, barcode reading and a portion-based plate builder. The photo is never sent with the meal. Shell cache v21.
+
 ## [Unreleased] - Diary patterns
 
 - Compare recorded food or water amounts with same-day or next-day health ratings in Analysis. Inspect paired dates and sample counts, with limited-data warnings and no inferred migraine-free days. English and German; shell cache v20.

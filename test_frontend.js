@@ -29,6 +29,7 @@ function app(language='en') {
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
+  for(const name of ['trackers','photo','vault'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
@@ -512,6 +513,60 @@ function pixels(pattern){
   return Uint8ClampedArray.from([...pattern].flatMap(b=>Array(4).fill([0,b==='1'?20:227,0,255]).flat()));
 }
 const decoder=fs.readFileSync(__dirname+'/static/barcode.js','utf8');
+test('tracker registry applies profile gate and local visibility independently',()=>{
+  const {ctx,run}=app();
+  const hidden=new Map();
+  ctx.localStorage={getItem:key=>hidden.get(key)};
+  assert.match(ctx.trackerSettings(),/data-tracker="weight"/);
+  assert.doesNotMatch(ctx.trackerSettings(),/data-tracker="attacks"/);
+  assert.match(ctx.trackingSlot('logger','2026-01-01'),/mealImage/);
+  hidden.set('fuel.hide.photo','1');
+  hidden.set('fuel.hide.attacks','1');
+  run('DATA.profile={chronic_illness:true}');
+  assert.equal(ctx.trackingSlot('logger','2026-01-01'),'');
+  assert.match(ctx.trackingSlot('diary','2026-01-01'),/editCheckIn/);
+  assert.doesNotMatch(ctx.trackingSlot('diary','2026-01-01'),/newAttack/);
+  hidden.clear();
+  assert.match(ctx.trackingSlot('diary','2026-01-01'),/newAttack/);
+  run('DATA.profile.chronic_illness=false');
+  assert.equal(ctx.trackingSlot('diary','2026-01-01'),'');
+});
+
+test('offline copy retains only meal display fields and water within 30 calendar days',()=>{
+  const {ctx}=app();
+  const day={note:'omit',symptoms:{pain:7},wellbeing:{energy:0},water:123,
+    meals:[{name:'Lunch',source:'omit',items:[{name:'Test',qty:'100 g',kcal:42,brand:'omit',code:'omit'}]}]};
+  const data={profile:{name:'omit'},days:{'2024-01-31':day,'2024-02-01':day,'2024-03-01':day,
+    '2024-03-02':day,'2024-02-20':{weight:50,note:'omit'}}};
+  const snapshot=JSON.parse(JSON.stringify(ctx.vaultSnapshot(data,'2024-03-01')));
+  assert.deepEqual(snapshot.days.map(d=>d.date),['2024-03-01','2024-02-01']);
+  assert.doesNotMatch(JSON.stringify(snapshot),/omit|symptoms|wellbeing|profile|weight/);
+  assert.equal(snapshot.days[0].water,123);
+  assert.equal(snapshot.days[0].meals[0].items[0].kcal,42);
+});
+
+test('offline diary Web Crypto round trip is separate from application login',async()=>{
+  const {ctx,run}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const sample={days:[{name:'Ländle 🥗'}]},phrase='sample-only passphrase';
+  const sealed=await ctx.sealDiary(sample,phrase);
+  assert.ok(!sealed.includes('Ländle')&&!sealed.includes(phrase));
+  assert.deepEqual(JSON.parse(JSON.stringify(await ctx.readDiary(sealed,phrase))),sample);
+  await assert.rejects(ctx.readDiary(sealed,'wrong'));
+  assert.equal(run('csrfToken'),'fixture');
+  assert.equal(run('Object.keys(DATA.days).length'),0);
+});
+
+test('photo reading rejects isolated lines and competing barcodes',()=>{
+  const {ctx,run}=app();
+  run(decoder);
+  const a=pixels(bars('04184188')),b=pixels(bars('4014500059570','LGLLGG'));
+  const read=line=>ctx.photoBarcode({getImageData:(x,y)=>({data:line(y)})},400,64);
+  assert.equal(read(()=>a),'04184188');
+  assert.equal(read(y=>y===1?a:new Uint8Array(8)),null);
+  assert.equal(read(y=>y<30?a:b),null);
+});
+
 test('EAN scan lines work in both directions and require valid parity, guards and checksums',()=>{
   const read=vm.runInNewContext(decoder+';readEAN');
   for(const [code,parity] of [['04184188'],['4014500059570','LGLLGG'],['5901234123457','LGGLLG']]){
@@ -581,8 +636,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v19', 'fuel-v20', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v20'); return cache; },
+    keys: async () => ['fuel-v20', 'fuel-v21', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v21'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -598,7 +653,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v19']);
+  assert.deepEqual(removed, ['fuel-v20']);
+  for(const name of ['trackers','photo','vault'])assert.ok(shell.has('/static/'+name+'.js'));
   assert.ok(shell.has('/static/patterns.js'));
   assert.ok(shell.has('/static/health.js'));
   assert.ok(shell.has('/static/attacks.js'));

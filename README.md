@@ -36,7 +36,9 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Timezone-aware** — choose an IANA timezone (default `Europe/Vienna`) so “today” follows your locale.
 - **Focused Settings** — profile and nutrition-target rows open floating panels: a bottom sheet on mobile and a centered modal on desktop. Settings groups stack on narrow screens.
 - **Offline logging** — while connected, choose **Settings → Backup & export → Offline logging → Enable for tab** on a private device. Keep the signed-in tab open. Add meals, adjust water, or record weight, notes and symptoms without a connection. Pending edits sync automatically on reconnect; conflicting values require your choice. [Limits and privacy](SETUP.md#offline-logging).
-- **Installable PWA shell** — manifest, 192/512/maskable/Apple icons, and a versioned service-worker cache provide an offline application shell. Navigation is network-first; opening the diary from scratch still requires the server. The app installs on Android phones when served over HTTPS.
+- **Installable PWA and private offline startup** — network-first app shell, with an optional passphrase-protected, read-only 30-day copy of meals and water for a fresh offline launch. Editing the full diary still requires starting a signed-in session online. [Setup and privacy limits](SETUP.md#private-offline-startup).
+- **Photo-assisted meals** — in Diary, open **Use a meal or label photo**. Choose a picture, search for each food, set the portion and choose **Add to plate**. Review the list and save one meal with **Log plate**. A horizontal EAN-8/13 in the photo can also populate the barcode field before you choose Lookup. No image upload, AI identification or automatic portion estimation.
+- **Tracking modules** — Settings → Backup & export → Tracking modules controls the weight entry and trend, meal photo helper, migraine attacks and energy/PEM tools in this browser. Health tools still require a chronic-illness profile.
 - **No runtime CDN** — htmx 2.0.4 and Alpine.js 3.14.9 are vendored under `static/vendor/`.
 - **Responsive navigation** — top navigation on desktop and a bottom bar on mobile. **Log food** opens the diary logger from any page. Choose Search, Barcode, or Manual. Meals, favorites, water, and weight use the date selected in Diary or Analysis, not necessarily today. On phones, sign out at the bottom of Settings.
 - **Local access** — a shared password protects the API; the backend accepts loopback binds only.
@@ -240,11 +242,11 @@ With chronic illness enabled, open **Analysis → Energy & PEM → Compare food 
 - For food, every logged meal must contain items and each item must have a nonnegative numeric value for the selected nutrient. This cannot detect omitted meals or distinguish recorded zeros from default zeros. Water requires a positive numeric log. Ratings of zero count. PEM uses explicit yes/no only. Migraine uses the highest recorded peak among attacks starting on that date, not occurrence risk. No entry does not mean no attack.
 - Spearman’s rank correlation uses average ranks for ties, with PEM yes ranked above no. Scores require 14 matched days, variation on both sides and, for PEM, at least five of each response. These display rules do **not** establish statistical significance. Repeated observations, incomplete logging, symptoms affecting intake and trying many comparisons can produce misleading patterns. A score does not establish a trigger or guide treatment.
 
-## Roadmap
+## Extending the tracker
 
-- Modular tracking architecture and optional modules.
-- Private offline startup beyond the existing signed-in tab.
-- In-app photo-assisted meal logging.
+`static/trackers.js` registers bundled UI modules by stable ID and localized label. A module provides render functions for the `diary`, `analysis` or `logger` slots and a `mount(host,date)` hook to bind controls after rendering. Use the supplied date for delayed edits. Logger DOM can survive a refresh, so binding must be idempotent. Set `chronic:true` for profile-only tools. Register new scripts in the HTML and service worker, and test both languages and the disabled state.
+
+These are built-in modules, not downloadable plugins. The shared diary and API stay authoritative. Visibility preferences (`fuel.hide.<id>` in browser storage) are not permissions: hiding a panel does not delete records, disable API endpoints or redact summaries, reports and exports. Blocked storage defaults to enabled for otherwise eligible modules.
 
 ## Tests
 

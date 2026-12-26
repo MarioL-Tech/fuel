@@ -136,6 +136,21 @@ Only generated public data belongs there: the contents of `fuel-austria.json` ar
 
 Reload an open tab online to revalidate the cached catalog on first use. Check the displayed export date in an Austrian catalog filter. Offline use can still show the last cached release. For camera scanning, allow camera use only on a trusted HTTPS origin or localhost. No microphone is requested, and no images are uploaded. Try manual entry for curved, reflective or hard-to-read labels, unsupported codes or unavailable cameras.
 
+### Photo-assisted meals
+
+Select a JPEG, PNG or WebP (up to 12 MiB) in Diary → Use a meal or label photo. Fuel uses a temporary canvas in the current logger. The browser or phone may retain the original file independently. The image, filename and metadata are not saved to the diary. Review the image alongside Search or Manual. **Add to plate** in the portion picker stages one item; **Log plate** saves the whole list. The regular Add to diary and manual buttons still log one food directly. Leaving the diary, changing day or language, replacing/removing the image or reloading discards the photo draft. Saved items use the usual diary and optional offline queue.
+
+**Read barcode** checks horizontal lines locally; verify the digits before Lookup. Search and lookup still follow their normal network rules, including possible external barcode lookup. No provider credentials are needed.
+
+### Private offline startup
+
+1. On a private device and trusted HTTPS origin (or localhost), load Fuel online and wait for the service worker. Refresh after an upgrade. Sync pending edits and reload if another device made changes.
+2. In **Settings → Backup & export → Private offline startup**, enter a separate strong passphrase twice (at least 16 characters, not the Fuel login). Save the copy. This stores only the last 30 calendar days through today in Fuel's timezone, from the loaded diary: dates, meal and item names, quantities, macros, water and snapshot time. No login, profile, health notes, photos, API responses or queued operations are included.
+3. If the server is unreachable on a fresh launch, choose **Open offline copy**. Unlock locally. This is a read-only viewer without a server session. It locks on leaving the tab, after five minutes, or with **Lock & exit**. Reconnect and retry to sign in normally. Offline logging in an existing authenticated tab is a separate option below.
+4. Saving again replaces the copy. **Delete local copy** in the same settings or clear this site's browser data to remove it. Signing out, revoking a session or changing the server password does **not** revoke an independent offline copy. There is no passphrase recovery or automatic refresh.
+
+The browser stores one AES-256-GCM encrypted record in localStorage (`fuel.private.v1`), using Web Crypto with PBKDF2-SHA-256 (600,000 iterations), fresh random salt and IV per save. The passphrase and key are not stored by Fuel. A password manager may offer to remember the passphrase. The existence and size of the record are visible. This does not protect against malicious same-origin scripts, extensions, a compromised device or someone viewing an unlocked screen. Storage limits or browser eviction can prevent offline access; this is not a backup.
+
 ### Offline logging
 
 Daily check-ins, migraine attacks and medication notes are sensitive. Disabling chronic illness hides the controls and prevents new attack and check-in writes; it does not erase records or restrict access to the shared diary. Stored records remain in authenticated diary responses, JSON exports and nutrition snapshots. If you enable offline logging, pending health edits and prior values are also in unencrypted tab storage. Resolve pending edits before disabling the profile option.
