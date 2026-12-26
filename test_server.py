@@ -269,6 +269,34 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         delete = {**change, "expected": updated, "value": {"key": key, "entry": None}}
         self.assertEqual(self.request("POST", doses, delete)[2]["data"]["days"][date]["doses"], {"b"*32: skipped})
 
+    def test_encrypted_dose_schedule_guard_and_receipt(self):
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        plans, sync = "/api/medication-plans", "/api/diary/sync"
+        key, date = "d"*32, "2026-03-29"
+        plan = {"name": "Sample", "dose": "1 unit", "time": "09:00", "weekdays": [7],
+                "start": date, "end": None}
+        dose = {"name": "Sample", "dose": "1 unit", "scheduled": "09:00", "time": "09:10",
+                "timezone": "UTC", "status": "taken", "effect": None, "note": ""}
+        start = self.request("POST", sync, {"start": True})[2]
+        op = {**start, "id": "1"*32, "field": "dose", "date": date, "expected": None,
+              "value": {"key": key, "entry": dose, "plan": plan}}
+        self.assertEqual(self.request("POST", sync, op)[0], 409)
+        self.assertEqual(self.request("POST", plans, {"id": key, "expected": None, "value": plan})[0], 200)
+        self.assertEqual(self.request("POST", sync, {**op, "date": "2026-03-30"})[0], 400)
+        self.assertEqual(self.request("POST", sync, op)[0], 200)
+        change = {"id": key, "expected": plan, "value": {**plan, "dose": "2 units"}}
+        self.assertEqual(self.request("POST", plans, change)[0], 200)
+        status, _, reply = self.request("POST", sync, op)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["data"]["days"][date]["doses"], {key: dose})
+        stale = {**op, "date": "2026-04-05", "id": "2"*32}
+        status, _, body = self.request("POST", sync, stale)
+        self.assertEqual(status, 409)
+        self.assertEqual(body["error"], "schedule changed")
+        self.assertNotIn(stale["date"], self.request("GET", "/api/data")[2]["days"])
+
     def test_medication_import_and_local_time(self):
         key, date = "a"*32, "2026-03-29"
         plan = {"name": "Example", "dose": "1 unit", "time": "09:00", "weekdays": [7],

@@ -31,6 +31,7 @@ function app(language='en') {
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
   for(const name of ['trackers','routines','medication','sleep','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
+  run(fs.readFileSync(__dirname+'/static/offline-doses.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
@@ -744,6 +745,69 @@ test('encrypted pending records preserve operation identity and exclude local re
   assert.notEqual(water.id,op.id);
 });
 
+test('encrypted medication is opt-in, gated and never turns a plan into a dose',()=>{
+  const {ctx}=app();
+  const date='2026-03-29',key='a'.repeat(32);
+  const plan={name:'Sample',dose:'1 unit',weekdays:[7],time:'09:00',start:date,end:date};
+  const previous={name:'Old name',dose:'2 units',scheduled:'08:15',time:'08:23',status:'taken',
+    timezone:'UTC',effect:null,note:'private note'};
+  const data={profile:{chronic_illness:false},days:{[date]:{doses:{[key]:previous}}},medicationPlans:{[key]:plan}};
+  const snapshot=()=>ctx.vaultSnapshot(data,date,['dose']);
+  assert.doesNotMatch(JSON.stringify(snapshot()),/Sample|Old name|private note/);
+  data.profile.chronic_illness=true;
+  assert.doesNotMatch(JSON.stringify(ctx.vaultSnapshot(data,date)),/Sample|Old name|private note/);
+  const copy=snapshot();
+  previous.note='later change';
+  const choices=ctx.vaultDoseChoices(copy,date);
+  assert.equal(choices.length,1);
+  assert.equal(choices[0].expected.note,'private note');
+  assert.equal(choices[0].entry.name,'Old name');
+  assert.equal(ctx.vaultDoseChoices(copy,'2026-04-05').length,0);
+  delete data.days[date];
+  const empty=snapshot();
+  assert.equal(empty.days.length,0);
+  const prompt=ctx.vaultDoseChoices(empty,date)[0];
+  assert.equal(prompt.expected,null);
+  assert.equal(prompt.entry.status,undefined);
+  assert.equal(prompt.entry.time,undefined);
+  assert.equal(prompt.entry.scheduled,'09:00');
+});
+
+test('private dose drafts keep record identity, enforce local times and exclude skipped effects',()=>{
+  const {ctx,run}=app();
+  ctx.crypto=require('node:crypto').webcrypto;
+  run("DATA=null;authLanguage='de'");
+  const date='2026-03-29',zone='Europe/Vienna',key='a'.repeat(32);
+  const data={scope:['dose'],days:[],zone,plans:{[key]:{name:'Sample',dose:'1 unit',weekdays:[7],time:'09:00',start:date,end:null}}};
+  const fields={date:{value:date},doseChoice:{value:key},medicine:{value:'Sample'},dose:{value:'1 unit'},
+    doseState:{value:''},doseClock:{value:'02:10'},doseEffect:{value:'helped'},doseNote:{value:'<note>'}};
+  assert.throws(()=>ctx.newVaultDose(fields,data));
+  fields.doseState.value='taken';
+  assert.throws(()=>ctx.newVaultDose(fields,data));
+  fields.doseClock.value='09:14';
+  const first=ctx.newVaultDose(fields,data);
+  assert.equal(first.value.key,key);
+  assert.equal(first.value.entry.effect,'helped');
+  data.plans[key].time='11:00';
+  assert.equal(first.value.plan.time,'09:00');
+  assert.match(ctx.vaultEntrySummary(first),/Eingenommen/);
+  fields.doseState.value='skipped';
+  const edited=ctx.newVaultDose(fields,data,first);
+  assert.notEqual(edited.id,first.id);
+  assert.equal(edited.value.key,key);
+  assert.equal(edited.value.entry.time,null);
+  assert.equal(edited.value.plan.time,'09:00');
+  assert.equal(edited.value.entry.effect,null);
+  fields.doseChoice.value='new';
+  const other=ctx.newVaultDose(fields,data);
+  assert.notEqual(other.value.key,key);
+  assert.equal(other.value.entry.scheduled,null);
+  assert.throws(()=>ctx.newVaultDose(fields,data,first));
+  assert.throws(()=>ctx.newVaultDose(fields,{...data,scope:[]}));
+  fields.doseChoice.value=other.value.key;
+  assert.equal(ctx.newVaultDose(fields,data,other).value.key,other.value.key);
+});
+
 test('daily snapshot uses only explicitly selected fields and limits health to enabled profiles',()=>{
   const {ctx}=app();
   const date='2026-03-29',scope=['weight','note','sleep','wellbeing','attacks','doses'];
@@ -984,6 +1048,7 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   assert.deepEqual(removed, ['fuel-v31']);
   assert.ok(shell.has('/static/connect.js'));
   assert.ok(shell.has('/static/sleep.js'));
+  assert.ok(shell.has('/static/offline-doses.js'));
   assert.ok(shell.has('/static/medication.js'));
   assert.ok(shell.has('/static/routines.js'));
   assert.ok(shell.has('/static/offline-editor.js'));

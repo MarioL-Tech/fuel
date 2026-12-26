@@ -1293,7 +1293,8 @@ class FuelHandler(BaseHTTPRequestHandler):
             return True
         # Compare one record, never replace an entire day's history.
         collection, validate = ("doses", validate_dose) if field == "dose" else ("attacks", validate_attack)
-        if not isinstance(value, dict) or set(value) != {"key", "entry"}:
+        guarded = field == "dose" and isinstance(value, dict) and "plan" in value
+        if not isinstance(value, dict) or set(value) != ({"key", "entry", "plan"} if guarded else {"key", "entry"}):
             raise ValueError("invalid health change")
         key, entry = value["key"], value["entry"]
         if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
@@ -1302,6 +1303,17 @@ class FuelHandler(BaseHTTPRequestHandler):
             validate(date, key, expected)
         if entry is not None:
             validate(date, key, entry)
+        if guarded:
+            # A stale prompt must not occupy the replacement schedule's slot.
+            plan = value["plan"]
+            validate_medication_plan(key, plan)
+            if (expected is not None or entry is None or entry["scheduled"] != plan["time"]
+                    or date < plan["start"] or (plan["end"] and date > plan["end"])
+                    or datetime.fromisoformat(date).isoweekday() not in plan["weekdays"]):
+                raise ValueError("invalid dose schedule reference")
+            if data.get("medicationPlans", {}).get(key) != plan:
+                self._error(HTTPStatus.CONFLICT, "schedule changed")
+                return False
         day = data["days"].get(date, {})
         entries = day.get(collection, {})
         previous = entries.get(key)

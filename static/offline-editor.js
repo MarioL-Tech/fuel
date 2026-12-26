@@ -6,6 +6,7 @@ function vaultOperation(data,entry){
 function vaultLabels(){
   const tr=vaultText;
   return {weight:tr('Weight','Gewicht'),note:tr('Daily note','Tagesnotiz'),
+    dose:tr('Medication · schedules, records and notes','Medikamente · Zeitpläne, Einträge und Notizen'),
     sleep:tr('Sleep · wake date','Schlaf · Aufwachdatum'),wellbeing:tr('Energy & PEM','Energie & PEM')};
 }
 function vaultRatings(){
@@ -17,6 +18,13 @@ function vaultPem(){
 function vaultEntrySummary(entry){
   if(entry.field==='water')return '+'+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
+  if(field==='dose'){
+    const text=vaultDoseSummary(value.entry||value),plan=value.plan;
+    if(!plan)return text;
+    const week=vaultText(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
+    return text+'\n'+vaultText('Compare schedule','Zeitplan abgleichen')+': '+plan.name+' · '+plan.dose+' · '+
+      plan.time+' · '+plan.weekdays.map(d=>week[d-1]).join(' ')+' · '+plan.start+' – '+(plan.end||'…');
+  }
   if(field==='weight')return label+': '+value+' kg';
   if(field==='note')return label+': '+value;
   if(field==='sleep')return label+': '+sleepDuration(value.minutes)+(value.quality?' · '+vaultText('Quality','Qualität')+' '+value.quality+'/5':'');
@@ -102,6 +110,7 @@ function vaultFields(zone,scope=[],search=false){
   const number=(key,label,max,min=0,required=true)=>`<label>${label}<input type="number" name="${key}" ${required?'required':''} min="${min}" max="${max}"></label>`;
   const options=values=>Object.entries(values).map(([v,label])=>`<option value="${v}">${label}</option>`).join('');
   const daily={
+    dose:scope.includes('dose')?vaultDoseFields():'',
     weight:`<label>kg<input type="number" name="weight" min="0.01" max="1000" step="any" required></label>
       <small>${tr('Sync may recalculate targets.','Abgleich kann Ziele neu berechnen.')}</small>`,
     note:`<label>${vaultLabels().note}<textarea name="note" rows="5" maxlength="20000" spellcheck="false" required></textarea></label>`,
@@ -170,8 +179,8 @@ function mountVaultEditor(host,data,password,record,online){
     if(!currentCopy()||outbox.length)throw Error();
     const op=vaultOperation(data,entry);
     const {res,body}=await syncPost(op,epoch);
-    if(res.status===409&&body.error==='changed'){
-      const pending=data.pending.map(row=>row.id===entry.id?{...row,conflict:true}:row);
+    if(res.status===409&&['changed','schedule changed'].includes(body.error)){
+      const pending=data.pending.map(row=>row.id===entry.id?{...row,conflict:body.error}:row);
       await persist({...data,pending});
       return tr('No overwrite. Check the current diary before reconciling manually.',
         'Nichts überschrieben. Vor dem manuellen Abgleich das aktuelle Tagebuch prüfen.');
@@ -181,7 +190,7 @@ function mountVaultEditor(host,data,password,record,online){
     render();
     if(!currentCopy())throw Error();
     const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods));
-    await persist({...data,...snapshot,pending:data.pending.filter(row=>row.id!==op.id)});
+    await persist({...data,...snapshot,plans:snapshot.plans,pending:data.pending.filter(row=>row.id!==op.id)});
     return tr('Synced. Reopen to view the updated copy.','Abgeglichen. Aktualisierte Kopie erneut öffnen.');
   }
   function draw(message=''){
@@ -193,13 +202,14 @@ function mountVaultEditor(host,data,password,record,online){
       <p role="status">${esc(message)}</p>
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
-        const disabled=online&&['sleep','wellbeing'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
+        const disabled=online&&['sleep','wellbeing','dose'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
         const editable=!entry.sent&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
         ${entry.expected!=null?`<p class="vault-value">${tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
-        ${entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
+        ${entry.conflict==='schedule changed'?`<p>${tr('Schedule changed. Check the current plan; this entry was not applied.',
+          'Zeitplan geändert. Aktuellen Plan prüfen; Eintrag nicht übernommen.')}</p>`:entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
           'Konflikt: Serverwert geändert. Manuell vergleichen; Änderung nicht übernommen.')}</p>`:entry.sent?`<p>${tr('Delivery uncertain. Retry the same entry; do not re-enter it.',
           'Zustellung unklar. Diesen Eintrag erneut senden, nicht neu erfassen.')}</p>`:''}
         ${online&&!disabled&&!entry.conflict?`<button class="small-btn" data-send="${i}">${entry.sent?tr('Retry','Erneut senden'):tr('Send once','Einmal senden')}</button>`:''}
@@ -308,6 +318,11 @@ function mountVaultEditor(host,data,password,record,online){
     fields.date.onchange=fields.kind.onchange=()=>{
       for(const field of form.querySelectorAll('fieldset'))field.hidden=field.disabled=field.dataset.kind!==fields.kind.value;
       const field=fields.kind.value,date=fields.date.value;
+      if(field==='dose'){
+        base.hidden=true;
+        wireVaultDose(form,data,rows[editing]);
+        return;
+      }
       base.hidden=!data.scope?.includes(field);
       if(base.hidden)return;
       const original=rows[editing];
@@ -328,8 +343,10 @@ function mountVaultEditor(host,data,password,record,online){
       fields.date.value=entry.date;
       const product=entry.field==='meal'&&entry.value.items[0].per100;
       fields.kind.value=product?'catalog':entry.field;
+      fields.date.disabled=fields.kind.disabled=entry.field==='dose';
       fields.kind.onchange();
-      if(entry.field!=='meal')populate(entry.field,entry.value);
+      if(entry.field==='dose')fields.medicine.focus();
+      else if(entry.field!=='meal')populate(entry.field,entry.value);
       else if(product){
         fields.at.value=entry.value.time;
         const item=entry.value.items[0];
@@ -343,7 +360,7 @@ function mountVaultEditor(host,data,password,record,online){
       }
       cancel.hidden=false;
       form.scrollIntoView({block:'nearest'});
-      fields.date.focus();
+      if(!fields.date.disabled)fields.date.focus();
     });
     form.onsubmit=event=>{
       event.preventDefault();
@@ -357,14 +374,16 @@ function mountVaultEditor(host,data,password,record,online){
       }
       const pending=rows.slice();
       let entry;
-      try{entry=newVaultEntry(fields,data,selected)}
+      const dose=fields.kind.value==='dose';
+      try{entry=dose?newVaultDose(fields,data,rows[editing]):newVaultEntry(fields,data,selected)}
       catch{
-        status.textContent=tr('Check the duration, enter a note or provide at least one rating.',
+        status.textContent=dose?tr('Check medication, dose, status and local time.',
+          'Medikament, Dosis, Status und Ortszeit prüfen.'):tr('Check the duration, enter a note or provide at least one rating.',
           'Dauer prüfen, Notiz eintragen oder mindestens einen Wert angeben.');
         return;
       }
       if(data.scope?.includes(entry.field)){
-        const same=row=>row?.date===entry.date&&row.field===entry.field;
+        const same=row=>row?.date===entry.date&&row.field===entry.field&&(!dose||row.value.key===entry.value.key);
         if(rows.some((row,i)=>i!==editing&&same(row))){
           status.textContent=tr('Already pending for this date. Edit that entry instead.',
             'Für dieses Datum bereits ausstehend. Bestehenden Eintrag bearbeiten.');
