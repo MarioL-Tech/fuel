@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Fit detailed photos for analysis
+
+- Resize oversized previews locally for meal recognition and label reading. Preserve the reviewed frame, send at most one JPEG per confirmation and cancel on reframing during preparation. Shell v55.
+
 ## [Unreleased] - Fuel Bridge 0.4
 
 - Explain missing selected measurements before export, distinguish weight conflicts and preserve recorded zero steps. Restrict measurement collection in the day summary to the frozen field selection. No new permissions or file format changes.

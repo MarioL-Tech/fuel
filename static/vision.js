@@ -1,8 +1,8 @@
 // Only an explicit one-shot confirmation sends a freshly encoded preview.
 function visionTools(){
   return `<details class="vision"><summary>${copy('Optional server analysis','Optionale Serveranalyse')}</summary>
-    <p>${copy('Requires a vision model on your Fuel server. Check the entire image for private details before sending. Estimates may be wrong.',
-      'Benötigt ein Bildmodell auf deinem Fuel-Server. Ganzes Bild vor dem Senden auf private Inhalte prüfen. Schätzungen können falsch sein.')}</p>
+    <p>${copy('Requires a vision model on your Fuel server. Check the entire image for private details. Large previews may be resized locally. Crop small print first. Estimates may be wrong.',
+      'Benötigt ein Bildmodell auf deinem Fuel-Server. Ganzes Bild auf private Inhalte prüfen. Große Vorschauen werden ggf. lokal verkleinert. Kleingedrucktes vorher zuschneiden. Schätzungen können falsch sein.')}</p>
     <button class="small-btn" type="button" data-analyze="plate">${copy('Suggest foods & grams','Speisen und Gramm schätzen')}</button>
     <button class="small-btn" type="button" data-analyze="label">${copy('Read label per 100 g','Nährwerte pro 100 g lesen')}</button>
     <div role="status" class="vision-state"></div><div class="vision-result"></div></details>`;
@@ -173,6 +173,41 @@ async function visionFoods(host,foods,tools){
   }
 }
 
+// Try the full preview first. Redraw only from its already-reviewed pixels,
+// never from the original file, and never crop or mutate the visible canvas.
+async function visionJpeg(canvas,active){
+  const maxBytes=675000; // 900,000 base64 characters
+  let frame=canvas,scratch;
+  try{
+    for(let attempt=0;attempt<3&&active();attempt++){
+      const blob=await new Promise(resolve=>frame.toBlob(resolve,'image/jpeg',0.82));
+      if(!active()||!blob?.size||blob.type!=='image/jpeg')return null;
+      if(blob.size<=maxBytes){
+        return await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onerror=reader.onabort=()=>reject(Error());
+          reader.onload=()=>resolve(reader.result.split(',')[1]);
+          reader.readAsDataURL(blob);
+        });
+      }
+      if(attempt===2)break;
+      const scale=0.9*Math.sqrt(maxBytes/blob.size);
+      const w=Math.floor(frame.width*scale),h=Math.floor(frame.height*scale);
+      if(Math.min(w,h)<64)break;
+      scratch??=document.createElement('canvas');
+      scratch.width=w;
+      scratch.height=h;
+      const ctx=scratch.getContext('2d');
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(canvas,0,0,w,h);
+      frame=scratch;
+    }
+    return null;
+  }finally{
+    if(scratch)scratch.width=scratch.height=1;
+  }
+}
+
 function wireVision(tools,canvas){
   const section=tools.querySelector('.vision'),status=section.querySelector('.vision-state');
   const buttons=section.querySelectorAll('[data-analyze]');
@@ -208,9 +243,11 @@ function wireVision(tools,canvas){
       if(!confirm(copy('Send this entire preview once to Fuel and its server-side model for ',
         'Diese ganze Vorschau einmal an Fuel und sein serverseitiges Modell senden für ')+button.textContent+'?\n'+model))return;
       if(!active())return;
-      const image=canvas.toDataURL('image/jpeg',0.82).split(',')[1];
+      status.textContent=copy('Preparing image locally…','Bild wird lokal vorbereitet…');
+      const image=await visionJpeg(canvas,active);
+      if(!active())return;
       if(!image||image.length>900000){
-        status.textContent=copy('Image too large. Crop it and try again.','Bild zu groß. Bitte zuschneiden und erneut versuchen.');
+        status.textContent=copy('Cannot prepare image. Crop it and try again.','Bild nicht verwendbar. Bitte zuschneiden und erneut versuchen.');
         return;
       }
       status.textContent=copy('Reading image…','Bild wird gelesen…');

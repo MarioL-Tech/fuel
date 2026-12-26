@@ -189,7 +189,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    two reviewed portions as one meal. Rotate a sideways sample label. Test
    both drag and edge controls, cancellation, cropping and restoration. Verify
    the final preview contains only the intended region before any separately
-   approved model test. For a known two-food plate, record the suggested
+   approved model test. With a simulated service, use a detailed synthetic
+   preview whose JPEG exceeds 675,000 bytes. Check that the single sent
+   JPEG fits, both opposite corners remain visible, and the original preview
+   stays unchanged. Start cropping during local encoding and verify no image
+   is sent. For a known two-food plate, record the suggested
    names and gram errors before correction. Check a saved correction, change
    a search, adjust grams, remove and re-add one portion. Verify no premature
    diary entry and exactly two portions in one saved meal.

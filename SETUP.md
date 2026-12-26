@@ -208,6 +208,13 @@ recall an earlier upload. Remove the photo to discard the local draft.
 
 **Read barcode** checks horizontal lines locally; verify the digits before Lookup. Search and lookup still follow their normal network rules, including possible external barcode lookup. No provider credentials are needed.
 
+For server analysis, the browser first encodes the reviewed frame as a
+JPEG at full preview size. If it exceeds 675,000 bytes, Fuel tries up to
+two smaller versions locally, preserving the frame and leaving the visible
+preview unchanged. Only one JPEG is sent. If none fits, no image is sent.
+Small text may lose detail when reduced: crop the label first, retaining
+the column headings and units. Reframing while encoding cancels the send.
+
 ### Optional server vision
 
 Disabled by default, independent of stored tokens and integration preferences. Manual logging, photo preview and barcode reading do not require a model.
