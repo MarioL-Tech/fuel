@@ -14,6 +14,7 @@ import sys
 import threading
 
 from mcp_auth import MCPAuthStore
+from mcp_changes import PROPOSALS
 from mcp_protocol import MCPSession
 from mcp_tools import DiaryTools, TOOLS
 
@@ -157,7 +158,8 @@ def main():
         if name == 'issue':
             action.add_argument('--name', required=True)
             action.add_argument('--grant', action='append', required=True,
-                                choices=sorted(area + ':read' for area, _ in TOOLS.values()) + ['nutrition:write'])
+                                choices=sorted({area + ':read' for area, _ in TOOLS.values()} |
+                                               {scope for scopes in PROPOSALS.values() for scope in scopes}))
             action.add_argument('--credential', type=Path, required=True)
     bridge = actions.add_parser('stdio')
     bridge.add_argument('--runtime-dir', type=Path, required=True)

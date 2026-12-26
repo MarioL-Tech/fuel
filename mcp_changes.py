@@ -1,4 +1,4 @@
-"""Nutrition proposals, never approvals, from local MCP. Queue guarded by DATA_LOCK."""
+"""Diary proposals, never approvals, from local MCP. Queue guarded by DATA_LOCK."""
 from __future__ import annotations
 
 import hashlib
@@ -16,7 +16,15 @@ import products
 PROPOSALS = {
     "propose_water": ("nutrition:write",),
     "propose_meal": ("nutrition:write", "foods:read"),
+    "propose_weight": ("weight:write",),
+    "propose_sleep": ("sleep:write",),
+    "propose_symptoms": ("symptoms:write",),
+    "propose_wellbeing": ("symptoms:write",),
 }
+DAILY = {"propose_weight": "weight", "propose_sleep": "sleep",
+         "propose_symptoms": "symptoms", "propose_wellbeing": "wellbeing"}
+CHRONIC = DAILY.keys() - {"propose_weight"}
+FLAGS = ("fatigue", "tiredness", "nausea", "light_sensitivity", "dizziness")
 _ID = {"type": "string", "pattern": "^[a-f0-9]{32}$",
        "description": "Fresh random ID per proposed entry. Keep unchanged across retries."}
 
@@ -25,19 +33,70 @@ def schema(name):
     fields = {"requestId": dict(_ID), "date": {"type": "string", "format": "date"}}
     if name == "propose_water":
         fields["ml"] = {"type": "integer", "minimum": 1, "maximum": 5000}
-    else:
+    elif name == "propose_weight":
+        fields["kg"] = {"type": "number", "exclusiveMinimum": 0, "maximum": 1000,
+                        "description": "Measured weight only. May recalculate nutrition targets."}
+    elif name == "propose_sleep":
+        fields["date"]["description"] = "Wake date, not bedtime date."
+        fields["minutes"] = {"type": "integer", "minimum": 0, "maximum": 1440}
+        fields["quality"] = {"type": ["integer", "null"], "minimum": 1, "maximum": 5,
+                             "description": "Null if unknown or zero minutes."}
+    elif name == "propose_symptoms":
+        fields["pain"] = {"type": ["number", "null"], "minimum": 0, "maximum": 10}
+        for flag in FLAGS:
+            fields[flag] = {"type": ["boolean", "null"], "description": "Null if not reported."}
+    elif name == "propose_wellbeing":
+        for rating in ("energy", "fatigue", "exertion"):
+            fields[rating] = {"type": ["integer", "null"], "minimum": 0, "maximum": 10}
+        fields["pem"] = {"enum": [None, "yes", "no", "unsure"]}
+    elif name == "propose_meal":
         fields["time"] = {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
         fields["items"] = {"type": "array", "minItems": 1, "maxItems": 20, "items": {
             "type": "object", "additionalProperties": False, "required": ["foodId", "grams"],
             "properties": {"foodId": {"type": "string", "maxLength": 300},
                            "grams": {"type": "number", "minimum": 0.1, "maximum": 5000}},
         }}
-    return {"name": name, "description": "Ask a person to review this addition in Fuel Settings. "
+    else:
+        raise ValueError
+    note = "Only report explicit measurements or answers. Never infer missing values. " if name in DAILY else ""
+    return {"name": name, "description": note + "Ask a person to review this addition in Fuel Settings. "
             "Pending does not mean logged. Never resubmit as a new request to bypass review.",
             "inputSchema": {"type": "object", "properties": fields, "required": list(fields),
                             "additionalProperties": False},
             "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False,
                             "idempotentHint": False}}
+
+
+def _daily(name, args):
+    values = {k: v for k, v in args.items() if k not in ("date", "requestId")}
+    if name == "propose_weight":
+        kg = values["kg"]
+        if type(kg) not in (int, float) or not 0 < kg <= 1000:
+            raise ValueError
+        return kg
+    if name == "propose_sleep":
+        minutes, quality = values["minutes"], values["quality"]
+        if type(minutes) is not int or not 0 <= minutes <= 1440:
+            raise ValueError
+        if quality is not None and (not minutes or type(quality) is not int or not 1 <= quality <= 5):
+            raise ValueError
+    elif name == "propose_symptoms":
+        pain = values["pain"]
+        if pain is not None and (type(pain) not in (float, int) or not 0 <= pain <= 10):
+            raise ValueError
+        if any(values[key] is not None and type(values[key]) is not bool for key in FLAGS):
+            raise ValueError
+        values = {k: v for k, v in values.items() if v is not None}
+    elif name == "propose_wellbeing":
+        if values["pem"] not in (None, "yes", "no", "unsure"):
+            raise ValueError
+        for key in ("energy", "fatigue", "exertion"):
+            rating = values[key]
+            if rating is not None and (type(rating) is not int or not 0 <= rating <= 10):
+                raise ValueError
+    if not any(value is not None for value in values.values()):
+        raise ValueError
+    return values
 
 
 def validate(name, args):
@@ -47,6 +106,9 @@ def validate(name, args):
         raise ValueError
     if not isinstance(args["date"], str) or date.fromisoformat(args["date"]).isoformat() != args["date"]:
         raise ValueError
+    if name in DAILY:
+        _daily(name, args)
+        return
     if name == "propose_water":
         if type(args["ml"]) is not int or not 1 <= args["ml"] <= 5000:
             raise ValueError
@@ -104,6 +166,12 @@ class Reviews:
             if now >= row["expires"]:
                 del self.pending[key]
 
+    def clear_health(self):
+        """Invalidate outstanding health reviews when the profile gate closes."""
+        for key, row in list(self.pending.items()):
+            if row["tool"] in CHRONIC:
+                del self.pending[key]
+
     def _active(self):
         clients = {c["id"]: c for c in self.store.list_clients()}
         self.expire()
@@ -135,7 +203,15 @@ class Reviews:
                     return {"status": "pending"}
             if len(self.pending) >= 32 or sum(r["client"] == client["id"] for r in self.pending.values()) >= 5:
                 raise ValueError
-            value = args["ml"] if name == "propose_water" else _meal(args, self.load(self.path), self.targets)
+            if name in DAILY:
+                if name in CHRONIC and self.load(self.path)["profile"].get("chronic_illness") is not True:
+                    raise PermissionError
+                # Don't disclose to a write-only client whether the field is populated.
+                value = _daily(name, args)
+            elif name == "propose_water":
+                value = args["ml"]
+            else:
+                value = _meal(args, self.load(self.path), self.targets)
             self.pending[secrets.token_hex(16)] = {
                 "tool": name, "client": client["id"], "name": client["name"], "date": args["date"],
                 "value": value, "generation": generation, "receipt": receipt, "digest": digest,
@@ -147,6 +223,9 @@ class Reviews:
         with self.lock:
             if not self.pending:
                 return []
+            if (any(r["tool"] in CHRONIC for r in self.pending.values())
+                    and self.load(self.path)["profile"].get("chronic_illness") is not True):
+                self.clear_health()
             self._active()
             return [dict(id=key, **{k: row[k] for k in ("name", "client", "tool", "date", "value")})
                     for key, row in self.pending.items()]
@@ -171,7 +250,17 @@ class Reviews:
                 return None
             if payload["approve"]:
                 day = row["date"]
-                if row["tool"] == "propose_water":
+                if row["tool"] in DAILY:
+                    field = DAILY[row["tool"]]
+                    if field in data["days"].get(day, {}):
+                        return None
+                    if row["tool"] in CHRONIC and data["profile"].get("chronic_illness") is not True:
+                        return None
+                    if field in ("weight", "symptoms"):
+                        handler._update_data(data, {"day": day, "set": {field: row["value"]}})
+                    elif not handler._change_health(data, field, day, row["value"], None):
+                        raise ValueError("invalid health change")
+                elif row["tool"] == "propose_water":
                     total = float(data["days"].get(day, {}).get("water", 0)) + row["value"]
                     handler._update_data(data, {"day": day, "set": {"water": total}})
                 else:

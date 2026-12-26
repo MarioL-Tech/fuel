@@ -10,6 +10,11 @@ function mcpReviewMarkup(){
 function mcpDescription(row){
   const value=row.value;
   if(row.tool==='propose_water')return '+'+value+' ml '+copy('water','Wasser');
+  if(row.tool==='propose_weight')return vaultEntrySummary({field:'weight',value})+'\n'+
+    copy('May recalculate nutrition targets.','Kann die Nährstoffziele neu berechnen.');
+  if(row.tool==='propose_sleep')return vaultEntrySummary({field:'sleep',value});
+  if(row.tool==='propose_symptoms')return vaultLabels().dailySymptoms+'\n'+vaultEntrySummary({field:'dailySymptoms',value});
+  if(row.tool==='propose_wellbeing')return vaultLabels().wellbeing+'\n'+vaultEntrySummary({field:'wellbeing',value});
   if(row.tool!=='propose_meal')throw Error();
   return [value.time+' · '+value.name,...value.items.map(item=>
     [item.name,item.brand,item.code,item.source,item.qty,fmt(item.kcal,1)+' kcal'].filter(Boolean).join(' · ')
@@ -48,10 +53,12 @@ function wireMcpReviews(){
           try{
             await apiPost('/api/diary/mcp-review',{id:row.id,approve});
             if(epoch===authEpoch)showToast(approve?copy('Added','Eingetragen'):copy('Declined','Abgelehnt'));
-          }catch{
+          }catch(error){
             if(active()){
               list.replaceChildren();
-              status.textContent=copy('Decision unconfirmed. Check the diary and pending requests before retrying.',
+              status.textContent=error.status===409?copy('Not applied. Request expired, access changed or an entry already exists. Check the diary.',
+                'Nicht übernommen. Anfrage abgelaufen, Zugriff geändert oder Eintrag bereits vorhanden. Tagebuch prüfen.'):
+                copy('Decision unconfirmed. Check the diary and pending requests before retrying.',
                 'Entscheidung nicht bestätigt. Tagebuch und offene Anfragen vor erneutem Versuch prüfen.');
             }
           }finally{refresh.disabled=false;list.inert=false}

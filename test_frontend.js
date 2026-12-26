@@ -1023,6 +1023,10 @@ test('MCP request review shows the date-independent portion description and fail
   const {ctx,run}=app('de');
   run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
   assert.equal(ctx.mcpDescription({tool:'propose_water',value:125}),'+125 ml Wasser');
+  assert.match(ctx.mcpDescription({tool:'propose_weight',value:71.5}),/71.5 kg.*\n.*Nährstoffziele/);
+  assert.match(ctx.mcpDescription({tool:'propose_sleep',value:{minutes:0,quality:null}}),/Aufwachdatum: 0 h 00 min$/);
+  assert.match(ctx.mcpDescription({tool:'propose_symptoms',value:{pain:0,nausea:false}}),/Schmerz: 0.*Übelkeit: Nein.*Schwindel: —/);
+  assert.match(ctx.mcpDescription({tool:'propose_wellbeing',value:{energy:0,pem:'unsure'}}),/Energie: 0.*PEM: Unsicher/);
   assert.match(ctx.mcpDescription({tool:'propose_meal',value:{time:'08:15',name:'Meal',items:[
     {name:'Rice',qty:'50 g',kcal:175.5},{name:'Sauce',qty:'75 g',kcal:210}
   ]}}),/08:15.*Meal\nRice.*50 g.*175,5 kcal\nSauce.*75 g/);
