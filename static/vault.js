@@ -194,15 +194,30 @@ function offerVault(screen){
   button.onclick=()=>unlockDiary(screen);
   screen.querySelector('.auth-panel').append(button);
 }
-let vaultTimeout;
+// Browser timers and performance.now() can pause during device sleep.
+// Check both clocks on use, not just when a timeout callback runs.
+function vaultLifetime(){
+  const start=Date.now(),tick=performance.now();
+  let valid=true,lastWall=0,lastTick=0;
+  return ()=>{
+    const wall=Date.now()-start,elapsed=performance.now()-tick;
+    valid=valid&&wall>=lastWall&&wall<300000&&elapsed>=lastTick&&elapsed<300000;
+    lastWall=wall;
+    lastTick=elapsed;
+    return valid;
+  };
+}
+let vaultTimeout,checkVault;
 function lockDiary(){
   clearTimeout(vaultTimeout);
+  checkVault=null;
   if(document.querySelector('#drawerContent #vaultReader'))closeDrawer();
   else if(document.getElementById('vaultReader'))showAuth('offline');
 }
 function unlockDiary(screen,online=false){
   const tr=vaultText;
   clearTimeout(vaultTimeout);
+  checkVault=null;
   screen.innerHTML=`<section class="glass auth-panel" id="vaultReader">
     <h1>${online?tr('Review offline entries','Offline-Einträge prüfen'):tr('Private diary','Privates Tagebuch')}</h1>
     <button class="small-btn" id="lockVault" type="button">${tr('Lock & exit','Sperren und zurück')}</button>
@@ -221,9 +236,16 @@ function unlockDiary(screen,online=false){
     input.disabled=true;
     form.querySelector('button').disabled=true;
     try{
+      const live=vaultLifetime();
       const data=await readDiary(record,password);
       if(!reader.isConnected)return;
-      if(document.hidden||record!==savedDiary())return lockDiary();
+      if(document.hidden||!live()||record!==savedDiary())return lockDiary();
+      const active=()=>{
+        if(!reader.isConnected)return false;
+        if(!document.hidden&&live())return true;
+        lockDiary();
+        return false;
+      };
       const content=document.createElement('div');
       const editor=document.createElement('div');
       content.innerHTML=`<p>${tr('Saved','Gespeichert')}: ${esc(data.saved)}<br>
@@ -236,17 +258,32 @@ function unlockDiary(screen,online=false){
           ${Object.values(day.doses||{}).map(entry=>`<p class="vault-value">${esc(vaultDoseSummary(entry))}</p>`).join('')}
           ${day.meals.map(meal=>`<h3>${esc(meal.name)}</h3>
             ${meal.items.map(item=>`<p>${esc(item.name)} · ${esc(item.qty)}<br>${n(item.kcal)} kcal · ${n(item.protein)} g ${tr('protein','Eiweiß')} · ${n(item.carbs)} g ${tr('carbs','Kohlenhydrate')} · ${n(item.fat)} g ${tr('fat','Fett')}</p>`).join('')}`).join('')}</details>`).join('')}`;
-      if(data.generation&&navigator.locks)mountVaultEditor(editor,data,password,record,online);
+      if(data.generation&&navigator.locks)mountVaultEditor(editor,data,password,record,online,active);
       else editor.textContent=tr('Read only. Save a new copy online in a browser with Web Locks to edit.',
         'Nur Lesen. Zum Bearbeiten online eine neue Kopie in einem Browser mit Web Locks speichern.');
+      if(!active())return;
       form.replaceWith(editor,content);
-      vaultTimeout=setTimeout(lockDiary,300000);
+      checkVault=active;
+      function watch(){
+        if(checkVault!==active)return;
+        if(active())vaultTimeout=setTimeout(watch,1000);
+        else checkVault=null;
+      }
+      watch();
     }catch{
       form.querySelector('[role=alert]').textContent=tr('Cannot unlock this copy.','Kopie kann nicht entsperrt werden.');
       input.disabled=false;
       form.querySelector('button').disabled=false;
     }
   };
+}
+for(const event of ['focus','pageshow','pointerdown','keydown','click','submit']){
+  window.addEventListener(event,e=>{
+    if(checkVault&&!checkVault()&&e.target.closest?.('#vaultReader')){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },true);
 }
 window.addEventListener('pagehide',lockDiary);
 window.addEventListener('storage',e=>{if(!e.key||e.key===vaultKey)lockDiary()});

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuel-v59';
+const CACHE_NAME = 'fuel-v60';
 const APP_SHELL = [
   '/nutrition-overlay.html',
   '/manifest.webmanifest',
