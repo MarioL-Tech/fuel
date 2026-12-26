@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep concurrent water changes
+
+- Apply online glass buttons to the latest diary total under the server lock. Warn on unconfirmed changes instead of retrying. Shell v62.
+
 ## [Unreleased] - Preserve portion precision
 
 - Keep small nonzero amounts and unedited nutrient values when logging through the full portion picker, including reviewed labels and photo matches. Shell v61.

@@ -99,6 +99,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/diary/dose` | Send `{date,expected,value:{key,entry}}` to record or edit one dose. Returns `{data}`. For a new scheduled entry the optional `value.plan` compares the original schedule; a changed or removed plan returns 409. Both medication endpoints require chronic illness and reject stale edits with 409. |
 | `POST` | `/api/diary/sleep` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 if that sleep entry changed, 403 if disabled. |
 | `POST` | `/api/diary/wellbeing` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 on a changed check-in, 403 when disabled. |
+| `POST` | `/api/diary/water` | Send `{date,delta}` with a signed adjustment in ml (−10000 to 10000). Applies once per request to the latest total, floored at zero. Returns `{data}`. Check before retrying after an uncertain response. |
 | `POST` | `/api/diary/sync` | Start with `{"start":true}` for a database generation. Submit one operation at a time as described below. |
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/products?q=…` | Up to 12 matches from the optional local branded index. No upstream requests. The browser searches the public reference and personal foods separately. |

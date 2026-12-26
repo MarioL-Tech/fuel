@@ -38,6 +38,13 @@ function app(language='en') {
   ctx.refreshSelect = ctx.render = () => {};
   const writes = [], days = {};
   ctx.fetch = async (path, options) => {
+    if(path==='/api/diary/water'){
+      const {date,delta}=JSON.parse(options.body);
+      writes.push({date,delta});
+      const day=days[date]??={};
+      day.water=Math.max(0,(day.water??0)+delta);
+      return {ok:true,json:async()=>({data:structuredClone({days,settings:{language}})})};
+    }
     assert.equal(path, '/api/data');
     const {day, set} = JSON.parse(options.body);
     writes.push({day, set});
@@ -547,12 +554,41 @@ for (const language of ['en', 'de']) {
 }
 
 test('rapid hydration writes accumulate and stay on the selected date', async () => {
-  const {ctx, run, writes} = app();
+  const {ctx, run, writes,days} = app();
+  days['2026-01-01']={water:500};
   const first = ctx.adjustWater('2026-01-01', 250);
   const second = ctx.adjustWater('2026-01-01', 250);
   run("current='2026-01-02'");
   await Promise.all([first, second]);
-  assert.deepEqual(writes, [250, 500].map(water => ({day:'2026-01-01', set:{water}})));
+  assert.deepEqual(writes, [250,250].map(delta=>({date:'2026-01-01',delta})));
+  assert.equal(ctx.getWaterFor('2026-01-01'),1000);
+  assert.equal(ctx.getWater(),0);
+});
+
+test('water subtraction never removes more than the displayed amount; queue retains relative edits',async()=>{
+  const {ctx,run,writes,days}=app();
+  const date='2026-01-01';
+  run("DATA.days[current]={water:125.5}");
+  days[date]={water:625.5};
+  await ctx.adjustWater(date,-250);
+  assert.deepEqual(writes,[{date,delta:-125.5}]);
+  assert.equal(ctx.getWater(),500);
+  const offline=offlineApp();
+  offline.run("DATA.days[current]={water:125.5}");
+  await offline.ctx.adjustWater(date,-250);
+  assert.equal(offline.pending()[0].value,-125.5);
+  assert.equal(offline.ctx.getWater(),0);
+});
+
+test('uncertain water change warns instead of repeating or falling back to replacement',async()=>{
+  const {ctx}=app();
+  const calls=[];
+  let warning='';
+  ctx.fetch=async path=>{calls.push(path);throw Error()};
+  ctx.showToast=text=>{warning=text};
+  await ctx.adjustWater('2026-01-01',250);
+  assert.deepEqual(calls,['/api/diary/water']);
+  assert.match(warning,/not confirmed/);
 });
 
 test('queued writes do not cross a session change', async () => {

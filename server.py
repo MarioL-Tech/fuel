@@ -1129,6 +1129,18 @@ class FuelHandler(BaseHTTPRequestHandler):
                     db.write_data(self.config.db_path, data)
                 self._json(HTTPStatus.OK, {"data": data})
                 return
+            if path == "/api/diary/water":
+                date = validate_date(payload.get("date"))
+                delta = payload.get("delta")
+                if (set(payload) != {"date", "delta"} or type(delta) not in (int, float)
+                        or not -10000 <= delta <= 10000):
+                    raise ValueError("invalid water adjustment")
+                with DATA_LOCK:
+                    data = read_data(self.config.db_path)
+                    self._adjust_water(data, date, delta)
+                    db.write_data(self.config.db_path, data)
+                self._json(HTTPStatus.OK, {"data": data})
+                return
             if path == "/api/diary/connect":
                 self._connect_day(payload)
                 return
@@ -1313,6 +1325,12 @@ class FuelHandler(BaseHTTPRequestHandler):
             db.write_data(self.config.db_path, data)
         self._json(HTTPStatus.OK, {"data": data})
 
+    def _adjust_water(self, data, date, delta):
+        # Both direct buttons and queued adjustments use the locked diary.
+        prior = data["days"].get(date, {}).get("water")
+        total = 0 if prior in (None, "") else finite_number(prior)
+        self._update_data(data, {"day": date, "set": {"water": max(0, total + finite_number(delta))}})
+
     def _save_diary(self, payload, *, meals):
         with DATA_LOCK:
             data = read_data(self.config.db_path)
@@ -1474,12 +1492,12 @@ class FuelHandler(BaseHTTPRequestHandler):
                             raise ValueError("record at least one symptom answer")
                         field = "symptoms"
                     if field == "water":
-                        # Glass buttons are relative, not replacements of a stale total.
-                        value = max(0, finite_number(day.get(field, 0)) + finite_number(value))
+                        self._adjust_water(data, date, value)
                     elif day.get(field) != payload["expected"]:
                         self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": day.get(field)})
                         return
-                    self._update_data(data, {"day": date, "set": {field: value}})
+                    else:
+                        self._update_data(data, {"day": date, "set": {field: value}})
                 else:
                     raise ValueError("invalid diary field")
                 db.write_data(self.config.db_path, data, receipt=(identifier, digest))
