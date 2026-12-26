@@ -1064,8 +1064,9 @@ function wireFoodActions(selected,host){
     for(const input of host.querySelectorAll('[data-macro]')){
       if(!input.reportValidity())return;
       const key=input.dataset.macro;
-      if(Number(input.value)!==Number((n(per100[key])*grams/100).toFixed(1))){
-        Object.assign(per100,perHundred({[key]:Number(input.value)},grams));
+      const amount=pickerAmount(per100,key,grams,input.value);
+      if(amount!=null&&amount!==portionAmount(per100,key,grams)){
+        Object.assign(per100,perHundred({[key]:amount},grams));
       }
     }
     return {foodId:key,name:selected.name,brand:selected.brand||'',code:selected.code||'',serving:{g:grams},per100};
@@ -1098,8 +1099,46 @@ function foodAsProduct(item){
   }
   return {...item,per100,serving:{g:grams}};
 }
-function showFoodPicker(food){if(!food)return;document.getElementById('drawer').classList.remove('settings-drawer');SELECTED_FOOD=mine().find(f=>f.foodId===food.foodId||(f.code&&f.code===food.code))||foodAsProduct(food);FOOD_OVERRIDE=false;OPEN_MEAL=null;const serving=n(SELECTED_FOOD.serving?.g),grams=serving||100,host=document.getElementById('drawerContent');host.innerHTML=`<div class="eyebrow">Food portion</div><div class="picker"><h3>${esc(SELECTED_FOOD.name)}</h3><div class="picker-sub">${esc(SELECTED_FOOD.brand||'')} ${SELECTED_FOOD.code?'· ${i18n("barcode")} '+esc(SELECTED_FOOD.code):''}</div><div class="portion-line"><label class="logger-field">Portion (g)<input id="portionGrams" required type="number" min="0.1" step="0.1" value="${grams}"></label><div class="portion-quick">${[50,100,150,200].map(g=>`<button class="portion-btn" type="button" data-portion="${g}">${g}g</button>`).join('')}${serving?`<button class="portion-btn" type="button" data-portion="${serving}">${i18n("useServing")} (${fmt(serving,1)}g)</button>`:''}</div></div><div class="macro-fields">${[['kcal','kcal'],['protein','Protein (g)'],['carbs','Carbs (g)'],['fat','Fat (g)']].map(([key,label])=>`<label class="logger-field">${label}<input class="picker-macro" data-macro="${key}" type="number" min="0" step="0.1"></label>`).join('')}</div><div class="picker-preview" id="pickerPreview"></div><button class="logger-add" id="addFoodButton" type="button">${i18n("addDiary")} · ${esc(current)}</button></div>`;const recalc=()=>{const g=Math.max(.1,n(document.getElementById('portionGrams').value));host.querySelectorAll('[data-macro]').forEach(input=>input.value=(n(SELECTED_FOOD.per100?.[input.dataset.macro])*g/100).toFixed(1));FOOD_OVERRIDE=false;updateFoodPreview()};document.getElementById('portionGrams').addEventListener('input',recalc);host.querySelectorAll('[data-portion]').forEach(button=>button.addEventListener('click',()=>{document.getElementById('portionGrams').value=button.dataset.portion;recalc()}));host.querySelectorAll('[data-macro]').forEach(input=>input.addEventListener('input',()=>{FOOD_OVERRIDE=true;updateFoodPreview()}));document.getElementById('addFoodButton').addEventListener('click',()=>addSelectedFood());offerPlate(host);wireFoodActions(SELECTED_FOOD,host);recalc();presentDrawer()}
-function updateFoodPreview(){const values={};document.querySelectorAll('#drawerContent [data-macro]').forEach(input=>values[input.dataset.macro]=n(input.value));const preview=document.getElementById('pickerPreview');if(preview)preview.textContent=`${fmt(values.kcal,1)} kcal · P ${fmt(values.protein,1)}g · C ${fmt(values.carbs,1)}g · F ${fmt(values.fat,1)}g${FOOD_OVERRIDE?' · '+i18n('handAdjusted'):''}`}
+// Match the inline plate and offline editor. Never use rounded display
+// text as the nutrient source for an unchanged field.
+function portionAmount(per100,key,grams){
+  const value=per100?.[key];
+  if(value==null||value===''||!Number.isFinite(Number(value)))return null;
+  return Number(value)*(grams/100);
+}
+function portionDisplay(amount){
+  return amount==null?'':String(Number(amount.toPrecision(10)));
+}
+function pickerAmount(per100,key,grams,text){
+  const amount=portionAmount(per100,key,grams);
+  if(text==='')return null;
+  return amount!=null&&Number(text)===Number(portionDisplay(amount))?amount:Number(text);
+}
+function showFoodPicker(food){if(!food)return;document.getElementById('drawer').classList.remove('settings-drawer');SELECTED_FOOD=mine().find(f=>f.foodId===food.foodId||(f.code&&f.code===food.code))||foodAsProduct(food);FOOD_OVERRIDE=false;OPEN_MEAL=null;const serving=n(SELECTED_FOOD.serving?.g),grams=serving||100,host=document.getElementById('drawerContent');host.innerHTML=`<div class="eyebrow">Food portion</div><div class="picker"><h3>${esc(SELECTED_FOOD.name)}</h3><div class="picker-sub">${esc(SELECTED_FOOD.brand||'')} ${SELECTED_FOOD.code?'· ${i18n("barcode")} '+esc(SELECTED_FOOD.code):''}</div><div class="portion-line"><label class="logger-field">Portion (g)<input id="portionGrams" required type="number" min="0.1" step="0.1" value="${grams}"></label><div class="portion-quick">${[50,100,150,200].map(g=>`<button class="portion-btn" type="button" data-portion="${g}">${g}g</button>`).join('')}${serving?`<button class="portion-btn" type="button" data-portion="${serving}">${i18n("useServing")} (${fmt(serving,1)}g)</button>`:''}</div></div><div class="macro-fields">${[['kcal','kcal'],['protein','Protein (g)'],['carbs','Carbs (g)'],['fat','Fat (g)']].map(([key,label])=>`<label class="logger-field">${label}<input class="picker-macro" data-macro="${key}" type="number" min="0" step="any" ${portionAmount(SELECTED_FOOD.per100,key,grams)!=null?'required':''}></label>`).join('')}</div><div class="picker-preview" id="pickerPreview"></div><button class="logger-add" id="addFoodButton" type="button">${i18n("addDiary")} · ${esc(current)}</button></div>`;
+  const recalc=()=>{
+    const g=Math.max(.1,n(document.getElementById('portionGrams').value));
+    host.querySelectorAll('[data-macro]').forEach(input=>input.value=portionDisplay(portionAmount(SELECTED_FOOD.per100,input.dataset.macro,g)));
+    FOOD_OVERRIDE=false;
+    updateFoodPreview();
+  };
+  document.getElementById('portionGrams').addEventListener('input',recalc);
+  host.querySelectorAll('[data-portion]').forEach(button=>button.addEventListener('click',()=>{document.getElementById('portionGrams').value=button.dataset.portion;recalc()}));
+  host.querySelectorAll('[data-macro]').forEach(input=>input.addEventListener('input',()=>{FOOD_OVERRIDE=true;updateFoodPreview()}));
+  document.getElementById('addFoodButton').addEventListener('click',()=>addSelectedFood());
+  offerPlate(host);
+  wireFoodActions(SELECTED_FOOD,host);
+  recalc();
+  presentDrawer();
+}
+function updateFoodPreview(){
+  const values={};
+  document.querySelectorAll('#drawerContent [data-macro]').forEach(input=>{
+    const value=input.valueAsNumber;
+    values[input.dataset.macro]=Number.isFinite(value)?value.toLocaleString(lang(),{maximumSignificantDigits:6}):'—';
+  });
+  const preview=document.getElementById('pickerPreview');
+  if(preview)preview.textContent=`${values.kcal} kcal · P ${values.protein}g · C ${values.carbs}g · F ${values.fat}g${FOOD_OVERRIDE?' · '+i18n('handAdjusted'):''}`;
+}
 function mealTime(){
   return new Date().toLocaleTimeString('en-GB',{timeZone:DATA.settings?.timezone||undefined,hour:'2-digit',minute:'2-digit'});
 }
@@ -1116,10 +1155,12 @@ async function addSelectedFood(plate=null,stage=null){
   const grams=n(portion.value),values={};
   for(const input of document.querySelectorAll('#drawerContent [data-macro]')){
     if(!input.reportValidity())return;
-    values[input.dataset.macro]=n(input.value);
+    const key=input.dataset.macro,amount=pickerAmount(selected.per100,key,grams,input.value);
+    if(amount!=null)values[key]=amount;
   }
   for(const [key] of MICRO){
-    if(Object.hasOwn(selected.per100||{},key))values[key]=n(selected.per100[key])*grams/100;
+    const amount=portionAmount(selected.per100,key,grams);
+    if(amount!=null)values[key]=amount;
   }
   button.disabled=true;
   try{
