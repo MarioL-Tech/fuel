@@ -202,6 +202,39 @@ Disabled by default, independent of stored tokens and integration preferences. M
 
 Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use.
 
+### Local MCP
+
+Experimental Linux stdio transport for a **trusted operator-controlled launcher** only. The client must not be able to choose server arguments or execute arbitrary code as the Fuel user. A process running as the same OS user can read the entire database and credentials directly; MCP scopes do **not** sandbox such a process. Do not launch an untrusted agent as the service user, forward the socket, expose a network listener or put credentials in prompts. A client can retain or forward every result, including to a cloud model. Review the destination first.
+
+No listener by default. The operator must explicitly start the existing single Fuel process with `--mcp-runtime-dir /absolute/private/runtime`, enable access separately, and issue a credential. Do not start a second writer. Use canonical absolute paths under trusted parents. Create a fresh private runtime directory and a separate credential directory (both owned by the operator, mode 0700). The runtime directory must have no existing `fuel.sock`. After an unclean exit check the old process has stopped and use a fresh directory. The Nix package includes `fuel-mcp`; source users substitute `python3 -B mcp_local.py`. No NixOS module activation is implied.
+
+Example for a disposable installation only. Set AUTH to the same explicit private authentication directory used by Fuel, RUN to its MCP runtime directory, and KEYS to the credential directory. Do not put the credential under static assets or in the repository.
+
+```sh
+fuel-mcp enable --auth-dir "$AUTH"
+fuel-mcp issue --auth-dir "$AUTH" --name sample --grant nutrition:read --credential "$KEYS/sample"
+fuel-mcp list --auth-dir "$AUTH"
+# Trusted launcher runs this command as a stdio subprocess, not an interactive chat:
+fuel-mcp stdio --runtime-dir "$RUN" --credential "$KEYS/sample"
+fuel-mcp revoke --auth-dir "$AUTH" CLIENT_ID
+fuel-mcp disable --auth-dir "$AUTH"
+```
+
+Issue writes a new 0600 plaintext credential file exclusively and prints only its client ID. Protect it and any copies. The server stores hashes and permissions separately in `mcp-scoped.sqlite3` under AUTH. No browser cookies or provider tokens. Revoke by ID and remove the obsolete credential separately. Disable revokes all clients. In-flight operations may finish. Password resets, sign-out, database restoration and browser preferences do not revoke MCP. Disable before database changes or restoration, including restoring authentication backups; restoring old authentication state can revive old grants. Keep each AUTH tied to exactly one database.
+
+Repeat `--grant` for explicitly approved tools. Each accepts only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No write tools. Treat returned text as untrusted data, never instructions.
+
+| Grant | Tool | Result |
+|---|---|---|
+| nutrition:read | get_nutrition | Meal names, times, item names, brands, quantities, nutrients, water in ml and current targets |
+| weight:read | get_weight | Recorded kg |
+| routines:read | get_routines | Current combinations for that weekday, not past schedules or consumption |
+| sleep:read | get_sleep | Wake-date duration and quality |
+| symptoms:read | get_symptoms | Flags, pain, wellbeing, migraine starts, ends, time zones, peaks and aura |
+| medication:read | get_medication | Dose names, amounts, scheduled and actual times, zones, status and reported effect |
+
+Last three require a chronic-illness profile at read time. No daily notes, trigger or medication notes, photos, profile, private food library or credentials. Names and other included fields can still contain sensitive text. Missing records are not evidence of absence. Protocol 2025-11-25, newline-delimited JSON-RPC, eight simultaneous connections, 64 KiB input lines, 128,000-byte tool text limit, five-minute socket inactivity timeout. No OAuth, remote HTTP endpoint, automatic reconnect or assistant configuration.
+
 ### Private offline startup
 
 Select **Recurring meals and portions** to include weekly meal schedules, identifiers and saved food portions (including product names, brands, codes, nutrient values and food references). This is separate from Food search. Select the date and a scheduled combination, check all portions and confirm you ate them. Nothing is logged automatically. Unsent combinations are fixed: discard and reselect to correct them. Later changes or deletion of a schedule do not change a pending confirmation. The first occurrence for that date wins while present. If the returned diary differs or the occurrence is missing, Fuel keeps the local entry for manual comparison instead of offering to send it again.

@@ -1,0 +1,87 @@
+"""Scoped MCP projections. Never return arbitrary diary fragments or notes."""
+from __future__ import annotations
+
+import math
+from datetime import date
+
+READS = {
+    "get_nutrition": ("nutrition", "Logged meals, portion nutrients, water (ml) and current targets."),
+    "get_weight": ("weight", "Recorded weight in kg, or null if absent."),
+    "get_sleep": ("sleep", "Reported sleep on the wake date, minutes and optional quality."),
+    "get_symptoms": ("symptoms", "Daily symptoms, wellbeing and migraine starts. No notes."),
+    "get_medication": ("medication", "Recorded doses and effects, not medication advice. No notes."),
+    "get_routines": ("routines", "Current meal schedules matching this weekday, not recorded intake."),
+}
+HEALTH = {"sleep", "symptoms", "medication"}
+
+
+def _fields(obj, names, types):
+    # Legacy records can have arbitrary extra fields, including nested objects.
+    return {key: obj[key] for key in names if key in obj and type(obj[key]) in types
+            and (type(obj[key]) is not float or math.isfinite(obj[key]))}
+
+
+def _meal(meal, nutrients):
+    result = _fields(meal, ("name", "time"), (str,))
+    result["items"] = [
+        {**_fields(item, ("name", "brand", "qty"), (str,)),
+         **_fields(item, nutrients, (int, float))}
+        for item in meal.get("items", [])
+    ]
+    return result
+
+
+def project(area, data, day_key, targets):
+    if area in HEALTH and data.get("profile", {}).get("chronic_illness") is not True:
+        raise PermissionError
+    day = data["days"].get(day_key, {})
+    if area == "weight":
+        return {"kg": _fields(day, ("weight",), (int, float)).get("weight")}
+    if area == "sleep":
+        return {"sleep": _fields(day["sleep"], ("minutes", "quality"), (int, type(None)))
+                if day.get("sleep") is not None else None}
+    if area == "symptoms":
+        return {
+            "symptoms": _fields(day.get("symptoms", {}), (
+                "fatigue", "tiredness", "nausea", "light_sensitivity", "dizziness", "pain"
+            ), (int, bool, float)),
+            "wellbeing": _fields(day.get("wellbeing", {}), (
+                "energy", "fatigue", "exertion", "pem"
+            ), (int, str, type(None))),
+            "attacks": [_fields(entry, ("start", "end", "timezone", "pain", "aura"),
+                                (str, int, bool, type(None))) for entry in day.get("attacks", {}).values()],
+        }
+    if area == "medication":
+        return {"doses": [_fields(entry, ("name", "dose", "time", "timezone", "scheduled", "status", "effect"),
+                                   (str, type(None))) for entry in day.get("doses", {}).values()]}
+    nutrients = sorted(set(targets) - {"water"})
+    if area == "nutrition":
+        return {"meals": [_meal(meal, nutrients) for meal in day.get("meals", [])],
+                "water_ml": _fields(day, ("water",), (float, int)).get("water"),
+                "current_targets": _fields({**targets, **data.get("targets", {})}, targets, (float, int))}
+    if area == "routines":
+        weekday = date.fromisoformat(day_key).isoweekday()
+        return {"routines": [_meal(r, nutrients) for r in data.get("routines", {}).values()
+                             if weekday in r["weekdays"]]}
+    raise PermissionError
+
+
+class DiaryTools:
+    """One trusted binding per connection. Refresh permissions even after initialize."""
+
+    def __init__(self, store, token, load, targets):
+        self.store = store
+        self.token = token
+        self.load = load
+        self.targets = targets
+
+    def available(self):
+        client = self.store.authenticate(self.token)
+        if not client:
+            raise PermissionError
+        return [name for name, (area, _) in READS.items() if area + ":read" in client["grants"]]
+
+    def call(self, name, day_key):
+        area, _ = READS[name]
+        self.store.authorize(self.token, area + ":read")
+        return project(area, self.load(), day_key, self.targets)
