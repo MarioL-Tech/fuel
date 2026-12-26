@@ -27,6 +27,22 @@ function connectDay(record){
   }
   return {date:record.date,values};
 }
+function parseBridgeFile(raw){
+  const record=JSON.parse(raw);
+  const day=connectDay(record);
+  // fuel.day.1 is flat. After validating the decoded values, no permitted
+  // key or string value contains a comma or colon. A repeated member (even
+  // with an escaped key) adds a field that JSON.parse silently discarded.
+  const members=raw.trim().slice(1,-1).split(',');
+  if(members.length!==Object.keys(record).length||members.length<3)throw Error();
+  for(const member of members){
+    const [key,token]=member.split(':');
+    // Test the token, not just the rounded JS number. Bridge writes counts
+    // as unsigned decimal integers, never fractions or exponents.
+    if(['steps','minutes'].includes(JSON.parse(key))&&!/^\d+$/.test(token.trim()))throw Error();
+  }
+  return {...day,hasSleep:'minutes' in record};
+}
 function wireConnect(){
   const file=document.getElementById('connectFile'),host=document.getElementById('connectReview');
   if(!file)return;
@@ -40,13 +56,13 @@ function wireConnect(){
       if(source.size>1024)throw Error();
       const raw=await source.text();
       if(ticket!==revision||epoch!==authEpoch||!host.isConnected)return;
-      const record=JSON.parse(raw),{date,values}=connectDay(record);
+      const {date,values,hasSleep}=parseBridgeFile(raw);
       const day=DATA.days[date]||{};
       const labels={weight:copy('Weight','Gewicht')+' · '+values.weight+' kg',
         steps:copy('Steps','Schritte')+' · '+values.steps,
         sleep:sleepLabel()+' · '+sleepDuration(values.sleep?.minutes||0)};
       host.innerHTML=`<h3>${esc(date)}</h3>
-        ${'minutes' in record&&!values.sleep?`<p>${copy('Sleep disabled · omitted','Schlaf deaktiviert · ausgelassen')}</p>`:''}
+        ${hasSleep&&!values.sleep?`<p>${copy('Sleep disabled · omitted','Schlaf deaktiviert · ausgelassen')}</p>`:''}
         ${Object.keys(values).map(key=>`<label><input type="checkbox" value="${key}" ${key in day?'disabled':''}>
           ${esc(labels[key])} ${key in day?copy('(already logged)','(bereits erfasst)'):''}</label>`).join('')}
         ${values.weight?`<p>${copy('Weight may recalculate targets. Steps do not affect calories.',

@@ -267,7 +267,8 @@ Bridge rechecks selected permissions, date and device time zone before saving.
 Bridge 0.3 skips sleep sessions with overlapping or out-of-session stages
 rather than counting ambiguous intervals.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
-entries. No automatic transfer or writes to Android. The file is unencrypted;
+entries. Fuel rejects repeated file fields and requires whole decimal counts
+for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;
 delete it after use. This requires a separate Android build and device validation.
 
 `POST /api/diary/connect` accepts `{date,values}` with one or more of numeric

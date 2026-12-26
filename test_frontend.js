@@ -631,6 +631,28 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('Bridge rejects repeated fields and counts rounded to integers before review',()=>{
+  const {ctx,run}=app();
+  const base='{"format":"fuel.day.1","date":"2026-03-29"';
+  const parse=members=>ctx.parseBridgeFile(base+','+members+'}');
+  for(const fields of ['"minutes":421,"minutes":42','"weight":71.5,"weight":715',
+      '"date":"2026-03-30","steps":1','"format":"fuel.day.1","steps":1',
+      '"steps":2,"st\\u0065ps":0','"steps":{"hidden":3},"steps":1',
+      '"steps":1e-500','"steps":2.00000000000000001','"steps":-0',
+      '"minutes":420.00000000000000001','"min\\u0075tes":4.21e2']){
+    assert.throws(()=>parse(fields),fields);
+  }
+  assert.throws(()=>ctx.parseBridgeFile(base+'}'));
+  const valid=' "st\\u0065ps" : 0,\n"minutes":421, "weight":71.5 ';
+  assert.equal(parse(valid).values.steps,0);
+  assert.equal(parse(valid).values.sleep,undefined);
+  assert.equal(parse(valid).hasSleep,true);
+  run('DATA.profile={chronic_illness:true}');
+  assert.equal(parse(valid).values.sleep.minutes,421);
+  assert.equal(parse(valid).values.weight,71.5);
+  assert.equal(parse('"steps":10').hasSleep,false);
+});
+
 test('Fuel Bridge filters sleep locally and rejects malformed or extra data',()=>{
   const {ctx,run}=app();
   const sample={format:'fuel.day.1',date:'2026-03-29',weight:69.2,steps:0,minutes:440};
