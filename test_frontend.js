@@ -41,6 +41,64 @@ function app(language='en') {
   return {ctx, run, element, elements, timers, writes, days};
 }
 
+const reference=JSON.parse(fs.readFileSync(__dirname+'/static/foods.json','utf8'));
+
+test('public reference contains complete bilingual macro records and preserves missing values',()=>{
+  const {ctx}=app('de'), core=ctx.indexCore(reference);
+  assert.equal(reference.bls.length,7090);
+  assert.equal(new Set(core.entries.map(x=>x.foodId)).size,7117);
+  for(const [code,de,en,values] of reference.bls){
+    assert.ok(code&&de&&en);
+    assert.equal(values.length,17);
+    assert.ok(values.slice(0,4).every(Number.isFinite));
+    assert.ok(values.every(v=>v===null||(Number.isFinite(v)&&v>=0)));
+  }
+  const raw=ctx.coreMatches(core,'Reis roh')[0];
+  assert.equal(raw.foodId,'bls:C352000');
+  assert.equal(raw.per100.kcal,351);
+  assert.equal(raw.per100.sodium_mg,15.768);
+  assert.ok(!('vitamin_c_mg' in raw.per100));
+  assert.equal(raw.per100.vitamin_d_ug,0);
+  assert.ok(ctx.coreMatches(core,'Reis gekocht')[0].per100.kcal<150);
+  for(const [query,name] of [['Semmel','Weizenbrötchen'],['Kaiserschmarrn','Kaiserschmarren'],
+    ['Tofu','Tofu'],['Schnitzel','Wiener Schnitzel'],['Leberkäse','Leberkäse'],['apple','Apfel']]){
+    assert.ok(ctx.coreMatches(core,query)[0].name.startsWith(name),query);
+  }
+  assert.equal(app().ctx.coreMatches(core,'Reis roh')[0].name,'White rice raw');
+  assert.equal(ctx.spellingHint(core,'Apfle'),'Apfel');
+  assert.equal(ctx.spellingHint(core,'Reis roh'),'');
+});
+
+test('offline search resolves a correction ahead of a changed core without sending its query',async()=>{
+  const {ctx,run,element}=app();
+  const calls=[];
+  ctx.navigator.onLine=false;
+  ctx.fetch=async path=>{calls.push(path);return {ok:true,json:async()=>reference}};
+  run("DATA.myFoods=[{name:'My roll',foodId:'bls:B511000',per100:{kcal:275}}]");
+  element('foodSearchInput').value='Semmel';
+  await ctx.searchFoods();
+  assert.equal(run('FOOD_RESULTS[0].name'),'My roll');
+  assert.equal(run("FOOD_RESULTS.filter(f=>f.foodId==='bls:B511000').length"),1);
+  assert.deepEqual(calls,['/static/foods.json']);
+  ctx.navigator.onLine=true;
+  ctx.apiGet=async path=>{calls.push(path);return []};
+  await ctx.searchFoods();
+  await ctx.searchFoods(true);
+  assert.deepEqual(calls.slice(1),['/api/products?q=Semmel','/api/search?q=Semmel']);
+});
+
+test('recipe nutrients use final cooked weight and require all ingredients to have a value',()=>{
+  const {ctx}=app();
+  const totals=ctx.recipeValues([
+    {g:100,per100:{kcal:350,carbs:80,protein:7,fat:1,iron_mg:2,fiber:0}},
+    {g:200,per100:{kcal:100,carbs:10,protein:2,fat:5,fiber:0}},
+  ],400);
+  assert.equal(totals.kcal,137.5);
+  assert.equal(totals.fat,2.75);
+  assert.equal(totals.fiber,0);
+  assert.ok(!Object.hasOwn(totals,'iron_mg'));
+});
+
 function offlineApp(language='en') {
   const instance=app(language), {ctx, run}=instance;
   const store=new Map();
@@ -303,8 +361,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v13', 'fuel-v14', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v14'); return cache; },
+    keys: async () => ['fuel-v14', 'fuel-v15', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v15'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -320,7 +378,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v13']);
+  assert.deepEqual(removed, ['fuel-v14']);
+  assert.ok(shell.has('/static/foods.json'));
   assert.ok(shell.has('/static/workspace.css'));
   assert.ok([...shell].every(path => !path.startsWith('/api')));
   function request(method, path) {
