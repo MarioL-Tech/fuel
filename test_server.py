@@ -17,6 +17,7 @@ import backups
 import fuel_auth
 import db
 import migrate
+import products
 from generic_foods import GENERIC_FOODS, find_generic_foods
 
 
@@ -771,6 +772,61 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
 
 
 class GenericFoodSearchTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_local_products_are_separate_and_precede_network(self):
+        source = self.db_path.with_name("products.tsv")
+        destination = Path(str(self.db_path) + ".products.sqlite3")
+        source.write_text(
+            "code\tproduct_name\tbrands\tcountries_tags\tenergy-kcal_100g\tproteins_100g\t"
+            "carbohydrates_100g\tfat_100g\tsodium_100g\n"
+            "00123456\tÄpfel Bowl\tFarm\ten:germany,en:austria\t175\t4\t22\t5\t0.2\n"
+            "00123456\tDuplicate\tFarm\ten:austria\t100\t1\t1\t1\t0\n"
+            "1001\tNot local\tFarm\ten:france\t100\t1\t1\t1\t0\n"
+            "1002\tInvalid\tFarm\ten:austria\tNaN\t1\t1\t1\t0\n"
+            "1003\tIncomplete\tFarm\ten:austria\t100\t\t1\t1\t0\n")
+        path = "/api/products?q=apfel%20fa"
+        self.assertEqual(self.request("GET", path, authenticated=False)[0], 401)
+        self.assertEqual(self.request("GET", path)[2], [])
+        self.assertEqual(products.build(source, destination, "en:austria"), 1)
+        with self.assertRaises(FileExistsError):
+            products.build(source, destination)
+        with patch("server.fetch_off", side_effect=AssertionError("unexpected network")):
+            found = self.request("GET", path)[2]
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0]["code"], "00123456")
+            self.assertEqual(found[0]["per100"]["sodium_mg"], 200)
+            self.assertEqual(self.request("GET", "/api/product?code=00123456")[2], found[0])
+        self.assertNotIn("Äpfel Bowl", str(db.read_data(self.db_path)))
+        personal = {**found[0], "name": "Custom", "serving": {"g": 120}}
+        del personal["source"]
+        request = {"foodId": personal["foodId"], "expected": None, "food": personal}
+        self.assertEqual(self.request("POST", "/api/my-foods", request)[0], 200)
+        destination.unlink()
+        self.assertEqual(products.build(source, destination), 2)
+        self.assertEqual(self.request("GET", "/api/product?code=00123456")[2], personal)
+
+    def test_personal_food_compare_update_snapshot_and_remove(self):
+        path = "/api/my-foods"
+        item = {"foodId": "custom:test", "name": "Bowl", "code": "", "brand": "",
+                "per100": {"kcal": 300, "protein": 15, "fat": 6, "carbs": 40}, "serving": {"g": 250},
+                "recipe": {"yield": 250, "ingredients": [{"name": "Oats", "g": 100}]}}
+        payload = {"foodId": item["foodId"], "expected": None, "food": item}
+        self.assertEqual(self.request("POST", path, payload, authenticated=False)[0], 401)
+        for invalid in [{"name": ""}, {"code": "00123456"}, {"recipe": {}}, {"serving": {"g": 0}},
+                        {"per100": {**item["per100"], "protein": -1}}]:
+            self.assertEqual(self.request("POST", path, {**payload, "food": {**item, **invalid}})[0], 400)
+        self.assertEqual(self.request("POST", path, payload)[2], {"myFoods": [item]})
+        self.assertEqual(self.request("POST", path, payload)[0], 409)
+        self.request("POST", "/api/meals", {"date": "2026-03-10", "meal": {"name": "Breakfast", "items": [item]}})
+        saved = backups.create(self.db_path, server.validate_snapshot)
+        self.assertEqual(backups.read(saved, server.validate_snapshot, snapshot=True)["myFoods"], [item])
+        edited = {**item, "name": "Morning bowl"}
+        self.assertEqual(self.request("POST", path, {**payload, "food": edited, "expected": item})[0], 200)
+        self.assertEqual(self.request("POST", path, {**payload, "food": None, "expected": item})[0], 409)
+        self.assertEqual(self.request("POST", path, {**payload, "food": None, "expected": edited})[0], 200)
+        data = db.read_data(self.db_path)
+        self.assertEqual(data["myFoods"], [])
+        self.assertEqual(data["days"]["2026-03-10"]["meals"][0]["items"][0], item)
+
     @staticmethod
     def product(name, code, brand=None):
         product = {

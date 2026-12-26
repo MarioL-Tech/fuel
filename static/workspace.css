@@ -130,6 +130,19 @@ html .app :is(.drink-card,.summary-card) {padding-bottom:10px}
 .quick-log .logger-results:empty,.quick-log .logger-status:empty {display:none}
 .quick-log .off-credit {display:block;color:var(--muted);margin:10px 0 0;font-size:12px}
 .quick-log .logger-results {max-height:300px;overflow:auto}
+.catalog-links,.catalog-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.catalog-links .small-btn,.catalog-actions .small-btn,.quick-log #saveManual {
+  font-size:13px;min-height:44px;height:auto;white-space:normal;overflow-wrap:anywhere;flex:1 1 125px;padding:8px;
+}
+.catalog-actions details,.quick-log #saveManual {width:100%;margin-top:8px}
+.catalog-actions summary {cursor:pointer;padding:12px 0}
+.catalog-actions details {font-size:14px;line-height:1.55}
+.quick-log #recipeDraft:not([hidden]) {display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line-subtle);border-radius:16px}
+.ingredient {display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere}
+.quick-log .ingredient button {flex:none;min-width:44px;padding:5px}
+#recipeDraft input {min-width:0;width:100%}
+.quick-log .food-result span:first-child {min-width:0;overflow-wrap:anywhere}
+.quick-log .off-credit a {color:inherit;text-underline-offset:3px}
 .quick-log .food-result b,.fav-row b,.meal-title,.timeline-item div {overflow-wrap:anywhere;white-space:normal}
 .journal .meal-row {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;align-items:center}
 .journal .meal-card {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;background:none;border:0;border-radius:0;padding:14px 0;align-items:center}

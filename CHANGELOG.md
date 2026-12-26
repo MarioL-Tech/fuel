@@ -4,6 +4,13 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Local food catalog
+
+### Added
+
+- Local and offline reference search across 7,090 bilingual BLS records and 27 USDA-based staples. Includes regional aliases, preparation variants, source notices and nutrient coverage. Shell cache v15.
+- My foods, reusable recipes with final weights, personal barcode overrides, and optional SQLite indexing of Open Food Facts TSV exports. Normal text search no longer contacts Open Food Facts unless requested.
+
 ## [Unreleased] - Offline diary
 
 ### Added

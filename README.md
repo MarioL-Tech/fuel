@@ -17,7 +17,9 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Appearance** — choose a persistent dark or light theme in Settings; interface motion respects the device's reduced-motion preference.
 - **Hydration** — ±250 ml, +500 ml, +1 L, and −/+ glass (300 ml) buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
 - **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
-- **Food logging** — bilingual German/English search with curated, USDA-backed generic foods placed ahead of Open Food Facts results; barcode lookup, drawer-based portion picker, editable values, recent foods, graceful upstream fallback, and manual entry.
+- **Local food search** — 7,090 bilingual BLS 4.0 records and 27 USDA-based staples. Try *Semmel*, *Kaiserschmarrn*, *Reis roh* or *cooked rice*. Preparation matters: check the full name and weight before logging. Use the **Open Food Facts** button for an external search, or [import an optional local product index](SETUP.md#food-databases).
+- **My foods** — save a manual food with an optional barcode, or adjust a portion and save it from the food picker. This saves the portion size and converts the values back to 100 g without logging a meal. Your saved version takes priority; removing it reveals the original. Historical meals are not rewritten.
+- **Recipes** — choose **Add to recipe** in the portion picker for each ingredient. Give the recipe a name and enter its final cooked weight or leave it blank for the ingredient total. Save to My foods, then log portions by weight. A nutrient is only totaled if every ingredient supplies it. No cooking-loss adjustment is assumed. The unsaved draft is in memory only.
 - **Favorites** — save meals and re-log them in one tap.
 - **Undo deletion** — after deleting a meal or weight in the app, select **Undo** within 30 seconds. Only the latest deletion in the session is reversible. It restores the original date and meal position, not an earlier copy of the whole diary. Reloading loses the button; signing out or restarting the server ends the opportunity. Conflicting changes are not overwritten.
 - **Automatic backups** — seven daily SQLite nutrition snapshots by default. See **Settings → Backup & export** for the last scheduled check. Restore is local to the server, not a browser operation. See [setup and recovery](SETUP.md#nutrition-snapshots).
@@ -81,13 +83,17 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
 | `POST` | `/api/diary/sync` | Start with `{"start":true}` for a database generation. Submit one operation at a time as described below. |
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
-| `GET` | `/api/product?code=…` | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
+| `GET` | `/api/products?q=…` | Up to 12 matches from the optional local branded index. No upstream requests. The browser searches the public reference and personal foods separately. |
+| `GET` | `/api/product?code=…` | Numeric barcode: personal food first, then local products, then Open Food Facts. |
+| `POST` | `/api/my-foods` | Send `{foodId,expected,food}`. The expected record is null on creation; food is null on deletion. Returns `{myFoods}`, or 409 on conflict. |
 | `POST` | `/api/profile` | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
 | `POST` | `/api/settings` | Update any combination of `timezone`, `language`, `theme` (`dark` or `light`), `ai_provider`, and `mcp_access`. Values are validated; integration preferences are inert and do not enable AI or MCP. Returns settings. |
 | `GET` | `/api/provider-credentials` | Returns `{"providers":{"openai":false,"anthropic":false,"google":false,"other":false}}` with a boolean per provider indicating whether a token is stored; never returns token values. |
 | `POST` | `/api/provider-credentials` | Save or replace with `{"provider":"openai","action":"set","token":"…"}`; remove with `{"provider":"openai","action":"delete"}`. Provider is `openai`, `anthropic`, `google`, or `other`. Returns the same status object. Tokens must be 1–4096 printable ASCII characters without spaces. Requires a session, exact Origin, and CSRF token. |
 
 ## Data schema
+
+Optional `myFoods` contains private saved foods with `foodId`, `name`, `brand`, `code`, `serving: {g}` and `per100` in the same units as logged items. IDs use `bls:`, `staple:`, `barcode:` or `custom:`. Recipes also store final weight and ingredient names and grams in `recipe: {yield, ingredients: [{name, g}]}`. These are snapshots, not live links to future food updates. My foods belongs to the shared diary, not individual login sessions. It is included in nutrition backups, not the partial diary JSON export.
 
 Sync operations carry `{generation,id,date,field,value,expected}`. Use a fresh random 32-character lowercase hex ID. For `meal` (append) and `water` (signed ml delta, clamped at zero), send null for `expected`. For `note`, `weight` and `symptoms`, send the previous field value or null if absent. HTTP 409 with `{error:"changed",current}` requires review; other 409 responses mean an invalidated generation or reused ID with different content. Retry an unconfirmed request unchanged. Accepted IDs and request digests are recorded in the local SQLite `sync_log` in the same transaction as the edit. An exact retry returns `{id,data}` with the current document without applying the operation twice. Receipts accumulate until restore or replacement by migration. Neither receipts nor the generation are included in API documents or snapshots.
 
@@ -233,4 +239,4 @@ Optional frontend regression tests: `node --test test_frontend.js` (Node 22+ bui
 
 ## License
 
-[MIT](LICENSE) © 2026 Mario L
+[MIT](LICENSE) © 2026 Mario L (software). Food data have [separate attribution and licenses](static/food-sources.txt), including BLS 4.0 (Max Rubner-Institut, 2025, CC BY 4.0), converted via Martin F.'s waistline-bls and adapted for Fuel. Open Food Facts products are separate (ODbL).

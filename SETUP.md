@@ -96,9 +96,25 @@ After login, onboarding collects profile and activity details, goal, weekly weig
 
 The default runtime directory contains `fuel.db` (plus possible SQLite WAL and SHM files), `auth/auth.sqlite3` (password verifier and sessions), and, when created, `auth/providers/` (plaintext provider tokens). Protect all backups as sensitive secrets. For a file-level backup, stop Fuel so SQLite can checkpoint, then copy the database and, if preserving credentials and sessions, the auth database and provider files. A live backup requires a SQLite-aware tool or consistent filesystem snapshot. Restore only to verified paths with restrictive ownership and permissions. Restoring an auth backup can restore previously valid sessions; reset the password afterward if they must be revoked.
 
+### Food databases
+
+**Core** is bundled, requires no API key or build step, and is searchable in the signed-in tab once the PWA shell is installed. Only the public food reference and source notice enter the shell cache. The browser searches both languages and displays the selected one. Names and preparation variants come from [BLS 4.0](https://doi.org/10.25826/Data20251217-134202-0) via a third-party conversion; 50 records missing protein or fat are excluded. Values are estimates per 100 g of edible portion. Sodium is estimated from salt, not a second measured value. The older USDA-based staples retain their original portions and may differ from BLS values. Missing nutrient values are not proof of zero.
+
+Maintainers can reproduce `static/foods.json` with `python3 -B build_foods.py /path/to/inputs` using `waistline_bls_de.json` and `waistline_bls_en.json` from [the pinned conversion](https://github.com/mafeu/waistline-bls/tree/ca25a3056e4cb74db21e4da9e34e83171d024c50). This checks both hashes and matches IDs, portions and nutrients across languages. Review units, IDs, attribution and test results before changing versions. Rebuild the shell cache version when updating the file. See [attribution and transformations](static/food-sources.txt).
+
+**Products** are optional. Normal search uses your own server only. Pressing **Open Food Facts** sends the query via Fuel to that service. Unknown barcodes also fall back to it. To avoid depending on live results, build an independent index from a trusted tab-separated [Open Food Facts export](https://world.openfoodfacts.org/data) with Python's SQLite FTS5 support. The worldwide export can require substantial time and disk space. Test on a subset first. For an isolated test diary at `/tmp/fuel-test/fuel.db`:
+
+```bash
+python3 products.py /path/to/products.tsv.gz /tmp/fuel-test/fuel.db.products.sqlite3 --country en:austria
+```
+
+Omit the country tag for all countries. The importer streams plain TSV or gzip, requires a name, numeric barcode, energy in kcal and all three macros, and keeps the first valid product per barcode. The source supplies product names, not bilingual translations. It never writes the diary. Use the service account and a private directory. The output must not already exist. For updates, build and verify a new file, then atomically replace **only** the separate `<database>.products.sqlite3` on the same filesystem; do not modify an open index in place. The index is not in diary snapshots. Updates are operator-run, not scheduled downloads. Preserve OFF attribution and ODbL obligations if redistributing products.
+
+**My foods** are stored in the authenticated diary and take priority over matching core IDs and barcodes. Replacing the product index or updating the app does not replace these records. Saving a food or recipe requires the server. No external Fuel account or community service is needed.
+
 ### Offline logging
 
-This is **off by default**. On a private device, sign in while online and select **Settings → Backup & export → Offline logging → Enable for tab**. Use Manual, already loaded foods or favorites to add meals. You can also adjust hydration and log weight, notes and symptoms where enabled. Search, barcode lookup, deletion, undo, profile and settings changes still need the server. Wait for sync before other diary changes. Targets and recent foods refresh from the server after sync.
+This is **off by default**. On a private device, sign in while online and select **Settings → Backup & export → Offline logging → Enable for tab**. Use Manual, the cached Core reference, already loaded personal foods or favorites to add meals. You can also adjust hydration and log weight, notes and symptoms where enabled. External search, server-side product lookup, deletion, undo, profile and settings changes still need the server. Wait for sync before other diary changes. Targets and recent foods refresh from the server after sync.
 
 - Keep the tab open. Fuel stores pending operations, including previous field values for conflict detection, **unencrypted** in this tab's `sessionStorage`, not a copy of the diary or login credentials. Other scripts from the same origin can read it. Do not use shared browsers. Closing the tab can lose unsent edits, and browsers may copy or restore tab storage. The queue is not a backup.
 - The pending count is not server confirmation. Fuel retries when connectivity returns and every 15 seconds while pending and unblocked; you can also retry manually. There is no background delivery after closing the app. A reload needs an online login/session check. After a reload or expired session, review remaining edits before selecting **Send all** or **Discard queue**. Re-enable offline logging for new entries. Explicit sign-out asks before discarding pending changes; already sent requests may still complete.
@@ -146,7 +162,7 @@ The example assumes `/tmp/fuel-test` is an isolated directory prepared for testi
 - If the port is occupied, choose a loopback port with `--port` or `FUEL_PORT`, and use the exact resulting origin.
 - If login or API access fails, check that authentication was initialized in the service's configured auth directory, and check exact Host and Origin forwarding. Do not expose the backend to troubleshoot.
 - If the data store is unavailable, check `--db`/`FUEL_DB_FILE` and service-user permissions on the database and parent directory; SQLite needs to create WAL/SHM files.
-- Open Food Facts outages leave generic-food search and manual entry available, but barcode lookup requires the upstream service. Timezones must be valid IANA names backed by the host timezone database.
+- Open Food Facts outages leave local foods, indexed barcodes and manual entry available. Unindexed barcodes require the upstream service. Timezones must be valid IANA names backed by the host timezone database.
 
 Run isolated tests from the checkout:
 

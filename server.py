@@ -35,6 +35,7 @@ import db
 import fuel_auth
 import provider_credentials
 from generic_foods import find_generic_foods
+import products
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_BODY = 1_000_000
@@ -43,6 +44,8 @@ DEFAULT_DB_PATH = DEFAULT_DATA_DIR / "fuel.db"
 DASHBOARD_PATH = Path(__file__).with_name("nutrition-overlay.html")
 STATIC_ROOT = Path(__file__).with_name("static").resolve()
 STATIC_TYPES = {
+    ".json": "application/json; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".png": "image/png",
@@ -386,6 +389,43 @@ def validate_item(item: Any) -> None:
                 finite_number(source[key])
 
 
+def validate_personal_food(food):
+    if not isinstance(food, dict) or set(food) - {"recipe"} != {"foodId", "name", "brand", "code", "serving", "per100"}:
+        raise ValueError("invalid personal food")
+    if any(not isinstance(food[k], str) or len(food[k]) > 300 for k in ("foodId", "name", "brand", "code")):
+        raise ValueError("invalid food label")
+    key, code = food["foodId"], food["code"]
+    if not food["name"].strip() or not re.fullmatch(r"(bls|staple|custom|barcode):.+", key):
+        raise ValueError("invalid food identity")
+    if code or key.startswith("barcode:"):
+        if not re.fullmatch("[0-9]{1,24}", code) or key != "barcode:" + code:
+            raise ValueError("invalid food barcode")
+    serving = food["serving"]
+    if (not isinstance(serving, dict) or set(serving) != {"g"}
+            or not isinstance(serving["g"], (int, float)) or not 0 < finite_number(serving["g"]) <= 100000):
+        raise ValueError("invalid serving")
+    macros = {"kcal", "protein", "carbs", "fat"}
+    if "recipe" in food:
+        recipe = food["recipe"]
+        if (not key.startswith("custom:") or not isinstance(recipe, dict)
+                or set(recipe) != {"yield", "ingredients"} or not isinstance(recipe["yield"], (float, int))
+                or not 0 < finite_number(recipe["yield"]) <= 100000 or not isinstance(recipe["ingredients"], list)
+                or not 1 <= len(recipe["ingredients"]) <= 100):
+            raise ValueError("invalid recipe")
+        for item in recipe["ingredients"]:
+            if (not isinstance(item, dict) or set(item) != {"name", "g"} or not isinstance(item["name"], str)
+                    or not 1 <= len(item["name"]) <= 300 or not isinstance(item["g"], (int, float))
+                    or not 0 < finite_number(item["g"]) <= 100000):
+                raise ValueError("invalid ingredient")
+    values = food["per100"]
+    if not isinstance(values, dict) or not macros <= values.keys() <= macros | MICRONUTRIENT_FIELDS:
+        raise ValueError("invalid food nutrients")
+    for nutrient, value in values.items():
+        limit = 1000 if nutrient == "kcal" else 100 if nutrient in macros else 100000
+        if not isinstance(value, (int, float)) or not 0 <= finite_number(value) <= limit:
+            raise ValueError("invalid value per 100 g")
+
+
 def validate_meal(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict) or not isinstance(value.get("name"), str) or not value["name"].strip():
         raise ValueError("meal must be an object with a non-empty name")
@@ -410,6 +450,13 @@ def validate_import(value: Any) -> int:
         validate_meal(meal)
     for item in value.get("recent", []):
         validate_item(item)
+    foods = value.get("myFoods", [])
+    if not isinstance(foods, list):
+        raise ValueError("myFoods must be a list")
+    for food in foods:
+        validate_personal_food(food)
+    if len({food["foodId"] for food in foods}) != len(foods):
+        raise ValueError("duplicate personal food")
     count = 0
     for date, day in value["days"].items():
         validate_date(date)
@@ -670,6 +717,13 @@ class FuelHandler(BaseHTTPRequestHandler):
             except (OSError, ValueError, json.JSONDecodeError, sqlite3.Error):
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
             return
+        if path == "/api/products":
+            query = parse_qs(urlsplit(self.path).query).get("q", [""])[0].strip()
+            try:
+                self._json(HTTPStatus.OK, products.lookup(self.config.db_path, query=query))
+            except (OSError, sqlite3.Error, ValueError):
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "local products unavailable")
+            return
         if path == "/api/search":
             query = parse_qs(urlsplit(self.path).query).get("q", [""])[0].strip()
             if not query:
@@ -717,7 +771,20 @@ class FuelHandler(BaseHTTPRequestHandler):
                 return
             try:
                 with DATA_LOCK:
-                    language = read_data(self.config.db_path)["settings"]["language"]
+                    data = read_data(self.config.db_path)
+                    language = data["settings"]["language"]
+                    personal = next((f for f in data.get("myFoods", []) if f["code"] == code), None)
+                if personal:
+                    self._json(HTTPStatus.OK, personal)
+                    return
+                try:
+                    local = products.lookup(self.config.db_path, code=code)
+                except (OSError, sqlite3.Error, ValueError):
+                    self._error(HTTPStatus.SERVICE_UNAVAILABLE, "local products unavailable")
+                    return
+                if local:
+                    self._json(HTTPStatus.OK, local[0])
+                    return
                 def load_product() -> dict[str, Any] | None:
                     payload = fetch_off(f"/api/v2/product/{code}.json", {
                         "lc": language,
@@ -785,6 +852,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                 raise ValueError("JSON body must be an object")
             if path in ("/api/diary/delete", "/api/diary/undo"):
                 self._diary_change(payload, undo=path.endswith("/undo"))
+                return
+            if path == "/api/my-foods":
+                self._save_food(payload)
                 return
             if path == "/api/diary/sync":
                 self._sync_diary(payload)
@@ -872,6 +942,28 @@ class FuelHandler(BaseHTTPRequestHandler):
                 result["undo"] = {"id": entry.identifier, "seconds": UNDO_SECONDS}
         self._json(HTTPStatus.OK, result)
 
+    def _save_food(self, payload):
+        if set(payload) != {"foodId", "expected", "food"} or not isinstance(payload["foodId"], str):
+            raise ValueError("invalid food update")
+        key, food = payload["foodId"], payload["food"]
+        if food is not None:
+            validate_personal_food(food)
+            if key != food["foodId"]:
+                raise ValueError("food identity changed")
+        with DATA_LOCK:
+            data = read_data(self.config.db_path)
+            foods = data.setdefault("myFoods", [])
+            previous = next((f for f in foods if f["foodId"] == key), None)
+            if previous != payload["expected"] or (previous is None and food is None):
+                self._error(HTTPStatus.CONFLICT, "food changed")
+                return
+            if previous:
+                foods.remove(previous)
+            if food:
+                foods.insert(0, food)
+            db.write_data(self.config.db_path, data)
+        self._json(HTTPStatus.OK, {"myFoods": foods})
+
     def _save_diary(self, payload, *, meals):
         with DATA_LOCK:
             data = read_data(self.config.db_path)
@@ -931,7 +1023,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 if not isinstance(item, dict) or not str(item.get("name") or "").strip():
                     continue
                 allowed = {"name", "brand", "code", "qty", "kcal", "protein", "carbs", "fat",
-                           "serving", "per100", "override", *MICRONUTRIENT_FIELDS}
+                           "serving", "per100", "override", "source", "foodId", *MICRONUTRIENT_FIELDS}
                 clean = {key: value for key, value in item.items() if key in allowed}
                 identity = (str(clean.get("name", "")).strip().casefold(), str(clean.get("code", "")).strip())
                 recent[:] = [old for old in recent if not isinstance(old, dict) or
