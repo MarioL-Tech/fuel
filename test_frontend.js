@@ -29,7 +29,7 @@ function app(language='en') {
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
-  for(const name of ['trackers','photo','vault'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
+  for(const name of ['trackers','photo','vision','vault'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
@@ -568,6 +568,44 @@ test('offline diary Web Crypto round trip is separate from application login',as
   assert.equal(run('Object.keys(DATA.days).length'),0);
 });
 
+test('vision is opt-in per photo, skips disabled models and drops late results',async()=>{
+  const {ctx,run}=app();
+  ctx.window.isSecureContext=true;
+  const status={},button={dataset:{analyze:'plate'},textContent:'Review'};
+  const result={replaceChildren(){}};
+  const section={querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:result};
+  const tools={isConnected:true,hidden:false,querySelector:()=>section};
+  let encoded=0,confirmed=0,sent=0,displayed=0,finish;
+  ctx.document.createElement=()=>({});
+  ctx.AbortController=AbortController;
+  ctx.apiGet=async()=>({model:null});
+  ctx.confirm=()=>{confirmed++;return false};
+  const reset=ctx.wireVision(tools,{toDataURL(){encoded++;return 'data:image/jpeg;base64,abc'}});
+  await button.onclick();
+  assert.equal(confirmed,0);
+  ctx.apiGet=async()=>({model:'fixture'});
+  await button.onclick();
+  assert.equal(confirmed,1);
+  assert.equal(encoded,0);
+  ctx.confirm=()=>true;
+  ctx.visionFoods=()=>{displayed++};
+  ctx.fetch=(path,options)=>{
+    sent++;
+    assert.equal(path,'/api/vision');
+    assert.equal(options.redirect,'error');
+    assert.deepEqual(JSON.parse(options.body),{model:'fixture',task:'plate',language:'en',image:'abc',confirmed:true});
+    return new Promise(resolve=>finish=resolve);
+  };
+  const pending=button.onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(sent,1);
+  reset();
+  finish({ok:true,status:200,json:async()=>({foods:[]})});
+  await pending;
+  assert.equal(displayed,0);
+  assert.equal(run('outbox.length'),0);
+});
+
 test('photo reading rejects isolated lines and competing barcodes',()=>{
   const {ctx,run}=app();
   run(decoder);
@@ -647,8 +685,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v21', 'fuel-v22', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v22'); return cache; },
+    keys: async () => ['fuel-v22', 'fuel-v23', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v23'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -664,7 +702,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v21']);
+  assert.deepEqual(removed, ['fuel-v22']);
+  assert.ok(shell.has('/static/vision.js'));
   assert.ok(shell.has('/static/device.js'));
   for(const name of ['trackers','photo','vault'])assert.ok(shell.has('/static/'+name+'.js'));
   assert.ok(shell.has('/static/patterns.js'));

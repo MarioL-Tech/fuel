@@ -8,6 +8,7 @@ let
   };
   disabled = (evaluate { }).config;
   enabled = (evaluate { services.fuel.enable = true; }).config;
+  vision = (evaluate { services.fuel = { enable = true; visionModel = "fixture:1"; }; }).config;
   custom = (evaluate { services.fuel = { enable = true; host = "127.0.0.2"; port = 9000; backupKeep = 0; catalogUpdates = true; }; }).config;
   proxied = (evaluate { services.fuel = { enable = true; origin = "https://fuel.example.com:8443"; }; }).config;
   valid = origin: (builtins.tryEval ((evaluate { services.fuel.origin = origin; }).config.services.fuel.origin)).success;
@@ -28,6 +29,8 @@ assert builtins.all (host: !(validHost host)) [
 assert !(builtins.tryEval ((evaluate { services.fuel.port = 0; }).config.services.fuel.port)).success;
 assert service.environment.FUEL_PORT == "8123";
 assert service.environment.FUEL_BACKUP_KEEP == "7";
+assert !(service.environment ? FUEL_VISION_MODEL);
+assert vision.systemd.services.fuel.environment.FUEL_VISION_MODEL == "fixture:1";
 assert !(enabled.systemd.timers ? fuel-catalog);
 assert !(service.environment ? FUEL_CATALOG_DIR);
 assert custom.systemd.services.fuel.environment.FUEL_CATALOG_DIR == "/var/lib/fuel-catalog";

@@ -154,6 +154,17 @@ Select a JPEG, PNG or WebP (up to 12 MiB) in Diary → Use a meal or label photo
 
 **Read barcode** checks horizontal lines locally; verify the digits before Lookup. Search and lookup still follow their normal network rules, including possible external barcode lookup. No provider credentials are needed.
 
+### Optional server vision
+
+Disabled by default, independent of stored tokens and integration preferences. Manual logging, photo preview and barcode reading do not require a model.
+
+1. Separately provision a trusted, local-only Ollama service on the Fuel host at `127.0.0.1:11434` with an installed vision model supporting images and JSON Schema structured output via `/api/generate`. Do not expose this port. Disable cloud use, restrict outbound networking for that service and verify its logging, retention and model provenance. A loopback URL and a model name alone do not prove local execution. Fuel cannot enforce how a separate service handles images. Do not enable this integration if unsure.
+2. Set `FUEL_VISION_MODEL` (NixOS: `services.fuel.visionModel`) to the installed model name, optionally with a tag. Use a simple name, not a URL, registry path or cloud model. No model is downloaded or started by Fuel. Remove this setting to disable the feature. Run behind trusted HTTPS except for localhost testing. All signed-in users share access. Restrict upstream access and request rates, disable body logging and allow time for inference. One request at a time; model socket timeout 60 seconds. Slow or incompatible models may fail.
+3. In Diary → Use a meal or label photo → Optional server analysis, choose the task. Review the **entire** preview. Crop identifying details before selection. Confirming sends a re-encoded JPEG of the preview (not the original filename or EXIF), task, language and model selection to Fuel. Fuel passes the image and a fixed prompt/schema to the model. Cancelling before confirmation sends no image. Removing a photo later cannot recall a sent request.
+4. **Suggest foods & grams**: choose a suggested food, check the matching local catalog entry and adjust the estimated portion. Personal corrections take priority. **Read label per 100 g**: verify kcal (not kJ), protein, carbohydrate and fat against the package. Blank values require manual entry. Per-serving and per-100 ml tables are not supported. Confirm name and portion separately. Models may invent foods, weights or label values. Do not use estimates for medical dosing or allergy decisions.
+
+Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use.
+
 ### Private offline startup
 
 1. On a private device and trusted HTTPS origin (or localhost), load Fuel online and wait for the service worker. Refresh after an upgrade. Sync pending edits and reload if another device made changes.
