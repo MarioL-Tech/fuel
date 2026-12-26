@@ -516,6 +516,50 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(set(vision.LABEL["required"]), set(label))
         self.assertEqual(set(vision.LABEL["properties"]), set(label))
 
+    def test_vision_ambiguous_outputs_never_become_suggestions(self):
+        self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture")
+        before = self.request("GET", "/api/data")[2]
+        payload = dict(model="fixture", image="/9j/AP/Z", confirmed=True, language="de")
+        label = '{"basis":"100g","kcal":52,"protein":3,"carbs":6,"fat":2,"fiber":null,"sugars":0.0}'
+        plate = '{"foods":[{"name":"Rice","grams":80}]}'
+
+        def envelope(text, **extra):
+            return json.dumps(dict(done=True, response=text, **extra)).encode()
+
+        invalid = [
+            ("label", envelope(label.replace('"basis":', '"basis":"unknown","basis":'))),
+            ("label", envelope(label.replace('"kcal":', '"kcal":520,"kcal":'))),
+            ("label", envelope(label.replace("0.0", "1e-500"))),
+            ("label", envelope(label.replace("0.0", "1e500"))),
+            ("label", envelope(label.replace("0.0", "NaN"))),
+            ("plate", envelope(plate.replace('"grams":', '"grams":800,"\\u0067rams":'))),
+            ("plate", envelope(plate, done_reason="length")),
+            ("plate", envelope(plate, done_reason="cancelled")),
+            ("plate", envelope(plate, error="private diagnostic")),
+            ("plate", b'{"done":false,' + envelope(plate)[1:]),
+            ("plate", b'{"response":"private",' + envelope(plate)[1:]),
+        ]
+        # Replace only the model connection, not the authenticated test client.
+        with patch.object(vision, "http") as transport:
+            transport.client.HTTPException = http.client.HTTPException
+            conn = transport.client.HTTPConnection.return_value
+            response = conn.getresponse.return_value
+            response.status = 200
+            for task, raw in invalid:
+                with self.subTest(task=task, raw=raw):
+                    response.read.return_value = raw
+                    status, headers, body = self.request("POST", "/api/vision", dict(payload, task=task))
+                    self.assertEqual((status, body), (502, {"error": "photo analysis unavailable"}))
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+            for task, text in [("plate", plate), ("label", label)]:
+                response.read.return_value = envelope(text, done_reason="stop")
+                status, _, body = self.request("POST", "/api/vision", dict(payload, task=task))
+                self.assertEqual(status, 200)
+                self.assertEqual(body, vision.result(task, json.loads(text)))
+            self.assertEqual(conn.request.call_count, len(invalid)+2)
+            self.assertEqual(conn.close.call_count, len(invalid)+2)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
     def test_vision_response_constraints_and_local_transport(self):
         for invalid in ("m:cloud", "name-cloud", "https://example.test", "", "a/b"):
             with self.assertRaises(ValueError):

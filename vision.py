@@ -29,6 +29,25 @@ class Unavailable(Exception):
     pass
 
 
+def _unique_fields(pairs):
+    # Never silently choose the last reported basis, amount or completion flag.
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError
+    return fields
+
+
+def _number(text):
+    number = float(text)
+    if not math.isfinite(number) or (number == 0 and re.search("[1-9]", text.lower().split("e")[0])):
+        raise ValueError
+    return number
+
+
+def _response_json(text):
+    return json.loads(text, object_pairs_hook=_unique_fields, parse_float=_number, parse_constant=_number)
+
+
 def check_model(model):
     if (not isinstance(model, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}(:[a-zA-Z0-9._-]{1,60})?", model)
             or "cloud" in model.lower()):
@@ -111,10 +130,12 @@ def analyze(model, payload):
         raw = response.read(MAX_RESPONSE + 1)
         if len(raw) > MAX_RESPONSE:
             raise Unavailable
-        envelope = json.loads(raw)
-        if not isinstance(envelope, dict) or envelope.get("done") is not True or envelope.get("done_reason") == "length":
+        envelope = _response_json(raw.decode("utf-8"))
+        if (not isinstance(envelope, dict) or envelope.get("done") is not True
+                or envelope.get("done_reason", "stop") != "stop" or "error" in envelope
+                or not isinstance(envelope.get("response"), str)):
             raise Unavailable
-        return result(task, json.loads(envelope["response"]))
+        return result(task, _response_json(envelope["response"]))
     except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, OverflowError, RecursionError):
         raise Unavailable from None
     finally:
