@@ -19,6 +19,7 @@
           test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/sw.js
           test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/workspace.css
           test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/foods.json
+          test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/austria.json
           test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/products.py
           touch "$out"
         '';

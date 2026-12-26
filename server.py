@@ -779,11 +779,12 @@ class FuelHandler(BaseHTTPRequestHandler):
                     return
                 try:
                     local = products.lookup(self.config.db_path, code=code)
+                    bundled = None if local else products.austria().get(code)
                 except (OSError, sqlite3.Error, ValueError):
                     self._error(HTTPStatus.SERVICE_UNAVAILABLE, "local products unavailable")
                     return
-                if local:
-                    self._json(HTTPStatus.OK, local[0])
+                if local or bundled:
+                    self._json(HTTPStatus.OK, local[0] if local else bundled)
                     return
                 def load_product() -> dict[str, Any] | None:
                     payload = fetch_off(f"/api/v2/product/{code}.json", {

@@ -2,6 +2,7 @@
 import argparse
 from contextlib import closing
 import csv
+from functools import lru_cache
 import gzip
 import json
 import os
@@ -9,6 +10,13 @@ from pathlib import Path
 import re
 import sqlite3
 import tempfile
+
+
+@lru_cache(maxsize=1)
+def austria():
+    """Public snapshot only; personal and operator overrides stay separate."""
+    with Path(__file__).with_name("static").joinpath("austria.json").open(encoding="utf-8") as source:
+        return json.load(source)["products"]
 
 
 def lookup(database, *, query=None, code=None):

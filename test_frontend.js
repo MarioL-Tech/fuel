@@ -42,6 +42,28 @@ function app(language='en') {
 }
 
 const reference=JSON.parse(fs.readFileSync(__dirname+'/static/foods.json','utf8'));
+const austria=JSON.parse(fs.readFileSync(__dirname+'/static/austria.json','utf8'));
+
+test('Austrian products use store tags, barcode strings and personal overrides',async()=>{
+  const {ctx,run,element}=app('de');
+  const catalog=ctx.indexAustria(austria);
+  assert.equal(catalog.entries.length,7270);
+  for(const [market,count] of Object.entries({BILLA:182,SPAR:283,Hofer:212,Lidl:35})){
+    const matches=ctx.austrianMatches(catalog,'',market);
+    assert.equal(matches.length,count);
+    assert.ok(matches.every(item=>item.stores.includes(market)));
+  }
+  assert.equal(ctx.austrianMatches(catalog,'04184188','SPAR')[0].name,'Bio-Pesto rosso');
+  assert.equal(ctx.austrianMatches(catalog,'04184188','Lidl').length,0);
+  ctx.navigator.onLine=false;
+  ctx.fetch=async path=>{assert.equal(path,'/static/austria.json');return {ok:true,json:async()=>austria}};
+  element('foodMarket').value='Lidl';
+  element('foodSearchInput').value='Amarena';
+  run("DATA.myFoods=[{name:'Amarena unrelated',foodId:'custom:other'},{name:'Correction',foodId:'barcode:4014500059570',per100:{kcal:130}}]");
+  await ctx.searchFoods();
+  assert.equal(run("FOOD_RESULTS.find(f=>f.name==='Correction').per100.kcal"),130);
+  assert.ok(!element('foodResults').innerHTML.includes('unrelated'));
+});
 
 test('public reference contains complete bilingual macro records and preserves missing values',()=>{
   const {ctx}=app('de'), core=ctx.indexCore(reference);
@@ -73,18 +95,18 @@ test('offline search resolves a correction ahead of a changed core without sendi
   const {ctx,run,element}=app();
   const calls=[];
   ctx.navigator.onLine=false;
-  ctx.fetch=async path=>{calls.push(path);return {ok:true,json:async()=>reference}};
+  ctx.fetch=async path=>{calls.push(path);return {ok:true,json:async()=>path.includes('austria')?austria:reference}};
   run("DATA.myFoods=[{name:'My roll',foodId:'bls:B511000',per100:{kcal:275}}]");
   element('foodSearchInput').value='Semmel';
   await ctx.searchFoods();
   assert.equal(run('FOOD_RESULTS[0].name'),'My roll');
   assert.equal(run("FOOD_RESULTS.filter(f=>f.foodId==='bls:B511000').length"),1);
-  assert.deepEqual(calls,['/static/foods.json']);
+  assert.deepEqual(calls,['/static/foods.json','/static/austria.json']);
   ctx.navigator.onLine=true;
   ctx.apiGet=async path=>{calls.push(path);return []};
   await ctx.searchFoods();
   await ctx.searchFoods(true);
-  assert.deepEqual(calls.slice(1),['/api/products?q=Semmel','/api/search?q=Semmel']);
+  assert.deepEqual(calls.slice(2),['/api/products?q=Semmel','/api/search?q=Semmel']);
 });
 
 test('recipe nutrients use final cooked weight and require all ingredients to have a value',()=>{
@@ -361,8 +383,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v14', 'fuel-v15', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v15'); return cache; },
+    keys: async () => ['fuel-v15', 'fuel-v16', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v16'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -378,7 +400,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v14']);
+  assert.deepEqual(removed, ['fuel-v15']);
+  assert.ok(shell.has('/static/austria.json'));
   assert.ok(shell.has('/static/foods.json'));
   assert.ok(shell.has('/static/workspace.css'));
   assert.ok([...shell].every(path => !path.startsWith('/api')));

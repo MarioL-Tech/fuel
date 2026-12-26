@@ -24,8 +24,17 @@ FoodData Central, 2019. https://fdc.nal.usda.gov/ (CC0 1.0)
 Product data / Produktdaten: Open Food Facts contributors
 https://world.openfoodfacts.org/ · Open Database License (ODbL) 1.0
 https://opendatacommons.org/licenses/odbl/1-0/
-Optional products remain separate from the public food reference.
-Optionale Produktdaten bleiben von der Basisdatenbank getrennt.
+Austria / Österreich: static/austria.json (ODbL 1.0)
+https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz
+Export 2026-12-25 · Open Food Facts contributors
+Fuel filtered the export for Austrian products with weight and nutrition
+data, validated barcodes and normalized store labels, servings and units.
+The derived database is available in machine-readable form at
+/static/austria.json on this server. Store tags do not establish stock.
+Fuel hat die Daten für Österreich nach Gewichts- und Nährwertangaben
+gefiltert, Barcodes geprüft und Händler, Portionen und Einheiten
+vereinheitlicht. Die abgeleitete Datenbank ist auf diesem Server unter
+/static/austria.json maschinenlesbar verfügbar. Keine Bestandsauskunft.
 
 Conversion project notice / Lizenzhinweis:
 MIT License
