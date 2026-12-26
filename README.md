@@ -1,6 +1,6 @@
 # Fuel
 
-**A self-hosted, open-source nutrition tracker that keeps your data on your hardware.** Fuel makes everyday food, hydration, and weight tracking fast today, while migraine and chronic-patient modules are on the roadmap.
+**A self-hosted, open-source nutrition tracker that keeps your data on your hardware.** Fuel tracks everyday food, hydration and weight, with optional symptoms and migraine logging.
 
 No cloud account, ads, telemetry, package install, external database server, or build step.
 
@@ -17,6 +17,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Appearance** — choose a persistent dark or light theme in Settings; interface motion respects the device's reduced-motion preference.
 - **Hydration** — ±250 ml, +500 ml, +1 L, and −/+ glass (300 ml) buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
 - **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
+- **Migraine attacks** — enable chronic illness in Profile, then use **Diary → Migraine → + Attack** on the start date. Record separate attacks with optional peak pain, aura, possible triggers and medication notes. Leave the end blank for an ongoing attack. Edit it on a later day to set the end. Analysis shows logged starts, distinct start dates and attacks with reported aura for the 30 calendar days ending on the selected date. Missing entries do not imply symptom-free days. The tracker does not determine triggers or recommend medication.
 - **Local food search** — 7,090 bilingual BLS 4.0 records and 27 USDA-based staples. Try *Semmel*, *Kaiserschmarrn*, *Reis roh* or *cooked rice*. Preparation matters: check the full name and weight before logging. Use the **Open Food Facts** button for an external search, or [import an optional local product index](SETUP.md#food-databases).
 - **Austrian products** — browse 7,270 bundled foods from [Open Food Facts](https://world.openfoodfacts.org/) in **Log food → Search → Catalog**. Pick Austria or filter by BILLA, SPAR, Hofer or Lidl. The date shows the loaded export, not live inventory. The [separate Austrian database](static/austria.json) is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Monthly updates](SETUP.md#optional-catalog-updates) are opt-in.
 - **Camera barcode entry** — choose **Log food → Barcode → Scan with camera** over HTTPS or localhost. Center an upright EAN-8 or EAN-13 in good light. The camera stops after two matching reads or 30 seconds. Frames stay on-device. Review the digits and tap **Lookup** to search; an unknown code may be sent to Open Food Facts. Verify the product and portion before logging. Manual input remains available.
@@ -83,6 +84,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `GET` | `/api/backups/status` | Scheduled backup state (`disabled`, `checking`, `waiting`, `verified`, `failed`), retention count `keep` and, when verified, UTC snapshot `date`. No paths or backup contents. |
 | `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Returns `{data, undo: {id, seconds}}`. |
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
+| `POST` | `/api/diary/attack` | Send `{date,expected,value:{key,entry}}` on a chronic-illness profile. Returns `{data}`, 409 if that attack changed or 403 if logging is disabled. |
 | `POST` | `/api/diary/sync` | Start with `{"start":true}` for a database generation. Submit one operation at a time as described below. |
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/products?q=…` | Up to 12 matches from the optional local branded index. No upstream requests. The browser searches the public reference and personal foods separately. |
@@ -94,6 +96,8 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/provider-credentials` | Save or replace with `{"provider":"openai","action":"set","token":"…"}`; remove with `{"provider":"openai","action":"delete"}`. Provider is `openai`, `anthropic`, `google`, or `other`. Returns the same status object. Tokens must be 1–4096 printable ASCII characters without spaces. Requires a session, exact Origin, and CSRF token. |
 
 ## Data schema
+
+Optional `days[date].attacks` maps independent 32-character lowercase hex keys to entries. Use the start date for all edits, even after midnight. An entry contains `start` (HH:MM), `end` (YYYY-MM-DDTHH:MM or null), `timezone` (IANA), `pain` (integer 0–10 or null), `aura` (boolean or null), and strings `triggers` and `medication` (up to 1,000 characters each). Times are local to the recorded zone; skipped minutes are invalid. Repeated clock minutes are not distinguished. End must be later in local clock order. The app does not infer elapsed duration. Use null for `expected` on creation and the previous entry otherwise. A null `entry` deletes it after UI confirmation; the meal and weight undo feature does not apply. Offline operations use field `attack` with the same `value` and `expected` and a separate operation ID. Conflicts affect only that attack.
 
 Optional `myFoods` contains private saved foods with `foodId`, `name`, `brand`, `code`, `serving: {g}` and `per100` in the same units as logged items. IDs use `bls:`, `staple:`, `barcode:` or `custom:`. Recipes also store final weight and ingredient names and grams in `recipe: {yield, ingredients: [{name, g}]}`. These are snapshots, not live links to future food updates. My foods belongs to the shared diary, not individual login sessions. It is included in nutrition backups, not the partial diary JSON export.
 
@@ -226,7 +230,7 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Roadmap
 
 - Modular tracking architecture and optional modules.
-- Migraine/chronic-patient module: attacks, aura, triggers, medication, energy/PEM, and clinician-friendly views. A daily symptom and pain tracker is already available on chronic-illness profiles.
+- Energy/PEM tracking and clinician-friendly reports for chronic-illness profiles.
 - Correlation insights across nutrition, hydration, symptoms, and attacks.
 - Private offline startup beyond the existing signed-in tab.
 - In-app photo-assisted meal logging.
