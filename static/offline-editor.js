@@ -248,12 +248,13 @@ function vaultFields(zone,scope=[],search=false){
   </form>`;
 }
 
-function mountVaultEditor(host,data,password,record,online){
+function mountVaultEditor(host,data,password,record,online,readerActive){
   const tr=vaultText,epoch=authEpoch;
   let busy=false,catalogs;
-  const active=()=>host.isConnected&&!document.hidden&&epoch===authEpoch;
+  const active=()=>host.isConnected&&epoch===authEpoch&&readerActive();
   const currentCopy=()=>active()&&savedDiary()===record;
   async function persist(next){
+    if(!currentCopy())throw Error();
     const sealed=await sealVaultDrafts(next,password);
     await commitVault(record,sealed,active);
     data=next;
@@ -263,7 +264,7 @@ function mountVaultEditor(host,data,password,record,online){
     if(!online||!csrfToken||!currentCopy()||outbox.length)throw Error();
     // Check generation before disclosing the edit to a restored/replaced diary.
     const check=await syncPost({start:true},epoch);
-    if(!check.res.ok)throw Error();
+    if(!check.res.ok||!currentCopy())throw Error();
     if(!matchesLoadedDiary(check.body)||check.body.generation!==data.generation)
       return tr('Diary changed or not verified. Check the original diary before retrying.',
         'Tagebuch geändert oder nicht bestätigt. Vor erneutem Versuch das ursprüngliche Tagebuch prüfen.');

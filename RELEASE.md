@@ -294,6 +294,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the original meal draft and restart offline. Confirm the revised schedule
    after login. Verify no intake, no duplicate portions on receipt replay,
    and v51 refusal followed by v52 recovery for pending v8 copies.
+   In v60 advance device time by five minutes while confirming a local
+   discard offline and a send after login. Confirm the viewer closes,
+   the ciphertext is unchanged and no edit leaves the device. Repeat
+   during the generation check and while waiting to save. Unlock again
+   and confirm a deliberate send works. Test real sleep separately.
    In v59, let a second session log different portions for the same
    schedule and day. Verify the signed-in diary flags the difference.
    Repeat with a queued confirmation followed by water. Compare both

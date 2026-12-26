@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Enforce private viewer expiry on use
+
+- Check device and browser clocks before saving or sending encrypted drafts, including after a delayed confirmation. Shell v60.
+
 ## [Unreleased] - Count server suspend in review and undo deadlines
 
 - Expire pending MCP decisions after five elapsed minutes and deletion undo after 30 elapsed seconds on Linux, including suspend. Recheck before writing approved changes.

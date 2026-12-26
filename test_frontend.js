@@ -782,6 +782,37 @@ test('Bridge rejects repeated fields and counts rounded to integers before revie
   assert.equal(parse('"steps":10').hasSleep,false);
 });
 
+test('private view expires on either clock, including sleep, rollback and lost timing',()=>{
+  const {ctx}=app();
+  let wall=1000000,tick=2000;
+  ctx.Date={now:()=>wall};
+  ctx.performance={now:()=>tick};
+  for(const [ms,awake] of [[300000,1],[1,300000],[NaN,1],[1,NaN],[0,2],[2,0]]){
+    const live=ctx.vaultLifetime();
+    wall+=1;tick+=1;
+    assert.ok(live());
+    const previous=[wall,tick];
+    wall+=ms-1;tick+=awake-1;
+    assert.equal(live(),false);
+    [wall,tick]=previous;
+    assert.equal(live(),false);
+  }
+  const live=ctx.vaultLifetime();
+  wall+=299999;tick+=299999;
+  assert.ok(live());
+  tick++;
+  assert.equal(live(),false);
+});
+
+test('expired private editor cannot replace ciphertext after waiting for a Web Lock',async()=>{
+  const {ctx}=app();
+  let active=true,stored='prior';
+  ctx.localStorage={getItem:()=>stored,setItem:(key,value)=>{stored=value}};
+  ctx.navigator.locks={request:async(key,fn)=>{active=false;fn()}};
+  await assert.rejects(ctx.commitVault('prior','new',()=>active),/Copy changed/);
+  assert.equal(stored,'prior');
+});
+
 test('daily removals compare scoped originals and detect recreated server records after retry',async()=>{
   const {ctx}=app(),date='2026-03-29',pass='daily deletion fixture';
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
