@@ -844,6 +844,47 @@ test('vault commits compare under a browser lock and refuse stale or expired wri
   assert.equal(value,null);
 });
 
+test('offline meal grouping is encrypted, reversible and sends only the selected portions',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',phrase='offline-only test phrase';
+  const first={id:'a',date,field:'meal',value:{time:'07:10',source:'manual entry',name:'Pear',
+    items:[{name:'Pear',qty:'100 g',kcal:42,fat:0,override:true}]}};
+  const second={id:'b',date,field:'meal',value:{time:'09:45',source:'My foods',name:'Rice',
+    items:[{name:'Rice',qty:'50 g',foodId:'sample',per100:{kcal:351},kcal:175.5}]}};
+  const water={id:'c',date,field:'water',value:100};
+  const rows=[first,water,second];
+  const pending=ctx.combineVaultMeals(rows,[0,2],' Lunch <test> ','12:05');
+  const grouped=pending[0];
+  assert.equal(pending.length,2);
+  assert.equal(pending[1],water);
+  assert.equal(grouped.value.name,'Lunch <test>');
+  assert.match(ctx.vaultEntrySummary(grouped),/12:05 · Lunch <test>\nPear.*42 kcal.*\nRice.*175.5 kcal/);
+  assert.match(grouped.id,/^[a-f0-9]{32}$/);
+  const sealed=await ctx.sealVaultDrafts({generation:'fixture',pending},phrase);
+  assert.match(sealed,/^pending:v2\./);
+  assert.equal(sealed.replace(/^pending:/,'').split('.').length,4);
+  assert.ok(!sealed.includes('Lunch <test>'));
+  const copy=await ctx.readDiary(sealed,phrase);
+  const op=ctx.vaultOperation(copy,copy.pending[0]);
+  assert.equal(op.value.items.length,2);
+  assert.equal(op.id,grouped.id);
+  assert.ok(!('portions' in op)&&!('portions' in op.value));
+  const split=ctx.splitVaultMeal(copy.pending,0);
+  for(const [i,row] of [first,second,water].entries()){
+    assert.deepEqual(JSON.parse(JSON.stringify(split[i].value)),row.value);
+    if(i<2)assert.notEqual(split[i].id,row.id);
+  }
+  assert.equal((await ctx.sealVaultDrafts({pending:split},phrase)).replace(/^pending:/,'').split('.').length,3);
+  for(const bad of [water,grouped,{...second,sent:true},{...second,conflict:'changed'},
+    {...second,date:'2026-03-30'},{...second,value:{...second.value,routineId:'r'}}]){
+    assert.throws(()=>ctx.combineVaultMeals([first,bad],[0,1],'Lunch','12:00'));
+  }
+  for(const indices of [[0],[0,0],[0,5]])assert.throws(()=>ctx.combineVaultMeals(rows,indices,'Lunch','12:00'));
+  assert.throws(()=>ctx.combineVaultMeals(rows,[0,2],' ','12:00'));
+  assert.throws(()=>ctx.splitVaultMeal([{...grouped,sent:true}],0));
+});
+
 test('encrypted pending records preserve operation identity and exclude local review flags on send',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

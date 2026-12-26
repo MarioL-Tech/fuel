@@ -3,6 +3,31 @@
 function vaultOperation(data,entry){
   return {generation:data.generation,id:entry.id,date:entry.date,field:entry.field,value:entry.value,expected:entry.expected??null};
 }
+function vaultSingleMeal(row){
+  return row?.field==='meal'&&!row.sent&&!row.conflict&&!row.value.routineId&&row.value.items.length===1;
+}
+function combineVaultMeals(rows,indices,title,time){
+  const name=title.trim(),chosen=new Set(indices);
+  const parts=rows.filter((_,i)=>chosen.has(i));
+  if(!name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
+     parts.length<2||parts.length>20||parts.length!==indices.length||
+     parts.some(row=>!vaultSingleMeal(row)||row.date!==parts[0].date))throw Error();
+  const group={id:crypto.randomUUID().replaceAll('-',''),date:parts[0].date,field:'meal',
+    // Keep original portion times and sources locally for reversible editing.
+    portions:parts.map(({value:{time,source}})=>({time,source})),
+    value:{name,time,source:'offline',items:parts.map(row=>row.value.items[0])}};
+  return rows.flatMap((row,i)=>row===parts[0]?[group]:chosen.has(i)?[]:[row]);
+}
+function splitVaultMeal(rows,index){
+  const row=rows[index];
+  if(row?.field!=='meal'||row.sent||row.conflict||row.value.routineId||
+     !row.portions||row.portions.length!==row.value.items.length)throw Error();
+  const parts=row.value.items.map((item,i)=>({
+    id:crypto.randomUUID().replaceAll('-',''),field:'meal',date:row.date,
+    value:{name:item.name,time:row.portions[i].time,source:row.portions[i].source,items:[item]}
+  }));
+  return [...rows.slice(0,index),...parts,...rows.slice(index+1)];
+}
 function vaultLabels(){
   const tr=vaultText;
   return {weight:tr('Weight','Gewicht'),note:tr('Daily note','Tagesnotiz'),
@@ -46,7 +71,7 @@ function vaultEntrySummary(entry){
   if(field==='wellbeing')return Object.entries(vaultRatings()).map(([key,title])=>title+': '+(value[key]??'—')).join(' · ')+
     ' · PEM: '+(vaultPem()[value.pem]||'—');
   const meal=entry.value,item=meal.items[0];
-  if(meal.routineId){
+  if(meal.routineId||meal.items.length>1){
     return [meal.time+' · '+meal.name,...meal.items.map(part=>vaultEntrySummary({
       field:'meal',value:{time:'',name:part.name||'—',items:[part]}
     }))].join('\n');
@@ -193,7 +218,7 @@ function mountVaultEditor(host,data,password,record,online){
   const active=()=>host.isConnected&&!document.hidden&&epoch===authEpoch;
   const currentCopy=()=>active()&&savedDiary()===record;
   async function persist(next){
-    const sealed=(next.pending.length?pendingVault:'')+await sealDiary(next,password);
+    const sealed=await sealVaultDrafts(next,password);
     await commitVault(record,sealed,active);
     data=next;
     record=sealed;
@@ -233,6 +258,7 @@ function mountVaultEditor(host,data,password,record,online){
   }
   function draw(message=''){
     const rows=data.pending;
+    const combine=!online&&rows.filter(vaultSingleMeal).length>=2;
     host.innerHTML=`<p>${online?tr('Send one entry at a time. Meals append, water is added to the current total.',
       'Einzeln senden. Mahlzeiten werden angehängt, Wasser wird zur aktuellen Menge addiert.'):
       tr('Saved locally. Sign in later and review these entries in Settings → Private offline startup.',
@@ -241,7 +267,7 @@ function mountVaultEditor(host,data,password,record,online){
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
         const disabled=online&&['sleep','wellbeing','dose','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
-        const editable=!entry.sent&&!entry.value?.routineId&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
+        const editable=!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
         ${entry.expected!=null?`<p class="vault-value">${tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
@@ -253,9 +279,17 @@ function mountVaultEditor(host,data,password,record,online){
           'Konflikt: Serverwert geändert. Manuell vergleichen; Änderung nicht übernommen.')}</p>`:entry.sent?`<p>${tr('Delivery uncertain. Retry the same entry; do not re-enter it.',
           'Zustellung unklar. Diesen Eintrag erneut senden, nicht neu erfassen.')}</p>`:''}
         ${online&&!disabled&&!entry.conflict?`<button class="small-btn" data-send="${i}">${entry.sent?tr('Retry','Erneut senden'):tr('Send once','Einmal senden')}</button>`:''}
+        ${combine&&vaultSingleMeal(entry)?`<label class="vault-join"><input type="checkbox" data-join="${i}">${tr('Combine','Kombinieren')} · ${esc(entry.value.name)}</label>`:''}
+        ${!online&&entry.portions&&!entry.sent?`<button class="small-btn" data-split="${i}">${tr('Split to edit portions','Zum Bearbeiten aufteilen')}</button>`:''}
         ${!online&&editable?`<button class="small-btn" data-edit="${i}">${tr('Edit','Ändern')}</button>`:''}
         <button class="small-btn" data-discard="${i}">${tr('Discard local entry','Lokalen Eintrag verwerfen')}</button>
       </section>`}).join('')}</div>
+      ${combine?`<form id="privateCombine" autocomplete="off">
+        <p>${tr('Check 2–20 portions from one date above.','Oben 2–20 Portionen desselben Tages auswählen.')}</p>
+        <label>${tr('Meal name','Name der Mahlzeit')}<input class="logger-input" name="titleText" maxlength="120" required></label>
+        <label>${tr('Meal time','Uhrzeit der Mahlzeit')}<input class="logger-input" name="mealTime" type="time" required></label>
+        <button class="small-btn" type="submit">${tr('Combine into one meal','Zu einer Mahlzeit kombinieren')}</button>
+      </form>`:''}
       ${online?'':vaultFields(data.zone,data.scope,Array.isArray(data.foods))}`;
     const status=host.querySelector('[role=status]');
     async function change(action){
@@ -345,6 +379,34 @@ function mountVaultEditor(host,data,password,record,online){
       };
     }
     let editing=-1;
+    const groupForm=host.querySelector('#privateCombine');
+    if(groupForm){
+      host.querySelectorAll('[data-join]').forEach(box=>box.onchange=()=>{
+        const time=groupForm.elements.mealTime;
+        if(box.checked&&!time.value)time.value=rows[box.dataset.join].value.time;
+      });
+      groupForm.onsubmit=event=>{
+        event.preventDefault();
+        const indices=Array.from(host.querySelectorAll('[data-join]:checked'),box=>Number(box.dataset.join));
+        let pending;
+        try{
+          pending=combineVaultMeals(rows,indices,groupForm.elements.titleText.value,groupForm.elements.mealTime.value);
+        }catch{
+          status.textContent=tr('Select 2–20 portions from one date and enter a meal name and time.',
+            '2–20 Portionen desselben Tages wählen, Namen und Uhrzeit eingeben.');
+          status.scrollIntoView({block:'nearest'});
+          return;
+        }
+        const meal=pending[indices[0]];
+        if(confirm(tr('Combine saved portions? Unsaved fields will reset.','Gespeicherte Portionen kombinieren? Ungespeicherte Felder werden zurückgesetzt.')+
+            '\n'+meal.date+' · '+vaultEntrySummary(meal)))change(()=>persist({...data,pending}));
+      };
+    }
+    host.querySelectorAll('[data-split]').forEach(button=>button.onclick=()=>{
+      if(confirm(tr('Restore separate portions with their original times? Unsaved fields will reset.',
+          'Einzelne Portionen mit Originalzeiten wiederherstellen? Ungespeicherte Felder werden zurückgesetzt.')))
+        change(()=>persist({...data,pending:splitVaultMeal(rows,Number(button.dataset.split))}));
+    });
     const base=host.querySelector('#privateBase');
     function populate(field,value){
       if(field==='dailySymptoms'){
@@ -394,6 +456,8 @@ function mountVaultEditor(host,data,password,record,online){
     host.querySelectorAll('[data-edit]').forEach(button=>button.onclick=()=>{
       editing=Number(button.dataset.edit);
       const entry=rows[editing];
+      if(groupForm)groupForm.hidden=true;
+      host.querySelectorAll('[data-join],[data-split]').forEach(control=>control.disabled=true);
       form.reset();
       if(fields.query)fields.query.oninput();
       fields.date.value=entry.date;

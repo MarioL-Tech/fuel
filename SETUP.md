@@ -294,8 +294,23 @@ Select **Recurring meals and portions** to include weekly meal schedules, identi
 5. The encrypted entry is marked as attempted before sending. If delivery is uncertain, it cannot be edited; retry the same entry so the server can recognize its receipt. Discarding locally does not undo a delivered change. If the database was replaced, check saved values against the new diary and manually reconcile. Concurrent changes from another tab block stale writes. Storage errors can prevent saving: free space without clearing site data, reopen and check before retrying.
 6. Pending entries block replacement. **Delete local copy** deletes all pending changes too. Signing out, revoking a session or changing the server password does **not** revoke an independent offline copy. There is no passphrase recovery or background refresh.
 
-The browser stores one AES-256-GCM encrypted record in localStorage (`fuel.private.v1`), using Web Crypto with PBKDF2-SHA-256 (600,000 iterations), fresh random salt and IV per save. Fuel does not persist the passphrase or key. A password manager may offer to remember the passphrase. Record existence, size and whether entries are pending are visible. This does not protect against malicious same-origin scripts, extensions, a compromised device or someone viewing an unlocked screen. Storage limits or browser eviction can prevent offline access; this is not a backup.
+The browser stores one AES-256-GCM encrypted record in localStorage (`fuel.private.v1`), using Web Crypto with PBKDF2-SHA-256 (600,000 iterations), fresh random salt and IV per save. Fuel does not persist the passphrase or key. A password manager may offer to remember the passphrase. Record existence, size, pending status and format version are visible. This does not protect against malicious same-origin scripts, extensions, a compromised device or someone viewing an unlocked screen. Storage limits or browser eviction can prevent offline access; this is not a backup.
 
+
+**Multi-food meals:** offline, save each manual or catalog portion separately
+for the same day. Under **Pending** select **Combine** on 2–20 portions,
+enter a meal name and check the time (initially the first selection). Review
+and confirm **Combine into one meal**. This replaces those local drafts with
+one encrypted draft. To revise portions before sending, **Split to edit portions**
+restores individual drafts with original times and nutrient references.
+Edit, discard or add portions, then combine again. Grouping and splitting
+reset unsaved form fields. Recurring meals and attempted sends are excluded.
+After login, review all portions and send the meal as one entry.
+
+While a combined draft is pending, the encrypted copy uses a `pending:v2.`
+prefix. Shell v44 cannot open it safely. If you roll back, **do not delete
+or replace the copy**. Reopen with v45 or newer to review it. Once no
+combined drafts remain, Fuel writes the previous format again.
 
 **Medication** is a separate opt-in for chronic-illness profiles. It includes
 all medication plans and the last 30 days of dose records with notes. The

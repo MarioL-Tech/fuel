@@ -141,6 +141,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    nothing was sent before review. Confirm each entry and verify exact dates,
    quantities and counts. With Food search enabled, check a saved correction,
    an Austrian barcode and an edited portion after an offline restart.
+   Combine same-date portions, restart offline, split, edit and recombine.
+   Verify all items and totals after one send and a lost-response retry.
+   Before rollback resolve combined drafts or keep a compatible shell
+   available: v44 cannot unlock a copy with a pending combined meal.
    Opt in to recurring meals, confirm a two-item combination offline, restart
    and check both portions. Log a different version for the same date and
    schedule from another client. Verify only the first entry survives on
