@@ -1,5 +1,7 @@
 // Optional UI modules. Preferences never remove records or grant API access.
 const trackingModules=[
+  {id:'routines',label:()=>copy('Recurring meals','Regelmäßige Mahlzeiten'),
+    side:date=>routinePanel(date),mount:(host,date)=>mountRoutines(host,date)},
   {id:'weight',label:()=>copy('Weight entry & trend','Gewichtseintrag und Verlauf'),
     analysis:()=>weightEntryPanel()+weightTrendPanel(),
     mount:host=>host.querySelector('#weightForm')?.addEventListener('submit',logWeight)},

@@ -29,7 +29,7 @@ function app(language='en') {
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
-  for(const name of ['trackers','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
+  for(const name of ['trackers','routines','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
@@ -524,6 +524,22 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('weekly schedules use the selected calendar date and clone exact portions',()=>{
+  const {ctx,run}=app('de');
+  run("DATA.routines={first:{name:'<Brot>',time:'08:15',weekdays:[7],items:[{name:'Brot',qty:'100 g',per100:{kcal:200}}]}}");
+  assert.equal(ctx.routineWeekday('2026-03-29'),7);
+  assert.match(ctx.routinePanel('2026-03-29'),/data-log-routine="first"/);
+  assert.doesNotMatch(ctx.routinePanel('2026-03-30'),/data-log-routine=/);
+  assert.match(ctx.routinePanel('2026-03-30'),/Andere Wochentage/);
+  assert.match(ctx.routinePanel('2026-03-29'),/&lt;Brot&gt;/);
+  const meal=ctx.routineMeal('first',run('DATA.routines.first'));
+  assert.deepEqual(Object.keys(meal),['name','time','source','routineId','items']);
+  meal.items[0].per100.kcal=0;
+  assert.equal(run('DATA.routines.first.items[0].per100.kcal'),200);
+  run("DATA.days['2026-03-29']={meals:[{routineId:'first'}]}");
+  assert.match(ctx.routinePanel('2026-03-29'),/data-log-routine="first" disabled/);
+});
+
 test('tracker registry applies profile gate and local visibility independently',()=>{
   const {ctx,run}=app();
   const hidden=new Map();
@@ -731,8 +747,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v23', 'fuel-v24', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v24'); return cache; },
+    keys: async () => ['fuel-v24', 'fuel-v25', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v25'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -748,7 +764,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v23']);
+  assert.deepEqual(removed, ['fuel-v24']);
+  assert.ok(shell.has('/static/routines.js'));
   assert.ok(shell.has('/static/offline-editor.js'));
   assert.ok(shell.has('/static/vision.js'));
   assert.ok(shell.has('/static/device.js'));

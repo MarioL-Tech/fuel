@@ -165,6 +165,52 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_routine_changes_and_once_per_date_across_clients(self):
+        key, date = "d"*32, "2026-03-29"
+        routine = {"name": "Sunday", "time": "08:15", "weekdays": [7],
+                   "items": [{"name": "Oats", "kcal": 300}, {"name": "Pear", "fiber": 4}]}
+        path = "/api/routines"
+        create = {"id": key, "expected": None, "value": routine}
+        self.assertEqual(self.request("POST", path, create, authenticated=False)[0], 401)
+        status, _, first = self.request("POST", path, create)
+        self.assertEqual(status, 200)
+        self.assertNotIn(date, first["days"])
+        self.assertEqual(self.request("POST", path, create)[0], 409)
+        meal = {"name": routine["name"], "time": routine["time"], "items": routine["items"],
+                "source": "routine", "routineId": key}
+        for _ in range(2):
+            self.assertEqual(self.request("POST", "/api/meals", {"date": date, "meal": meal})[0], 200)
+        change = {**create, "expected": routine, "value": {**routine, "name": "Brunch"}}
+        updated = self.request("POST", path, change)[2]
+        self.assertEqual(updated["routines"][key]["name"], "Brunch")
+        self.assertEqual(self.request("POST", path, {**change, "value": None})[0], 409)
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        for index, day in enumerate([date, "2026-04-05", "2026-04-05"]):
+            op = {**start, "id": str(index)*32, "date": day, "field": "meal",
+                  "value": {**meal, "name": "Brunch"}, "expected": None}
+            status, _, reply = self.request("POST", sync, op)
+            self.assertEqual(status, 200)
+            self.assertEqual(len(reply["data"]["days"][day]["meals"]), 1)
+            self.assertIsNotNone(db.sync_state(self.db_path, op["id"])[1])
+        server.validate_snapshot(reply["data"])
+        removed = self.request("POST", path, {**change, "expected": change["value"], "value": None})[2]
+        self.assertEqual(removed["routines"], {})
+        self.assertEqual(removed["days"][date]["meals"], [meal])
+        self.assertEqual(removed["days"]["2026-04-05"]["meals"][0]["name"], "Brunch")
+
+    def test_bad_routines_rejected_on_write_and_import(self):
+        base = {"name": "Lunch", "time": "12:00", "weekdays": [1], "items": [{"name": "Apple"}]}
+        key = "a"*32
+        for patch in ({"time": "24:00"}, {"name": " "}, {"weekdays": [True]}, {"weekdays": [1, 1]},
+                      {"weekdays": [0]}, {"weekdays": []}, {"items": []}, {"items": [{"kcal": "NaN"}]}):
+            bad = {**base, **patch}
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                server.validate_import({"days": {}, "routines": {key: bad}})
+            payload = {"expected": None, "value": bad, "id": key}
+            self.assertEqual(self.request("POST", "/api/routines", payload)[0], 400)
+        self.assertNotIn("routines", self.request("GET", "/api/data")[2])
+
     def test_vision_opt_in_auth_confirmation_and_no_diary_writes(self):
         path = "/api/vision"
         request = {"task": "plate", "confirmed": True, "language": "de",

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Recurring meals
+
+- Combine selected meals or favorites into reusable weekly schedules. Confirm one occurrence per selected date, including through tab sync. Editing or deleting a routine leaves historical entries unchanged. Shell cache v25.
+
 ## [Unreleased] - Encrypted offline entries
 
 - New private offline copies accept manual meal and water entries across restarts. Edit pending values, then explicitly send from Settings after login. Reuse server receipts after uncertain delivery and refuse stale copies. Existing tab logging is separate. Shell cache v24.

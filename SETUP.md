@@ -179,6 +179,8 @@ The browser stores one AES-256-GCM encrypted record in localStorage (`fuel.priva
 
 ### Offline logging
 
+Recurring meals need a connection to create, edit or delete the schedule. In an open tab with offline logging enabled, confirming a scheduled meal queues its exact portions and time. The first confirmation received for that routine and date wins while present, even if a different device used an older version. Removing a schedule does not remove a pending meal. Check the diary after sync. The separate private offline editor does not store schedules.
+
 Daily check-ins, migraine attacks and medication notes are sensitive. Disabling chronic illness hides the controls and prevents new attack and check-in writes; it does not erase records or restrict access to the shared diary. Stored records remain in authenticated diary responses, JSON exports and nutrition snapshots. If you enable offline logging, pending health edits and prior values are also in unencrypted tab storage. Resolve pending edits before disabling the profile option.
 
 The report preview uses this tab’s loaded diary, not a fresh download. Wait for saves and sync, then reload if another device made edits. Check the preview and printer destination before sharing. Browser headers may include your server address; turn them off in print settings. Keep PDF files private.
