@@ -26,7 +26,8 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
         super().setUp()
         self.store = MCPAuthStore(self.auth_dir)
         self.store.set_enabled(True)
-        self.httpd.mcp_reviews = Reviews(self.store, self.db_path, server.DATA_LOCK, server.read_data, server.DEFAULT_TARGETS)
+        self.httpd.mcp_reviews = Reviews(self.store, self.db_path, server.DATA_LOCK, server.read_data,
+                                         server.DEFAULT_TARGETS, server.validate_dose)
         self.client('nutrition:write', 'foods:read')
 
     def client(self, *scopes):
@@ -243,6 +244,69 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
             if change != 'logged':
                 self.assertEqual(self.request('POST', '/api/routines',
                                               dict(id=op['routineId'], expected=new, value=routine))[0], 200)
+
+    def dose_plan(self):
+        self.profile(True)
+        plan = dict(name='Example', dose='1 unit', time='09:00', start=DATE, end=DATE, weekdays=[7])
+        self.assertEqual(self.request('POST', '/api/medication-plans', dict(id='b'*32, expected=None, value=plan))[0], 200)
+        args = dict(date=DATE, requestId='a'*32, name='Example', dose='1 unit', scheduled='09:00',
+                    time='09:12', status='taken', effect='partial')
+        return plan, args
+
+    def test_explicit_dose_without_read_access(self):
+        _, args = self.dose_plan()
+        self.assertNotIn('propose_dose', self.client('medication:read'))
+        self.assertTrue(self.submit(args, 'propose_dose')['result']['isError'])
+        self.assertEqual(self.client('medication:write'), ['propose_dose'])
+        self.assertTrue(self.submit(dict(date=DATE), 'get_medication')['result']['isError'])
+        self.assertEqual(self.state(args, 'propose_dose'), 'pending')
+        row, = self.pending()
+        self.assertNotIn('doses', db.read_data(self.db_path)['days'].get(DATE, {}))
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 200)
+        self.assertEqual(self.state(args, 'propose_dose'), 'approved')
+        for i, change in enumerate([{}, dict(scheduled=None), dict(time='09:30'), dict(scheduled=None, time='11:00')]):
+            op = dict(args, requestId=str(i)*32, **change)
+            self.assertEqual(self.state(op, 'propose_dose'), 'pending')
+            pending, = self.pending()
+            status = self.request('POST', DECIDE, dict(id=pending['id'], approve=True))[0]
+            self.assertEqual(status, 200 if i == 3 else 409)
+        doses = db.read_data(self.db_path)['days'][DATE]['doses']
+        self.assertEqual(len(doses), 2)
+        self.assertEqual(doses['b'*32], dict(name='Example', dose='1 unit', scheduled='09:00', status='taken',
+                                              time='09:12', timezone='Europe/Vienna', effect='partial', note=''))
+
+    def test_skipped_and_stale_medication(self):
+        plan, args = self.dose_plan()
+        self.client('medication:write')
+        skipped = dict(args, status='skipped', time=None, effect=None)
+        for change in ('zone', 'schedule', 'missing', 'profile', 'accept'):
+            self.assertEqual(self.state(skipped, 'propose_dose'), 'pending')
+            row, = self.pending()
+            if change == 'zone':
+                self.assertEqual(self.request('POST', '/api/settings', dict(timezone='UTC'))[0], 200)
+            elif change in ('schedule', 'missing'):
+                old, new = (plan, None) if change == 'schedule' else (None, plan)
+                self.assertEqual(self.request('POST', '/api/medication-plans',
+                                              dict(id='b'*32, expected=old, value=new))[0], 200)
+            elif change == 'profile':
+                self.profile(False)
+                self.assertEqual(self.pending(), [])
+                self.assertTrue(self.submit(skipped, 'propose_dose')['result']['isError'])
+                self.profile(True)
+            status = self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0]
+            self.assertEqual(status, 200 if change == 'accept' else 409)
+        dose = db.read_data(self.db_path)['days'][DATE]['doses']['b'*32]
+        self.assertEqual((dose['status'], dose['time'], dose['effect']), ('skipped', None, None))
+
+    def test_invalid_dose_reports(self):
+        _, args = self.dose_plan()
+        self.client('medication:write')
+        for change in (dict(time='02:30'), dict(status='skipped'), dict(time=None), dict(effect='unknown'),
+                       dict(status='skipped', time=None, effect=None, scheduled=None), dict(note='private'),
+                       dict(name='bad\nname'), dict(timezone='UTC'), dict(dose=''), dict(scheduled='25:00')):
+            result = self.submit(dict(args, **change), 'propose_dose')
+            self.assertTrue('error' in result or result['result'].get('isError'))
+        self.assertEqual(self.pending(), [])
 
     def test_grants_and_limits(self):
         self.assertEqual(self.client('nutrition:read'), ['get_nutrition'])

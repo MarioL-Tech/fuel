@@ -9,6 +9,16 @@ function mcpReviewMarkup(){
 }
 function mcpDescription(row){
   const value=row.value;
+  if(row.tool==='propose_dose'){
+    const taken=value.status==='taken';
+    return [copy('Medication record only','Nur Dokumentation'),
+      copy('Medication','Medikament')+': \u2068'+value.name+'\u2069',
+      copy('Dose','Dosis')+': \u2068'+value.dose+'\u2069',
+      (value.scheduled?copy('Planned ','Geplant ')+value.scheduled:copy('As needed','Bei Bedarf'))+' · '+value.timezone,
+      taken?copy('Taken ','Eingenommen ')+value.time:copy('Skipped','Ausgelassen'),
+      ...(taken?[doseEffects()[value.effect]||copy('Effect not recorded','Wirkung nicht erfasst')]:[])
+    ].join('\n');
+  }
   if(row.tool==='propose_water')return '+'+value+' ml '+copy('water','Wasser');
   if(row.tool==='propose_weight')return vaultEntrySummary({field:'weight',value})+'\n'+
     copy('May recalculate nutrition targets.','Kann die Nährstoffziele neu berechnen.');
@@ -60,7 +70,10 @@ function wireMcpReviews(){
           }catch(error){
             if(active()){
               list.replaceChildren();
-              status.textContent=error.status===409?copy('Not applied. Request expired, access or schedule changed, or entry already exists. Check the diary.',
+              status.textContent=error.status===409&&row.tool==='propose_dose'?
+                copy('Not saved. Check existing doses, timezone and exact schedule match. The request may also have expired.',
+                  'Nicht gespeichert. Einträge, Zeitzone und genaue Übereinstimmung mit dem Plan prüfen. Anfrage evtl. abgelaufen.'):
+                error.status===409?copy('Not applied. Request expired, access or schedule changed, or entry already exists. Check the diary.',
                 'Nicht übernommen. Anfrage abgelaufen, Zugriff oder Zeitplan geändert oder Eintrag bereits vorhanden. Tagebuch prüfen.'):
                 copy('Decision unconfirmed. Check the diary and pending requests before retrying.',
                 'Entscheidung nicht bestätigt. Tagebuch und offene Anfragen vor erneutem Versuch prüfen.');

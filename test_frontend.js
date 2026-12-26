@@ -1023,6 +1023,11 @@ test('MCP request review shows the date-independent portion description and fail
   const {ctx,run}=app('de');
   run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
   assert.equal(ctx.mcpDescription({tool:'propose_water',value:125}),'+125 ml Wasser');
+  run(fs.readFileSync(__dirname+'/static/medication.js','utf8'));
+  const dose={name:'Example',dose:'1 unit',timezone:'Europe/Vienna',scheduled:'08:15',status:'skipped'};
+  assert.match(ctx.mcpDescription({tool:'propose_dose',value:dose}),/Geplant 08:15 · Europe\/Vienna\nAusgelassen$/);
+  assert.match(ctx.mcpDescription({tool:'propose_dose',value:{...dose,status:'taken',scheduled:null,time:'09:45',effect:'none'}}),
+    /Bei Bedarf · Europe\/Vienna\nEingenommen 09:45\nKeine Besserung$/);
   assert.match(ctx.mcpDescription({tool:'propose_routine',value:{time:'07:30',name:'Start',items:[
     {name:'Coffee',kcal:0},{name:'Milk',qty:'10 ml'}
   ]}}),/Regelmäßige Mahlzeit · 07:30 · Start\nCoffee · 0,0 kcal\nMilk · 10 ml · — kcal/);
