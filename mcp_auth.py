@@ -16,7 +16,7 @@ MAX_CLIENTS = 100
 MAX_NAME_BYTES = 128
 # No implicit read on write, no general wildcard, no legacy draft grants.
 GRANTS = frozenset(f'{area}:{action}' for area in (
-    'nutrition', 'weight', 'sleep', 'symptoms', 'medication', 'routines'
+    'nutrition', 'hydration', 'weight', 'sleep', 'symptoms', 'medication', 'routines'
 ) for action in ('read', 'write')) | {'foods:read', 'attacks:write', 'analysis:read'}
 
 

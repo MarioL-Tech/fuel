@@ -137,6 +137,11 @@ Keep disabled unless the operator has reviewed the launcher, local account and
 downstream data handling. With synthetic records only, verify no socket by
 default, restricted file permissions, single-scope discovery and denial of
 ungranted calls. Test nutrition-only and food-search-only clients separately.
+With only `hydration:read` check missing, zero and positive water, no
+targets or meals. With only `hydration:write` check proposal review and
+revocation without reads. Add food search and verify meals remain denied.
+For water versus sleep, test the narrow source grant with analysis and
+sleep access, then try calories instead and verify denial.
 For pattern comparisons remove each required grant in turn and disable the
 chronic profile. Compare counts and scores against the browser on the same
 saved records, including missing dates, prior-day inputs, ties and PEM limits.

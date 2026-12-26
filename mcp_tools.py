@@ -6,10 +6,11 @@ from datetime import date
 
 import mcp_foods
 import mcp_patterns
-from mcp_changes import PROPOSALS
+from mcp_changes import PROPOSALS, can_propose
 
 READS = {
     "get_nutrition": ("nutrition", "Logged meals, portion nutrients, water (ml) and current targets."),
+    "get_hydration": ("hydration", "Recorded water in ml only. Null if absent, not a recorded zero."),
     "get_weight": ("weight", "Recorded weight in kg, or null if absent."),
     "get_sleep": ("sleep", "Reported sleep on the wake date, minutes and optional quality."),
     "get_symptoms": ("symptoms", "Daily symptoms, wellbeing and migraine starts. No notes."),
@@ -19,7 +20,7 @@ READS = {
 HEALTH = {"sleep", "symptoms", "medication"}
 TOOLS = {**READS, "compare_patterns": ("analysis", "Spearman association for matched calendar days. "
          "Requires analysis:read plus sleep:read for sleep (minutes) or sleepQuality (1 poor to 5 excellent, "
-         "unrated nights excluded), nutrition:read for other sources and "
+         "unrated nights excluded), nutrition:read for other sources (or hydration:read for water) and "
          "symptoms:read for other outcomes. Sleep uses wake date; migraine uses highest peak on start days, "
          "not attack risk. Never infer causation or diagnose."),
          "search_foods": ("foods", "Search local Core, Austrian and saved foods. "
@@ -46,6 +47,8 @@ def project(area, data, day_key, targets):
     if area in HEALTH and data.get("profile", {}).get("chronic_illness") is not True:
         raise PermissionError
     day = data["days"].get(day_key, {})
+    if area == "hydration":
+        return {"water_ml": _fields(day, ("water",), (float, int)).get("water")}
     if area == "weight":
         return {"kg": _fields(day, ("weight",), (int, float)).get("weight")}
     if area == "sleep":
@@ -95,7 +98,7 @@ class DiaryTools:
         names = [name for name, (area, _) in TOOLS.items() if area + ":read" in client["grants"]
                  and (name != "compare_patterns" or mcp_patterns.available(client["grants"]))]
         if self.reviews:
-            names.extend(name for name, scopes in PROPOSALS.items() if client["grants"].issuperset(scopes))
+            names.extend(name for name in PROPOSALS if can_propose(client["grants"], name))
         return names
 
     def propose(self, name, args):
@@ -106,7 +109,10 @@ class DiaryTools:
     def compare_patterns(self, args):
         if not mcp_patterns.valid(args):
             raise ValueError
-        self.store.authorize(self.token, *mcp_patterns.required(args["source"], args["outcome"]))
+        client = self.store.authenticate(self.token)
+        if not client or not client["grants"].issuperset(
+                mcp_patterns.required(args["source"], args["outcome"], client["grants"])):
+            raise PermissionError
         return mcp_patterns.compare(self.load(), args)
 
     def search_foods(self, query, language):

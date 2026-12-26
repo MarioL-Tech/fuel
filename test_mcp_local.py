@@ -157,8 +157,32 @@ class LocalTests(unittest.TestCase):
         self.assertTrue(replies[3]['result']['isError'])
         self.assertEqual([x['error']['code'] for x in replies[4:]], [-32602]*len(bad))
 
+    def test_hydration_without_nutrition(self):
+        grants = {'hydration:read', 'analysis:read', 'sleep:read'}
+        client, token = self.store.issue('water', grants)
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        self.assertEqual(set(tools.available()), {'get_hydration', 'get_sleep', 'compare_patterns'})
+        self.assertEqual(tools.call('get_hydration', DATE), {'water_ml': 340})
+        self.assertEqual(tools.call('get_hydration', '2026-03-28'), {'water_ml': None})
+        self.data['days']['2026-03-28'] = {'water': 0}
+        self.assertEqual(tools.call('get_hydration', '2026-03-28'), {'water_ml': 0})
+        args = dict(date=DATE, days=30, source='water', outcome='sleep', lag=0)
+        self.assertEqual(tools.compare_patterns(args)['matched'], 1)
+        with patch.object(tools, 'load', side_effect=AssertionError('unexpected load')):
+            for source in ('kcal', 'protein', 'carbs', 'fat'):
+                with self.assertRaises(PermissionError):
+                    tools.compare_patterns(dict(args, source=source))
+            with self.assertRaises(PermissionError):
+                tools.compare_patterns(dict(args, outcome='fatigue'))
+            self.store.revoke(client)
+            with self.assertRaises(PermissionError):
+                tools.compare_patterns(args)
+            with self.assertRaises(PermissionError):
+                tools.call('get_hydration', DATE)
+
     def test_scopes_and_projections(self):
         expected = {'nutrition': {'water_ml', 'meals', 'current_targets'}, 'sleep': {'sleep'},
+                    'hydration': {'water_ml'},
                     'weight': {'kg'}, 'symptoms': {'symptoms', 'attacks', 'wellbeing'},
                     'medication': {'doses'}, 'routines': {'routines'}}
         for tool, (area, _) in READS.items():

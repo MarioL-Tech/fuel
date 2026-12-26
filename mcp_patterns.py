@@ -7,14 +7,17 @@ INPUTS = ("water", "kcal", "protein", "carbs", "fat", *SLEEP)
 OUTCOMES = ("fatigue", "energy", "pain", "migraine", "pem", *SLEEP)
 
 
-def required(source, outcome):
-    return {"analysis:read", "sleep:read" if source in SLEEP else "nutrition:read",
+def required(source, outcome, grants=()):
+    source_scope = "sleep:read" if source in SLEEP else "nutrition:read"
+    if source == "water" and "hydration:read" in grants:
+        source_scope = "hydration:read"
+    return {"analysis:read", source_scope,
             "sleep:read" if outcome in SLEEP else "symptoms:read"}
 
 
 def available(grants):
-    return any(grants >= required(x, y) for x, y in (
-        ("sleep", "fatigue"), ("kcal", "sleep"), ("kcal", "fatigue")))
+    return any(grants >= required(x, y, grants) for x, y in (
+        ("sleep", "fatigue"), ("water", "sleep"), ("water", "fatigue")))
 
 
 def valid(args):

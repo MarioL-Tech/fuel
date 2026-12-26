@@ -14,7 +14,7 @@ import mcp_foods
 import products
 
 PROPOSALS = {
-    "propose_water": ("nutrition:write",),
+    "propose_water": ("hydration:write",),
     "propose_meal": ("nutrition:write", "foods:read"),
     "propose_routine": ("routines:read", "routines:write", "nutrition:write"),
     "propose_dose": ("medication:write",),
@@ -30,6 +30,11 @@ CHRONIC = (DAILY.keys() - {"propose_weight"}) | {"propose_dose", "propose_attack
 FLAGS = ("fatigue", "tiredness", "nausea", "light_sensitivity", "dizziness")
 _ID = {"type": "string", "pattern": "^[a-f0-9]{32}$",
        "description": "Fresh random ID per proposed entry. Keep unchanged across retries."}
+
+
+def can_propose(grants, name):
+    # Existing nutrition writers retain water access, never the reverse.
+    return (name == "propose_water" and "nutrition:write" in grants) or grants.issuperset(PROPOSALS[name])
 
 
 def schema(name):
@@ -244,14 +249,14 @@ class Reviews:
         self.expire()
         for key, row in list(self.pending.items()):
             client = clients.get(row["client"])
-            if not client or not client["grants"].issuperset(PROPOSALS[row["tool"]]):
+            if not client or not can_propose(client["grants"], row["tool"]):
                 del self.pending[key]
 
     def submit(self, token, name, args):
         validate(name, args)
         with self.lock:
             client = self.store.authenticate(token)
-            if not client or not client["grants"].issuperset(PROPOSALS[name]):
+            if not client or not can_propose(client["grants"], name):
                 raise PermissionError
             self._active()
             receipt = "mcp:" + client["id"] + ":" + args["requestId"]
