@@ -21,6 +21,7 @@ import migrate
 import products
 import build_austria
 import update_catalog
+import vision
 from generic_foods import GENERIC_FOODS, find_generic_foods
 
 
@@ -164,6 +165,72 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_vision_opt_in_auth_confirmation_and_no_diary_writes(self):
+        path = "/api/vision"
+        request = {"task": "plate", "confirmed": True, "language": "de",
+                   "model": "fixture:1", "image": "/9j/AP/Z"}
+        self.assertEqual(self.request("GET", path, authenticated=False)[0], 401)
+        self.assertEqual(self.request("GET", path)[2], {"model": None})
+        before = self.request("GET", "/api/data")[2]
+        with patch.object(vision, "analyze", return_value={"foods": []}) as analyze:
+            self.assertEqual(self.request("POST", path, request)[0], 403)
+            self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture:1")
+            self.assertEqual(self.request("GET", path)[2], {"model": "fixture:1"})
+            self.assertEqual(self.request("POST", path, request, authenticated=False)[0], 401)
+            token = self.csrf
+            self.csrf = "invalid"
+            self.assertEqual(self.request("POST", path, request)[0], 403)
+            self.csrf = token
+            for change in ({"confirmed": False}, {"confirmed": 1}, {"model": "other"},
+                           {"image": "not JPEG"}, {"task": "chat"}, {"language": "X"}, {"extra": 1}):
+                self.assertEqual(self.request("POST", path, {**request, **change})[0], 400)
+            with vision.SLOT:
+                self.assertEqual(self.request("POST", path, request)[0], 429)
+            analyze.assert_not_called()
+            status, headers, body = self.request("POST", path, request)
+            self.assertEqual((status, body), (200, {"foods": []}))
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            analyze.assert_called_once_with("fixture:1", request)
+            analyze.side_effect = vision.Unavailable("private error")
+            status, _, body = self.request("POST", path, request)
+            self.assertEqual(status, 502)
+            self.assertNotIn("private", str(body))
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
+    def test_vision_response_constraints_and_local_transport(self):
+        for invalid in ("m:cloud", "name-cloud", "https://example.test", "", "a/b"):
+            with self.assertRaises(ValueError):
+                vision.check_model(invalid)
+        label = dict(basis="100g", protein=4.2, fat=None, carbs=11, kcal=90)
+        self.assertIsNone(vision.result("label", dict(label, basis="unknown"))["label"])
+        self.assertIsNone(vision.result("label", label)["label"]["fat"])
+        for change in ({"fat": -1}, {"fat": 95}, {"protein": False}, {"kcal": float("nan")},
+                       {"basis": "100ml"}, {"kcal": 3900}, {"carbs": "11,5"}):
+            with self.assertRaises(ValueError):
+                vision.result("label", {**label, **change})
+        for bad in ({"name": "Cake", "grams": 0}, {"name": "a\nb", "grams": 10},
+                    {"name": "bread", "grams": True}, {"name": "apple", "grams": 1, "url": ""}):
+            with self.assertRaises(ValueError):
+                vision.result("plate", {"foods": [bad]})
+        with patch("vision.http.client.HTTPConnection") as connection:
+            conn = connection.return_value
+            response = conn.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps({"done": True, "response": json.dumps(label)}).encode()
+            payload = dict(task="label", image="example", language="de")
+            self.assertEqual(vision.analyze("fixture", payload)["label"]["protein"], 4.2)
+            connection.assert_called_once_with("127.0.0.1", 11434, timeout=60)
+            method, path, raw, headers = conn.request.call_args.args
+            self.assertEqual((method, path), ("POST", "/api/generate"))
+            self.assertEqual(headers, {"Content-Type": "application/json"})
+            self.assertEqual(json.loads(raw)["images"], ["example"])
+            for status, data in ((302, b""), (200, b"{}"), (200, b"x"*64001)):
+                response.status, response.read.return_value = status, data
+                with self.assertRaises(vision.Unavailable):
+                    vision.analyze("fixture", payload)
+            self.assertEqual(conn.request.call_count, 4)
+            self.assertEqual(conn.close.call_count, 4)
+
     def test_check_in_gate_compare_and_sync(self):
         path, date = "/api/diary/wellbeing", "2026-03-29"
         value = {"energy": 0, "fatigue": 10, "exertion": None, "pem": "unsure"}

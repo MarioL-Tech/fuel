@@ -38,6 +38,7 @@ import fuel_auth
 import provider_credentials
 from generic_foods import find_generic_foods
 import products
+import vision
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_BODY = 1_000_000
@@ -115,6 +116,7 @@ class RuntimeConfig:
     db_path: Path
     auth_dir: Path = DEFAULT_DATA_DIR / "auth"
     origin: str | None = None
+    vision_model: str | None = None
 
 
 def default_data() -> dict[str, Any]:
@@ -769,6 +771,9 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = self._path()
+        if path == "/api/vision":
+            self._json(HTTPStatus.OK, {"model": self.config.vision_model})
+            return
         if path == "/api/provider-credentials":
             self._provider_credentials()
             return
@@ -932,6 +937,28 @@ class FuelHandler(BaseHTTPRequestHandler):
             payload = self._read_json()
             if not isinstance(payload, dict):
                 raise ValueError("JSON body must be an object")
+            if path == "/api/vision":
+                model = self.config.vision_model
+                if not model:
+                    self._error(HTTPStatus.FORBIDDEN, "photo analysis disabled")
+                    return
+                try:
+                    vision.validate_request(model, payload)
+                except ValueError:
+                    self._error(HTTPStatus.BAD_REQUEST, "invalid photo request")
+                    return
+                if not vision.SLOT.acquire(blocking=False):
+                    self._error(HTTPStatus.TOO_MANY_REQUESTS, "analysis busy")
+                    return
+                try:
+                    answer = vision.analyze(model, payload)
+                except vision.Unavailable:
+                    self._error(HTTPStatus.BAD_GATEWAY, "photo analysis unavailable")
+                    return
+                finally:
+                    vision.SLOT.release()
+                self._json(HTTPStatus.OK, answer)
+                return
             if path in ("/api/diary/delete", "/api/diary/undo"):
                 self._diary_change(payload, undo=path.endswith("/undo"))
                 return
@@ -1320,6 +1347,8 @@ def local_origin(host: str, port: int) -> str:
 
 
 def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPServer:
+    if config.vision_model is not None:
+        vision.check_model(config.vision_model)
     # The backend must never expose cleartext authentication to a network.
     try:
         loopback = ipaddress.ip_address(host).is_loopback
@@ -1434,7 +1463,7 @@ def main() -> None:
     if not args.db.exists():
         db.initialize_database(args.db)
 
-    config = RuntimeConfig(args.db, args.auth_dir, args.origin)
+    config = RuntimeConfig(args.db, args.auth_dir, args.origin, os.environ.get("FUEL_VISION_MODEL") or None)
     with backups.database_lock(args.db):
         httpd = make_server(args.host, args.port, config)
         print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)

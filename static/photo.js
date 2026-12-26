@@ -1,12 +1,13 @@
 // Decode locally; never put the file, pixels or its metadata in a food item.
 function photoPanel(){
   return `<details class="meal-photo"><summary>${copy('Use a meal or label photo','Foto von Mahlzeit oder Etikett verwenden')}</summary>
-    <p>${copy('Local preview only. Check portions visually or read a printed barcode. No automatic calorie estimates.',
-      'Nur lokale Vorschau. Portionen prüfen oder gedruckten Barcode lesen. Keine automatische Kalorienschätzung.')}</p>
+    <p>${copy('Preview and barcode reading stay on this device. Server analysis requires separate confirmation.',
+      'Vorschau und Barcode bleiben auf diesem Gerät. Serveranalyse nur nach separater Bestätigung.')}</p>
     <label>${copy('Choose photo','Foto wählen')}<input type="file" accept="image/jpeg,image/png,image/webp" id="mealImage"></label>
     <div role="status" id="photoStatus"></div>
     <div hidden id="photoTools">
       <canvas role="img" aria-label="${copy('Meal preview','Vorschau der Mahlzeit')}"></canvas>
+      ${visionTools()}
       <p>${copy('Search for each food, set grams and choose “Add to plate”. Leaving this day or replacing the photo clears the draft.',
         'Jedes Lebensmittel suchen, Gramm einstellen und „Auf den Teller“ wählen. Beim Verlassen des Tages oder Fotoaustausch wird der Entwurf gelöscht.')}</p>
       <div id="plateItems"></div>
@@ -45,6 +46,7 @@ function wirePhoto(host){
   const file=panel.querySelector('input'),tools=panel.querySelector('#photoTools');
   const status=panel.querySelector('#photoStatus'),canvas=tools.querySelector('canvas');
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const resetVision=wireVision(tools,canvas);
   const items=[],date=current,save=tools.querySelector('#savePlate'),list=tools.querySelector('#plateItems');
   function drawPlate(){
     list.innerHTML=items.map((item,i)=>`<div>${esc(item.name)} · ${esc(item.qty)} · ${fmt(item.kcal)} kcal
@@ -85,6 +87,7 @@ function wirePhoto(host){
   let version=0;
   function clear(){
     version++;
+    resetVision();
     items.length=0;
     drawPlate();
     canvas.width=canvas.height=1;

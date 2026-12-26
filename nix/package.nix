@@ -4,14 +4,14 @@ stdenvNoCC.mkDerivation {
   version = "0.1";
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [ ../server.py ../fuel_auth.py ../db.py ../products.py ../build_austria.py ../update_catalog.py ../backups.py ../generic_foods.py ../provider_credentials.py ../nutrition-overlay.html ../static ];
+    fileset = lib.fileset.unions [ ../server.py ../vision.py ../fuel_auth.py ../db.py ../products.py ../build_austria.py ../update_catalog.py ../backups.py ../generic_foods.py ../provider_credentials.py ../nutrition-overlay.html ../static ];
   };
   nativeBuildInputs = [ makeWrapper ];
   dontBuild = true;
   installPhase = ''
     runHook preInstall
     mkdir -p "$out/share/fuel" "$out/bin"
-    cp server.py fuel_auth.py db.py products.py build_austria.py update_catalog.py backups.py generic_foods.py provider_credentials.py nutrition-overlay.html "$out/share/fuel/"
+    cp server.py vision.py fuel_auth.py db.py products.py build_austria.py update_catalog.py backups.py generic_foods.py provider_credentials.py nutrition-overlay.html "$out/share/fuel/"
     cp -r static "$out/share/fuel/static"
     makeWrapper ${python3}/bin/python3 "$out/bin/fuel-update-catalog" \
       --add-flags "$out/share/fuel/update_catalog.py"

@@ -28,6 +28,11 @@ let
 in {
   options.services.fuel = {
     enable = lib.mkEnableOption "Fuel nutrition tracker";
+    visionModel = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional installed local Ollama vision model on 127.0.0.1:11434. Requires a separate offline-only service.";
+    };
     catalogUpdates = lib.mkEnableOption "monthly Austrian product refresh from the worldwide Open Food Facts export";
     package = lib.mkOption {
       type = lib.types.package;
@@ -113,7 +118,8 @@ in {
         FUEL_HOST = cfg.host;
         FUEL_PORT = toString cfg.port;
         FUEL_BACKUP_KEEP = toString cfg.backupKeep;
-      } // lib.optionalAttrs cfg.catalogUpdates { FUEL_CATALOG_DIR = "/var/lib/fuel-catalog"; };
+      } // lib.optionalAttrs cfg.catalogUpdates { FUEL_CATALOG_DIR = "/var/lib/fuel-catalog"; }
+        // lib.optionalAttrs (cfg.visionModel != null) { FUEL_VISION_MODEL = cfg.visionModel; };
       serviceConfig = {
         User = "fuel";
         Group = "fuel";

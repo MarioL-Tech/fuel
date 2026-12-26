@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Optional server vision
+
+- Added one-shot food and gram suggestions and per-100 g nutrition label transcription with review before logging. Both require explicit image transfer confirmation and a separately configured loopback vision model. Disabled by default. Shell cache v23.
+
 ## [Unreleased] - Deployment checks
 
 - Added dashboard script and permission policies, NixOS loopback and port validation, packaged shell checks and a bilingual browser capability check. Added a staging and physical phone checklist in RELEASE.md. Shell cache v22.
