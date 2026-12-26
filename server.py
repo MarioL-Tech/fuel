@@ -1534,6 +1534,8 @@ class FuelHandler(BaseHTTPRequestHandler):
             data["settings"] = {**DEFAULT_SETTINGS, **data["settings"]}
             data["targets"] = calculate_targets(profile, weight, data["targets"])
             db.write_data(self.config.db_path, data)
+            if self.server.mcp_reviews and profile.get("chronic_illness") is not True:
+                self.server.mcp_reviews.clear_health()
             self._json(HTTPStatus.OK, {"profile": profile, "targets": data["targets"]})
 
     def _update_settings(self, payload: dict[str, Any]) -> None:

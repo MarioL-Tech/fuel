@@ -240,12 +240,25 @@ Last three require a chronic-illness profile at read time. No daily notes, trigg
 
 Grant `foods:read` separately. It allows searching My foods, including recipe **names and totals**; repeated searches could reveal the library. It does not grant diary access, and `nutrition:read` does not grant search. Issue a new credential for additional access; revoke obsolete ones. Example `search_foods` arguments: `{"query":"Reis roh","language":"en"}` or `{"query":"04184188","language":"de"}`. Use a 2–80 character printable name or barcode string. Core names follow the requested language, saved and packaged product names stay as recorded. SPAR, Hofer, BILLA and Lidl as whole query words filter Austrian products by reported store tags, not live availability. A broad search reserves room for a packaged match when possible. Up to ten matches; check preparation, serving weight and units. Saved corrections replace matching catalog IDs. No network lookup or optional worldwide index. See [food sources and licensing](static/food-sources.txt).
 
-#### Reviewed meal and water proposals
+#### Reviewed diary proposals
 
-Only issue `--grant nutrition:write` to a trusted client. This permits **proposals**, not approval, browsing diary contents or editing existing records. No client receives this grant by default. Use a fresh credential, and add `--grant foods:read` for meals only if that client may search private foods. The browser's MCP preference is not an access switch.
+Only issue write grants to a trusted client. Each permits **proposals**, not approval, browsing diary contents or editing existing records. No client receives these grants by default. Use a fresh credential. The browser's MCP preference is not an access switch.
+
+For water and meals issue `--grant nutrition:write`. Also grant `foods:read` for meals only if the client may search private foods.
 
 - `propose_water`: send `date` (YYYY-MM-DD), `requestId` (32 fresh random lowercase hexadecimal characters) and `ml` (integer 1–5000). Approval adds that amount to the current total.
 - `propose_meal`: send `date`, `requestId`, `time` (HH:MM) and 1–20 `items`, each with only `foodId` from local search and `grams` (0.1–5000). Fuel resolves each food itself, including personal corrections, and freezes portions when proposed. Later recipe or catalog changes do not revise a pending meal. Decline and start a fresh request if necessary.
+
+For daily records, use the same `date` and fresh `requestId` convention. Supply all listed fields, using null for each unreported optional answer. Do not infer measurements. Approval only fills an **empty** record of the selected type. A proposal does not tell a write-only client whether a record exists. If another device fills it, approval fails instead of overwriting.
+
+| Grant | Proposal | Additional fields |
+|---|---|---|
+| weight:write | propose_weight | `kg` (above 0 through 1000). Approval can recalculate nutrition targets. |
+| sleep:write | propose_sleep | Wake date, `minutes` (whole, 0–1440), `quality` (1–5 or null; must be null at zero minutes). |
+| symptoms:write | propose_symptoms | `pain` (0–10 or null), `fatigue`, `tiredness`, `nausea`, `light_sensitivity`, `dizziness` (boolean or null). |
+| symptoms:write | propose_wellbeing | `energy`, `fatigue`, `exertion` (whole 0–10 or null), `pem` (yes, no, unsure or null). |
+
+Sleep, symptoms and wellbeing require the chronic-illness profile. Turning it off clears their pending requests, not existing history. For each symptom or wellbeing check-in report at least one answer. A recorded zero or false is not the same as missing. No free-text health notes are accepted.
 
 In the signed-in web app use **Settings → MCP requests → Check requests**. Compare client name and ID with `fuel-mcp list`, date, item names, quantities and nutrient details. Decline anything unexpected. **Add once** requires confirmation. Any user of this shared diary can decide, not just the operator. Decisions require connectivity, with no pending tab edits. A client cannot decide over MCP. The server rechecks expiry, client grants and database generation before accepting a decision. A revocation cannot recall a write already in progress.
 

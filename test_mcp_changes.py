@@ -121,6 +121,80 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
         self.assertNotIn(DATE, db.read_data(self.db_path)['days'])
 
+    def profile(self, enabled):
+        profile = dict(age=32, sex='other', height_cm=170, activity=1.55,
+                       goal='maintain', weight_kg=72, chronic_illness=enabled)
+        self.assertEqual(self.request('POST', '/api/profile', profile)[0], 200)
+
+    def test_scoped_daily_proposals_and_zero_values(self):
+        self.profile(True)
+        symptoms = dict(pain=0, fatigue=None, tiredness=None, nausea=False, light_sensitivity=None, dizziness=True)
+        wellbeing = dict(energy=0, fatigue=None, exertion=2, pem='unsure')
+        cases = [
+            ('weight', 'weight', dict(kg=79.5), 79.5),
+            ('sleep', 'sleep', dict(minutes=0, quality=None), dict(minutes=0, quality=None)),
+            ('symptoms', 'symptoms', symptoms, dict(pain=0, nausea=False, dizziness=True)),
+            ('symptoms', 'wellbeing', wellbeing, wellbeing),
+        ]
+        targets = server.read_data(self.db_path)['targets']
+        for i, (scope, field, args, expected) in enumerate(cases):
+            tool = 'propose_' + field
+            available = self.client(scope + ':write')
+            self.assertEqual(set(available), {'propose_symptoms', 'propose_wellbeing'} if scope == 'symptoms' else {tool})
+            op = dict(requestId=str(i)*32, date=DATE, **args)
+            self.assertTrue(self.submit(op, 'get_' + scope).get('error'))
+            self.assertTrue(self.submit({'date': DATE}, 'get_' + scope)['result']['isError'])
+            self.assertTrue(self.submit()['result']['isError'])
+            self.assertEqual(self.state(op, tool), 'pending')
+            self.assertNotIn(field, db.read_data(self.db_path)['days'].get(DATE, {}))
+            row, = self.pending()
+            self.assertEqual(row['value'], expected)
+            status, _, result = self.request('POST', DECIDE, dict(id=row['id'], approve=True))
+            self.assertEqual(status, 200)
+            self.assertEqual(result['data']['days'][DATE][field], expected)
+            self.assertEqual(self.state(op, tool), 'approved')
+            different = dict(op, requestId='f'*32)
+            self.assertEqual(self.state(different, tool), 'pending')
+            duplicate, = self.pending()
+            self.assertEqual(self.request('POST', DECIDE, dict(id=duplicate['id'], approve=True))[0], 409)
+            self.assertEqual(db.read_data(self.db_path)['days'][DATE][field], expected)
+        self.assertNotEqual(server.read_data(self.db_path)['targets']['kcal'], targets['kcal'])
+
+    def test_profile_toggle_and_competing_sleep(self):
+        self.client('sleep:write', 'weight:write')
+        sleep = dict(date=DATE, requestId='c'*32, minutes=420, quality=3)
+        self.assertTrue(self.submit(sleep, 'propose_sleep')['result']['isError'])
+        self.profile(True)
+        self.assertEqual(self.state(sleep, 'propose_sleep'), 'pending')
+        stale, = self.pending()
+        self.assertEqual(self.state(dict(date=DATE, requestId='b'*32, kg=71), 'propose_weight'), 'pending')
+        self.profile(False)
+        self.profile(True)
+        self.assertEqual(self.request('POST', DECIDE, dict(id=stale['id'], approve=True))[0], 409)
+        remaining, = self.pending()
+        self.assertEqual(remaining['tool'], 'propose_weight')
+        self.assertEqual(self.state(sleep, 'propose_sleep'), 'pending')
+        newer = dict(minutes=366, quality=None)
+        self.assertEqual(self.request('POST', '/api/diary/sleep', dict(date=DATE, expected=None, value=newer))[0], 200)
+        self.assertEqual(self.request('POST', DECIDE, dict(id=self.pending()[1]['id'], approve=True))[0], 409)
+        self.assertEqual(db.read_data(self.db_path)['days'][DATE]['sleep'], newer)
+
+    def test_daily_input_boundaries(self):
+        self.profile(True)
+        self.client('sleep:write', 'weight:write', 'symptoms:write')
+        empty = dict(pain=None, fatigue=None, tiredness=None, nausea=None, light_sensitivity=None, dizziness=None)
+        blank = dict(energy=None, fatigue=None, exertion=None, pem=None)
+        for field, variants in {
+            'weight': [dict(kg=v) for v in (0, -1, True, 1001, '70', float('nan'))],
+            'sleep': [dict(minutes=0, quality=1), dict(minutes=1441, quality=None), dict(minutes=10, quality=True)],
+            'symptoms': [empty, dict(empty, pain=True), dict(empty, nausea=0), dict(empty, pain=11)],
+            'wellbeing': [blank, dict(blank, fatigue=11), dict(blank, pem=False), dict(blank, energy=0.1)],
+        }.items():
+            for args in variants:
+                reply = self.submit(dict(requestId='c'*32, date=DATE, **args), 'propose_' + field)
+                self.assertEqual(reply['error']['code'], -32602)
+        self.assertEqual(self.pending(), [])
+
     def test_grants_and_limits(self):
         self.assertEqual(self.client('nutrition:read'), ['get_nutrition'])
         self.assertTrue(self.submit()['result']['isError'])
