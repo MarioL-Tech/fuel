@@ -1377,6 +1377,43 @@ test('label review checks printed sub-totals and converts salt exactly once',()=
   }
 });
 
+test('vision JPEG fitting keeps the reviewed frame and bounds local work',async()=>{
+  const {ctx}=app();
+  const jpeg=size=>({size,type:'image/jpeg'});
+  const frames=[],encoded=[];
+  let sizes=[1500000,710000,675000];
+  const encode=(callback,type,quality)=>{
+    assert.equal(type,'image/jpeg');
+    assert.equal(quality,0.82);
+    callback(jpeg(sizes.shift()));
+  };
+  const canvas={width:1600,height:1200,toBlob:encode};
+  const scratch={toBlob:encode,getContext:()=>({drawImage:(source,...rect)=>{
+    assert.equal(source,canvas);
+    frames.push(rect);
+  }})};
+  ctx.document.createElement=tag=>{assert.equal(tag,'canvas');return scratch};
+  ctx.FileReader=class{readAsDataURL(blob){
+    encoded.push(blob.size);
+    this.result='data:image/jpeg;base64,fixture';
+    this.onload();
+  }};
+  assert.equal(await ctx.visionJpeg(canvas,()=>true),'fixture');
+  assert.deepEqual(encoded,[675000]);
+  assert.equal(frames.length,2);
+  for(const [x,y,w,h] of frames){
+    assert.equal(x+y,0);
+    assert.ok(w<1600&&h<1200&&Math.abs(w/h-4/3)<0.003);
+  }
+  assert.ok(frames[1][2]<frames[0][2]);
+  assert.equal(scratch.width,1);
+  sizes=[675001,675001,675001,1];
+  assert.equal(await ctx.visionJpeg(canvas,()=>true),null);
+  assert.deepEqual(sizes,[1]);
+  assert.deepEqual(encoded,[675000]);
+  assert.equal(await ctx.visionJpeg({toBlob:cb=>cb({type:'image/png',size:10})},()=>true),null);
+});
+
 test('vision is opt-in per photo, skips disabled models and drops late results',async()=>{
   const {ctx,run}=app();
   ctx.window.isSecureContext=true;
@@ -1389,7 +1426,14 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   ctx.AbortController=AbortController;
   ctx.apiGet=async()=>({model:null});
   ctx.confirm=()=>{confirmed++;return false};
-  const reset=ctx.wireVision(tools,{toDataURL(){encoded++;return 'data:image/jpeg;base64,abc'}});
+  let finishEncoding;
+  ctx.FileReader=class{readAsDataURL(){this.result='data:image/jpeg;base64,abc';this.onload()}};
+  const reset=ctx.wireVision(tools,{toBlob(callback){
+    encoded++;
+    const done=()=>callback({size:3,type:'image/jpeg'});
+    if(encoded===1)finishEncoding=done;
+    else done();
+  }});
   await button.onclick();
   assert.equal(confirmed,0);
   ctx.apiGet=async()=>({model:'fixture'});
@@ -1402,6 +1446,13 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   assert.equal(encoded,0);
   ctx.confirm=()=>true;
   ctx.visionFoods=()=>{displayed++};
+  ctx.fetch=()=>{sent++;throw Error('unexpected send after reset')};
+  const replaced=button.onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  reset();
+  finishEncoding();
+  await replaced;
+  assert.equal(sent,0);
   ctx.fetch=(path,options)=>{
     sent++;
     assert.equal(path,'/api/vision');
