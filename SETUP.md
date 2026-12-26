@@ -8,7 +8,9 @@ The [Android 14+ companion](android/README.md) is built separately and is not
 part of the server package. Fuel needs no new permissions, listener, account
 or Android SDK on the server. For a transfer, review a private local file in
 Settings → Backup & export → Android · Health Connect. Use HTTPS. Never put
-the export file in the server directory or the repository.
+the export file in the server directory or the repository. Re-read the selected
+day if the phone changes time zones or Health Connect permissions change
+between preview and export.
 
 ## First run
 

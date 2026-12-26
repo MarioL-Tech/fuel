@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Android transfer checks
+
+- Fuel Bridge 0.2 binds the preview to the selected date, fields and time zone. Recheck access after the picker and before writing. Reject stale health callbacks and changed previews.
+
 ## [Unreleased] - Review meal suggestions beside the photo
 
 - Check estimated grams inline against Core, Austrian and personal foods. Stage each match once, remove to revise, then log the reviewed plate. Shell v39.
