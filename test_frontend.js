@@ -653,6 +653,32 @@ test('Bridge rejects repeated fields and counts rounded to integers before revie
   assert.equal(parse('"steps":10').hasSleep,false);
 });
 
+test('encrypted removal requires a saved scoped check-in, preserves zeros and blocks duplicates',async()=>{
+  const {ctx}=app(),date='2026-03-29',pass='removal test phrase';
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const sleep={minutes:0,quality:null},wellbeing={fatigue:0,energy:null,exertion:3,pem:'no'};
+  const data={days:[{date,sleep,wellbeing,weight:70}],scope:['sleep','weight'],pending:[]};
+  assert.equal(ctx.vaultRemoval(data,date,'weight'),null);
+  assert.equal(ctx.vaultRemoval(data,date,'wellbeing'),null);
+  assert.equal(ctx.vaultRemoval(data,'2026-03-28','sleep'),null);
+  data.scope.push('wellbeing');
+  for(const field of ['sleep','wellbeing']){
+    const draft=ctx.vaultRemoval(data,date,field);
+    assert.equal(draft.value,null);
+    assert.equal(draft.expected,data.days[0][field]);
+    assert.match(ctx.vaultEntrySummary(draft),/Remove saved entry|Gespeicherten Eintrag entfernen/);
+    data.pending.push(draft);
+    assert.equal(ctx.vaultRemoval(data,date,field),null);
+  }
+  const record=await ctx.sealVaultDrafts(data,pass);
+  assert.match(record,/^pending:v6\./);
+  const copy=await ctx.readDiary(record,pass);
+  assert.deepEqual(JSON.parse(JSON.stringify(copy.pending)),data.pending.map(row=>({...row})));
+  assert.equal(ctx.vaultOperation(copy,copy.pending[0]).value,null);
+  data.pending=[{date,field:'sleep',value:{minutes:60,quality:null}}];
+  assert.equal(ctx.vaultRemoval(data,date,'sleep'),null);
+});
+
 test('Fuel Bridge filters sleep locally and rejects malformed or extra data',()=>{
   const {ctx,run}=app();
   const sample={format:'fuel.day.1',date:'2026-03-29',weight:69.2,steps:0,minutes:440};

@@ -204,6 +204,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    one portion, remove another schedule and test conflicting portion changes.
    Verify retained metadata and history. Keep v48 or newer available until
    pending v5 schedule drafts are resolved.
+   With v50, draft removal of saved zero sleep and a wellbeing check-in.
+   Restart offline, cancel one removal locally and confirm the other after
+   login. Test a conflicting change and a lost response followed by recreation
+   before retry. Neither should delete the surviving record. Keep v50 available
+   for copies with pending v6 removals.
    Draft a medication schedule addition, change and removal. Verify the
    affected schedules are unavailable for new doses after an offline restart.
    Exercise stale plan, timezone and profile checks and a lost-response retry.

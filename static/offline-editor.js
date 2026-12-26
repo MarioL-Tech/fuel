@@ -55,6 +55,7 @@ function vaultEntrySummary(entry){
   if(entry.field==='routinePlan')return privatePlanSummary(entry.value);
   if(entry.field==='water')return '+'+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
+  if(isVaultRemoval(entry))return vaultText('Remove saved entry','Gespeicherten Eintrag entfernen')+' · '+label;
   if(field==='dailySymptoms'){
     const answers=vaultPem();
     return [vaultText('Pain','Schmerz')+': '+(value.pain??'—'),...Object.entries(vaultSymptomFlags()).map(
@@ -87,6 +88,15 @@ function vaultEntrySummary(entry){
 }
 function vaultBase(data,date,field){
   return data.days.find(day=>day.date===date)?.[field]??null;
+}
+function isVaultRemoval(entry){
+  return ['sleep','wellbeing'].includes(entry.field)&&entry.value===null;
+}
+function vaultRemoval(data,date,field){
+  const expected=vaultBase(data,date,field);
+  if(!['sleep','wellbeing'].includes(field)||!data.scope?.includes(field)||expected==null||
+     data.pending.some(row=>row.date===date&&row.field===field))return null;
+  return {date,field,value:null,expected};
 }
 // Never use loadCore/loadAustria here: the signed-in loaders can go online.
 async function vaultCatalogs(){
@@ -188,7 +198,8 @@ function vaultFields(zone,scope=[],search=false){
       <option value="water">${tr('Add water','Wasser hinzufügen')}</option>
       ${options(Object.fromEntries(scope.map(key=>[key,vaultLabels()[key]])))}</select></label>
     <div id="privateBase" hidden><p class="vault-value"></p>
-      <button type="button" class="small-btn">${tr('Load saved value','Gespeicherten Wert laden')}</button></div>
+      <button type="button" class="small-btn">${tr('Load saved value','Gespeicherten Wert laden')}</button>
+      <button type="button" class="small-btn" id="privateRemove" hidden>${tr('Draft removal','Löschung vormerken')}</button></div>
     ${scope.map(key=>`<fieldset data-kind="${key}" hidden disabled>${daily[key]}</fieldset>`).join('')}
     ${search?`<fieldset data-kind="catalog" hidden disabled>
       <legend>${tr('Saved foods & cached catalogs','Gespeicherte Lebensmittel und lokale Kataloge')}</legend>
@@ -252,12 +263,16 @@ function mountVaultEditor(host,data,password,record,online){
     const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods));
     // A receipt acknowledges processing, not which device won this occurrence.
     const plan=['routinePlan','routineChange','medicationPlan'].includes(op.field);
-    const differs=op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
+    const removal=isVaultRemoval(entry);
+    const differs=removal?DATA.days[op.date]?.[op.field]!=null:
+      op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
       plan?!samePrivateRoutine(snapshot,entry):
       op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
-    const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict:plan?'plan':'routine'}:row):
+    const conflict=removal?'recreated':plan?'plan':'routine';
+    const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict}:row):
       data.pending.filter(row=>row.id!==op.id);
     await persist({...data,...snapshot,plans:snapshot.plans,pending});
+    if(differs&&removal)return tr('Review this date. A record exists again.','Datum prüfen. Es gibt wieder einen Eintrag.');
     if(differs&&plan)return tr('Check the current schedule. It differs or was removed.',
       'Aktuellen Plan prüfen. Er wurde geändert oder entfernt.');
     if(differs)return tr('Review this date. The diary does not match your saved meal.',
@@ -276,13 +291,15 @@ function mountVaultEditor(host,data,password,record,online){
       <div id="privateQueue">${rows.map((entry,i)=>{
         const disabled=online&&['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
         const plan=['routinePlan','routineChange','medicationPlan'].includes(entry.field);
-        const editable=!plan&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
+        const editable=!plan&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${plan?tr('Schedule','Zeitplan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
         ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i):''}
-        ${!plan&&entry.expected!=null?`<p class="vault-value">${tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
+        ${!plan&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
-        ${entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
+        ${entry.conflict==='recreated'?`<p>${tr('Removal processed. A record exists again. Check the diary; do not retry.',
+          'Löschung verarbeitet. Es gibt wieder einen Eintrag. Tagebuch prüfen, nicht erneut senden.')}</p>`:
+        entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
           'Plan nach Übertragung geändert oder entfernt. Nicht erneut senden.')}</p>`:
         entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',
           'Abweichender oder fehlender Eintrag. Vor lokalem Verwerfen prüfen. Nicht doppelt eintragen.')}</p>`:
@@ -323,7 +340,9 @@ function mountVaultEditor(host,data,password,record,online){
     }
     host.querySelectorAll('[data-send]').forEach(button=>button.onclick=()=>{
       const entry=rows[button.dataset.send];
-      if(!confirm(tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?')+'\n'+
+      if(!confirm(isVaultRemoval(entry)?tr('Remove this saved record from Fuel?','Diesen Eintrag aus Fuel löschen?')+'\n'+
+        entry.date+' · '+vaultEntrySummary({...entry,value:entry.expected}):
+        tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?')+'\n'+
         (['routinePlan','routineChange','medicationPlan'].includes(entry.field)?'':entry.date+' · ')+vaultEntrySummary(entry)))return;
       change(()=>{
         const work=writeQueue.then(()=>send(entry));
@@ -336,13 +355,13 @@ function mountVaultEditor(host,data,password,record,online){
       change(()=>persist({...data,pending:rows.filter((_,i)=>i!==Number(button.dataset.discard))}));
     });
     if(online)return;
-    const savePlan=row=>change(async()=>{
+    const saveDraft=row=>change(async()=>{
       await persist({...data,pending:[...rows,row]});
       return tr('Draft saved locally. Review online before applying.','Entwurf lokal gespeichert. Vor Übernahme online prüfen.');
     });
     const medForm=host.querySelector('#privateMedPlan form'),mealForm=host.querySelector('#privateSavedRoutine form');
-    if(medForm)wireVaultPlan(medForm,data,savePlan);
-    if(mealForm)wireSavedRoutine(mealForm,data,savePlan);
+    if(medForm)wireVaultPlan(medForm,data,saveDraft);
+    if(mealForm)wireSavedRoutine(mealForm,data,saveDraft);
     host.querySelectorAll('[data-plan]').forEach(planForm=>planForm.onsubmit=event=>{
       event.preventDefault();
       const index=Number(planForm.dataset.plan),pending=rows.slice(),f=planForm.elements;
@@ -491,6 +510,16 @@ function mountVaultEditor(host,data,password,record,online){
       const load=base.querySelector('button');
       load.hidden=value==null;
       load.onclick=()=>populate(field,value);
+      const remove=base.querySelector('#privateRemove');
+      const draft=editing<0&&vaultRemoval(data,date,field);
+      remove.hidden=!draft;
+      remove.onclick=()=>{
+        if(!draft||fields.date.value!==date||fields.kind.value!==field||editing>=0)return;
+        if(!confirm(tr('Draft removal for online review? Unsaved fields will reset.',
+          'Löschung zur Online-Prüfung vormerken? Ungespeicherte Eingaben werden verworfen.')+
+          '\n'+date+' · '+vaultEntrySummary({field,value})))return;
+        saveDraft({...draft,id:crypto.randomUUID().replaceAll('-','')});
+      };
     };
     const cancel=host.querySelector('#cancelPrivateEdit');
     cancel.onclick=()=>draw();

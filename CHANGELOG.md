@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Offline sleep and wellbeing removals
+
+- Draft removal of a saved sleep or energy/PEM record in an opted-in encrypted copy. Review and confirm after login. Preserve newer entries on conflicts and receipt retries. Pending removals need shell v50 or later.
+
 ## [Unreleased] - Synthetic nutrition label checks
 
 - Add four reproducible German and English label examples and a source-only, opt-in check of uncorrected Fuel suggestions. Includes serving and liquid controls. No model or image tooling is added to the server package.
