@@ -6,7 +6,24 @@ function photoPanel(){
     <label>${copy('Choose photo','Foto wählen')}<input type="file" accept="image/jpeg,image/png,image/webp" id="mealImage"></label>
     <div role="status" id="photoStatus"></div>
     <div hidden id="photoTools">
-      <canvas role="img" aria-label="${copy('Meal preview','Vorschau der Mahlzeit')}"></canvas>
+      <div class="photo-frame">
+        <canvas role="img" aria-label="${copy('Photo preview','Fotovorschau')}"></canvas>
+        <div class="crop-box" hidden></div>
+      </div>
+      <div id="frameActions">
+        <button type="button" class="small-btn" id="startCrop">${copy('Crop','Zuschneiden')}</button>
+        <button type="button" class="small-btn" id="turnPhoto">${copy('Rotate 90° right','90° nach rechts drehen')}</button>
+        <button type="button" class="small-btn" id="originalPhoto" hidden>${copy('Restore original','Original wiederherstellen')}</button>
+      </div>
+      <div id="cropControls" hidden>
+        <p>${copy('Drag a box on the photo or trim the edges below. Only the outlined area will remain.',
+          'Rahmen auf dem Foto ziehen oder Ränder unten kürzen. Nur der markierte Bereich bleibt.')}</p>
+        <div class="crop-edges">${[copy('Left','Links'),copy('Right','Rechts'),copy('Top','Oben'),copy('Bottom','Unten')].map(label=>
+          `<label>${label} <output></output><input type="range" min="0" max="99" value="0"></label>`).join('')}</div>
+        <div role="status" id="cropStatus"></div>
+        <button type="button" class="small-btn" id="applyCrop">${copy('Apply crop','Zuschnitt übernehmen')}</button>
+        <button type="button" class="small-btn" id="cancelCrop">${copy('Cancel crop','Zuschnitt abbrechen')}</button>
+      </div>
       ${visionTools()}
       <p>${copy('Search for each food, set grams and choose “Add to plate”. Leaving this day or replacing the photo clears the draft.',
         'Jedes Lebensmittel suchen, Gramm einstellen und „Auf den Teller“ wählen. Beim Verlassen des Tages oder Fotoaustausch wird der Entwurf gelöscht.')}</p>
@@ -17,6 +34,19 @@ function photoPanel(){
       <button type="button" class="small-btn" id="photoCode">${copy('Read barcode','Barcode lesen')}</button>
       <button type="button" class="small-btn" id="clearPhoto">${copy('Remove photo','Foto entfernen')}</button>
     </div></details>`;
+}
+// Convert displayed margins back to original image coordinates before resizing.
+function cropRegion(source,turns,margins){
+  let [left,right,top,bottom]=margins;
+  for(let i=0;i<turns;i++)[left,right,top,bottom]=[top,bottom,right,left];
+  const x=Math.ceil(source.w*left/100),y=Math.ceil(source.h*top/100);
+  return {x:source.x+x,y:source.y+y,w:source.w-x-Math.ceil(source.w*right/100),
+    h:source.h-y-Math.ceil(source.h*bottom/100)};
+}
+function previewSize({w,h},turns){
+  const scale=Math.min(1,1600/Math.max(w,h)),width=Math.round(w*scale),height=Math.round(h*scale);
+  if(Math.min(width,height)<64)return null;
+  return turns%2?[height,width]:[width,height];
 }
 function photoBarcode(ctx,width,height){
   // Require agreement across distinct scan lines. Reject ambiguous products.
@@ -84,9 +114,113 @@ function wirePhoto(host){
       save.disabled=false;
     }
   };
-  let version=0;
+  const actions=tools.querySelector('#frameActions'),controls=tools.querySelector('#cropControls');
+  const box=tools.querySelector('.crop-box'),apply=tools.querySelector('#applyCrop');
+  const edges=Array.from(controls.querySelectorAll('input')),message=controls.querySelector('#cropStatus');
+  const original=tools.querySelector('#originalPhoto'),barcode=tools.querySelector('#photoCode');
+  let version=0,source=null,region=null,turns=0,drag=null;
+  function framing(on){
+    drag=null;
+    tools.framing=on;
+    controls.hidden=box.hidden=!on;
+    actions.hidden=tools.querySelector('.vision').hidden=barcode.hidden=on;
+    canvas.style.touchAction=on?'none':'auto';
+    if(on)resetVision();
+  }
+  function selection(){
+    return cropRegion(region,turns,edges.map(edge=>edge.valueAsNumber));
+  }
+  function outline(){
+    const [left,right,top,bottom]=edges.map(edge=>edge.valueAsNumber+'%');
+    Object.assign(box.style,{left,right,top,bottom});
+    for(const edge of edges)edge.previousElementSibling.textContent=edge.value+'%';
+    const size=previewSize(selection(),turns);
+    apply.disabled=!size||edges.every(edge=>edge.valueAsNumber===0);
+    message.textContent=size?size.join(' × ')+' px':copy('Select a larger area.','Größeren Bereich wählen.');
+  }
+  edges.forEach((edge,i)=>edge.oninput=()=>{
+    const opposite=edges[i%2===0?i+1:i-1];
+    edge.value=Math.min(edge.valueAsNumber,99-opposite.valueAsNumber);
+    outline();
+  });
+  tools.querySelector('#startCrop').onclick=()=>{
+    framing(true);
+    for(const edge of edges)edge.value=0;
+    outline();
+    canvas.scrollIntoView({block:'nearest'});
+  };
+  tools.querySelector('#cancelCrop').onclick=()=>framing(false);
+  function point(event){
+    const r=canvas.getBoundingClientRect();
+    const percent=n=>Math.max(0,Math.min(100,Math.round(n*100)));
+    return {x:percent((event.clientX-r.left)/r.width),y:percent((event.clientY-r.top)/r.height)};
+  }
+  canvas.onpointerdown=event=>{
+    if(!tools.framing||!event.isPrimary||event.button!==0)return;
+    canvas.setPointerCapture(event.pointerId);
+    drag={...point(event),id:event.pointerId};
+  };
+  canvas.onpointermove=event=>{
+    if(drag?.id!==event.pointerId)return;
+    const {x,y}=point(event);
+    if(x===drag.x||y===drag.y)return;
+    const values=[Math.min(x,drag.x),100-Math.max(x,drag.x),Math.min(y,drag.y),100-Math.max(y,drag.y)];
+    edges.forEach((edge,i)=>edge.value=values[i]);
+    outline();
+  };
+  canvas.onpointerup=canvas.onpointermove;
+  canvas.onlostpointercapture=()=>drag=null;
+  // Decode from the local file on demand. A small label on a large photo
+  // should not be cropped out of an already downscaled preview.
+  async function preview(next,rotation){
+    const turn=++version;
+    resetVision();
+    tools.inert=true;
+    status.textContent='';
+    let bitmap,part;
+    try{
+      bitmap=await createImageBitmap(source);
+      if(turn!==version||!tools.isConnected)return;
+      const bounds=next||{x:0,y:0,w:bitmap.width,h:bitmap.height};
+      const size=previewSize(bounds,rotation);
+      if(!size)throw Error();
+      const cropped=bounds.x!==0||bounds.y!==0||bounds.w!==bitmap.width||bounds.h!==bitmap.height;
+      part=cropped?await createImageBitmap(bitmap,bounds.x,bounds.y,bounds.w,bounds.h):bitmap;
+      if(turn!==version||!tools.isConnected)return;
+      [canvas.width,canvas.height]=size;
+      ctx.fillStyle='white';
+      ctx.fillRect(0,0,...size);
+      ctx.translate(canvas.width/2,canvas.height/2);
+      ctx.rotate(rotation*Math.PI/2);
+      const [w,h]=rotation%2?[canvas.height,canvas.width]:size;
+      ctx.drawImage(part,-w/2,-h/2,w,h);
+      ctx.resetTransform();
+      region=bounds;
+      turns=rotation;
+      original.hidden=!cropped&&!rotation;
+      framing(false);
+      tools.hidden=false;
+    }catch{
+      if(turn!==version)return;
+      if(!region)source=null;
+      status.textContent=copy('Preview failed. Choose a readable JPEG, PNG or WebP up to 12 MiB.',
+        'Vorschau fehlgeschlagen. Lesbares JPEG, PNG oder WebP bis 12 MiB wählen.');
+      if(tools.framing)message.textContent=status.textContent;
+    }finally{
+      if(part!==bitmap)part?.close();
+      bitmap?.close();
+      if(turn===version)tools.inert=false;
+    }
+  }
+  apply.onclick=()=>preview(selection(),turns);
+  tools.querySelector('#turnPhoto').onclick=()=>preview(region,(turns+1)%4);
+  original.onclick=()=>preview(null,0);
   function clear(){
     version++;
+    source=region=null;
+    turns=0;
+    tools.inert=false;
+    framing(false);
     resetVision();
     items.length=0;
     drawPlate();
@@ -101,23 +235,12 @@ function wirePhoto(host){
     clear();
     stopScanner();
     if(!image)return;
-    const turn=version;
-    let bitmap;
-    try{
-      if(!['image/jpeg','image/png','image/webp'].includes(image.type)||image.size>12*1024*1024)throw Error();
-      bitmap=await createImageBitmap(image);
-      if(turn!==version||!panel.isConnected)return;
-      const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
-      canvas.width=Math.round(bitmap.width*scale);
-      canvas.height=Math.round(bitmap.height*scale);
-      if(Math.min(canvas.width,canvas.height)<64)throw Error();
-      ctx.fillStyle='white';
-      ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      tools.hidden=false;
-    }catch{
-      if(turn===version)status.textContent=copy('Choose a readable JPEG, PNG or WebP up to 12 MiB.','Lesbares JPEG, PNG oder WebP bis 12 MiB wählen.');
-    }finally{bitmap?.close()}
+    if(!['image/jpeg','image/png','image/webp'].includes(image.type)||image.size>12*1024*1024){
+      status.textContent=copy('Choose a JPEG, PNG or WebP up to 12 MiB.','JPEG, PNG oder WebP bis 12 MiB wählen.');
+      return;
+    }
+    source=image;
+    await preview(null,0);
   };
   const mode=name=>host.querySelector('[data-mode="'+name+'"]').click();
   tools.querySelectorAll('[data-photo-mode]').forEach(b=>b.onclick=()=>{
