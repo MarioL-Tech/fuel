@@ -11,7 +11,7 @@ async function commitVault(prior,next,active){
 }
 function vaultScope(data,requested=[]){
   const allowed=['weight','note','routine'];
-  if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing','dose');
+  if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing','dose','attack');
   return allowed.filter(key=>requested.includes(key));
 }
 function vaultSnapshot(data,through,requested=[],includeFoods=false){
@@ -30,6 +30,7 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
       }))
     }));
     const daily={};
+    if(scope.includes('attack')&&day.attacks)daily.attacks=structuredClone(day.attacks);
     if(scope.includes('dose')&&day.doses)daily.doses=structuredClone(day.doses);
     for(const field of scope){
       const value=day[field];
@@ -205,6 +206,7 @@ function unlockDiary(screen,online=false){
         ${data.days.map(day=>`<details><summary>${esc(day.date)} · ${day.meals.length?n(dayTotals(day).kcal).toFixed(0)+' kcal':tr('No meals','Keine Mahlzeiten')}</summary>
           <p>${tr('Water','Wasser')}: ${day.water==null?'—':n(day.water)+' ml'}</p>
           ${(data.scope||[]).filter(key=>day[key]!=null).map(field=>`<p class="vault-value">${esc(vaultEntrySummary({field,value:day[field]}))}</p>`).join('')}
+          ${Object.values(day.attacks||{}).map(entry=>`<p class="vault-value">${esc(vaultAttackSummary(entry))}</p>`).join('')}
           ${Object.values(day.doses||{}).map(entry=>`<p class="vault-value">${esc(vaultDoseSummary(entry))}</p>`).join('')}
           ${day.meals.map(meal=>`<h3>${esc(meal.name)}</h3>
             ${meal.items.map(item=>`<p>${esc(item.name)} · ${esc(item.qty)}<br>${n(item.kcal)} kcal · ${n(item.protein)} g ${tr('protein','Eiweiß')} · ${n(item.carbs)} g ${tr('carbs','Kohlenhydrate')} · ${n(item.fat)} g ${tr('fat','Fett')}</p>`).join('')}`).join('')}</details>`).join('')}`;

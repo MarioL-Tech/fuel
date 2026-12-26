@@ -55,19 +55,9 @@ function attackPanel(date,summary=false){
     ${starts.length?`<details><summary>${copy('View attacks','Attacken anzeigen')}</summary>${starts.map(attackRow).join('')}</details>`:''}
   </section>`;
 }
-function editAttack(date,key){
-  if(DATA?.profile?.chronic_illness!==true)return;
-  const previous=key?DATA.days[date]?.attacks?.[key]:null;
-  if(key&&!previous)return;
-  const id=key||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const timezone=previous?.timezone||DATA.settings.timezone;
-  const now=attackNow(timezone);
-  const host=document.getElementById('drawerContent');
-  const title=previous?copy('Edit attack','Attacke bearbeiten'):copy('Log attack','Attacke erfassen');
+function attackFields(date,now,previous,copy){
   const unknown=copy('Not recorded','Nicht erfasst');
-  host.innerHTML=`<form id="attackForm">
-    <div class="eyebrow">${esc(date)} · ${esc(timezone)}</div>
-    <h2>${title}</h2>
+  return `
     <label class="field">${copy('Start time','Beginn')}<input type="time" name="start" required value="${esc(previous?.start??(now.startsWith(date)?now.slice(11):''))}"></label>
     <label class="field">${copy('End · leave blank if ongoing','Ende · bei laufender Attacke leer lassen')}<input type="datetime-local" name="end" value="${esc(previous?.end||'')}"></label>
     <button class="small-btn" id="attackNow" type="button">${copy('Set end to now','Jetzt als Ende setzen')}</button>
@@ -78,8 +68,70 @@ function editAttack(date,key){
         <option value="yes" ${previous?.aura===true?'selected':''}>${copy('Yes','Ja')}</option>
         <option value="no" ${previous?.aura===false?'selected':''}>${copy('No','Nein')}</option></select></label>
     </div>
-    <label class="field">${copy('Possible triggers','Mögliche Auslöser')}<textarea name="triggers" rows="2" maxlength="1000">${esc(previous?.triggers)}</textarea></label>
-    <label class="field">${copy('Medication and time','Medikamente und Uhrzeit')}<textarea name="medication" rows="2" maxlength="1000">${esc(previous?.medication)}</textarea></label>
+    <label class="field">${copy('Possible triggers','Mögliche Auslöser')}<textarea name="triggers" rows="2" maxlength="1000" spellcheck="false">${esc(previous?.triggers)}</textarea></label>
+    <label class="field">${copy('Medication and time','Medikamente und Uhrzeit')}<textarea name="medication" rows="2" maxlength="1000" spellcheck="false">${esc(previous?.medication)}</textarea></label>`;
+}
+function attackValues(fields,timezone){
+  return {start:fields.start.value,end:fields.end.value||null,timezone,
+    pain:fields.pain.value===''?null:Number(fields.pain.value),
+    aura:fields.aura.value===''?null:fields.aura.value==='yes',
+    triggers:fields.triggers.value.trim(),medication:fields.medication.value.trim()};
+}
+function vaultAttackSummary(entry){
+  const tr=vaultText;
+  return [tr('Migraine','Migräne')+' · '+entry.start+' – '+(entry.end?.replace('T',' ')||tr('Ongoing','Laufend'))+' · '+entry.timezone,
+    tr('Peak pain','Max. Schmerz')+': '+(entry.pain??'—')+' · Aura: '+(entry.aura==null?'—':entry.aura?tr('Yes','Ja'):tr('No','Nein')),
+    entry.triggers&&tr('Possible triggers: ','Mögliche Auslöser: ')+entry.triggers,
+    entry.medication&&tr('Medication and time: ','Medikamente und Uhrzeit: ')+entry.medication].filter(Boolean).join('\n');
+}
+function wireVaultAttack(form,data,original){
+  const f=form.elements,date=f.date.value,tr=vaultText,select=f.attackChoice;
+  const editing=original?.field==='attack';
+  const records=editing?{[original.value.key]:original.value.entry}:vaultBase(data,date,'attacks')||{};
+  select.replaceChildren(new Option(tr('Choose','Auswählen'),''));
+  if(!editing)select.add(new Option(tr('New attack','Neue Attacke'),'new'));
+  for(const [key,entry] of Object.entries(records)){
+    const pending=!editing&&data.pending.some(row=>row.field==='attack'&&row.date===date&&row.value.key===key);
+    const option=new Option((pending?tr('Pending · ','Ausstehend · '):'')+vaultAttackSummary(entry).split('\n')[0],key);
+    option.disabled=pending;
+    select.add(option);
+  }
+  select.disabled=editing;
+  select.value=editing?original.value.key:'';
+  select.onchange=()=>{
+    const host=form.querySelector('#privateAttack'),previous=records[select.value];
+    host.replaceChildren();
+    if(!select.value)return;
+    const zone=previous?.timezone||data.zone;
+    host.innerHTML='<b>'+esc(date)+' · '+esc(zone)+'</b>'+attackFields(date,attackNow(zone),previous,tr);
+    host.querySelector('#attackNow').onclick=()=>{f.end.value=attackNow(zone)};
+  };
+  select.onchange();
+}
+function newVaultAttack(f,data,original){
+  const date=f.date.value,editing=original?.field==='attack',choice=f.attackChoice.value;
+  const expected=editing?original.expected:vaultBase(data,date,'attacks')?.[choice]??null;
+  if(!data.scope?.includes('attack')||(!editing&&!expected&&choice!=='new')||
+      (editing&&(date!==original.date||choice!==original.value.key)))throw Error();
+  const key=choice==='new'?crypto.randomUUID().replaceAll('-',''):choice;
+  const zone=editing?original.value.entry.timezone:expected?.timezone||data.zone;
+  const entry=attackValues(f,zone),start=date+'T'+entry.start;
+  if(!validAttackTime(start,zone)||entry.end&&(entry.end<=start||!validAttackTime(entry.end,zone)))throw Error();
+  return {id:crypto.randomUUID().replaceAll('-',''),date,field:'attack',value:{key,entry},expected};
+}
+function editAttack(date,key){
+  if(DATA?.profile?.chronic_illness!==true)return;
+  const previous=key?DATA.days[date]?.attacks?.[key]:null;
+  if(key&&!previous)return;
+  const id=key||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  const timezone=previous?.timezone||DATA.settings.timezone;
+  const now=attackNow(timezone);
+  const host=document.getElementById('drawerContent');
+  const title=previous?copy('Edit attack','Attacke bearbeiten'):copy('Log attack','Attacke erfassen');
+  host.innerHTML=`<form id="attackForm">
+    <div class="eyebrow">${esc(date)} · ${esc(timezone)}</div>
+    <h2>${title}</h2>
+    ${attackFields(date,now,previous,copy)}
     <div role="alert" id="attackError"></div>
     <button type="submit" class="logger-add">${copy('Save attack','Attacke speichern')}</button>
     ${previous?`<button type="button" class="small-btn" id="deleteAttack">${copy('Delete attack','Attacke löschen')}</button>`:''}
@@ -116,9 +168,7 @@ function editAttack(date,key){
       error.textContent=copy('Check the local time. That minute does not exist in this time zone.','Ortszeit prüfen. Diese Minute gibt es in dieser Zeitzone nicht.');
       return;
     }
-    save({start,end,timezone,pain:fields.pain.value===''?null:Number(fields.pain.value),
-      aura:fields.aura.value===''?null:fields.aura.value==='yes',
-      triggers:fields.triggers.value.trim(),medication:fields.medication.value.trim()});
+    save(attackValues(fields,timezone));
   };
   if(previous)host.querySelector('#deleteAttack').onclick=()=>{
     if(confirm(copy('Delete this attack? This cannot be undone.','Attacke unwiderruflich löschen?')))save(null);

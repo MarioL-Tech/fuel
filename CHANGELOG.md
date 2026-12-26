@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Migraine attacks after offline restart
+
+- Separately opt in to save 30 days of migraine attacks, including triggers and medication notes. Record or finish attacks offline and review each change before syncing. Shell v35.
+
 ## [Unreleased] - Recurring meals after offline restart
 
 - Opt in to save weekly meals and portions in the encrypted copy. Review and confirm individual occurrences. Keep conflicting versions for manual review. Shell v34.

@@ -422,7 +422,9 @@ html[data-theme="light"] .stars {display:none}
 #vaultReader [hidden] {display:none!important}
 #vaultReader .private-dose,#doseInputs,#privateTaken {display:grid;min-width:0;gap:8px;grid-template-columns:minmax(0,1fr)}
 #vaultReader .private-dose select {min-width:0;max-width:100%}
-#vaultReader fieldset:is([data-kind=catalog],[data-kind=routine]) {grid-template-columns:minmax(0,1fr)}
+#vaultReader fieldset:is([data-kind=catalog],[data-kind=routine],[data-kind=attack]) {grid-template-columns:minmax(0,1fr)}
+#privateAttack {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#vaultReader [name=attackChoice] {min-width:0}
 #vaultReader [name=routine] {min-width:0}
 #vaultReader .routine-confirm {display:flex;align-items:center;gap:8px;min-height:44px}
 #vaultReader .routine-confirm input {width:22px;flex-shrink:0}
