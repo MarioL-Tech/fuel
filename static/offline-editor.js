@@ -6,6 +6,7 @@ function vaultOperation(data,entry){
 function vaultLabels(){
   const tr=vaultText;
   return {weight:tr('Weight','Gewicht'),note:tr('Daily note','Tagesnotiz'),
+    routine:tr('Recurring meals and portions','Regelmäßige Mahlzeiten und Portionen'),
     dose:tr('Medication · schedules, records and notes','Medikamente · Zeitpläne, Einträge und Notizen'),
     sleep:tr('Sleep · wake date','Schlaf · Aufwachdatum'),wellbeing:tr('Energy & PEM','Energie & PEM')};
 }
@@ -31,9 +32,14 @@ function vaultEntrySummary(entry){
   if(field==='wellbeing')return Object.entries(vaultRatings()).map(([key,title])=>title+': '+(value[key]??'—')).join(' · ')+
     ' · PEM: '+(vaultPem()[value.pem]||'—');
   const meal=entry.value,item=meal.items[0];
+  if(meal.routineId){
+    return [meal.time+' · '+meal.name,...meal.items.map(part=>vaultEntrySummary({
+      field:'meal',value:{time:'',name:part.name||'—',items:[part]}
+    }))].join('\n');
+  }
   const amount=value=>Number.isFinite(value)?Number(value.toFixed(2)):'—';
   const identity=[meal.name,item.brand,item.code,item.source==='My foods'?vaultText('My foods','Meine Lebensmittel'):item.source].filter(Boolean).join(' · ');
-  return meal.time+' · '+identity+' · '+item.qty+' · '+amount(item.kcal)+' kcal · '+
+  return (meal.time?meal.time+' · ':'')+identity+' · '+(item.qty||'—')+' · '+amount(item.kcal)+' kcal · '+
     amount(item.protein)+' g '+vaultText('protein','Eiweiß')+' · '+amount(item.carbs)+' g '+vaultText('carbs','Kohlenhydrate')+
     ' · '+amount(item.fat)+' g '+vaultText('fat','Fett');
 }
@@ -67,6 +73,7 @@ function vaultPortion(food,grams){
   return item;
 }
 function newVaultEntry(fields,data,selected){
+  if(fields.kind.value==='routine')return privateRoutineEntry(fields,data);
   const date=fields.date.value,id=crypto.randomUUID().replaceAll('-','');
   const field=fields.kind.value;
   if(data?.scope?.includes(field)){
@@ -110,6 +117,10 @@ function vaultFields(zone,scope=[],search=false){
   const number=(key,label,max,min=0,required=true)=>`<label>${label}<input type="number" name="${key}" ${required?'required':''} min="${min}" max="${max}"></label>`;
   const options=values=>Object.entries(values).map(([v,label])=>`<option value="${v}">${label}</option>`).join('');
   const daily={
+    routine:`<label>${tr('Saved schedule','Gespeicherter Zeitplan')}<select name="routine" required></select></label>
+      <div class="vault-value" id="privateRoutinePreview"></div>
+      <label class="routine-confirm"><input type="checkbox" name="consumed" required>
+        ${tr('I ate these portions on the selected date.','Diese Portionen habe ich am gewählten Tag gegessen.')}</label>`,
     dose:scope.includes('dose')?vaultDoseFields():'',
     weight:`<label>kg<input type="number" name="weight" min="0.01" max="1000" step="any" required></label>
       <small>${tr('Sync may recalculate targets.','Abgleich kann Ziele neu berechnen.')}</small>`,
@@ -190,7 +201,13 @@ function mountVaultEditor(host,data,password,record,online){
     render();
     if(!currentCopy())throw Error();
     const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods));
-    await persist({...data,...snapshot,plans:snapshot.plans,pending:data.pending.filter(row=>row.id!==op.id)});
+    // A receipt acknowledges processing, not which device won this occurrence.
+    const differs=op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
+    const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict:'routine'}:row):
+      data.pending.filter(row=>row.id!==op.id);
+    await persist({...data,...snapshot,plans:snapshot.plans,pending});
+    if(differs)return tr('Review this date. The diary does not match your saved meal.',
+      'Datum prüfen. Der Eintrag entspricht nicht deiner gespeicherten Mahlzeit.');
     return tr('Synced. Reopen to view the updated copy.','Abgeglichen. Aktualisierte Kopie erneut öffnen.');
   }
   function draw(message=''){
@@ -203,12 +220,14 @@ function mountVaultEditor(host,data,password,record,online){
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
         const disabled=online&&['sleep','wellbeing','dose'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
-        const editable=!entry.sent&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
+        const editable=!entry.sent&&!entry.value?.routineId&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
         ${entry.expected!=null?`<p class="vault-value">${tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
-        ${entry.conflict==='schedule changed'?`<p>${tr('Schedule changed. Check the current plan; this entry was not applied.',
+        ${entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',
+          'Abweichender oder fehlender Eintrag. Vor lokalem Verwerfen prüfen. Nicht doppelt eintragen.')}</p>`:
+        entry.conflict==='schedule changed'?`<p>${tr('Schedule changed. Check the current plan; this entry was not applied.',
           'Zeitplan geändert. Aktuellen Plan prüfen; Eintrag nicht übernommen.')}</p>`:entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
           'Konflikt: Serverwert geändert. Manuell vergleichen; Änderung nicht übernommen.')}</p>`:entry.sent?`<p>${tr('Delivery uncertain. Retry the same entry; do not re-enter it.',
           'Zustellung unklar. Diesen Eintrag erneut senden, nicht neu erfassen.')}</p>`:''}
@@ -318,6 +337,11 @@ function mountVaultEditor(host,data,password,record,online){
     fields.date.onchange=fields.kind.onchange=()=>{
       for(const field of form.querySelectorAll('fieldset'))field.hidden=field.disabled=field.dataset.kind!==fields.kind.value;
       const field=fields.kind.value,date=fields.date.value;
+      if(field==='routine'){
+        base.hidden=true;
+        wirePrivateRoutines(form,data);
+        return;
+      }
       if(field==='dose'){
         base.hidden=true;
         wireVaultDose(form,data,rows[editing]);
@@ -377,6 +401,11 @@ function mountVaultEditor(host,data,password,record,online){
       const dose=fields.kind.value==='dose';
       try{entry=dose?newVaultDose(fields,data,rows[editing]):newVaultEntry(fields,data,selected)}
       catch{
+        if(fields.kind.value==='routine'){
+          status.textContent=tr('Choose an unlogged meal and confirm the portions.',
+            'Noch nicht erfasste Mahlzeit wählen und Portionen bestätigen.');
+          return;
+        }
         status.textContent=dose?tr('Check medication, dose, status and local time.',
           'Medikament, Dosis, Status und Ortszeit prüfen.'):tr('Check the duration, enter a note or provide at least one rating.',
           'Dauer prüfen, Notiz eintragen oder mindestens einen Wert angeben.');

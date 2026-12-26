@@ -8,6 +8,64 @@ function routineWeek(){
 function routineMeal(id,routine){
   return {name:routine.name,time:routine.time,source:'routine',routineId:id,items:structuredClone(routine.items)};
 }
+// An encrypted copy needs the saved portions, not unrelated item metadata.
+function privateRoutinePortion(item){
+  const nutrients=['kcal','protein','carbs','fat',...MICRO.map(([key])=>key)];
+  const amounts=values=>Object.fromEntries(nutrients.filter(key=>values[key]!=null&&values[key]!=='')
+    .map(key=>[key,Number(values[key])]));
+  const out=amounts(item);
+  for(const key of ['name','brand','qty','code','source','foodId']){
+    if(typeof item[key]==='string')out[key]=item[key];
+  }
+  if(typeof item.override==='boolean')out.override=item.override;
+  if(item.per100)out.per100=amounts(item.per100);
+  if(Number.isFinite(item.serving?.g))out.serving={g:item.serving.g};
+  return out;
+}
+function privateRoutines(routines){
+  return Object.fromEntries(Object.entries(routines||{}).map(([id,r])=>[id,{
+    name:r.name,time:r.time,weekdays:[...r.weekdays],items:r.items.map(privateRoutinePortion)
+  }]));
+}
+function sameRoutineOccurrence(day,meal){
+  const found=day?.meals?.filter(m=>m.routineId===meal.routineId)||[];
+  if(found.length!==1)return false;
+  const key=m=>mealKey({...m,items:(m.items||[]).map(privateRoutinePortion)});
+  return key(found[0])===key(meal);
+}
+function privateRoutineChoices(data,date){
+  const logged=new Set((data.days.find(day=>day.date===date)?.meals||[]).map(m=>m.routineId));
+  const pending=new Set(data.pending.filter(row=>row.date===date&&row.field==='meal').map(row=>row.value.routineId));
+  return Object.entries(data.routines||{}).filter(([,r])=>r.weekdays.includes(routineWeekday(date)))
+    .sort((a,b)=>a[1].time.localeCompare(b[1].time)).map(([id,routine])=>({
+      id,routine,logged:logged.has(id),pending:pending.has(id)
+    }));
+}
+function privateRoutineEntry(fields,data){
+  const date=fields.date.value,id=fields.routine.value;
+  const choice=privateRoutineChoices(data,date).find(row=>row.id===id);
+  if(!choice||choice.logged||choice.pending||!fields.consumed.checked)throw Error();
+  return {id:crypto.randomUUID().replaceAll('-',''),date,field:'meal',value:routineMeal(id,choice.routine)};
+}
+function wirePrivateRoutines(form,data){
+  const tr=vaultText,f=form.elements,select=f.routine;
+  const choices=privateRoutineChoices(data,f.date.value);
+  const preview=form.querySelector('#privateRoutinePreview');
+  select.replaceChildren(new Option(choices.length?tr('Choose','Auswählen'):tr('None scheduled','Nicht geplant'),''));
+  for(const {id,routine,logged,pending} of choices){
+    const state=pending?tr('Pending','Ausstehend'):logged?tr('In diary','Im Tagebuch'):'';
+    const option=new Option([state,routine.time,routine.name].filter(Boolean).join(' · '),id);
+    option.disabled=logged||pending;
+    select.add(option);
+  }
+  select.onchange=()=>{
+    f.consumed.checked=false;
+    f.consumed.disabled=!select.value;
+    preview.textContent=select.value?vaultEntrySummary({field:'meal',value:routineMeal(select.value,data.routines[select.value])}):'';
+  };
+  select.value='';
+  select.onchange();
+}
 function routinePanel(date){
   const week=routineWeek(),weekday=routineWeekday(date);
   const routines=Object.entries(DATA.routines||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));

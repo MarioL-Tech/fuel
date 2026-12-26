@@ -10,7 +10,7 @@ async function commitVault(prior,next,active){
   });
 }
 function vaultScope(data,requested=[]){
-  const allowed=['weight','note'];
+  const allowed=['weight','note','routine'];
   if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing','dose');
   return allowed.filter(key=>requested.includes(key));
 }
@@ -23,6 +23,7 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
     const day=data.days[date];
     if(!day)continue;
     const meals=(day.meals||[]).map(meal=>({
+      ...(scope.includes('routine')&&typeof meal.routineId==='string'?{routineId:meal.routineId}:{}),
       name:String(meal.name??''),items:(meal.items||[]).map(item=>({
         name:String(item.name??''),qty:String(item.qty??''),
         kcal:n(item.kcal),protein:n(item.protein),carbs:n(item.carbs),fat:n(item.fat)
@@ -40,6 +41,7 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
     if(meals.length||Number.isFinite(day.water)||Object.keys(daily).length)days.push({date,meals,water:day.water??null,...daily});
   }
   const snapshot={saved:new Date().toISOString(),through,days,scope};
+  if(scope.includes('routine'))snapshot.routines=privateRoutines(data.routines);
   if(scope.includes('dose'))snapshot.plans=structuredClone(data.medicationPlans||{});
   if(includeFoods){
     snapshot.foods=(data.myFoods||[]).map(({foodId,name,brand,code,per100,serving})=>
