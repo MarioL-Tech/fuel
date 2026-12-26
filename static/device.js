@@ -40,6 +40,7 @@ async function deviceChecks(){
     [copy('Local storage','Lokaler Speicher'),storage],
     [copy('Tab storage','Tab-Speicher'),session],
     [copy('Offline encryption','Offline-Verschlüsselung'),encryption],
+    [copy('Private edit locking','Sperre für private Änderungen'),!!navigator.locks?.request],
     [copy('Camera API available','Kamera-API verfügbar'),!!navigator.mediaDevices?.getUserMedia],
     [copy('Photo decoding API','Foto-Dekodierung'),typeof createImageBitmap==='function']
   ];

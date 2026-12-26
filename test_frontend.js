@@ -29,7 +29,7 @@ function app(language='en') {
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
-  for(const name of ['trackers','photo','vision','vault'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
+  for(const name of ['trackers','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
@@ -519,7 +519,7 @@ test('device checks report blocked storage and missing capabilities without prom
   let prompts=0;
   ctx.navigator.mediaDevices={getUserMedia(){prompts++}};
   const checks=await ctx.deviceChecks();
-  assert.equal(checks.length,7);
+  assert.equal(checks.length,8);
   assert.deepEqual(Array.from(checks.filter(([,ok])=>ok),r=>r[0]),['Camera API available']);
   assert.equal(prompts,0);
 });
@@ -541,6 +541,52 @@ test('tracker registry applies profile gate and local visibility independently',
   assert.match(ctx.trackingSlot('diary','2026-01-01'),/newAttack/);
   run('DATA.profile.chronic_illness=false');
   assert.equal(ctx.trackingSlot('diary','2026-01-01'),'');
+});
+
+test('vault commits compare under a browser lock and refuse stale or expired writers',async()=>{
+  const {ctx}=app();
+  let value='first',locked=false;
+  ctx.navigator.locks={request:async(key,fn)=>{
+    assert.equal(key,'fuel.private.v1');
+    locked=true;
+    try{return fn()}finally{locked=false}
+  }};
+  ctx.localStorage={
+    getItem(){assert.ok(locked);return value},
+    setItem(key,next){assert.ok(locked);value=next},
+    removeItem(){assert.ok(locked);value=null}
+  };
+  await ctx.commitVault('first','pending:second',()=>true);
+  await assert.rejects(ctx.commitVault('first','third',()=>true));
+  await assert.rejects(ctx.commitVault('pending:second',null,()=>false));
+  assert.equal(value,'pending:second');
+  ctx.localStorage.setItem=()=>{throw Error('quota')};
+  await assert.rejects(ctx.commitVault('pending:second','third',()=>true));
+  assert.equal(value,'pending:second');
+  await ctx.commitVault('pending:second',null,()=>true);
+  assert.equal(value,null);
+});
+
+test('encrypted pending records preserve operation identity and exclude local review flags on send',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const fields={date:{value:'2026-03-29'},time:{value:'20:05'},kind:{value:'meal'},food:{value:' Pear '},
+    grams:{valueAsNumber:120},kcal:{valueAsNumber:72},protein:{valueAsNumber:1},fat:{valueAsNumber:0},carbs:{valueAsNumber:17}};
+  const entry=ctx.newVaultEntry(fields),data={generation:'g',pending:[{...entry,sent:true}]};
+  const sealed='pending:'+await ctx.sealDiary(data,'offline-only test phrase');
+  const copy=await ctx.readDiary(sealed,'offline-only test phrase');
+  const op=ctx.vaultOperation(copy,copy.pending[0]);
+  assert.equal(op.date,'2026-03-29');
+  assert.equal(op.value.name,'Pear');
+  assert.equal(op.value.items[0].fat,0);
+  assert.equal(op.value.time,'20:05');
+  assert.match(op.id,/^[0-9a-f]{32}$/);
+  assert.equal(JSON.stringify(op),JSON.stringify(ctx.vaultOperation(data,entry)));
+  assert.ok(!('sent' in op));
+  const water=ctx.newVaultEntry({...fields,kind:{value:'water'},water:{valueAsNumber:250}});
+  assert.equal(water.value,250);
+  assert.equal(water.field,'water');
+  assert.notEqual(water.id,op.id);
 });
 
 test('offline copy retains only meal display fields and water within 30 calendar days',()=>{
@@ -685,8 +731,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v22', 'fuel-v23', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v23'); return cache; },
+    keys: async () => ['fuel-v23', 'fuel-v24', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v24'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -702,7 +748,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v22']);
+  assert.deepEqual(removed, ['fuel-v23']);
+  assert.ok(shell.has('/static/offline-editor.js'));
   assert.ok(shell.has('/static/vision.js'));
   assert.ok(shell.has('/static/device.js'));
   for(const name of ['trackers','photo','vault'])assert.ok(shell.has('/static/'+name+'.js'));

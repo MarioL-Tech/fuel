@@ -374,6 +374,11 @@ html[data-theme="light"] .stars {display:none}
 #vaultReader {overflow-wrap:anywhere;margin:12px auto;max-height:90dvh;overflow:auto}
 #vaultReader details {border-top:1px solid var(--border)}
 #vaultReader input,#vaultForm input {width:100%;min-width:0;font-size:16px}
+#vaultReader fieldset {min-width:0;border:1px solid var(--border);border-radius:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
+#vaultReader :is(input,select) {display:block;width:100%;min-height:44px;background:var(--surface-2);color:inherit;border:1px solid var(--border);border-radius:10px;padding:8px}
+#vaultReader button {min-height:44px;white-space:normal;margin:4px 0}
+#privateQueue section {border-bottom:1px solid var(--border);padding:10px 0}
+#drawerContent #vaultReader {max-height:none;overflow:visible;margin:0;padding:16px 0;box-shadow:none}
 #reviewPatterns {margin:14px 0 0;white-space:normal;min-height:44px;max-width:100%}
 #patterns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;padding-top:20px;overflow-wrap:anywhere}
 #patterns>:not(label) {grid-column:1/-1;margin:0}

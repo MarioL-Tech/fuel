@@ -74,8 +74,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    two reviewed portions as one meal. Revoke permission afterwards.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
-   leaving the app, then reconnect. Delete the copy and repeat the offline
-   launch to confirm it is unavailable.
+   leaving the app. Add a synthetic meal and water offline, edit the meal,
+   restart offline and verify both entries. Reconnect and sign in. Check that
+   nothing was sent before review. Confirm each entry and verify exact dates,
+   quantities and counts. Delete the copy and repeat the offline launch to
+   confirm it is unavailable.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,
    confirm exactly one entry and check conflict handling with a second
    synthetic session. Verify no unreviewed delivery after reauthentication.
