@@ -1023,6 +1023,11 @@ test('MCP request review shows the date-independent portion description and fail
   const {ctx,run}=app('de');
   run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
   assert.equal(ctx.mcpDescription({tool:'propose_water',value:125}),'+125 ml Wasser');
+  const attack={start:'23:30',end:'2026-03-30T01:15',timezone:'Europe/Vienna',pain:0,aura:false};
+  assert.match(ctx.mcpDescription({tool:'propose_attack',value:attack}),
+    /Migräne · 23:30 – 2026-03-30 01:15 · Europe\/Vienna\nMax. Schmerz: 0 · Aura: Nein/);
+  assert.match(ctx.mcpDescription({tool:'propose_attack',value:{...attack,end:null,pain:null,aura:null}}),
+    /Laufend.*\nMax. Schmerz: — · Aura: —/);
   run(fs.readFileSync(__dirname+'/static/medication.js','utf8'));
   const dose={name:'Example',dose:'1 unit',timezone:'Europe/Vienna',scheduled:'08:15',status:'skipped'};
   assert.match(ctx.mcpDescription({tool:'propose_dose',value:dose}),/Geplant 08:15 · Europe\/Vienna\nAusgelassen$/);

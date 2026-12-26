@@ -18,6 +18,7 @@ PROPOSALS = {
     "propose_meal": ("nutrition:write", "foods:read"),
     "propose_routine": ("routines:read", "routines:write", "nutrition:write"),
     "propose_dose": ("medication:write",),
+    "propose_attack": ("attacks:write",),
     "propose_weight": ("weight:write",),
     "propose_sleep": ("sleep:write",),
     "propose_symptoms": ("symptoms:write",),
@@ -25,7 +26,7 @@ PROPOSALS = {
 }
 DAILY = {"propose_weight": "weight", "propose_sleep": "sleep",
          "propose_symptoms": "symptoms", "propose_wellbeing": "wellbeing"}
-CHRONIC = (DAILY.keys() - {"propose_weight"}) | {"propose_dose"}
+CHRONIC = (DAILY.keys() - {"propose_weight"}) | {"propose_dose", "propose_attack"}
 FLAGS = ("fatigue", "tiredness", "nausea", "light_sensitivity", "dizziness")
 _ID = {"type": "string", "pattern": "^[a-f0-9]{32}$",
        "description": "Fresh random ID per proposed entry. Keep unchanged across retries."}
@@ -35,6 +36,14 @@ def schema(name):
     fields = {"requestId": dict(_ID), "date": {"type": "string", "format": "date"}}
     if name == "propose_water":
         fields["ml"] = {"type": "integer", "minimum": 1, "maximum": 5000}
+    elif name == "propose_attack":
+        fields["date"]["description"] = "Local date the reported migraine attack started."
+        fields["start"] = {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+        fields["ongoing"] = {"type": "boolean", "description": "True only if explicitly still in progress."}
+        fields["end"] = {"type": ["string", "null"], "description": "Local YYYY-MM-DDTHH:MM; null only if ongoing."}
+        fields["pain"] = {"type": ["integer", "null"], "minimum": 0, "maximum": 10,
+                          "description": "Reported peak pain; null if unknown."}
+        fields["aura"] = {"type": ["boolean", "null"], "description": "Null if unknown."}
     elif name == "propose_dose":
         fields["name"] = {"type": "string", "minLength": 1, "maxLength": 120}
         fields["dose"] = {"type": "string", "minLength": 1, "maxLength": 120,
@@ -75,6 +84,8 @@ def schema(name):
     note = "Only report explicit measurements or answers. Never infer missing values. " if name in DAILY else ""
     if name == "propose_dose":
         note = "Record explicit reports only. Never infer intake or skipping from a schedule or offer advice. "
+    if name == "propose_attack":
+        note = "Only record explicitly reported migraine attacks in Fuel's timezone. Never diagnose or infer times. "
     return {"name": name, "description": note + "Ask a person to review this addition in Fuel Settings. "
             "Pending does not mean logged. Never resubmit as a new request to bypass review.",
             "inputSchema": {"type": "object", "properties": fields, "required": list(fields),
@@ -125,6 +136,10 @@ def validate(name, args):
     if name in DAILY:
         _daily(name, args)
         return
+    if name == "propose_attack":
+        if args["ongoing"] is not (args["end"] is None):
+            raise ValueError
+        return  # The diary validator checks local timestamps, peak and aura.
     if name == "propose_dose":
         for field in ("name", "dose"):
             text = args[field]
@@ -204,7 +219,8 @@ def _dose_change(data, day, entry, original):
 
 
 class Reviews:
-    def __init__(self, store, path, lock, load, targets, validate_dose):
+    def __init__(self, store, path, lock, load, targets, validate_dose, validate_attack):
+        self.validate_attack = validate_attack
         self.validate_dose = validate_dose
         self.store, self.path, self.lock = store, path, lock
         self.load, self.targets = load, targets
@@ -255,16 +271,21 @@ class Reviews:
             if len(self.pending) >= 32 or sum(r["client"] == client["id"] for r in self.pending.values()) >= 5:
                 raise ValueError
             schedule = None
-            if name == "propose_dose":
+            if name in ("propose_dose", "propose_attack"):
                 data = self.load(self.path)
                 if data["profile"].get("chronic_illness") is not True:
                     raise PermissionError
-                value = {k: v for k, v in args.items() if k not in ("requestId", "date")}
-                value.update(timezone=data["settings"]["timezone"], note="")
-                self.validate_dose(args["date"], args["requestId"], value)
-                # Do not reveal matching plans or previous doses to a write-only caller.
-                if value["scheduled"] is not None:
-                    schedule = _matching_plan(data, args["date"], value)
+                value = {k: v for k, v in args.items() if k not in ("requestId", "date", "ongoing")}
+                value["timezone"] = data["settings"]["timezone"]
+                if name == "propose_attack":
+                    value.update(triggers="", medication="")
+                    self.validate_attack(args["date"], args["requestId"], value)
+                else:
+                    value["note"] = ""
+                    self.validate_dose(args["date"], args["requestId"], value)
+                    # Do not reveal matching plans or previous doses to a write-only caller.
+                    if value["scheduled"] is not None:
+                        schedule = _matching_plan(data, args["date"], value)
             elif name == "propose_routine":
                 key = args["routineId"]
                 schedule = self.load(self.path).get("routines", {}).get(key)
@@ -319,7 +340,17 @@ class Reviews:
                 return None
             if payload["approve"]:
                 day = row["date"]
-                if row["tool"] == "propose_dose":
+                if row["tool"] == "propose_attack":
+                    entry = row["value"]
+                    attacks = data["days"].get(day, {}).get("attacks", {})
+                    if (data["profile"].get("chronic_illness") is not True
+                            or entry["timezone"] != data["settings"]["timezone"]
+                            or any(a["start"] == entry["start"] for a in attacks.values())):
+                        return None
+                    change = {"key": secrets.token_hex(16), "entry": entry}
+                    if not handler._change_health(data, "attack", day, change, None):
+                        raise ValueError("invalid attack change")
+                elif row["tool"] == "propose_dose":
                     change = _dose_change(data, day, row["value"], row["schedule"])
                     if not change:
                         return None

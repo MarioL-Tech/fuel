@@ -9,6 +9,7 @@ function mcpReviewMarkup(){
 }
 function mcpDescription(row){
   const value=row.value;
+  if(row.tool==='propose_attack')return vaultAttackSummary(value);
   if(row.tool==='propose_dose'){
     const taken=value.status==='taken';
     return [copy('Medication record only','Nur Dokumentation'),
@@ -73,8 +74,8 @@ function wireMcpReviews(){
               status.textContent=error.status===409&&row.tool==='propose_dose'?
                 copy('Not saved. Check existing doses, timezone and exact schedule match. The request may also have expired.',
                   'Nicht gespeichert. Einträge, Zeitzone und genaue Übereinstimmung mit dem Plan prüfen. Anfrage evtl. abgelaufen.'):
-                error.status===409?copy('Not applied. Request expired, access or schedule changed, or entry already exists. Check the diary.',
-                'Nicht übernommen. Anfrage abgelaufen, Zugriff oder Zeitplan geändert oder Eintrag bereits vorhanden. Tagebuch prüfen.'):
+                error.status===409?copy('Not applied. Check existing entries, timezone, schedule, access and request expiry.',
+                'Nicht übernommen. Einträge, Zeitzone, Zeitplan, Zugriff und Ablauf der Anfrage prüfen.'):
                 copy('Decision unconfirmed. Check the diary and pending requests before retrying.',
                 'Entscheidung nicht bestätigt. Tagebuch und offene Anfragen vor erneutem Versuch prüfen.');
             }
