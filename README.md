@@ -251,6 +251,14 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 - **Restricted access** — shared-password API login, loopback-only backend, and HTTPS reverse proxy required for remote access; review additional access restrictions.
 - **Accessible interaction** — touch-friendly responsive layouts and `prefers-reduced-motion` support.
 
+## Updating the installed app
+
+After an update, open Fuel online and run **Settings → Backup & export → Device check**.
+If an update is waiting, sync pending tab edits and save any drafts first.
+Close all Fuel tabs and installed app windows, then reopen. Reloading one tab
+alone may keep the previous version. Never clear site data to force an update:
+that can erase the encrypted offline copy.
+
 ## Android Health Connect
 
 [Fuel Bridge](android/README.md) is an optional, experimental Android 14+ companion.

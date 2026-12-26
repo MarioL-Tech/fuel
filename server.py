@@ -860,7 +860,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                     self.send_header("ETag", etag)
                     self.end_headers()
                 else:
-                    self._send(HTTPStatus.OK, raw, STATIC_TYPES[".json"], {"ETag": etag})
+                    self._send(HTTPStatus.OK, raw, STATIC_TYPES[".json"],
+                               {"ETag": etag, "X-Fuel-Shell": self.server.shell_version})
                 return
             relative = Path(unquote(relative_path))
             candidate = (STATIC_ROOT / relative).resolve()
@@ -869,7 +870,8 @@ class FuelHandler(BaseHTTPRequestHandler):
             content_type = STATIC_TYPES.get(candidate.suffix.lower())
             if content_type is None:
                 raise FileNotFoundError
-            self._send(HTTPStatus.OK, candidate.read_bytes(), content_type)
+            self._send(HTTPStatus.OK, candidate.read_bytes(), content_type,
+                       {"X-Fuel-Shell": self.server.shell_version})
         except (OSError, ValueError):
             self._error(HTTPStatus.NOT_FOUND, "not found")
 
@@ -995,6 +997,7 @@ class FuelHandler(BaseHTTPRequestHandler):
             try:
                 document = DASHBOARD_PATH.read_bytes()
                 self._send(HTTPStatus.OK, document, "text/html; charset=utf-8", {
+                    "X-Fuel-Shell": self.server.shell_version,
                     "Content-Security-Policy": dashboard_policy(document),
                     "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
                 })
@@ -1569,8 +1572,15 @@ def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPSer
                 raise ValueError("noncanonical authority")
         except ValueError as exc:
             raise ValueError("invalid or noncanonical HTTPS origin") from exc
+    # A running package is immutable. A worker installing across a package
+    # switch must reject any response belonging to a different shell.
+    worker = (STATIC_ROOT / "sw.js").read_text(encoding="utf-8")
+    shell = re.search(r"^const CACHE_NAME = '(fuel-v[0-9]+)';$", worker, re.MULTILINE)
+    if not shell:
+        raise ValueError("missing service worker shell version")
     server_class = IPv6Server if ":" in host else FuelServer
     server = server_class(("127.0.0.1" if host == "localhost" else host, port), FuelHandler)
+    server.shell_version = shell.group(1)
     server.config = config  # type: ignore[attr-defined]
     server.origin = config.origin or local_origin(host, server.server_port)  # type: ignore[attr-defined]
     server.auth = fuel_auth.AuthStore(config.auth_dir)  # type: ignore[attr-defined]

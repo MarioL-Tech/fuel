@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Consistent installed app updates
+
+- Keep encrypted offline unlock available when the HTTPS proxy returns a service outage instead of a Fuel setup response.
+- Shell v30 keeps HTML and scripts on the same release in controlled tabs. Reject mixed-version installs, wait for tabs to close and report pending updates in Device check. Preserve the X-Fuel-Shell header through the HTTPS proxy.
+
 ## [Unreleased] - Encrypted daily edits
 
 - Opt in separately to weight, daily notes, sleep and energy/PEM in private offline copies. Review changes against the original value before sync. Conflicts preserve the server entry. Shell cache v29.

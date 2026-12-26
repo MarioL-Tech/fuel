@@ -67,6 +67,26 @@ Fuel does not issue certificates or configure a proxy. Arrange certificate valid
 
 The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. The service worker never caches API responses or writes.
 
+### Shell updates
+
+Serve one immutable package at a time. Restart the backend for each package;
+never edit the files of a running installation in place. Preserve the
+`X-Fuel-Shell` response header on the dashboard and assets. The service worker
+fetches the public shell without cookies or redirects and rejects an install
+if any version marker is missing or different. A proxy sign-in redirect or
+cookie requirement on shell assets can prevent offline availability. Keep
+network access restricted; do not make the API public to solve this.
+
+Starting with v30, controlled tabs load the dashboard and scripts from their
+active cache. The Austrian catalog still revalidates independently. A new
+worker waits until all previous Fuel tabs and app windows close. Resolve
+unsent tab edits first. Settings → Backup & export → Device check reports a
+waiting update. Reopen online and rerun the check. Keep old clients compatible
+with the API during the transition. Older workers have different update
+behavior; rehearse the exact upgrade and rollback pair before deployment.
+Maintainers: use a new numbered `CACHE_NAME` in `static/sw.js` for every
+change to the worker or bundled shell. The marker is not a content signature.
+
 ## Optional NixOS flake
 
 The module validates the backend host at evaluation: use canonical IPv4

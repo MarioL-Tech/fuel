@@ -1420,7 +1420,33 @@ function expireSession(){clearUserData();showAuth('login','expired')}
 async function loadData(epoch,loginSelection=null){const data=await apiGet('/api/data');if(epoch!==authEpoch)return;DATA=data;DATA.days=DATA.days&&typeof DATA.days==='object'?DATA.days:{};DATA.settings={timezone:'Europe/Vienna',language:'en',theme:'dark',...(DATA.settings||{})};applyTheme(DATA.settings.theme);let saveFailed=false;if(loginSelection){try{if(DATA.settings.language!==loginSelection)await apiPost('/api/settings',{language:loginSelection},false)}catch(err){if(epoch!==authEpoch)throw err;saveFailed=true}if(epoch!==authEpoch)return;DATA.settings={...DATA.settings,language:loginSelection}}authLanguage=DATA.settings.language==='de'?'de':'en';chosenAuthLanguage=null;document.documentElement.lang=authLanguage;current=todayKey();document.getElementById('authScreen').hidden=true;document.getElementById('authScreen').replaceChildren();document.getElementById('app').hidden=false;restoreOutbox();render();if(!DATA.profile||!Object.keys(DATA.profile).length)showOnboarding();if(saveFailed)showToast(authCopy[authLanguage].languageSaveFailed)}
 async function acceptSession(body,epoch,loginSelection=null){if(epoch!==authEpoch)return;if(!body||body.authenticated!==true||typeof body.csrf_token!=='string'||!body.csrf_token)throw new Error('Invalid session response');csrfToken=body.csrf_token;await loadData(epoch,loginSelection)}
 async function login(e){e.preventDefault();const form=e.currentTarget,input=document.getElementById('authPassword'),button=form.querySelector('button'),password=input.value,remember=document.getElementById('authRemember').checked,epoch=authEpoch;input.value='';button.disabled=true;try{const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password,remember}),cache:'no-store'});if(epoch!==authEpoch)return;if(res.status===503){showAuth('setup');return}if(res.status===403){showAuth('address');return}if(!res.ok){showAuth('login','failed');return}await acceptSession(await res.json(),epoch,chosenAuthLanguage)}catch(err){if(epoch===authEpoch){clearUserData();showAuth(err.status===403?'address':'offline')}}finally{button.disabled=false}}
-async function boot(){clearUserData();showAuth('loading');const epoch=authEpoch;try{const res=await fetch('/api/auth/session',{cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(10000)});if(epoch!==authEpoch)return;if(res.status===401){showAuth('login');return}if(res.status===503){showAuth('setup');return}if(res.status===403){showAuth('address');return}if(!res.ok)throw new Error('Session unavailable');await acceptSession(await res.json(),epoch)}catch(err){if(epoch===authEpoch){clearUserData();showAuth(err.status===403?'address':'offline')}}}
+async function unavailableMode(res){
+  // A TLS proxy may also return 503 when the backend is down.
+  try{
+    if((await res.json())?.error==='authentication unavailable')return 'setup';
+  }catch{}
+  return 'offline';
+}
+async function boot(){
+  clearUserData();
+  showAuth('loading');
+  const epoch=authEpoch;
+  try{
+    const res=await fetch('/api/auth/session',{cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(10000)});
+    if(epoch!==authEpoch)return;
+    if(res.status===401){showAuth('login');return}
+    if(res.status===503){
+      const mode=await unavailableMode(res);
+      if(epoch===authEpoch)showAuth(mode);
+      return;
+    }
+    if(res.status===403){showAuth('address');return}
+    if(!res.ok)throw new Error('Session unavailable');
+    await acceptSession(await res.json(),epoch);
+  }catch(err){
+    if(epoch===authEpoch){clearUserData();showAuth(err.status===403?'address':'offline')}
+  }
+}
 async function logout(){
   if(outbox.length&&!confirm(copy('Sign out and discard pending edits? Sent requests may still complete.','Abmelden und offene Änderungen verwerfen? Gesendete Anfragen können noch abgeschlossen werden.')))return;
   if(outbox.length){

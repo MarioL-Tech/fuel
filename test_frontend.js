@@ -514,6 +514,41 @@ function pixels(pattern){
   return Uint8ClampedArray.from([...pattern].flatMap(b=>Array(4).fill([0,b==='1'?20:227,0,255]).flat()));
 }
 const decoder=fs.readFileSync(__dirname+'/static/barcode.js','utf8');
+test('only the Fuel setup error suppresses offline unlock on a 503',async()=>{
+  const {ctx}=app();
+  ctx.clearUserData=()=>{};
+  const modes=[];
+  ctx.showAuth=mode=>modes.push(mode);
+  for(const [text,expected] of [['<html>Unavailable</html>','offline'],['{"error":"maintenance"}','offline'],
+    ['{"error":"authentication unavailable"}','setup']]){
+    ctx.fetch=async()=>new Response(text,{status:503});
+    await ctx.boot();
+    assert.equal(modes.pop(),expected);
+  }
+});
+
+test('device checks inspect the active worker, not a waiting shell',async()=>{
+  const {ctx,run}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  ctx.MessageChannel=MessageChannel;
+  ctx.document.querySelectorAll=()=>[{src:'/static/vault.js'}];
+  ctx.navigator.serviceWorker={controller:{postMessage(message,[port]){
+    assert.equal(message,'fuel-shell-version');
+    port.postMessage('fuel-v30');
+    port.close();
+  }}};
+  let scriptVersion='fuel-v30';
+  ctx.caches={
+    keys:async()=>['fuel-v31','fuel-v30'],has:async name=>name==='fuel-v30',
+    open:async name=>({match:async path=>new Response('',{headers:{
+      'X-Fuel-Shell':path.endsWith('.js')?scriptVersion:name,'Content-Security-Policy':"default-src 'none'"
+    }})})
+  };
+  assert.equal((await ctx.deviceChecks())[1][1],true);
+  scriptVersion='fuel-v31';
+  assert.equal((await ctx.deviceChecks())[1][1],false);
+});
+
 test('device checks report blocked storage and missing capabilities without prompting',async()=>{
   const {ctx,run}=app();
   run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
@@ -847,26 +882,33 @@ test('catalog revalidation caches fresh releases and keeps a working copy on err
 test('shell upgrade retires the old cache, supports offline navigation and ignores API traffic', async () => {
   const handlers = {}, removed = [], shell = new Set();
   const origin = 'https://fuel.test';
-  const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
+  const cache = {
+    addAll: async requests => requests.forEach(request => {
+      assert.equal(request.credentials,'omit');
+      assert.equal(request.redirect,'error');
+      assert.equal(request.cache,'no-store');
+      shell.add(new URL(request.url).pathname);
+    }),
+    match: async path => shell.has(path) ? new Response('active '+path,{headers:{'X-Fuel-Shell':'fuel-v30'}}) : undefined
+  };
   const caches = {
-    keys: async () => ['fuel-v28', 'fuel-v29', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v29'); return cache; },
+    keys: async () => ['fuel-v29', 'fuel-v30', 'another-app', 'fuel-unrelated'],
+    open: async key => { assert.equal(key, 'fuel-v30'); return cache; },
     delete: async key => removed.push(key),
-    match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
   const self = {
-    location:{origin}, clients:{claim() {}}, skipWaiting() {},
+    location:{origin}, clients:{claim() {}}, skipWaiting() { assert.fail('forced takeover'); },
     addEventListener(name, fn) { handlers[name] = fn; },
   };
   vm.runInNewContext(fs.readFileSync(__dirname + '/static/sw.js', 'utf8'), {
-    self, caches, URL, fetch:async () => { throw Error('offline'); },
+    self, caches, URL, Request, Response, fetch:async () => new Response('different release',{headers:{'X-Fuel-Shell':'fuel-v31'}}),
   });
   let pending;
   for (const name of ['install','activate']) {
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v28']);
+  assert.deepEqual(removed, ['fuel-v29']);
   assert.ok(shell.has('/static/connect.js'));
   assert.ok(shell.has('/static/sleep.js'));
   assert.ok(shell.has('/static/medication.js'));
@@ -889,7 +931,25 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
       respondWith(promise) { response = promise; }});
     return response;
   }
-  assert.equal(await request('GET','/'), 'offline shell');
+  assert.equal(await (await request('GET','/')).text(), 'active /nutrition-overlay.html');
+  assert.equal(await (await request('GET','/static/vault.js')).text(), 'active /static/vault.js');
+  shell.delete('/static/vault.js');
+  assert.equal((await request('GET','/static/vault.js')).status,503);
+  assert.equal(request('GET','/static/not-in-shell.js'),undefined);
   assert.equal(request('GET','/api/data'), undefined);
   assert.equal(request('POST','/api/meals'), undefined);
+});
+
+test('install aborts a package switch without removing the active shell',async()=>{
+  const deleted=[];
+  const cache={
+    addAll:async()=>{},
+    match:async path=>new Response('',{headers:{'X-Fuel-Shell':path==='/static/vault.js'?'fuel-v29':'fuel-v30'}})
+  };
+  const install=vm.runInNewContext(fs.readFileSync(__dirname+'/static/sw.js','utf8')+';installShell',{
+    self:{location:{origin:'https://fuel.test'},addEventListener(){}},URL,Request,
+    caches:{open:async()=>cache,delete:async key=>deleted.push(key)}
+  });
+  await assert.rejects(install(),/Mixed shell/);
+  assert.deepEqual(deleted,['fuel-v30']);
 });
