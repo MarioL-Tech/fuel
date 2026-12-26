@@ -165,6 +165,61 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_medication_plan_and_history(self):
+        schedules, doses = "/api/medication-plans", "/api/diary/dose"
+        key, date = "a"*32, "2026-03-29"
+        plan = {"name": "Example", "dose": "1 unit", "time": "09:00", "weekdays": [7],
+                "start": date, "end": None}
+        create = {"id": key, "expected": None, "value": plan}
+        taken = {"name": "Example", "dose": "1 unit", "scheduled": "09:00", "time": "09:12",
+                 "timezone": "Europe/Vienna", "status": "taken", "effect": None, "note": "sample"}
+        change = {"date": date, "expected": None, "value": {"key": key, "entry": taken}}
+        for path, payload in [(schedules, create), (doses, change)]:
+            self.assertEqual(self.request("POST", path, payload, authenticated=False)[0], 401)
+            self.assertEqual(self.request("POST", path, payload)[0], 403)
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        status, _, first = self.request("POST", schedules, create)
+        self.assertEqual(status, 200)
+        self.assertNotIn(date, first["days"])
+        self.assertEqual(self.request("POST", schedules, create)[0], 409)
+        self.assertEqual(self.request("POST", doses, change)[0], 200)
+        self.assertEqual(self.request("POST", doses, change)[0], 409)
+        skipped = {**taken, "time": None, "status": "skipped", "scheduled": None}
+        other = {**change, "value": {"key": "b"*32, "entry": skipped}}
+        self.assertEqual(self.request("POST", doses, other)[0], 200)
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        updated = {**taken, "effect": "partial"}
+        operation = {**start, "id": "c"*32, "field": "dose", "date": date, "expected": taken,
+                     "value": {"key": key, "entry": updated}}
+        for _ in range(2):
+            status, _, answer = self.request("POST", sync, operation)
+            self.assertEqual(status, 200)
+            server.validate_snapshot(answer["data"])
+        self.assertEqual(self.request("POST", sync, {**operation, "id": "d"*32})[0], 409)
+        result = self.request("POST", schedules, {**create, "expected": plan, "value": None})[2]
+        self.assertEqual(result["medicationPlans"], {})
+        self.assertEqual(result["days"][date]["doses"], {key: updated, "b"*32: skipped})
+        delete = {**change, "expected": updated, "value": {"key": key, "entry": None}}
+        self.assertEqual(self.request("POST", doses, delete)[2]["data"]["days"][date]["doses"], {"b"*32: skipped})
+
+    def test_medication_import_and_local_time(self):
+        key, date = "a"*32, "2026-03-29"
+        plan = {"name": "Example", "dose": "1 unit", "time": "09:00", "weekdays": [7],
+                "start": date, "end": None}
+        entry = {"name": "Example", "dose": "1 unit", "scheduled": None, "time": "08:00",
+                 "timezone": "Europe/Vienna", "status": "taken", "effect": "unsure", "note": ""}
+        for changes in ({"dose": ""}, {"weekdays": [1, 1]}, {"time": "08:60"}, {"end": "2026-03-28"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                server.validate_import({"days": {}, "medicationPlans": {key: {**plan, **changes}}})
+        for changes in ({"dose": 5}, {"name": " "}, {"scheduled": "30:00"}, {"status": "unknown"},
+                        {"time": "02:30"}, {"status": "skipped", "time": None}, {"note": "x"*1001},
+                        {"timezone": "Invalid/zone"}, {"effect": True}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                server.validate_import({"days": {date: {"doses": {key: {**entry, **changes}}}}})
+
     def test_routine_changes_and_once_per_date_across_clients(self):
         key, date = "d"*32, "2026-03-29"
         routine = {"name": "Sunday", "time": "08:15", "weekdays": [7],

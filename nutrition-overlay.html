@@ -114,6 +114,7 @@ html[data-theme="light"] :is(.nav-link,button,input,select,summary):focus-visibl
 <script src="/static/patterns.js"></script>
 <script src="/static/trackers.js"></script>
 <script src="/static/routines.js"></script>
+<script src="/static/medication.js"></script>
 <script src="/static/photo.js"></script>
 <script src="/static/vision.js"></script>
 <script src="/static/vault.js"></script>
@@ -134,7 +135,7 @@ function i18n(key){return I18N[lang()]?.[key]??I18N.en[key]??key}
 function t(key){return i18n(key)}
 const ORIGINAL_TEXT=new WeakMap(),ORIGINAL_ATTRS=new WeakMap();
 function translateText(value){const match=value.match(/^(\s*)(.*?)(\s*)$/s);if(!match)return value;const key=Object.keys(I18N.en).find(k=>I18N.en[k]===match[2]);return key?match[1]+i18n(key)+match[3]:value}
-function localizeDocument(){const skip='#routineForm,.routines,#vaultReader,.device-check,.vault-options,.tracker-options,.meal-photo,#patterns,#checkInForm,#reportReview,.checkin,#attackForm,.attacks,#syncBar,.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
+function localizeDocument(){const skip='#medForm,.medication,#routineForm,.routines,#vaultReader,.device-check,.vault-options,.tracker-options,.meal-photo,#patterns,#checkInForm,#reportReview,.checkin,#attackForm,.attacks,#syncBar,.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
 const MICRO=[['fiber','Fiber','g'],['sodium_mg','Sodium','mg'],['sugars','Sugars','g'],['sat_fat','Saturated fat','g'],['cholesterol_mg','Cholesterol','mg'],['potassium_mg','Potassium','mg'],['calcium_mg','Calcium','mg'],['iron_mg','Iron','mg'],['magnesium_mg','Magnesium','mg'],['zinc_mg','Zinc','mg'],['vitamin_c_mg','Vitamin C','mg'],['vitamin_d_ug','Vitamin D','µg'],['vitamin_b12_ug','Vitamin B12','µg']];
 const ACTIVITY=[
   ['1.2','sedentary','Little or no exercise','Wenig oder kein Sport'],
@@ -235,7 +236,7 @@ function showSync(){
   }
   bar.hidden=!op;
   if(!op){bar.replaceChildren();return}
-  const labels={wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
+  const labels={dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
   const conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
   if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
@@ -329,10 +330,10 @@ function queueDiary(path,payload,base,rerender){
   DATA.days[date]=day;
   day.meals??=[];
   if(field==='meal')day.meals.push(value);
-  else if(field==='attack'){
-    day.attacks??={};
-    if(value.entry===null)delete day.attacks[value.key];
-    else day.attacks[value.key]=value.entry;
+  else if(field==='attack'||field==='dose'){
+    const records=day[field==='dose'?'doses':'attacks']??={};
+    if(value.entry===null)delete records[value.key];
+    else records[value.key]=value.entry;
   }
   else if(field==='water')day.water=payload.set.water;
   else if(value===null)delete day[field];
@@ -353,7 +354,7 @@ function apiPost(path,payload,rerender=true,base=undefined){
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
     const body=typeof snapshot==='function'?snapshot():snapshot;
-    if(generation&&!syncIssue&&['/api/diary/attack','/api/diary/wellbeing'].includes(path)){
+    if(generation&&!syncIssue&&['/api/diary/attack','/api/diary/wellbeing','/api/diary/dose'].includes(path)){
       const field=path.split('/').pop();
       return queueDiary(path,{day:body.date,set:{[field]:body.value}},body.expected,rerender);
     }
@@ -1265,7 +1266,7 @@ async function loadBackupStatus(){
 }
 function render(){
   stopScanner();
-  if(DATA?.profile?.chronic_illness!==true&&document.querySelector('#patterns,#attackForm,#checkInForm,#reportReview'))closeDrawer();
+  if(DATA?.profile?.chronic_illness!==true&&document.querySelector('#patterns,#attackForm,#medForm,#checkInForm,#reportReview'))closeDrawer();
   showUndo();
   showSync();
   const day=mergedDay(current),meals=day.meals,t=dayTotals(day),g=settings();
@@ -1380,6 +1381,7 @@ function presentDrawer(){
 }
 function closeDrawer(){
   document.getElementById('routineForm')?.remove();
+  document.getElementById('medForm')?.remove();
   document.querySelector('#drawerContent #vaultReader')?.remove();
   document.body.classList.remove('report-mode');
   document.getElementById('checkInForm')?.remove();
@@ -1403,7 +1405,7 @@ function closeDrawer(){
 }
 document.getElementById('drawerClose').addEventListener('click',closeDrawer);document.getElementById('drawerBackdrop').addEventListener('click',e=>{if(e.target.id==='drawerBackdrop')closeDrawer()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer()});
 function refreshSelect(){const select=document.getElementById('daySelect'),today=todayKey();if(!select)return;const keys=allDayKeys().sort().reverse();if(!keys.includes(today))keys.unshift(today);if(!keys.includes(current))keys.unshift(current);select.innerHTML=keys.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('');select.value=current;const next=document.getElementById('nextDayBtn');if(next)next.disabled=current>=today}
-function exportData(){const days={};allDayKeys().forEach(key=>{const day=mergedDay(key),out={...day,meals:(day.meals||[]).map(m=>({...cleanMeal(m),routineId:m.routineId}))},weight=weightEntries().find(x=>x.key===key),water=getWaterFor(key),note=noteFor(key),symptoms=symptomsFor(key);delete out._overlay;delete out._overlayIndex;if(weight)out.weight=weight.value;if(water>0)out.water=water;if(note)out.note=note;if(Object.keys(symptoms).length)out.symptoms=symptoms;days[key]=out});const payload={updated:DATA.updated,exported:new Date().toISOString(),targets:settings(),days,routines:DATA.routines||{},favorites:favorites().map(cleanMeal)},blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fuel-export-'+todayKey()+'.json';a.style.display='none';document.body.appendChild(a);window.__fuelLastExport={payload,blob,url,filename:a.download};a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+function exportData(){const days={};allDayKeys().forEach(key=>{const day=mergedDay(key),out={...day,meals:(day.meals||[]).map(m=>({...cleanMeal(m),routineId:m.routineId}))},weight=weightEntries().find(x=>x.key===key),water=getWaterFor(key),note=noteFor(key),symptoms=symptomsFor(key);delete out._overlay;delete out._overlayIndex;if(weight)out.weight=weight.value;if(water>0)out.water=water;if(note)out.note=note;if(Object.keys(symptoms).length)out.symptoms=symptoms;days[key]=out});const payload={updated:DATA.updated,exported:new Date().toISOString(),targets:settings(),days,medicationPlans:DATA.medicationPlans||{},routines:DATA.routines||{},favorites:favorites().map(cleanMeal)},blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fuel-export-'+todayKey()+'.json';a.style.display='none';document.body.appendChild(a);window.__fuelLastExport={payload,blob,url,filename:a.download};a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 function shiftDay(delta){const d=new Date(current+'T12:00:00');d.setDate(d.getDate()+delta);current=localDateKey(d);render();scrollTo({top:0,behavior:'instant'})}function wireView(route){if(route!=='settings'){refreshSelect();document.getElementById('daySelect')?.addEventListener('change',e=>{current=e.currentTarget.value;render();scrollTo({top:0,behavior:'instant'})});document.getElementById('todayBtn')?.addEventListener('click',()=>{current=todayKey();render()});document.getElementById('prevDayBtn')?.addEventListener('click',()=>shiftDay(-1));document.getElementById('nextDayBtn')?.addEventListener('click',()=>{if(current<todayKey())shiftDay(1)})}document.getElementById('exportBtn')?.addEventListener('click',exportData);document.querySelectorAll('[data-settings-panel]').forEach(button=>button.addEventListener('click',()=>openSettingsPanel(button.dataset.settingsPanel)));document.getElementById('languageSelect')?.addEventListener('change',async e=>{const language=e.currentTarget.value==='de'?'de':'en';await apiPost('/api/settings',{language},false);DATA.settings={...(DATA.settings||{}),language};render();localizeDocument()});document.getElementById('themeSelect')?.addEventListener('change',async e=>{const select=e.currentTarget,previous=DATA.settings?.theme==='light'?'light':'dark',theme=select.value==='light'?'light':'dark',message=document.getElementById('themeMessage'),epoch=authEpoch;select.disabled=true;message.classList.remove('error');message.textContent=lang()==='de'?'Wird gespeichert…':'Saving…';try{await apiPost('/api/settings',{theme},false);if(epoch!==authEpoch)return;applyTheme(DATA.settings.theme);message.textContent=lang()==='de'?'Gespeichert.':'Saved.'}catch(_){if(epoch!==authEpoch)return;select.value=previous;message.textContent=lang()==='de'?'Speichern fehlgeschlagen. Bitte erneut versuchen.':'Could not save. Please try again.';message.classList.add('error')}finally{select.disabled=false}});document.getElementById('integrationForm')?.addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,msg=document.getElementById('integrationMessage'),text=INTEGRATION_TEXT[lang()]||INTEGRATION_TEXT.en,button=form.querySelector('button');msg.classList.remove('error');msg.textContent=text.saving;button.disabled=true;try{await apiPost('/api/settings',{ai_provider:form.elements.ai_provider.value,mcp_access:form.elements.mcp_access.value},false);msg.textContent=text.saved}catch(err){msg.textContent=text.failed;msg.classList.add('error')}finally{button.disabled=false}});document.getElementById('timezoneForm')?.addEventListener('submit',async e=>{e.preventDefault();const msg=document.getElementById('timezoneMessage');msg.classList.remove('error');msg.textContent='Saving…';try{const oldToday=todayKey();await apiPost('/api/settings',{timezone:e.currentTarget.elements.timezone.value.trim()},false);if(current===oldToday)current=todayKey();msg.textContent='Timezone saved.';msg.classList.add('settings-success')}catch(err){msg.textContent=err.message;msg.classList.add('error')}});}window.addEventListener('hashchange',()=>{if(DATA){closeDrawer();render();scrollTo({top:0,behavior:'instant'})}});
 let csrfToken=null,authEpoch=0,authLanguage=(navigator.language||'').toLowerCase().startsWith('de')?'de':'en',chosenAuthLanguage=null;
 const authCopy={en:{title:'Sign in to Fuel',password:'Password',remember:'Remember me for 30 days',submit:'Sign in',setup:'Authentication is not initialized. Ask the server administrator to complete the authentication setup, then retry.',retry:'Retry',failed:'Sign in failed. Check your password and try again.',offline:'Unable to reach the server. Please retry.',address:'Access was denied. Check the address and origin with your server administrator, then retry.',languageSaveFailed:'Language could not be saved. You can try again in Settings.',expired:'Your session has ended. Please sign in again.',logoutFailed:'Sign out could not be confirmed by the server. Retry when connected.',language:'Language'},de:{title:'Bei Fuel anmelden',password:'Passwort',remember:'30 Tage angemeldet bleiben',submit:'Anmelden',setup:'Die Anmeldung ist noch nicht eingerichtet. Bitte die Serveradministration, die Authentifizierung einzurichten, und versuche es erneut.',retry:'Erneut versuchen',failed:'Anmeldung fehlgeschlagen. Prüfe dein Passwort und versuche es erneut.',offline:'Der Server ist nicht erreichbar. Bitte versuche es erneut.',address:'Der Zugriff wurde verweigert. Prüfe Adresse und Origin mit der Serveradministration und versuche es erneut.',languageSaveFailed:'Die Sprache konnte nicht gespeichert werden. Versuche es in den Einstellungen erneut.',expired:'Deine Sitzung ist beendet. Bitte melde dich erneut an.',logoutFailed:'Die Abmeldung konnte vom Server nicht bestätigt werden. Versuche es erneut, sobald eine Verbindung besteht.',language:'Sprache'}};

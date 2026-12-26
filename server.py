@@ -482,19 +482,71 @@ def validate_attack(date, key, entry):
         raise ValueError("invalid attack notes")
 
 
-def validate_routine(key, value):
+def validate_weekly(key, value):
     if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
-        raise ValueError("invalid routine id")
-    if not isinstance(value, dict) or set(value) != {"name", "time", "weekdays", "items"}:
-        raise ValueError("invalid routine")
-    validate_meal(value)
+        raise ValueError("invalid schedule id")
+    validate_clock(value["time"])
     weekdays = value["weekdays"]
     if (not isinstance(weekdays, list) or not 1 <= len(weekdays) <= 7
             or any(type(day) is not int or not 1 <= day <= 7 for day in weekdays)
             or len(set(weekdays)) != len(weekdays)):
-        raise ValueError("invalid routine weekdays")
-    if (len(value["name"]) > 120 or not isinstance(value["time"], str)
-            or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value["time"])
+        raise ValueError("invalid weekdays")
+
+
+def validate_clock(value):
+    if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        raise ValueError("invalid time")
+
+
+def validate_medication(value):
+    for field in ("name", "dose"):
+        text = value[field]
+        if not isinstance(text, str) or not text.strip() or len(text) > 120 or not text.isprintable():
+            raise ValueError("invalid medication or dose")
+
+
+def validate_medication_plan(key, value):
+    if not isinstance(value, dict) or set(value) != {"name", "dose", "time", "weekdays", "start", "end"}:
+        raise ValueError("invalid medication schedule")
+    validate_weekly(key, value)
+    validate_medication(value)
+    validate_date(value["start"])
+    if value["end"] is not None and validate_date(value["end"]) < value["start"]:
+        raise ValueError("invalid schedule range")
+
+
+def validate_dose(date, key, value):
+    fields = {"name", "dose", "time", "timezone", "scheduled", "status", "effect", "note"}
+    if (not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key)
+            or not isinstance(value, dict) or set(value) != fields):
+        raise ValueError("invalid dose entry")
+    validate_medication(value)
+    validate_settings({"timezone": value["timezone"]})
+    if value["scheduled"] is not None:
+        validate_clock(value["scheduled"])
+    if not isinstance(value["note"], str) or len(value["note"]) > 1000:
+        raise ValueError("invalid dose note")
+    if value["status"] == "skipped":
+        if value["effect"] is not None or value["time"] is not None:
+            raise ValueError("no actual time or effect for skipped doses")
+    elif value["status"] == "taken":
+        if value["effect"] not in (None, "none", "partial", "helped", "unsure"):
+            raise ValueError("invalid reported effect")
+        validate_clock(value["time"])
+        zone = ZoneInfo(value["timezone"])
+        local = datetime.fromisoformat(date + "T" + value["time"]).replace(tzinfo=zone)
+        if datetime.fromtimestamp(local.timestamp(), zone) != local:
+            raise ValueError("nonexistent local time")
+    else:
+        raise ValueError("choose a dose status")
+
+
+def validate_routine(key, value):
+    if not isinstance(value, dict) or set(value) != {"name", "time", "weekdays", "items"}:
+        raise ValueError("invalid routine")
+    validate_weekly(key, value)
+    validate_meal(value)
+    if (len(value["name"]) > 120
             or not 1 <= len(value["items"]) <= 100
             or len(json.dumps(value)) > 300_000):
         raise ValueError("invalid routine details")
@@ -517,6 +569,11 @@ def validate_import(value: Any) -> int:
         raise ValueError("routines must be an object")
     for key, routine in routines.items():
         validate_routine(key, routine)
+    plans = value.get("medicationPlans", {})
+    if not isinstance(plans, dict):
+        raise ValueError("medicationPlans must be an object")
+    for key, plan in plans.items():
+        validate_medication_plan(key, plan)
     for item in value.get("recent", []):
         validate_item(item)
     foods = value.get("myFoods", [])
@@ -538,6 +595,11 @@ def validate_import(value: Any) -> int:
             raise ValueError("attacks must be an object")
         for key, entry in attacks.items():
             validate_attack(date, key, entry)
+        doses = day.get("doses", {})
+        if not isinstance(doses, dict):
+            raise ValueError("doses must be an object")
+        for key, entry in doses.items():
+            validate_dose(date, key, entry)
         for key in ("weight", "water"):
             if day.get(key) not in (None, ""):
                 finite_number(day[key])
@@ -988,10 +1050,10 @@ class FuelHandler(BaseHTTPRequestHandler):
             if path == "/api/my-foods":
                 self._save_food(payload)
                 return
-            if path == "/api/routines":
-                self._save_routine(payload)
+            if path in ("/api/routines", "/api/medication-plans"):
+                self._save_schedule(payload, medication=path == "/api/medication-plans")
                 return
-            if path in ("/api/diary/attack", "/api/diary/wellbeing"):
+            if path in ("/api/diary/attack", "/api/diary/wellbeing", "/api/diary/dose"):
                 if set(payload) != {"date", "value", "expected"}:
                     raise ValueError("invalid health change")
                 with DATA_LOCK:
@@ -1110,20 +1172,24 @@ class FuelHandler(BaseHTTPRequestHandler):
             db.write_data(self.config.db_path, data)
         self._json(HTTPStatus.OK, {"myFoods": foods})
 
-    def _save_routine(self, payload):
+    def _save_schedule(self, payload, *, medication):
         if set(payload) != {"id", "value", "expected"}:
-            raise ValueError("invalid routine change")
+            raise ValueError("invalid schedule change")
         key, value, expected = payload["id"], payload["value"], payload["expected"]
         if expected is None and value is None:
-            raise ValueError("missing routine")
+            raise ValueError("missing schedule")
+        validate = validate_medication_plan if medication else validate_routine
         for item in (expected, value):
             if item is not None:
-                validate_routine(key, item)
+                validate(key, item)
         with DATA_LOCK:
             data = read_data(self.config.db_path)
-            routines = data.setdefault("routines", {})
+            if medication and data["profile"].get("chronic_illness") is not True:
+                self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
+                return
+            routines = data.setdefault("medicationPlans" if medication else "routines", {})
             if routines.get(key) != expected:
-                self._error(HTTPStatus.CONFLICT, "routine changed")
+                self._error(HTTPStatus.CONFLICT, "schedule changed")
                 return
             if value is None:
                 del routines[key]
@@ -1158,31 +1224,32 @@ class FuelHandler(BaseHTTPRequestHandler):
                 del data["days"][date][field]
             data["updated"] = date
             return True
-        # Compare one attack, never replace an entire day's history.
+        # Compare one record, never replace an entire day's history.
+        collection, validate = ("doses", validate_dose) if field == "dose" else ("attacks", validate_attack)
         if not isinstance(value, dict) or set(value) != {"key", "entry"}:
-            raise ValueError("invalid attack change")
+            raise ValueError("invalid health change")
         key, entry = value["key"], value["entry"]
         if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
-            raise ValueError("invalid attack key")
+            raise ValueError("invalid health key")
         if expected is not None:
-            validate_attack(date, key, expected)
+            validate(date, key, expected)
         if entry is not None:
-            validate_attack(date, key, entry)
+            validate(date, key, entry)
         day = data["days"].get(date, {})
-        attacks = day.get("attacks", {})
-        previous = attacks.get(key)
+        entries = day.get(collection, {})
+        previous = entries.get(key)
         if previous != expected:
             self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": previous})
             return False
         if entry is None:
             if previous is None:
                 return True
-            attacks.pop(key)
-            if not attacks:
-                day.pop("attacks")
+            entries.pop(key)
+            if not entries:
+                day.pop(collection)
         else:
-            attacks[key] = entry
-            day["attacks"] = attacks
+            entries[key] = entry
+            day[collection] = entries
             day.setdefault("meals", [])
             data["days"][date] = day
         data["updated"] = date
@@ -1210,7 +1277,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 day = data["days"].get(date, {})
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
-                elif field in ("attack", "wellbeing"):
+                elif field in ("attack", "wellbeing", "dose"):
                     if not self._change_health(data, field, date, value, payload["expected"]):
                         return
                 elif field in ("water", "note", "weight", "symptoms"):

@@ -1,0 +1,161 @@
+// Plans are prompts, not evidence that a dose was taken.
+function medicineLabel(){return copy('Medication','Medikamente')}
+function doseEffects(){
+  return {none:copy('No relief','Keine Besserung'),partial:copy('Some relief','Etwas besser'),
+    helped:copy('Helped','Geholfen'),unsure:copy('Unsure','Unsicher')};
+}
+function medicationHistory(end,days){
+  if(DATA?.profile?.chronic_illness!==true)return [];
+  const cursor=new Date(end+'T12:00Z'),rows=[];
+  for(let i=0;i<days;i++){
+    const date=cursor.toISOString().slice(0,10);
+    const entries=Object.entries(DATA.days[date]?.doses||{}).map(([key,entry])=>({date,key,entry}));
+    const time=row=>row.entry.time||row.entry.scheduled||'';
+    rows.push(...entries.sort((a,b)=>time(b).localeCompare(time(a))));
+    cursor.setUTCDate(cursor.getUTCDate()-1);
+  }
+  return rows;
+}
+function doseText(entry){
+  const taken=entry.status==='taken';
+  const facts=[entry.name,entry.dose,taken?copy('Taken','Eingenommen'):copy('Skipped','Ausgelassen')];
+  if(taken)facts.push(entry.time+' ('+entry.timezone+')',doseEffects()[entry.effect]||copy('Effect not recorded','Wirkung nicht erfasst'));
+  if(entry.scheduled)facts.push(copy('Planned ','Geplant ')+entry.scheduled);
+  return facts.join(' · ');
+}
+function doseRow({date,key,entry}){
+  return `<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
+    <span><b>${esc(date)}</b><small>${esc(doseText(entry))}</small></span><span>${copy('Edit','Ändern')}</span></button>`;
+}
+function medicationPanel(date,history=false){
+  if(DATA?.profile?.chronic_illness!==true)return '';
+  const rows=medicationHistory(date,history?30:1);
+  if(history){
+    const taken=rows.filter(row=>row.entry.status==='taken').length;
+    return `<section class="glass section medication"><h2>${medicineLabel()} · ${copy('30 days','30 Tage')}</h2>
+      <p>${copy('Taken','Eingenommen')}: ${taken} · ${copy('Skipped','Ausgelassen')}: ${rows.length-taken}</p>
+      <small>${copy('Self-reported entries only. Missing dates are unknown.','Nur eigene Angaben. Tage ohne Eintrag sind unbekannt.')}</small>
+      ${rows.length?`<details><summary>${copy('Review history','Verlauf ansehen')}</summary>${rows.map(doseRow).join('')}</details>`:''}</section>`;
+  }
+  const plans=Object.entries(DATA.medicationPlans||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));
+  const pending=plans.filter(([key,p])=>p.start<=date&&(!p.end||date<=p.end)&&
+    p.weekdays.includes(routineWeekday(date))&&!DATA.days[date]?.doses?.[key]);
+  return `<section class="glass section medication">
+    <div class="section-head"><h2>${medicineLabel()}</h2>
+      <button type="button" id="newDose" class="small-btn">${copy('+ Entry','+ Eintrag')}</button></div>
+    <small>${copy('For your records, not dosing instructions. Check the date before logging.',
+      'Zur Dokumentation, keine Dosierungsanweisung. Datum vor dem Eintragen prüfen.')}</small>
+    ${pending.map(([key,p])=>`<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
+      <span><b>${esc(p.time)} · ${esc(p.name)}</b><small>${esc(p.dose)} · ${copy('Not recorded','Nicht erfasst')}</small></span>
+      <span>${copy('Record','Erfassen')}</span></button>`).join('')}
+    ${rows.map(doseRow).join('')}
+    <details id="medSchedules"><summary>${copy('Schedules','Zeitpläne')} (${plans.length})</summary>
+      ${plans.map(([key,p])=>`<button type="button" class="attack-row" data-med-plan="${esc(key)}">
+        <span><b>${esc(p.time)} · ${esc(p.name)} · ${esc(p.dose)}</b>
+        <small>${p.weekdays.map(d=>routineWeek()[d-1]).join(' ')} · ${esc(p.start)} – ${esc(p.end||'…')}</small></span>
+        <span>${copy('Edit','Ändern')}</span></button>`).join('')}
+      <button type="button" class="small-btn" data-med-plan="">${copy('+ Schedule','+ Zeitplan')}</button>
+    </details></section>`;
+}
+function editMedication(date,key,planMode){
+  if(DATA?.profile?.chronic_illness!==true)return;
+  const plan=key?DATA.medicationPlans?.[key]:null;
+  const previous=key?(planMode?plan:DATA.days[date]?.doses?.[key]??null):null;
+  if(key&&!previous&&!plan)return;
+  const id=key||crypto.randomUUID().replaceAll('-','');
+  const source=previous||plan;
+  const zone=previous?.timezone||DATA.settings.timezone;
+  const scheduled=previous?previous.scheduled:plan?.time||null;
+  const host=document.getElementById('drawerContent');
+  const title=planMode?copy('Medication schedule','Medikamentenplan'):copy('Medication entry','Medikamenteneintrag');
+  const label=(en,de,name,attrs,value)=>`<label class="field">${copy(en,de)}<input name="${name}" class="logger-input" ${attrs} value="${esc(value)}"></label>`;
+  host.innerHTML=`<form id="medForm">
+    <div class="eyebrow">${esc(date)} · ${esc(zone)}</div><h2>${title}</h2>
+    ${label('Medication','Medikament','medicine','required maxlength="120"',source?.name)}
+    ${label('Dose including unit','Dosis mit Einheit','dose','required maxlength="120"',source?.dose)}
+    ${planMode?`
+      <small>${copy('One schedule per time, in diary local time. No alarms.','Je Uhrzeit ein Zeitplan in Tagebuch-Ortszeit. Keine Alarme.')}</small>
+      ${label('Scheduled time','Geplante Uhrzeit','clock','type="time" required',previous?.time)}
+      <fieldset><legend>${copy('Weekdays','Wochentage')}</legend>
+        ${routineWeek().map((day,i)=>`<label><input type="checkbox" name="weekday" value="${i+1}" ${(previous?.weekdays||[routineWeekday(date)]).includes(i+1)?'checked':''}>${day}</label>`).join('')}
+      </fieldset>
+      ${label('Start','Beginn','start','type="date" required',previous?.start||date)}
+      ${label('Last day (optional)','Letzter Tag (optional)','end','type="date"',previous?.end)}
+    `:`
+      ${scheduled?`<small>${copy('Planned time','Geplante Uhrzeit')}: ${esc(scheduled)}</small>`:''}
+      <label class="field">Status<select name="state" required>
+        <option value="">${copy('Choose','Auswählen')}</option>
+        <option value="taken">${copy('Taken','Eingenommen')}</option>
+        <option value="skipped">${copy('Skipped','Ausgelassen')}</option>
+      </select></label>
+      <div id="doseTaken">
+        ${label('Actual time','Tatsächliche Uhrzeit','clock','type="time" required',previous?.time)}
+        <label class="field">${copy('Reported effect','Beobachtete Wirkung')}<select name="effect">
+          <option value="">${copy('Not recorded','Nicht erfasst')}</option>
+          ${Object.entries(doseEffects()).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}
+        </select></label>
+      </div>
+      <label class="field">${copy('Notes (optional)','Notizen (optional)')}<textarea name="note" rows="2" maxlength="1000">${esc(previous?.note)}</textarea></label>
+    `}
+    <div role="alert"></div>
+    <button class="logger-add" type="submit">${copy('Save','Speichern')}</button>
+    ${previous?`<button type="button" class="small-btn" id="removeMedication">${copy('Delete','Löschen')}</button>`:''}
+  </form>`;
+  const form=host.querySelector('form'),fields=form.elements,error=form.querySelector('[role=alert]');
+  if(!planMode){
+    fields.state.value=previous?.status||'';
+    fields.effect.value=previous?.effect||'';
+    fields.state.onchange=()=>{
+      host.querySelector('#doseTaken').hidden=fields.clock.disabled=fields.effect.disabled=fields.state.value!=='taken';
+    };
+    fields.state.onchange();
+  }
+  let busy=false;
+  async function save(entry){
+    if(busy)return;
+    busy=true;
+    form.inert=true;
+    try{
+      const answer=planMode?await apiPost('/api/medication-plans',{id,expected:previous,value:entry}):
+        await apiPost('/api/diary/dose',{date,expected:previous,value:{key:id,entry}});
+      if(!form.isConnected)return;
+      closeDrawer();
+      showToast(answer.queued?queuedMessage():entry?copy('Saved','Gespeichert'):copy('Deleted','Gelöscht'));
+    }catch(err){
+      error.textContent=err.status===409?copy('Entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'):
+        copy('Not confirmed. Check entries and connection.','Nicht bestätigt. Angaben und Verbindung prüfen.');
+    }finally{busy=false;form.inert=false}
+  }
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const name=fields.medicine.value.trim(),dose=fields.dose.value.trim();
+    if(!name||!dose){error.textContent=copy('Enter name and dose.','Name und Dosis eingeben.');return}
+    if(planMode){
+      const weekdays=Array.from(form.querySelectorAll('[name=weekday]:checked'),box=>Number(box.value));
+      const start=fields.start.value,end=fields.end.value||null;
+      if(!weekdays.length||end&&end<start){
+        error.textContent=copy('Check weekdays and date range.','Wochentage und Zeitraum prüfen.');
+        return;
+      }
+      save({name,dose,weekdays,start,end,time:fields.clock.value});
+    }else{
+      const status=fields.state.value,taken=status==='taken',time=taken?fields.clock.value:null;
+      if(taken&&!validAttackTime(date+'T'+time,zone)){
+        error.textContent=copy('Check local time.','Ortszeit prüfen.');
+        return;
+      }
+      save({name,dose,status,time,scheduled,timezone:zone,effect:taken?fields.effect.value||null:null,note:fields.note.value.trim()});
+    }
+  };
+  if(previous)host.querySelector('#removeMedication').onclick=()=>{
+    if(confirm(planMode?copy('Delete schedule? Recorded entries stay.','Zeitplan löschen? Einträge bleiben erhalten.'):
+      copy('Permanently delete this record?','Eintrag endgültig löschen?')))save(null);
+  };
+  document.getElementById('drawerBackdrop').setAttribute('aria-label',title);
+  presentDrawer();
+}
+function mountMedication(host,date){
+  host.querySelector('#newDose')?.addEventListener('click',()=>editMedication(date,null,false));
+  host.querySelectorAll('[data-dose]').forEach(b=>b.onclick=()=>editMedication(b.dataset.date,b.dataset.dose,false));
+  host.querySelectorAll('[data-med-plan]').forEach(b=>b.onclick=()=>editMedication(date,b.dataset.medPlan,true));
+}

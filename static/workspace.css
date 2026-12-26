@@ -361,6 +361,14 @@ html[data-theme="light"] .stars {display:none}
 .tracker-options label,.meal-photo summary,.tracker-options summary,.vault-options summary,#vaultReader summary {padding-block:12px;cursor:pointer;min-height:44px;overflow-wrap:anywhere}
 .tracker-options label {display:flex;align-items:center;gap:12px}
 .tracker-options input {width:20px;height:20px}
+.medication .section-head {gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.medication summary,.medication button,#medForm button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.medication summary {cursor:pointer;padding:12px 0}
+#medForm {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:18px}
+#medForm fieldset {min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));border-radius:14px;border:1px solid var(--border)}
+#medForm fieldset label {display:flex;align-items:center;gap:6px;min-height:44px}
+#medForm fieldset input {width:20px;height:20px}
+#medForm .field :is(input,select,textarea) {width:100%;min-width:0;font-size:16px;min-height:44px}
 .routines .section-head {gap:8px;flex-wrap:wrap;margin-bottom:4px}
 .routines summary,.routines button,#routineForm button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .routines summary {cursor:pointer;padding:12px 0}
