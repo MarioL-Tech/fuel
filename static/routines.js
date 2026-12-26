@@ -207,17 +207,23 @@ function wirePrivateRoutines(form,data){
 function routinePanel(date){
   const week=routineWeek(),weekday=routineWeekday(date);
   const routines=Object.entries(DATA.routines||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));
-  const logged=new Set((DATA.days[date]?.meals||[]).map(m=>m.routineId));
+  const day=DATA.days[date];
+  const logged=new Set((day?.meals||[]).map(m=>m.routineId));
   function row([id,r],due){
     const done=logged.has(id);
+    const pending=outbox.some(op=>op.field==='meal'&&op.date===date&&op.value.routineId===id);
+    const different=done&&!sameRoutineOccurrence(day,routineMeal(id,r));
+    const label=pending?copy('Pending review','Ausstehend'):
+      different?copy('Different version in diary','Andere Version im Tagebuch'):
+      done?copy('In diary','Im Tagebuch'):copy('Log','Eintragen');
     return `<div class="routine-row">
       <details><summary>${esc(r.time)} · ${esc(r.name)} · ${fmt(mealTotals(r).kcal)} kcal</summary>
       <small>${r.weekdays.map(d=>week[d-1]).join(' · ')}</small>
       <ul>${r.items.map(item=>`<li>${esc(item.name)} · ${esc(item.qty)}</li>`).join('')}</ul>
       <button type="button" class="small-btn" data-edit-routine="${esc(id)}">${copy('Edit schedule & foods','Zeitplan und Lebensmittel ändern')}</button>
       </details>
-      ${due?`<button type="button" class="small-btn" data-log-routine="${esc(id)}" ${done?'disabled':''}>
-        ${done?copy('In diary','Im Tagebuch'):copy('Log','Eintragen')}</button>`:''}</div>`;
+      ${due?`<button type="button" class="small-btn" data-log-routine="${esc(id)}" ${done||pending?'disabled':''}>
+        ${label}</button>`:''}</div>`;
   }
   const due=routines.filter(([,r])=>r.weekdays.includes(weekday));
   const others=routines.filter(([,r])=>!r.weekdays.includes(weekday));
@@ -310,8 +316,11 @@ function mountRoutines(host,date){
       const epoch=authEpoch;
       button.disabled=true;
       try{
-        const result=await apiPost('/api/meals',{date,meal:routineMeal(id,routine)});
-        if(epoch===authEpoch)showToast(result.queued?queuedMessage():copy('In diary','Im Tagebuch'));
+        const meal=routineMeal(id,routine);
+        const result=await apiPost('/api/meals',{date,meal});
+        if(epoch===authEpoch)showToast(result.queued?queuedMessage():
+          sameRoutineOccurrence(result.days[date],meal)?copy('In diary','Im Tagebuch'):
+          copy('Meal differs or is missing. Check the diary.','Mahlzeit weicht ab oder fehlt. Tagebuch prüfen.'));
       }catch{
         if(epoch===authEpoch)showToast(copy('Not confirmed. Reload to check.','Nicht bestätigt. Bitte neu laden.'));
         button.disabled=false;

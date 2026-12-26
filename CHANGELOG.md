@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check recurring meal confirmations
+
+- Flag logged meals that differ from the schedule. Pause tab sync for a mismatched or missing recurring meal instead of reporting success. Compare portions and discard only that queued confirmation. Shell v59.
+
 ## [Unreleased] - Water-only MCP permissions
 
 - Read daily water or propose reviewed additions independently, without granting meal access. Water comparisons can use the narrower read grant. Existing nutrition grants retain their behavior.
