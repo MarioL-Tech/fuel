@@ -844,6 +844,44 @@ test('vault commits compare under a browser lock and refuse stale or expired wri
   assert.equal(value,null);
 });
 
+test('offline schedule creation is opt-in and separates the plan from its intake',async()=>{
+  const {ctx}=app('de');
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const row={field:'meal',date:'2026-03-29',value:{name:'Oats',time:'10:00',items:[
+    {name:'Oats',kcal:120,protein:0,per100:{kcal:300},other:'omit'}]}};
+  const data={days:[],pending:[],scope:[],routines:{}};
+  const create=(source=row,days=[7])=>ctx.privatePlanDraft(data,source,' Sunday ','08:00',days);
+  assert.throws(()=>create());
+  data.scope=['routine'];
+  for(const invalid of [{...row,sent:true},{...row,field:'water'},
+    {...row,value:{...row.value,routineId:'id'}}])assert.throws(()=>create(invalid));
+  for(const days of [[],[0],[1,1],[8]])assert.throws(()=>create(row,days));
+  const plan=create();
+  data.pending.push(plan);
+  assert.match(ctx.vaultEntrySummary(plan),/Nur Wochenplan · So\n08:00 · Sunday\nOats/);
+  const pass='offline routine test';
+  const sealed=await ctx.sealVaultDrafts(data,pass);
+  assert.match(sealed,/^pending:v3\./);
+  const copy=await ctx.readDiary(sealed,pass);
+  assert.equal(copy.pending.length,1);
+  assert.equal(copy.pending[0].field,'routinePlan');
+  assert.equal(ctx.privateRoutineChoices(copy,'2026-03-30').length,0);
+  const choice=ctx.privateRoutineChoices(copy,row.date)[0];
+  assert.equal(choice.id,plan.id);
+  assert.equal(choice.routine.items[0].protein,0);
+  assert.ok(!JSON.stringify(choice).includes('omit'));
+  const fields={date:{value:row.date},routine:{value:choice.id},consumed:{checked:false}};
+  assert.throws(()=>ctx.privateRoutineEntry(fields,copy));
+  fields.consumed.checked=true;
+  const meal=ctx.privateRoutineEntry(fields,copy);
+  assert.notEqual(meal.id,plan.id);
+  assert.equal(meal.value.routineId,plan.id);
+  copy.pending[0].sent=true;
+  assert.equal(ctx.privateRoutineChoices(copy,row.date).length,0);
+  copy.pending=[meal];
+  assert.equal(meal.value.items[0].per100.kcal,300);
+});
+
 test('offline meal grouping is encrypted, reversible and sends only the selected portions',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

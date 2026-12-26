@@ -1372,6 +1372,17 @@ class FuelHandler(BaseHTTPRequestHandler):
                 day = data["days"].get(date, {})
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
+                elif field == "routinePlan":
+                    # The operation ID is also the new schedule ID. Never edit
+                    # an existing plan or infer intake from the draft date.
+                    if payload["expected"] is not None:
+                        raise ValueError("creation only")
+                    validate_routine(identifier, value)
+                    routines = data.setdefault("routines", {})
+                    if identifier in routines:
+                        self._error(HTTPStatus.CONFLICT, "schedule changed")
+                        return
+                    routines[identifier] = value
                 elif field in ("attack", "wellbeing", "dose", "sleep"):
                     if not self._change_health(data, field, date, value, payload["expected"]):
                         return

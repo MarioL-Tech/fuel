@@ -33,10 +33,49 @@ function sameRoutineOccurrence(day,meal){
   const key=m=>mealKey({...m,items:(m.items||[]).map(privateRoutinePortion)});
   return key(found[0])===key(meal);
 }
+function privatePlanEligible(row){
+  return row.field==='meal'&&!row.sent&&!row.conflict&&!row.value.routineId;
+}
+function privatePlanDraft(data,row,name,time,weekdays){
+  name=name.trim();
+  if(!data.scope?.includes('routine')||!privatePlanEligible(row)||!name||name.length>120||
+     !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!weekdays.length||new Set(weekdays).size!==weekdays.length||
+     !weekdays.every(d=>Number.isInteger(d)&&d>=1&&d<=7))throw Error();
+  return {id:crypto.randomUUID().replaceAll('-',''),date:row.date,field:'routinePlan',
+    value:{name,time,weekdays,items:row.value.items.map(privateRoutinePortion)}};
+}
+function privatePlanSummary(plan){
+  const week=vaultText(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
+  return vaultText('Weekly schedule only · ','Nur Wochenplan · ')+plan.weekdays.map(d=>week[d-1]).join(' ')+
+    '\n'+[plan.time+' · '+plan.name,...plan.items.map(item=>vaultEntrySummary({
+      field:'meal',value:{name:item.name,items:[item]}
+    }))].join('\n');
+}
+function privatePlanForm(row,index){
+  const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
+  return `<details class="private-plan"><summary>${tr('Make a weekly schedule instead','Stattdessen Wochenplan erstellen')}</summary>
+    <form data-plan="${index}" autocomplete="off">
+      <p>${tr('Replaces this draft. No intake is recorded. Confirm meals separately.',
+        'Ersetzt diesen Entwurf. Kein Verzehr wird erfasst. Mahlzeiten separat bestätigen.')}</p>
+      <label>${tr('Meal name','Name der Mahlzeit')}<input name="planName" required maxlength="120" value="${esc(row.value.name)}"></label>
+      <label>${tr('Time','Uhrzeit')}<input name="planTime" type="time" required value="${esc(row.value.time)}"></label>
+      <fieldset><legend>${tr('Repeat on','Wiederholen am')}</legend>
+        ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
+      </fieldset>
+      <button class="small-btn" type="submit">${tr('Save schedule only','Nur Plan speichern')}</button>
+    </form></details>`;
+}
+function privateMealPlans(data){
+  const plans={...data.routines};
+  for(const row of data.pending){
+    if(row.field==='routinePlan'&&!row.sent&&!row.conflict&&!plans[row.id])plans[row.id]=row.value;
+  }
+  return plans;
+}
 function privateRoutineChoices(data,date){
   const logged=new Set((data.days.find(day=>day.date===date)?.meals||[]).map(m=>m.routineId));
   const pending=new Set(data.pending.filter(row=>row.date===date&&row.field==='meal').map(row=>row.value.routineId));
-  return Object.entries(data.routines||{}).filter(([,r])=>r.weekdays.includes(routineWeekday(date)))
+  return Object.entries(privateMealPlans(data)).filter(([,r])=>r.weekdays.includes(routineWeekday(date)))
     .sort((a,b)=>a[1].time.localeCompare(b[1].time)).map(([id,routine])=>({
       id,routine,logged:logged.has(id),pending:pending.has(id)
     }));
@@ -61,7 +100,8 @@ function wirePrivateRoutines(form,data){
   select.onchange=()=>{
     f.consumed.checked=false;
     f.consumed.disabled=!select.value;
-    preview.textContent=select.value?vaultEntrySummary({field:'meal',value:routineMeal(select.value,data.routines[select.value])}):'';
+    const choice=choices.find(row=>row.id===select.value);
+    preview.textContent=choice?vaultEntrySummary({field:'meal',value:routineMeal(choice.id,choice.routine)}):'';
   };
   select.value='';
   select.onchange();

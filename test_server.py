@@ -334,6 +334,28 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 server.validate_import({"days": {date: {"doses": {key: {**entry, **changes}}}}})
 
+    def test_create_offline_routine_is_not_intake_and_receipt_never_resurrects_it(self):
+        key = 'b'*32
+        plan = dict(time='08:30', name='Breakfast', weekdays=[7], items=[dict(name='Rice', kcal=120)])
+        sync = '/api/diary/sync'
+        start = self.request('POST', sync, {'start': True})[2]
+        op = dict(start, id=key, field='routinePlan', date='2026-03-29', expected=None, value=plan)
+        for bad in [dict(op, expected=plan), dict(op, value=None), dict(op, value=dict(plan, weekdays=[]))]:
+            self.assertEqual(self.request('POST', sync, bad)[0], 400)
+        self.assertEqual(self.request('POST', sync, dict(op, generation='old'))[0], 409)
+        for _ in range(2):
+            status, _, reply = self.request('POST', sync, op)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply['data']['routines'], {key: plan})
+            self.assertNotIn(op['date'], reply['data']['days'])
+        self.assertEqual(self.request('POST', sync, dict(op, value=dict(plan, name='Changed')))[0], 409)
+        self.assertEqual(self.request('POST', '/api/routines', dict(id=key, expected=plan, value=None))[0], 200)
+        self.assertEqual(self.request('POST', sync, op)[2]['data']['routines'], {})
+        other = 'a'*32
+        self.assertEqual(self.request('POST', '/api/routines', dict(id=other, expected=None, value=plan))[0], 200)
+        self.assertEqual(self.request('POST', sync, dict(op, id=other))[0], 409)
+        self.assertIsNone(db.sync_state(self.db_path, other)[1])
+
     def test_routine_changes_and_once_per_date_across_clients(self):
         key, date = "d"*32, "2026-03-29"
         routine = {"name": "Sunday", "time": "08:15", "weekdays": [7],

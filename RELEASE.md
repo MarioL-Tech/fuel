@@ -145,6 +145,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify all items and totals after one send and a lost-response retry.
    Before rollback resolve combined drafts or keep a compatible shell
    available: v44 cannot unlock a copy with a pending combined meal.
+   Convert an unsent meal to a weekly schedule instead of intake. Verify
+   matching weekdays after restart, separate meal confirmation, a lost
+   schedule response and deletion before retry. Keep v46 or newer available
+   until pending schedule drafts are resolved.
    Opt in to recurring meals, confirm a two-item combination offline, restart
    and check both portions. Log a different version for the same date and
    schedule from another client. Verify only the first entry survives on
