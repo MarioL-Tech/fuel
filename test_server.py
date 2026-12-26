@@ -368,6 +368,40 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 server.validate_import({"days": {date: {"doses": {key: {**entry, **changes}}}}})
 
+    def test_edit_and_remove_saved_routine_offline(self):
+        key, date, sync = 'f'*32, '2026-03-29', '/api/diary/sync'
+        start = self.request('POST', sync, {'start': True})[2]
+        item = dict(name='Pear', kcal='31', fiber=0, extra='local', serving={'g': 100, 'other': 2},
+                    per100={'kcal': 62, 'unknown': 8})
+        saved = dict(name='Breakfast', time='08:30', weekdays=[7], items=[dict(name='Oats'), item])
+        expected = dict(saved, items=[dict(name='Oats'), dict(name='Pear', kcal=31, fiber=0,
+                                                              serving={'g': 100}, per100={'kcal': 62})])
+        self.assertEqual(self.request('POST', '/api/routines', dict(id=key, expected=None, value=saved))[0], 200)
+        meal = dict(name='Breakfast', time='08:30', items=saved['items'], routineId=key)
+        self.assertEqual(self.request('POST', '/api/meals', dict(date=date, meal=meal))[0], 200)
+        plan = dict(time='10:15', weekdays=[6], name='Brunch', keep=[1])
+        value = dict(key=key, timezone='Europe/Vienna', plan=plan)
+        edit = dict(start, id='a'*32, field='routineChange', date=date, expected=expected, value=value)
+        for keep in ([], [0, 0], [1, 0], [True], [-1], [2]):
+            bad = dict(edit, value=dict(value, plan=dict(plan, keep=keep)))
+            self.assertEqual(self.request('POST', sync, bad)[0], 400)
+        self.assertEqual(self.request('POST', sync, dict(edit, value=dict(value, timezone='UTC')))[0], 409)
+        stale = dict(expected, items=[dict(name='Oats'), dict(expected['items'][1], fiber=1)])
+        self.assertEqual(self.request('POST', sync, dict(edit, expected=stale))[0], 409)
+        self.assertIsNone(db.sync_state(self.db_path, edit['id'])[1])
+        status, _, reply = self.request('POST', sync, edit)
+        self.assertEqual(status, 200)
+        revised = dict(time='10:15', weekdays=[6], name='Brunch', items=[item])
+        self.assertEqual(reply['data']['routines'][key], revised)
+        remove = dict(edit, id='b'*32, value=dict(value, plan=None))
+        self.assertEqual(self.request('POST', sync, remove)[0], 409)
+        remove['expected'] = dict(revised, items=expected['items'][1:])
+        for op in [remove, edit, remove]:
+            status, _, reply = self.request('POST', sync, op)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply['data']['routines'], {})
+            self.assertEqual(reply['data']['days'][date]['meals'], [meal])
+
     def test_create_offline_routine_is_not_intake_and_receipt_never_resurrects_it(self):
         key = 'b'*32
         plan = dict(time='08:30', name='Breakfast', weekdays=[7], items=[dict(name='Rice', kcal=120)])

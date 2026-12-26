@@ -147,8 +147,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    available: v44 cannot unlock a copy with a pending combined meal.
    Convert an unsent meal to a weekly schedule instead of intake. Verify
    matching weekdays after restart, separate meal confirmation, a lost
-   schedule response and deletion before retry. Keep v46 or newer available
-   until pending schedule drafts are resolved.
+   schedule response and deletion before retry. Edit a saved schedule, keep
+   one portion, remove another schedule and test conflicting portion changes.
+   Verify retained metadata and history. Keep v48 or newer available until
+   pending v5 schedule drafts are resolved.
    Draft a medication schedule addition, change and removal. Verify the
    affected schedules are unavailable for new doses after an offline restart.
    Exercise stale plan, timezone and profile checks and a lost-response retry.

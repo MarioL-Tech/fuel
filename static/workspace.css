@@ -446,6 +446,7 @@ html[data-theme="light"] .stars {display:none}
 #vaultReader .vault-join input {flex:0 0 22px;width:22px;height:22px}
 #vaultReader .private-plan form {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 #vaultReader .private-plan fieldset {min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr))}
+#vaultReader .private-plan fieldset.private-keep {grid-template-columns:minmax(0,1fr)}
 #vaultReader .private-plan summary {cursor:pointer;padding:12px 0}
 #vaultReader .private-plan :is(input:not([type=checkbox]),select,label) {min-width:0;width:100%}
 #privateQueue section {border-bottom:1px solid var(--border);padding:10px 0}

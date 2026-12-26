@@ -861,8 +861,9 @@ test('offline schedule creation is opt-in and separates the plan from its intake
   assert.match(ctx.vaultEntrySummary(plan),/Nur Wochenplan · So\n08:00 · Sunday\nOats/);
   const pass='offline routine test';
   const sealed=await ctx.sealVaultDrafts(data,pass);
-  assert.match(sealed,/^pending:v4\./);
-  assert.equal((await ctx.readDiary(sealed.replace('pending:v4.','pending:v3.'),pass)).pending[0].field,'routinePlan');
+  assert.match(sealed,/^pending:v5\./);
+  for(const old of ['pending:v3.','pending:v4.'])
+    assert.equal((await ctx.readDiary(sealed.replace('pending:v5.',old),pass)).pending[0].field,'routinePlan');
   const copy=await ctx.readDiary(sealed,pass);
   assert.equal(copy.pending.length,1);
   assert.equal(copy.pending[0].field,'routinePlan');
@@ -881,6 +882,40 @@ test('offline schedule creation is opt-in and separates the plan from its intake
   assert.equal(ctx.privateRoutineChoices(copy,row.date).length,0);
   copy.pending=[meal];
   assert.equal(meal.value.items[0].per100.kcal,300);
+});
+
+test('offline routine changes keep original portions, block stale prompts and leave intake intact',async()=>{
+  const {ctx}=app('de');
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const key='c'.repeat(32),date='2026-03-29';
+  const routine={time:'08:15',name:'A <roll>',weekdays:[7],items:[
+    {name:'Oats',qty:'100 g',kcal:311,private:'omit'},{name:'Pear',qty:'50 g',fiber:0}]};
+  const data={...ctx.vaultSnapshot({days:{},routines:{[key]:routine}},date,['routine']),pending:[],zone:'UTC'};
+  const meal=ctx.privateRoutineEntry({date:{value:date},routine:{value:key},consumed:{checked:true}},data);
+  data.pending.push(meal);
+  const plan={name:'Brunch',time:'10:30',weekdays:[6,7],keep:[1]};
+  const change=(p)=>ctx.privateRoutineChange(data,key,p);
+  for(const keep of [[],[-1],[0,0],[1,0],[2]])assert.throws(()=>change({...plan,keep}));
+  assert.throws(()=>ctx.privateRoutineChange({...data,scope:[]},key,plan));
+  const edit=change(plan),remove=change(null);
+  assert.match(ctx.vaultEntrySummary(edit),/Bisher: .*So[\s\S]*Neu: .*Sa So[\s\S]*Brunch/);
+  assert.match(ctx.vaultEntrySummary(remove),/Mahlzeit löschen/);
+  data.pending.push(edit);
+  assert.throws(()=>change(null));
+  assert.equal(ctx.privateRoutineChoices(data,date).length,0);
+  const record=await ctx.sealVaultDrafts(data,'routine change fixture');
+  const copy=await ctx.readDiary(record,'routine change fixture');
+  assert.ok(!JSON.stringify(copy).includes('omit'));
+  copy.routines[key].name='Changed';
+  assert.equal(copy.pending[1].expected.name,'A <roll>');
+  assert.equal(copy.pending[0].value.items.length,2);
+  assert.ok(!ctx.samePrivateRoutine(copy,edit));
+  copy.routines[key]=ctx.privateRoutineResult(edit);
+  assert.equal(copy.routines[key].items[0].fiber,0);
+  assert.ok(ctx.samePrivateRoutine(copy,edit));
+  assert.ok(!ctx.samePrivateRoutine(copy,remove));
+  delete copy.routines[key];
+  assert.ok(ctx.samePrivateRoutine(copy,remove));
 });
 
 test('offline meal grouping is encrypted, reversible and sends only the selected portions',async()=>{
@@ -969,7 +1004,7 @@ test('offline medication schedule changes are separate from dose history and kee
   assert.throws(()=>ctx.vaultPlanEntry(data,key,null));
   assert.equal(ctx.vaultDoseChoices(data,date).length,0);
   const record=await ctx.sealVaultDrafts(data,'offline schedule fixture');
-  assert.match(record,/^pending:v4\./);
+  assert.match(record,/^pending:v5\./);
   assert.ok(!record.includes('Example'));
   const copy=await ctx.readDiary(record,'offline schedule fixture');
   copy.plans[key]=plan;

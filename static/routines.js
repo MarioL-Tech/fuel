@@ -65,9 +65,87 @@ function privatePlanForm(row,index){
       <button class="small-btn" type="submit">${tr('Save schedule only','Nur Plan speichern')}</button>
     </form></details>`;
 }
+function privateRoutineBusy(data,key){
+  return data.pending.some(row=>row.field==='routineChange'&&row.value.key===key);
+}
+function privateRoutineChange(data,key,plan){
+  const expected=data.routines?.[key];
+  if(!data.scope?.includes('routine')||!expected||!data.zone||privateRoutineBusy(data,key))throw Error();
+  if(plan&&(!plan.name.trim()||plan.name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
+     !plan.weekdays.length||!plan.keep.length||plan.keep.some((i,j)=>!Number.isInteger(i)||i<0||
+       i>=expected.items.length||(j>0&&i<=plan.keep[j-1]))))throw Error();
+  return {id:crypto.randomUUID().replaceAll('-',''),date:data.through,field:'routineChange',
+    expected,value:{key,plan,timezone:data.zone}};
+}
+function privateRoutineResult(row){
+  const plan=row.value.plan;
+  return plan&&{name:plan.name,time:plan.time,weekdays:plan.weekdays,items:plan.keep.map(i=>row.expected.items[i])};
+}
+function privateRoutineReview(row){
+  const tr=vaultText,plan=privateRoutineResult(row);
+  return [plan?tr('Change recurring meal','Regelmäßige Mahlzeit ändern'):tr('Delete recurring meal','Regelmäßige Mahlzeit löschen'),
+    row.value.timezone,tr('Before: ','Bisher: ')+privatePlanSummary(row.expected),
+    plan&&tr('New: ','Neu: ')+privatePlanSummary(plan),
+    tr('Logged and pending meals stay unchanged.','Erfasste und ausstehende Mahlzeiten bleiben unverändert.')].filter(Boolean).join('\n');
+}
+function samePrivateRoutine(snapshot,row){
+  const change=row.field==='routineChange',key=change?row.value.key:row.id;
+  const wanted=change?privateRoutineResult(row):row.value;
+  const saved=snapshot.routines?.[key];
+  return wanted?JSON.stringify(saved)===JSON.stringify(privateRoutines({[key]:wanted})[key]):!saved;
+}
+function savedRoutineEditor(data){
+  const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
+  return `<details class="private-plan" id="privateSavedRoutine"><summary>${tr('Edit recurring meals','Regelmäßige Mahlzeiten bearbeiten')}</summary>
+    <form autocomplete="off">
+      <label>${tr('Saved schedule','Gespeicherter Zeitplan')} · ${esc(data.zone)}
+        <select name="key" required><option value="">${tr('Choose','Auswählen')}</option>
+        ${Object.entries(data.routines).map(([id,r])=>`<option value="${esc(id)}" ${privateRoutineBusy(data,id)?'disabled':''}>${esc(r.time+' · '+r.name)}</option>`).join('')}
+        </select></label>
+      <div hidden>
+        <label>${tr('Name','Name')}<input name="planName" required maxlength="120"></label>
+        <label>${tr('Time','Uhrzeit')}<input name="clock" type="time" required></label>
+        <fieldset><legend>${tr('Repeat on','Wiederholen am')}</legend>
+          ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
+        </fieldset>
+        <fieldset class="private-keep"></fieldset>
+        <button class="small-btn" type="submit">${tr('Draft changes','Änderungen vormerken')}</button>
+        <button class="small-btn" type="button" data-remove-routine>${tr('Draft removal','Löschung vormerken')}</button>
+        <p role="alert"></p>
+      </div>
+    </form></details>`;
+}
+function wireSavedRoutine(form,data,save){
+  const f=form.elements,tr=vaultText,error=form.querySelector('[role=alert]');
+  f.key.onchange=()=>{
+    const plan=data.routines[f.key.value];
+    form.querySelector('div').hidden=!plan;
+    error.textContent='';
+    if(!plan)return;
+    f.planName.value=plan.name;
+    f.clock.value=plan.time;
+    for(const box of f.weekday)box.checked=plan.weekdays.includes(Number(box.value));
+    form.querySelector('.private-keep').innerHTML=`<legend>${tr('Keep portions','Portionen behalten')}</legend>`+
+      plan.items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
+        ${esc(vaultEntrySummary({field:'meal',value:{name:item.name,items:[item]}}))}</label>`).join('');
+  };
+  function draft(plan){
+    let row;
+    try{row=privateRoutineChange(data,f.key.value,plan)}
+    catch{error.textContent=tr('Check name, time, weekdays and portions.','Name, Uhrzeit, Wochentage und Portionen prüfen.');return}
+    if(confirm(privateRoutineReview(row)+'\n'+tr('Save locally? Unsaved fields reset.','Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row);
+  }
+  const checked=name=>Array.from(form.querySelectorAll('[name="'+name+'"]:checked'),box=>Number(box.value));
+  form.onsubmit=event=>{
+    event.preventDefault();
+    draft({name:f.planName.value.trim(),time:f.clock.value,weekdays:checked('weekday'),keep:checked('keep')});
+  };
+  form.querySelector('[data-remove-routine]').onclick=()=>draft(null);
+}
 function privateMealPlans(data){
   const plans={...data.routines};
   for(const row of data.pending){
+    if(row.field==='routineChange')delete plans[row.value.key];
     if(row.field==='routinePlan'&&!row.sent&&!row.conflict&&!plans[row.id])plans[row.id]=row.value;
   }
   return plans;
