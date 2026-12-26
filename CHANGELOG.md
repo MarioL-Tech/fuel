@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Encrypted offline entries
+
+- New private offline copies accept manual meal and water entries across restarts. Edit pending values, then explicitly send from Settings after login. Reuse server receipts after uncertain delivery and refuse stale copies. Existing tab logging is separate. Shell cache v24.
+
 ## [Unreleased] - Optional server vision
 
 - Added one-shot food and gram suggestions and per-100 g nutrition label transcription with review before logging. Both require explicit image transfer confirmation and a separately configured loopback vision model. Disabled by default. Shell cache v23.
