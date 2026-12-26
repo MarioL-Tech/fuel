@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Strict Bridge file review
+
+- Reject repeated fields and empty transfers before displaying measurements. Reject fractional and exponent step or sleep counts rather than rounding them into valid-looking values. Shell v49.
+
 ## [Unreleased] - Fuel Bridge 0.3
 
 - Check sleep-stage intervals before transfer. Skip ambiguous sessions, preserve gaps and count only explicit asleep stages. JVM fixtures now exercise the app's actual calculation, not just precomputed durations. Physical Android acceptance is still required.

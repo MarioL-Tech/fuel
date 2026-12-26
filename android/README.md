@@ -60,7 +60,9 @@ or interrupted save can leave an empty or partial document. Remove it locally.
   contribute. No inferred quality.
 - No raw samples, origins, notes, identifiers or time zone in the file. One JSON
   object up to 1024 bytes with format `fuel.day.1`, ISO date and any available
-  weight (kg), steps (count), minutes (sleep). A paginated result aborts rather
+  weight (kg), steps (count), minutes (sleep). Each field occurs only once.
+  Steps and minutes are unsigned decimal integers, without fractions or
+  exponents. A paginated result aborts rather
   than exporting a partial page. No check for edits made between category reads.
 - Import fills empty fields only, never mirrors deletions. Re-import after
   deliberate deletion can recreate a value. Sleep requires the chronic-illness

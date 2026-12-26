@@ -30,7 +30,10 @@ loss during the picker with synthetic records. Record Android and Health
 Connect versions. Compare known overnight intervals across DST with the
 preview, excluding awake stages and gaps. Verify separate providers are not
 summed. Record any malformed fixtures rejected by Android separately from
-Bridge validation. A JVM test or unsigned APK is not device acceptance.
+Bridge validation. In the browser replace a valid preview with synthetic
+duplicate fields or fractional step counts. Verify the review is cleared,
+no entries are sent and selecting the original file works again.
+A JVM test or unsigned APK is not device acceptance.
 
 ## Optional local MCP gate
 
