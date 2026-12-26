@@ -68,18 +68,31 @@ function privatePlanForm(row,index){
 function privateRoutineBusy(data,key){
   return data.pending.some(row=>row.field==='routineChange'&&row.value.key===key);
 }
-function privateRoutineChange(data,key,plan){
+function privateRoutineSources(data){
+  return data.pending.filter(privatePlanEligible).flatMap(row=>row.value.items.map(item=>({
+    date:row.date,time:row.value.time,item:privateRoutinePortion(item)
+  })));
+}
+function privateRoutineChange(data,key,plan,indices=[]){
   const expected=data.routines?.[key];
   if(!data.scope?.includes('routine')||!expected||!data.zone||privateRoutineBusy(data,key))throw Error();
+  if(plan&&'add' in plan)throw Error(); // Only copy from the reviewed local choices below.
+  if(indices.length){
+    const sources=privateRoutineSources(data);
+    if(!plan||indices.some((i,j)=>!Number.isInteger(i)||!sources[i]||(j>0&&i<=indices[j-1])))throw Error();
+    plan={...plan,add:indices.map(i=>sources[i].item)};
+  }
+  const count=plan&&plan.keep.length+indices.length;
   if(plan&&(!plan.name.trim()||plan.name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
-     !plan.weekdays.length||!plan.keep.length||plan.keep.some((i,j)=>!Number.isInteger(i)||i<0||
+     !plan.weekdays.length||count<1||count>100||plan.keep.some((i,j)=>!Number.isInteger(i)||i<0||
        i>=expected.items.length||(j>0&&i<=plan.keep[j-1]))))throw Error();
   return {id:crypto.randomUUID().replaceAll('-',''),date:data.through,field:'routineChange',
     expected,value:{key,plan,timezone:data.zone}};
 }
 function privateRoutineResult(row){
   const plan=row.value.plan;
-  return plan&&{name:plan.name,time:plan.time,weekdays:plan.weekdays,items:plan.keep.map(i=>row.expected.items[i])};
+  return plan&&{name:plan.name,time:plan.time,weekdays:plan.weekdays,
+    items:[...plan.keep.map(i=>row.expected.items[i]),...(plan.add||[])]};
 }
 function privateRoutineReview(row){
   const tr=vaultText,plan=privateRoutineResult(row);
@@ -109,6 +122,7 @@ function savedRoutineEditor(data){
           ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
         </fieldset>
         <fieldset class="private-keep"></fieldset>
+        <fieldset class="private-add"></fieldset>
         <button class="small-btn" type="submit">${tr('Draft changes','Änderungen vormerken')}</button>
         <button class="small-btn" type="button" data-remove-routine>${tr('Draft removal','Löschung vormerken')}</button>
         <p role="alert"></p>
@@ -128,11 +142,17 @@ function wireSavedRoutine(form,data,save){
     form.querySelector('.private-keep').innerHTML=`<legend>${tr('Keep portions','Portionen behalten')}</legend>`+
       plan.items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
         ${esc(vaultEntrySummary({field:'meal',value:{name:item.name,items:[item]}}))}</label>`).join('');
+    form.querySelector('.private-add').innerHTML=`<legend>${tr('Copy portions','Portionen kopieren')}</legend>
+      <small>${tr('Save a meal draft first. Copying does not log it. The original draft stays pending.',
+        'Zuerst einen Mahlzeitenentwurf speichern. Kopieren erfasst keinen Verzehr. Der Entwurf bleibt ausstehend.')}</small>`+
+      privateRoutineSources(data).map(({date,time,item},i)=>`<label class="vault-join">
+        <input name="add" type="checkbox" value="${i}">
+        ${esc(date+' · '+vaultEntrySummary({field:'meal',value:{time,name:item.name,items:[item]}}))}</label>`).join('');
   };
   function draft(plan){
     let row;
-    try{row=privateRoutineChange(data,f.key.value,plan)}
-    catch{error.textContent=tr('Check name, time, weekdays and portions.','Name, Uhrzeit, Wochentage und Portionen prüfen.');return}
+    try{row=privateRoutineChange(data,f.key.value,plan,plan?checked('add'):[])}
+    catch{error.textContent=tr('Check name, time, weekdays and 1–100 portions.','Name, Uhrzeit, Wochentage und 1–100 Portionen prüfen.');return}
     if(confirm(privateRoutineReview(row)+'\n'+tr('Save locally? Unsaved fields reset.','Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row);
   }
   const checked=name=>Array.from(form.querySelectorAll('[name="'+name+'"]:checked'),box=>Number(box.value));

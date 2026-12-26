@@ -337,10 +337,22 @@ send, check the server and retry only the same request. If the returned
 schedule is changed or missing, compare manually rather than recreating it.
 
 **Existing weekly meals:** under **Edit recurring meals**, select the saved
-schedule, change the name, time or weekdays, and keep at least one portion.
-To remove the entire schedule, choose **Draft removal**. Review the change
-after login. To add new foods to an existing schedule use the signed-in
-editor. While a change is pending the affected plan isn't offered for new
+schedule, change the name, time or weekdays and select 1–100 portions total.
+To add or replace portions, first save a manual or catalog meal draft.
+Under **Copy portions**, tick individual items from unsent meal drafts,
+including combined meals. Routine confirmations, conflicts and attempted
+deliveries aren't eligible. Copied items follow the retained portions.
+
+Review the before/after details. **Draft changes** freezes the copies,
+without logging intake. The source meal stays pending independently.
+If you prepared it only for the schedule, discard the **meal** draft
+after checking the copy. Later edits to the source won't update the plan.
+To remove the entire schedule, choose **Draft removal**. Review each
+change after login. Copies with pending portion additions require shell
+v52 or newer (`pending:v8.`), even with other pending edits. On rollback,
+do not clear storage; reopen with a compatible shell.
+
+While a change is pending the affected plan isn't offered for new
 offline confirmations. Existing logs and pending confirmations stay intact.
 Sync compares the timezone, schedule details and the saved portion fields
 (including nutrition, order and quantities). Extra item metadata outside
