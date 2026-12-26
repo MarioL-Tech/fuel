@@ -11,6 +11,9 @@ revocation, duplicate clicks and retry after a lost response. Verify frozen
 portions include corrections. For a recurring meal verify its weekday and
 saved portions, then test schedule edits and a competing confirmation before
 approval. Neither conflict should produce a second meal or approval receipt.
+Check that symptom grants alone cannot propose attacks. Verify an overnight
+end and an ongoing attack, unknown versus no aura, DST gaps, changed zone
+and competing same-minute starts without private notes.
 Test daily and medication proposals with write-only grants. Compare taken
 and skipped records, actual and scheduled times, missing effect versus no
 relief, and reject a DST gap, changed plan, changed zone and repeat dose.

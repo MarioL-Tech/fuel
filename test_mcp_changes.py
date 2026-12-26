@@ -27,7 +27,7 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
         self.store = MCPAuthStore(self.auth_dir)
         self.store.set_enabled(True)
         self.httpd.mcp_reviews = Reviews(self.store, self.db_path, server.DATA_LOCK, server.read_data,
-                                         server.DEFAULT_TARGETS, server.validate_dose)
+                                         server.DEFAULT_TARGETS, server.validate_dose, server.validate_attack)
         self.client('nutrition:write', 'foods:read')
 
     def client(self, *scopes):
@@ -307,6 +307,56 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
             result = self.submit(dict(args, **change), 'propose_dose')
             self.assertTrue('error' in result or result['result'].get('isError'))
         self.assertEqual(self.pending(), [])
+
+    def test_attack_scope_review_and_same_minute_conflict(self):
+        args = dict(date=DATE, requestId='c'*32, start='23:30', end='2026-03-30T01:15',
+                    ongoing=False, pain=0, aura=False)
+        self.profile(True)
+        self.assertNotIn('propose_attack', self.client('symptoms:read', 'symptoms:write'))
+        self.assertTrue(self.submit(args, 'propose_attack')['result']['isError'])
+        self.assertEqual(self.client('attacks:write'), ['propose_attack'])
+        self.assertTrue(self.submit(dict(date=DATE), 'get_symptoms')['result']['isError'])
+        self.assertEqual(self.state(args, 'propose_attack'), 'pending')
+        row, = self.pending()
+        self.assertNotIn('attacks', db.read_data(self.db_path)['days'].get(DATE, {}))
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 200)
+        self.assertEqual(self.state(args, 'propose_attack'), 'approved')
+        ongoing = dict(args, requestId='d'*32, ongoing=True, end=None, pain=None, aura=None)
+        for op, status in [(ongoing, 409), (dict(ongoing, start='23:59', requestId='e'*32), 200)]:
+            self.assertEqual(self.state(op, 'propose_attack'), 'pending')
+            current, = self.pending()
+            self.assertEqual(self.request('POST', DECIDE, dict(id=current['id'], approve=True))[0], status)
+        days = db.read_data(self.db_path)['days']
+        self.assertNotIn('2026-03-30', days)
+        attacks = sorted(days[DATE]['attacks'].values(), key=lambda entry: entry['start'])
+        self.assertEqual(attacks, [dict(start='23:30', end='2026-03-30T01:15', timezone='Europe/Vienna',
+                                        pain=0, aura=False, medication='', triggers=''),
+                                   dict(start='23:59', end=None, timezone='Europe/Vienna',
+                                        pain=None, aura=None, medication='', triggers='')])
+        self.assertIs(attacks[0]['aura'], False)
+
+    def test_attack_profile_timezone_and_invalid_reports(self):
+        self.client('attacks:write')
+        args = dict(date=DATE, requestId='a'*32, start='01:30', ongoing=True, end=None, pain=5, aura=True)
+        self.assertTrue(self.submit(args, 'propose_attack')['result']['isError'])
+        self.profile(True)
+        for changes in (dict(start='02:15'), dict(ongoing=False, end=DATE+'T02:05'),
+                        dict(ongoing=False, end=DATE+'T01:30'), dict(ongoing=False), dict(ongoing=1),
+                        dict(end=DATE+'T05:10'), dict(pain=True), dict(pain=11), dict(aura=1),
+                        dict(medication='private'), dict(triggers='private'), dict(timezone='UTC')):
+            result = self.submit(dict(args, **changes), 'propose_attack')
+            self.assertTrue('error' in result or result['result'].get('isError'))
+        self.assertEqual(self.pending(), [])
+        for change in ('profile', 'zone'):
+            self.assertEqual(self.state(args, 'propose_attack'), 'pending')
+            row, = self.pending()
+            if change == 'profile':
+                self.profile(False)
+                self.profile(True)
+            else:
+                self.assertEqual(self.request('POST', '/api/settings', dict(timezone='UTC'))[0], 200)
+            self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
+        self.assertNotIn('attacks', db.read_data(self.db_path)['days'].get(DATE, {}))
 
     def test_grants_and_limits(self):
         self.assertEqual(self.client('nutrition:read'), ['get_nutrition'])

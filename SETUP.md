@@ -264,6 +264,11 @@ Sleep, symptoms and wellbeing require the chronic-illness profile. Turning it of
 
 In the signed-in web app use **Settings → MCP requests → Check requests**. Compare client name and ID with `fuel-mcp list`, date, item names, quantities and nutrient details. Decline anything unexpected. **Add once** requires confirmation. Any user of this shared diary can decide, not just the operator. Decisions require connectivity, with no pending tab edits. A client cannot decide over MCP. The server rechecks expiry, client grants and database generation before accepting a decision. A revocation cannot recall a write already in progress.
 
+For a reported migraine attack use a separate `attacks:write` grant. This does not read history and is not included in `symptoms:write`. The chronic-illness profile must be enabled; switching it off clears pending attack requests. Never infer a migraine from sleep, pain or other observations.
+
+- `propose_attack` requires a fresh `requestId`, local start `date`, `start` (HH:MM), `ongoing` (boolean), `end` (local YYYY-MM-DDTHH:MM, including the end date for overnight attacks), `pain` (peak integer 0–10 or null) and `aura` (true, false or null). Use null for unknown pain or aura. Only an explicitly ongoing attack permits and requires a null end; if the timing is unclear, ask first.
+- Review the diary timezone. A changed timezone or another attack starting at the same local minute on that date blocks approval. Distinct start times are independent; check for overlapping reports. No medication, trigger or other notes. Use the diary to correct a record or finish an ongoing attack, not a second proposal.
+
 For medication records, grant `medication:write` independently. This does not grant medication history or schedule access. `propose_dose` is for documenting explicit reports, never advice, dose calculation or automatic logging. Requires the chronic-illness profile. Turning it off clears pending dose requests.
 
 - Provide `date`, a fresh `requestId`, exact `name`, `dose` including units (both printable text, 1–120 characters), `scheduled` (HH:MM for a plan or null for as-needed intake), `status`, `time` and `effect`. Do not send notes, plan IDs or a timezone. Fuel uses its configured timezone; check it in the review.

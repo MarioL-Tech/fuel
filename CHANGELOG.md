@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reviewed migraine records
+
+- Add a separate local MCP attack proposal permission. Require explicit ongoing status or a complete end time, and reject timezone changes and duplicate local starts. Shell v44.
+
 ## [Unreleased] - Reviewed medication records
 
 - Allow independently authorized local MCP proposals for reported scheduled or as-needed doses. Check the plan, timezone and existing entries at approval. No medication advice or automatic logging. Shell v43.

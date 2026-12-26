@@ -1723,7 +1723,8 @@ def main() -> None:
                         return read_data(args.db)
 
                 store = MCPAuthStore(args.auth_dir)
-                httpd.mcp_reviews = Reviews(store, args.db, DATA_LOCK, read_data, DEFAULT_TARGETS, validate_dose)
+                httpd.mcp_reviews = Reviews(store, args.db, DATA_LOCK, read_data, DEFAULT_TARGETS,
+                                            validate_dose, validate_attack)
                 mcp = listener(args.mcp_runtime_dir, store, load_diary, DEFAULT_TARGETS, httpd.mcp_reviews)
             with mcp:
                 print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)
