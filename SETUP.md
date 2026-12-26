@@ -236,6 +236,12 @@ Repeated keys at either level, non-finite numbers and values that underflow
 to zero fail the entire analysis. A failed request is not retried automatically.
 Check the image and model configuration before explicitly sending it again.
 
+From shell v61, the full portion picker uses the same per-100 g scaling
+as the inline plate for unchanged nutrients. Editing one macro does not
+round the others. Known macros cannot be cleared to imply zero: enter
+0 explicitly. Changing grams recalculates the portion and resets edits.
+Earlier diary records are not recalculated.
+
 1. Separately provision a trusted, local-only Ollama service on the Fuel host at `127.0.0.1:11434` with an installed vision model supporting images and JSON Schema structured output via `/api/generate`. Do not expose this port. Disable cloud use, restrict outbound networking for that service and verify its logging, retention and model provenance. A loopback URL and a model name alone do not prove local execution. Fuel cannot enforce how a separate service handles images. Do not enable this integration if unsure.
 2. Set `FUEL_VISION_MODEL` (NixOS: `services.fuel.visionModel`) to the installed model name, optionally with a tag. Use a simple name, not a URL, registry path or cloud model. No model is downloaded or started by Fuel. Remove this setting to disable the feature. Run behind trusted HTTPS except for localhost testing. All signed-in users share access. Restrict upstream access and request rates, disable body logging and allow time for inference. One request at a time; model socket timeout 60 seconds. Slow or incompatible models may fail.
 3. In Diary → Use a meal or label photo → Optional server analysis, choose the task. Review the **entire** preview. Crop out identifying details, apply the crop and verify the resulting preview before confirming. Confirming sends a re-encoded JPEG of the preview (not the original filename or EXIF), task, language and model selection to Fuel. Fuel passes the image and a fixed prompt/schema to the model. Cancelling before confirmation sends no image. Removing a photo later cannot recall a sent request.

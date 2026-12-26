@@ -97,6 +97,26 @@ test('public reference contains complete bilingual macro records and preserves m
   assert.equal(ctx.spellingHint(core,'Reis roh'),'');
 });
 
+test('full picker keeps scaled nutrients across display rounding and individual edits',()=>{
+  const {ctx}=app();
+  const per100=ctx.reviewedLabel({kcal:208,protein:0.04,carbs:20.02,fat:15.15,salt_g:1.25,sugars:0});
+  const fields=['kcal','protein','carbs','fat','sodium_mg','sugars','fiber'];
+  for(const grams of [0.1,7.3,75,100,156.7,100000]){
+    const inline=ctx.localFoodPortion({per100},grams);
+    for(const key of fields){
+      const text=ctx.portionDisplay(ctx.portionAmount(per100,key,grams));
+      assert.equal(ctx.pickerAmount(per100,key,grams,text),inline[key]??null);
+    }
+  }
+  assert.equal(ctx.portionDisplay(ctx.portionAmount(per100,'protein',75)),'0.03');
+  assert.equal(ctx.pickerAmount(per100,'protein',75,'0'),0);
+  assert.equal(ctx.pickerAmount(per100,'protein',75,'1.234'),1.234);
+  assert.equal(ctx.pickerAmount(per100,'fiber',75,'0'),0);
+  assert.equal(ctx.portionAmount({fiber:null},'fiber',75),null);
+  const precise={protein:1.234567890123};
+  assert.equal(ctx.pickerAmount(precise,'protein',100,'1.23456789'),precise.protein);
+});
+
 test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
   const {ctx,run}=app('en');
   const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);
