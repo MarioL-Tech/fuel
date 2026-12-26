@@ -13,7 +13,6 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Consumer;
 import static android.health.connect.HealthPermissions.*;
-import static android.health.connect.datatypes.SleepSessionRecord.StageType.*;
 
 public final class Bridge extends Activity {
     private final Map<String, CheckBox> fields = new LinkedHashMap<>();
@@ -215,14 +214,11 @@ public final class Bridge extends Activity {
             getMainExecutor(), handle(page -> {
                 if (page.getNextPageToken() != -1) { fail(); return; }
                 for (SleepSessionRecord session : page.getRecords()) {
-                    Duration asleep = Duration.ZERO;
+                    SleepStages stages = new SleepStages(session.getStartTime(), session.getEndTime());
                     for (SleepSessionRecord.Stage stage : session.getStages()) {
-                        int type = stage.getType();
-                        if (type == STAGE_TYPE_SLEEPING || type == STAGE_TYPE_SLEEPING_LIGHT
-                            || type == STAGE_TYPE_SLEEPING_DEEP || type == STAGE_TYPE_SLEEPING_REM)
-                            asleep = asleep.plus(Duration.between(stage.getStartTime(), stage.getEndTime()));
+                        stages.add(stage.getStartTime(), stage.getEndTime(), stage.getType());
                     }
-                    day.night(session.getEndTime(), asleep);
+                    stages.record(day);
                 }
                 preview();
             }));
