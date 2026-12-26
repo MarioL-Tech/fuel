@@ -439,6 +439,11 @@ html[data-theme="light"] .stars {display:none}
 #vaultReader .routine-confirm input {width:22px;flex-shrink:0}
 #privateFoodResults button {display:block;text-align:start;max-width:100%;overflow-wrap:anywhere}
 #privateFoodPreview {font-variant-numeric:tabular-nums}
+#privateCombine {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:12px 0}
+#privateCombine[hidden] {display:none}
+#privateCombine input {width:100%;min-width:0}
+#privateQueue .vault-join {display:flex;align-items:center;gap:8px;min-height:44px;overflow-wrap:anywhere}
+#privateQueue .vault-join input {flex:0 0 22px;width:22px;height:22px}
 #privateQueue section {border-bottom:1px solid var(--border);padding:10px 0}
 #drawerContent #vaultReader {max-height:none;overflow:visible;margin:0;padding:16px 0;box-shadow:none}
 #reviewPatterns {margin:14px 0 0;white-space:normal;min-height:44px;max-width:100%}

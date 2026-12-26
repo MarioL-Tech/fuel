@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Encrypted multi-food meals
+
+- Combine same-date manual and catalog portions offline. Split unsent meals to edit individual portions, or review and send together. Shell v45; older readers cannot open a copy while grouped drafts are pending.
+
 ## [Unreleased] - Scoped diary comparisons
 
 - Add local MCP `compare_patterns` for saved sleep, nutrition and health records. Require separate analysis permission and both underlying read permissions. Return aggregate results, not individual pairs.
