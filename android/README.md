@@ -9,7 +9,8 @@ installable. Do not treat compilation as device acceptance.
 
 Use JDK 17, Android SDK platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME`
 to the SDK root (optionally set `BUILD_TOOLS` to another compatible tools directory).
-Run `bash android/build.sh` from the repository. This runs the synthetic Day test,
+Run `bash android/build.sh` from the repository. This runs the synthetic Day test
+(including permission loss before and during a simulated provider open),
 compiles and aligns an unsigned APK in a new private temporary directory and prints
 its path. Inspect the package: exactly READ_WEIGHT, READ_STEPS and READ_SLEEP.
 For owner testing sign a copy locally using Android SDK apksigner and a private
@@ -23,6 +24,9 @@ health files or APKs. No signing or installation occurs in the script.
    and select only the desired fields. Read selection requests the corresponding
    permissions. If denied, uncheck that field and try again. Review the date,
    device zone and available measurements. Missing measurements are not zero.
+   The preview is tied to the selected fields, date and time zone. If the
+   phone changes zones, the day falls outside the previous 28 completed days
+   or a selected permission is lost, read again before saving.
 2. Save local JSON. Pick private **local** storage. The picker requests local-only
    destinations, but the selected provider controls storage. The file is plaintext;
    avoid cloud folders, shared devices and automatic backup. Cancel instead if unsure.
@@ -33,6 +37,11 @@ health files or APKs. No signing or installation occurs in the script.
 4. Import selected with a connection and no pending edits. Verify the date in
    Analysis. Delete the file and any copies. Revoke permissions in Health Connect
    when no longer needed. Revocation does not delete exports or imported entries.
+
+The bridge checks current access on returning to the app, before opening the
+chosen destination and immediately before writing. It cannot detect a change
+that was reversed between checks or recall bytes already released. A cancelled
+or interrupted save can leave an empty or partial document. Remove it locally.
 
 ## Semantics
 
@@ -60,3 +69,7 @@ partial denial, revocation, rotation, no-data days, provider overlap, unstaged a
 overnight sleep, DST, picker cancellation and local file removal. Compare the
 preview and imported records with known inputs. Check both languages, narrow
 screens and repeat imports against a disposable authenticated HTTPS Fuel instance.
+Revoke just one selected permission or change the device time zone after preview
+and again while the picker is open. Verify no measurement bytes are released
+when the change is present at the next check. Android may terminate the app
+on revocation. Verify a fresh read is required after reopening.

@@ -9,7 +9,6 @@ import android.os.*;
 import android.view.WindowManager;
 import android.widget.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -24,7 +23,8 @@ public final class Bridge extends Activity {
     private Button read, save, pick;
     private LocalDate date = LocalDate.now().minusDays(1);
     private Day day;
-    private String pending;
+    private String previewJson;
+    private boolean requesting, picking;
 
     private String t(String en, String german) { return de ? german : en; }
 
@@ -81,7 +81,8 @@ public final class Bridge extends Activity {
         save = new Button(this);
         save.setText(t("Save local JSON", "JSON lokal speichern"));
         save.setOnClickListener(v -> {
-            pending = day.json();
+            if (picking || previewJson == null || !checkAccess()) return;
+            picking = true;
             busy(true);
             try {
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -113,8 +114,10 @@ public final class Bridge extends Activity {
     }
 
     private void reset() {
+        requesting = false;
         day = null;
-        pending = null;
+        previewJson = null;
+        picking = false;
         busy(false);
         result.setText("");
     }
@@ -125,36 +128,58 @@ public final class Bridge extends Activity {
             "Nicht abgeschlossen. Berechtigungen, Health Connect und Speicher prüfen."));
     }
 
+    private Set<String> selection() {
+        Set<String> checked = new LinkedHashSet<>();
+        for (String key : fields.keySet()) if (fields.get(key).isChecked()) checked.add(key);
+        return checked;
+    }
+
+    private boolean checkAccess() {
+        if (isDestroyed() || isFinishing() || day == null) return false;
+        if (day.authorized(Clock.systemDefaultZone(), date, selection(),
+                key -> checkSelfPermission(key) == PackageManager.PERMISSION_GRANTED)) return true;
+        reset();
+        result.setText(t("Access, date or time zone changed. Check your selection and read again.",
+            "Zugriff, Datum oder Zeitzone geändert. Auswahl prüfen und erneut lesen."));
+        return false;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (day != null && !requesting) checkAccess();
+    }
+
     private void begin() {
         reset();
-        if (manager == null || !date.isBefore(LocalDate.now())) { fail(); return; }
+        Clock clock = Clock.systemDefaultZone();
+        day = new Day(date, clock.getZone(), selection());
+        if (manager == null || !day.eligible(clock)) { fail(); return; }
         List<String> missing = new ArrayList<>();
-        for (String key : fields.keySet())
-            if (fields.get(key).isChecked() && checkSelfPermission(key) != PackageManager.PERMISSION_GRANTED)
-                missing.add(key);
+        for (String key : day.selection)
+            if (checkSelfPermission(key) != PackageManager.PERMISSION_GRANTED) missing.add(key);
         busy(true);
-        day = new Day(date, ZoneId.systemDefault());
         try {
-            if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]), 1);
+            requesting = !missing.isEmpty();
+            if (requesting) requestPermissions(missing.toArray(new String[0]), 1);
             else weights();
         } catch (RuntimeException e) { fail(); }
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
-        if (code != 1 || day == null) return;
-        for (String key : fields.keySet())
-            if (fields.get(key).isChecked() && checkSelfPermission(key) != PackageManager.PERMISSION_GRANTED) {
-                fail();
-                return;
-            }
+        if (code != 1 || !requesting) return;
+        requesting = false;
+        if (!checkAccess()) return;
         try { weights(); } catch (RuntimeException e) { fail(); }
     }
 
     private <T> OutcomeReceiver<T, HealthConnectException> handle(Consumer<T> action) {
+        Day requested = day;
         return new OutcomeReceiver<T, HealthConnectException>() {
-            public void onError(HealthConnectException e) { fail(); }
+            public void onError(HealthConnectException e) {
+                if (requested == day && !isDestroyed() && !isFinishing()) fail();
+            }
             public void onResult(T value) {
-                if (isDestroyed() || isFinishing()) return;
+                if (requested != day || !checkAccess()) return;
                 try { action.accept(value); } catch (RuntimeException e) { fail(); }
             }
         };
@@ -165,7 +190,7 @@ public final class Bridge extends Activity {
     }
 
     private void weights() {
-        if (!fields.get(READ_WEIGHT).isChecked()) { steps(); return; }
+        if (!day.selection.contains(READ_WEIGHT)) { steps(); return; }
         manager.readRecords(new ReadRecordsRequestUsingFilters.Builder<>(WeightRecord.class)
             .setTimeRangeFilter(range(day.start)).setPageSize(1000).build(), getMainExecutor(), handle(page -> {
                 if (page.getNextPageToken() != -1) { fail(); return; }
@@ -175,7 +200,7 @@ public final class Bridge extends Activity {
     }
 
     private void steps() {
-        if (!fields.get(READ_STEPS).isChecked()) { sleep(); return; }
+        if (!day.selection.contains(READ_STEPS)) { sleep(); return; }
         manager.aggregate(new AggregateRecordsRequest.Builder<Long>(range(day.start))
             .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL).build(), getMainExecutor(), handle(answer -> {
                 day.steps = answer.get(StepsRecord.STEPS_COUNT_TOTAL);
@@ -184,7 +209,7 @@ public final class Bridge extends Activity {
     }
 
     private void sleep() {
-        if (!fields.get(READ_SLEEP).isChecked()) { preview(); return; }
+        if (!day.selection.contains(READ_SLEEP)) { preview(); return; }
         manager.readRecords(new ReadRecordsRequestUsingFilters.Builder<>(SleepSessionRecord.class)
             .setTimeRangeFilter(range(day.start.minus(Duration.ofDays(1)))).setPageSize(1000).build(),
             getMainExecutor(), handle(page -> {
@@ -204,12 +229,14 @@ public final class Bridge extends Activity {
     }
 
     private void preview() {
+        if (!checkAccess()) return;
         busy(false);
-        if (day.json() == null) {
+        previewJson = day.json();
+        if (previewJson == null) {
             result.setText(t("No usable measurements selected.", "Keine nutzbaren Messwerte ausgewählt."));
             return;
         }
-        result.setText(day.date + " · " + ZoneId.systemDefault()
+        result.setText(day.date + " · " + day.zone
             + (day.weight == null ? "" : "\n" + day.weight + " kg")
             + (day.steps == null ? "" : "\n" + day.steps + t(" steps", " Schritte"))
             + (day.minutes == 0 ? "" : "\n" + day.minutes + t(" min asleep", " min Schlaf")));
@@ -217,11 +244,13 @@ public final class Bridge extends Activity {
     }
 
     @Override protected void onActivityResult(int code, int status, Intent data) {
-        if (code != 2 || pending == null) return;
+        if (code != 2 || !picking || previewJson == null) return;
+        picking = false;
         if (status != RESULT_OK || data == null || data.getData() == null
                 || !"content".equals(data.getData().getScheme())) { reset(); return; }
-        try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
-            out.write(pending.getBytes(StandardCharsets.UTF_8));
+        try {
+            if (!day.export(previewJson, this::checkAccess,
+                    () -> getContentResolver().openOutputStream(data.getData(), "wt"))) return;
         } catch (IOException | RuntimeException e) { fail(); return; }
         reset();
         result.setText(t("Saved. Review in Fuel → Settings → Health Connect.",

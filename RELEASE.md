@@ -5,6 +5,14 @@ each gate against the exact revision. **Not run is not a pass.** Use disposable
 synthetic records for rehearsal. Do not copy real data, credentials, request
 headers, URLs with queries, or private host details into release evidence.
 
+## Optional Android Bridge gate
+
+Follow [Bridge build and device checks](android/README.md) separately from the
+web release. Verify the actual APK permissions. On an approved disposable
+Android 14+ profile, verify the reviewed transfer, cancellation and permission
+loss during the picker with synthetic records. Record Android and Health
+Connect versions. A JVM test or unsigned APK is not device acceptance.
+
 ## Optional local MCP gate
 
 Keep disabled unless the operator has reviewed the launcher, local account and

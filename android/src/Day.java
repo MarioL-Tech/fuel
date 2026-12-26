@@ -1,20 +1,57 @@
 package org.fueltracker.bridge;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.*;
+import java.util.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 // One device-local calendar date. No identifiers, raw samples or health notes in the file.
 final class Day {
     final LocalDate date;
+    final ZoneId zone;
+    final Set<String> selection;
     final Instant start, end;
     Long steps;
     private Instant latest;
     Double weight;
     long minutes;
 
-    Day(LocalDate date, ZoneId zone) {
+    Day(LocalDate date, ZoneId zone, Set<String> selection) {
         this.date = date;
+        this.zone = zone;
+        this.selection = Collections.unmodifiableSet(new HashSet<>(selection));
         start = date.atStartOfDay(zone).toInstant();
         end = date.plusDays(1).atStartOfDay(zone).toInstant();
+    }
+
+    boolean eligible(Clock clock) {
+        LocalDate today = LocalDate.now(clock);
+        return zone.equals(clock.getZone()) && start.isBefore(end) && !selection.isEmpty()
+            && date.isBefore(today) && !date.isBefore(today.minusDays(28));
+    }
+
+    boolean authorized(Clock clock, LocalDate chosen, Set<String> checked, Predicate<String> granted) {
+        return eligible(clock) && date.equals(chosen) && selection.equals(checked)
+            && selection.stream().allMatch(granted);
+    }
+
+    interface Destination {
+        OutputStream open() throws IOException;
+    }
+
+    // The provider may block while opening. Check again before releasing bytes.
+    boolean export(String reviewed, BooleanSupplier allowed, Destination destination) throws IOException {
+        if (reviewed == null || !reviewed.equals(json())) throw new IOException("Preview changed");
+        if (!allowed.getAsBoolean()) return false;
+        try (OutputStream out = destination.open()) {
+            if (out == null) throw new IOException("Destination unavailable");
+            if (!allowed.getAsBoolean()) return false;
+            out.write(reviewed.getBytes(StandardCharsets.UTF_8));
+            return true;
+        }
     }
 
     boolean contains(Instant time) {
