@@ -64,6 +64,53 @@ controls do not prove the model explained its abstention correctly.
 Keep simulated results separate. Clean renderings do not measure camera
 quality, real packaging accuracy, food identification or portion error.
 
+## Weighed plate check
+
+Before any approved model run, weigh each distinct edible portion after
+preparation. Group identical foods, choose explicit gram tolerances and
+list acceptable search names **before** seeing suggestions. Keep preparation
+distinctions (e.g. cooked vs raw rice). Freeze the reference with its SHA-256.
+Use separate language lists if testing language fidelity. An empty array
+is a negative control for an empty plate, not a missing measurement.
+
+Try this synthetic example from the checkout, without any photos or service:
+
+```sh
+(
+  set -eu
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  cat > "$scratch/plate.json" <<'EOF'
+[
+  {"names":["Cooked rice","Reis gekocht"],"grams":150,"tolerance_g":15},
+  {"names":["Peas","Erbsen"],"grams":80,"tolerance_g":8}
+]
+EOF
+  printf '%s\n' '{"foods":[{"name":"Erbsen","grams":72},{"name":"Reis gekocht","grams":165}]}' |
+    python3 -B check_plate.py "$scratch/plate.json"
+)
+```
+
+For an approved nonpersonal test, pipe only the unedited successful
+`POST /api/vision` plate **response body** to the same command. Never
+include request headers, cookies, image data or corrected diary entries.
+Keep test files outside the repository. Record the Fuel revision, model
+digest, language, lighting, framing, sent JPEG dimensions and hash, and
+the reported hashes of the exact reference and response bytes. Test simple
+and mixed plates, overlapping portions and more than one camera angle.
+Count unavailable responses separately; do not retry until a result passes.
+
+Rows follow reference order; suggestion numbers are one-based in response
+order. Names match exactly after NFC, case folding and whitespace cleanup.
+No fuzzy matches or picking the closest weight from duplicate suggestions.
+Positive errors mean overestimates. The example gives +15 g and −8 g,
+both within the inclusive example limits. These are not clinical thresholds.
+Exit 0 requires one match per food within tolerance and no extras; exit 1
+reports missing, duplicate, extra or out-of-tolerance suggestions. Exit 2
+means not scored. Report all cases, including unmatched foods without a
+gram error. A passing example tests scoring only, not real recognition,
+food-database selection, nutrition accuracy or safety for medical decisions.
+
 ## Optional Android Bridge gate
 
 Follow [Bridge build and device checks](android/README.md) separately from the
@@ -116,7 +163,7 @@ an actual health diary to validate a new client.
   unset FUEL_CATALOG_DIR
   python3 -B -m unittest test_server.py test_auth.py test_provider_credentials.py \
     test_mcp_auth.py test_mcp_local.py test_mcp_protocol.py test_mcp_changes.py \
-    test_check_labels.py
+    test_check_labels.py test_check_plate.py
   node --test test_frontend.js
   nix flake check --offline --all-systems --no-build --no-write-lock-file
   nix build --offline --no-link --no-write-lock-file .#default \

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Weighed plate evaluation
+
+- Add an offline release check for food identification and individual portion errors against a weighed reference. No runtime or model changes.
+
 ## [Unreleased] - Protect scheduled medication prompts
 
 - Compare the displayed medication schedule before recording a new dose in the signed-in diary or tab queue. If the schedule changed or the slot is occupied, discard the conflicting queued dose edits separately from unrelated work. Shell v56.
