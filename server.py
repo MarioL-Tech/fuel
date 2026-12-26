@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from http import HTTPStatus
@@ -1620,6 +1621,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=int(os.environ.get("FUEL_PORT", "8123")))
     parser.add_argument("--db", type=Path)
     parser.add_argument("--auth-dir", type=Path, default=DEFAULT_DATA_DIR / "auth")
+    parser.add_argument("--mcp-runtime-dir", type=Path, help="opt in to a local MCP socket in a private runtime directory")
     parser.add_argument("--origin", help="exact public HTTPS origin when behind a reverse proxy")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--set-password", action="store_true", help="interactively set or reset the local password and revoke sessions")
@@ -1675,14 +1677,24 @@ def main() -> None:
     config = RuntimeConfig(args.db, args.auth_dir, args.origin, os.environ.get("FUEL_VISION_MODEL") or None)
     with backups.database_lock(args.db):
         httpd = make_server(args.host, args.port, config)
-        print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)
         stop = threading.Event()
         worker = threading.Thread(target=backup_worker, args=(httpd, args.db, args.backup_keep, stop), daemon=True)
         if args.backup_keep:
             httpd.backup_status = {"state": "checking", "keep": args.backup_keep}
             worker.start()
         try:
-            httpd.serve_forever()
+            mcp = nullcontext()
+            if args.mcp_runtime_dir:
+                from mcp_local import MCPAuthStore, listener
+
+                def load_diary():
+                    with DATA_LOCK:
+                        return read_data(args.db)
+
+                mcp = listener(args.mcp_runtime_dir, MCPAuthStore(args.auth_dir), load_diary, DEFAULT_TARGETS)
+            with mcp:
+                print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)
+                httpd.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:

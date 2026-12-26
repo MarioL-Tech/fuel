@@ -5,6 +5,15 @@ each gate against the exact revision. **Not run is not a pass.** Use disposable
 synthetic records for rehearsal. Do not copy real data, credentials, request
 headers, URLs with queries, or private host details into release evidence.
 
+## Optional local MCP gate
+
+Keep disabled unless the operator has reviewed the launcher, local account and
+downstream data handling. With synthetic records only, verify no socket by
+default, restricted file permissions, single-scope discovery and denial of
+ungranted calls. Revoke during an initialized session. Check disable survives
+restart and neither stderr nor client listings contain credentials. Never use
+an actual health diary to validate a new client.
+
 ## 1. Review and build
 
 - Review the diff, exact package, supported platforms and outstanding changes.

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Local MCP read access
+
+- Add an experimental, disabled-by-default Unix socket and stdio launcher with separate revocable client grants for six read tools. Browser preferences do not control the listener. Shell v36.
+
 ## [Unreleased] - Migraine attacks after offline restart
 
 - Separately opt in to save 30 days of migraine attacks, including triggers and medication notes. Record or finish attacks offline and review each change before syncing. Shell v35.
