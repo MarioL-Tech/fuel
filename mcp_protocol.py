@@ -14,6 +14,7 @@ from typing import Any
 
 from mcp_foods import valid_query
 import mcp_changes
+import mcp_patterns
 from mcp_tools import TOOLS
 
 PROTOCOL_VERSION = "2025-11-25"
@@ -33,6 +34,16 @@ def _tool(name):
     if name in mcp_changes.PROPOSALS:
         return mcp_changes.schema(name)
     schema = json.loads(json.dumps(_TOOL))
+    if name == "compare_patterns":
+        fields = schema["inputSchema"]["properties"]
+        fields["date"]["description"] = "Inclusive final outcome date (YYYY-MM-DD)"
+        fields.update(days={"type": "integer", "enum": [30, 90]},
+                      source={"type": "string", "enum": list(mcp_patterns.INPUTS)},
+                      outcome={"type": "string", "enum": list(mcp_patterns.OUTCOMES),
+                               "description": "Must differ from source. Fatigue is the daily wellbeing rating."},
+                      lag={"type": "integer", "enum": [0, 1],
+                           "description": "0 same date, 1 previous calendar day's source."})
+        schema["inputSchema"]["required"] = list(fields)
     if name == "search_foods":
         schema["inputSchema"] = {
             "type": "object", "additionalProperties": False, "required": ["query", "language"],
@@ -121,11 +132,15 @@ class MCPSession:
                 return error(-32602, "Unknown tool")
             arguments = params.get("arguments", {})
             search = params["name"] == "search_foods"
+            comparison = params["name"] == "compare_patterns"
             if proposal:
                 try:
                     mcp_changes.validate(params["name"], arguments)
                 except ValueError:
                     return error(-32602, "Invalid proposal arguments")
+            elif comparison:
+                if not mcp_patterns.valid(arguments) or not _valid_date(arguments["date"]):
+                    return error(-32602, "Invalid pattern arguments")
             elif search:
                 if (set(arguments) != {"query", "language"} or not valid_query(arguments["query"])
                         or arguments["language"] not in ("de", "en")):
@@ -135,6 +150,8 @@ class MCPSession:
             try:
                 if proposal:
                     answer = self._tools.propose(params["name"], arguments)
+                elif comparison:
+                    answer = self._tools.compare_patterns(arguments)
                 elif search:
                     answer = self._tools.search_foods(**arguments)
                 else:

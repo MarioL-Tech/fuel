@@ -5,6 +5,7 @@ import math
 from datetime import date
 
 import mcp_foods
+import mcp_patterns
 from mcp_changes import PROPOSALS
 
 READS = {
@@ -16,7 +17,11 @@ READS = {
     "get_routines": ("routines", "Current meal schedules matching this weekday, not recorded intake."),
 }
 HEALTH = {"sleep", "symptoms", "medication"}
-TOOLS = {**READS, "search_foods": ("foods", "Search local Core, Austrian and saved foods. "
+TOOLS = {**READS, "compare_patterns": ("analysis", "Spearman association for matched calendar days. "
+         "Requires analysis:read plus sleep:read for sleep, nutrition:read for other sources and "
+         "symptoms:read for other outcomes. Sleep uses wake date; migraine uses highest peak on start days, "
+         "not attack risk. Never infer causation or diagnose."),
+         "search_foods": ("foods", "Search local Core, Austrian and saved foods. "
          "Check preparation and match before using per-100 g nutrients. Missing values are unknown.")}
 
 
@@ -86,7 +91,8 @@ class DiaryTools:
         client = self.store.authenticate(self.token)
         if not client:
             raise PermissionError
-        names = [name for name, (area, _) in TOOLS.items() if area + ":read" in client["grants"]]
+        names = [name for name, (area, _) in TOOLS.items() if area + ":read" in client["grants"]
+                 and (name != "compare_patterns" or mcp_patterns.available(client["grants"]))]
         if self.reviews:
             names.extend(name for name, scopes in PROPOSALS.items() if client["grants"].issuperset(scopes))
         return names
@@ -95,6 +101,12 @@ class DiaryTools:
         if not self.reviews:
             raise PermissionError
         return self.reviews.submit(self.token, name, args)
+
+    def compare_patterns(self, args):
+        if not mcp_patterns.valid(args):
+            raise ValueError
+        self.store.authorize(self.token, *mcp_patterns.required(args["source"], args["outcome"]))
+        return mcp_patterns.compare(self.load(), args)
 
     def search_foods(self, query, language):
         self.store.authorize(self.token, "foods:read")

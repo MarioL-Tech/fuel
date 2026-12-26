@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Scoped diary comparisons
+
+- Add local MCP `compare_patterns` for saved sleep, nutrition and health records. Require separate analysis permission and both underlying read permissions. Return aggregate results, not individual pairs.
+
 ## [Unreleased] - Reviewed migraine records
 
 - Add a separate local MCP attack proposal permission. Require explicit ongoing status or a complete end time, and reject timezone changes and duplicate local starts. Shell v44.
