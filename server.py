@@ -35,6 +35,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import backups
 import db
+import fuel_json
 import fuel_auth
 import provider_credentials
 from generic_foods import find_generic_foods
@@ -867,10 +868,7 @@ class FuelHandler(BaseHTTPRequestHandler):
             raise ValueError("invalid Content-Length") from exc
         if length <= 0 or length > MAX_BODY:
             raise ValueError("request body is empty or too large")
-        try:
-            return json.loads(self.rfile.read(length))
-        except json.JSONDecodeError as exc:
-            raise ValueError("invalid JSON") from exc
+        return fuel_json.decode(self.rfile.read(length))
 
     def _serve_static(self, relative_path: str) -> None:
         try:

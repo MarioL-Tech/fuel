@@ -144,7 +144,7 @@ class AuthenticatedServerMixin:
             headers["X-CSRF-Token"] = self.csrf
         body = None
         if payload is not None:
-            body = json.dumps(payload)
+            body = payload if isinstance(payload, bytes) else json.dumps(payload)
             headers["Content-Type"] = "application/json"
         try:
             conn.request(method, path, body=body, headers=headers)
@@ -165,6 +165,21 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_ambiguous_request_never_changes_diary(self):
+        path = "/api/diary/connect"
+        before = self.request("GET", "/api/data")[2]
+        for fields in (br'"weight":71.5,"we\u0069ght":715', b'"steps":1,"steps":0',
+                       b'"weight":1e-500', b'"weight":NaN', b'"weight":1e500',
+                       b'"steps":0,"private-fixture":1,"private-fixture":2'):
+            raw = b'{"date":"2026-03-29","values":{' + fields + b'}}'
+            status, headers, body = self.request("POST", path, raw)
+            self.assertEqual(status, 400)
+            self.assertEqual(body, {"error": "invalid JSON"})
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertEqual(self.request("GET", "/api/data")[2], before)
+        valid = b'{"date":"2026-03-29","values":{"weight":7.15e1,"steps":0}}'
+        self.assertEqual(self.request("POST", path, valid)[0], 200)
+
     def test_connect_review_is_atomic_and_never_replaces(self):
         path, date = "/api/diary/connect", "2026-03-29"
         def send(**values):
@@ -1799,6 +1814,26 @@ class SQLiteStorageTests(unittest.TestCase):
             self.assertEqual(data["profile"], {})
             self.assertEqual(data["favorites"], [])
             self.assertEqual(data["recent"], [])
+
+    def test_migration_rejects_ambiguous_days_before_backup_or_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "legacy.json"
+            backup = source.with_suffix(".json.bak")
+            backup.write_text("previous backup")
+            target = Path(directory) / "target.db"
+            original = {"days": {"2026-03-28": {"water": 100}}}
+            db.write_data(target, original)
+            generation = db.sync_state(target)
+            for raw in ('{"days":{"2026-03-29":{"water":500}},"days":{}}',
+                        '{"days":{"2026-03-29":{"water":500,"water":0}}}',
+                        '{"days":{"2026-03-29":{"water":1e-500}}}'):
+                source.write_text(raw)
+                with self.assertRaisesRegex(ValueError, "invalid JSON"):
+                    migrate.migrate(source, target, force=True)
+                self.assertEqual(source.read_text(), raw)
+                self.assertEqual(backup.read_text(), "previous backup")
+                self.assertEqual(db.read_data(target)["days"], original["days"])
+                self.assertEqual(db.sync_state(target), generation)
 
     def test_migration_backs_up_json_and_is_idempotent(self):
         fixture = {

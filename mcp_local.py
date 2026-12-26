@@ -13,21 +13,11 @@ import stat
 import sys
 import threading
 
+import fuel_json
 from mcp_auth import MCPAuthStore
 from mcp_changes import PROPOSALS
 from mcp_protocol import MCPSession
 from mcp_tools import DiaryTools, TOOLS
-
-
-def _unique(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError
-    return result
-
-
-def _invalid(_):
-    raise ValueError
 
 
 class _Handler(socketserver.StreamRequestHandler):
@@ -49,7 +39,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 return
             tools.available()
             try:
-                message = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_invalid)
+                message = fuel_json.decode(raw.decode("utf-8"))
             except ValueError:
                 reply = MCPSession._error(None, -32700, "Parse error")
             else:
