@@ -52,6 +52,81 @@ class LocalTests(unittest.TestCase):
         self.data['routines'] = {'r': {'name': 'Toast', 'time': '10:00', 'weekdays': [7],
                                       'items': [], 'note': 'PRIVATE'}}
 
+    def test_analysis_permissions_and_profile(self):
+        grants = {'analysis:read', 'sleep:read', 'symptoms:read'}
+        args = dict(date=DATE, days=30, source='sleep', outcome='migraine', lag=0)
+        for missing in grants:
+            _, token = self.store.issue('limited', grants - {missing})
+            tools = DiaryTools(self.store, token, lambda: self.fail('unexpected diary read'), DEFAULT_TARGETS)
+            self.assertNotIn('compare_patterns', tools.available())
+            with self.assertRaises(PermissionError):
+                tools.compare_patterns(args)
+        client, token = self.store.issue('analysis', grants)
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        self.assertIn('compare_patterns', tools.available())
+        self.assertEqual(tools.compare_patterns(args)['reason'], 'few')
+        with self.assertRaises(PermissionError):
+            tools.compare_patterns(dict(args, source='water'))
+        self.data['profile']['chronic_illness'] = False
+        with self.assertRaises(PermissionError):
+            tools.compare_patterns(args)
+        self.data['profile']['chronic_illness'] = True
+        self.store.revoke(client)
+        with self.assertRaises(PermissionError):
+            tools.compare_patterns(args)
+
+    def test_analysis_matching_and_thresholds(self):
+        _, token = self.store.issue('test', {'analysis:read', 'nutrition:read', 'sleep:read', 'symptoms:read'})
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        days = self.data['days'] = {}
+        def result(source='sleep', outcome='migraine', lag=0):
+            return tools.compare_patterns(dict(date=DATE, days=30, source=source, outcome=outcome, lag=lag))
+        for i in range(14):
+            days[f'2026-03-{i+1:02}'] = {
+                'sleep': {'minutes': i//2}, 'water': 200,
+                'attacks': {'a': {'pain': 0}, 'b': {'pain': 6-i//2, 'triggers': 'PRIVATE'}},
+                'wellbeing': {'pem': 'yes' if i < 4 else 'no', 'fatigue': i//2},
+                'meals': [{'items': [{'kcal': (i+1)//2, 'protein': i}, {'kcal': 0}]}]}
+        self.assertEqual(result()['rho'], -1)
+        self.assertEqual(result(outcome='fatigue')['rho'], 1)
+        self.assertEqual(result('water')['reason'], 'constant')
+        self.assertEqual(result('protein')['matched'], 0)
+        self.assertEqual(result(outcome='pem')['reason'], 'split')
+        days['2026-03-05']['wellbeing']['pem'] = 'yes'
+        self.assertLess(result(outcome='pem')['rho'], 0)
+        self.assertEqual(result('kcal', 'sleep', 1)['reason'], 'few')
+        days['2026-02-28'] = {'meals': [{'items': [{'kcal': 0}]}]}
+        self.assertEqual(result('kcal', 'sleep', 1)['rho'], 1)
+        del days['2026-03-07']
+        self.assertEqual(result('kcal', 'sleep', 1)['matched'], 12)
+
+    def test_analysis_stdio(self):
+        credential = self.root / 'analysis'
+        cli = [sys.executable, '-B', str(Path(__file__).with_name('mcp_local.py'))]
+        subprocess.run(cli + ['issue', '--auth-dir', self.root / 'auth', '--name', 'sample',
+                              '--grant', 'analysis:read', '--grant', 'nutrition:read', '--grant', 'sleep:read',
+                              '--credential', credential], capture_output=True, check=True, timeout=10)
+        args = dict(date=DATE, days=90, source='kcal', outcome='sleep', lag=1)
+        def request(**changes):
+            msg = call('compare_patterns')
+            msg['params']['arguments'] = dict(args, **changes)
+            return msg
+        bad = [request(days=31), request(lag=True), request(source='sleep'), request(date='2026-02-29'),
+               request(source='note'), request(outcome='weight'), request(includeDays=True)]
+        with listener(self.root, self.store, lambda: self.data, DEFAULT_TARGETS):
+            proc = subprocess.run(cli + ['stdio', '--runtime-dir', self.root, '--credential', credential],
+                                  input=lines(INIT, READY, LIST, request(), request(outcome='pain'), *bad),
+                                  capture_output=True, check=True, timeout=10)
+        self.assertNotIn(b'PRIVATE', proc.stdout)
+        replies = [json.loads(line) for line in proc.stdout.splitlines()]
+        schema, = [t for t in replies[1]['result']['tools'] if t['name'] == 'compare_patterns']
+        self.assertEqual(set(schema['inputSchema']['required']), set(args))
+        self.assertTrue(schema['annotations']['readOnlyHint'])
+        summary = json.loads(replies[2]['result']['content'][0]['text'])
+        self.assertEqual(set(summary), set(args) | {'rho', 'matched', 'method', 'reason', 'caution'})
+        self.assertTrue(replies[3]['result']['isError'])
+        self.assertEqual([x['error']['code'] for x in replies[4:]], [-32602]*len(bad))
+
     def test_scopes_and_projections(self):
         expected = {'nutrition': {'water_ml', 'meals', 'current_targets'}, 'sleep': {'sleep'},
                     'weight': {'kg'}, 'symptoms': {'symptoms', 'attacks', 'wellbeing'},

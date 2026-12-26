@@ -35,6 +35,9 @@ Keep disabled unless the operator has reviewed the launcher, local account and
 downstream data handling. With synthetic records only, verify no socket by
 default, restricted file permissions, single-scope discovery and denial of
 ungranted calls. Test nutrition-only and food-search-only clients separately.
+For pattern comparisons remove each required grant in turn and disable the
+chronic profile. Compare counts and scores against the browser on the same
+saved records, including missing dates, prior-day inputs, ties and PEM limits.
 Check a corrected barcode and a recipe without exposing ingredient details.
 Revoke during an initialized session. Check disable survives
 restart and neither stderr nor client listings contain credentials. Never use

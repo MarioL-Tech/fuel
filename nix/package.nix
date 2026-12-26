@@ -5,7 +5,8 @@ stdenvNoCC.mkDerivation {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [ ../server.py ../vision.py ../fuel_auth.py ../db.py ../products.py ../build_austria.py ../update_catalog.py ../backups.py ../generic_foods.py ../provider_credentials.py ../nutrition-overlay.html ../static
-      ../mcp_auth.py ../mcp_local.py ../mcp_tools.py ../mcp_protocol.py ../mcp_foods.py ../mcp_changes.py ];
+      ../mcp_auth.py ../mcp_local.py ../mcp_tools.py ../mcp_protocol.py ../mcp_foods.py ../mcp_changes.py
+      ../mcp_patterns.py ];
   };
   nativeBuildInputs = [ makeWrapper ];
   dontBuild = true;
