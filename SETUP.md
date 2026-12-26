@@ -347,6 +347,14 @@ Sync compares the timezone, schedule details and the saved portion fields
 the private copy isn't compared; retained items keep it. A conflict requires
 manual reconciliation. Discard and recreate unsent drafts to correct them.
 
+**Remove a saved dose record or migraine attack.** In the unlocked copy,
+choose the date (start date for attacks), field and exact saved record.
+Check the saved details including notes, then use **Draft removal**.
+Unsaved edits are discarded. New entries and unrecorded schedule slots
+cannot be removed. Other records and schedules stay intact. Removing a
+scheduled record can make its logging prompt reappear. This does not mean
+a dose was missed or should be repeated. Check your actual records.
+
 **Remove a saved sleep or energy/PEM record.** In an unlocked offline
 copy with that field selected, choose the date and field. Use **Draft
 removal** beside the saved value, not zero hours or zero fatigue. This marks
@@ -354,14 +362,15 @@ the entire selected record for removal, not the day. Discard an outstanding
 draft for that field and date first, checking the live diary before discarding
 any uncertain delivery. To cancel before sending, discard the removal locally.
 
-After login, check the date and old values and confirm removal in **Review
+For all these removals, after login check the date and old values and confirm in **Review
 offline entries**. No undo is provided. A changed value blocks removal; the
 comparison cannot distinguish an identical replacement before first delivery.
 After a lost response, retry only the same draft. If the receipt returns a
 record that exists again, check the diary manually. The retry does not remove
-that record. While any removal is pending the copy uses `pending:v6.` and
-requires shell v50 or newer, even if it also contains schedule drafts.
-On rollback keep the copy intact and reopen with v50 or newer.
+that record. Pending dose or attack removals require shell v51 or newer
+(`pending:v7.`). Otherwise pending sleep or wellbeing removals require
+v50 or newer (`pending:v6.`), even with schedule drafts. On rollback keep
+the copy intact and reopen with the required version or newer.
 
 When saving a copy with any schedule draft, shell v48 uses `pending:v5.`
 and requires v48 or newer to reopen it. Existing v46 and v47 drafts still
