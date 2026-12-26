@@ -737,11 +737,37 @@ test('Bridge rejects repeated fields and counts rounded to integers before revie
   assert.equal(parse('"steps":10').hasSleep,false);
 });
 
+test('daily removals compare scoped originals and detect recreated server records after retry',async()=>{
+  const {ctx}=app(),date='2026-03-29',pass='daily deletion fixture';
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const day={weight:72,note:'<test>',symptoms:{pain:0,nausea:false}};
+  const source={profile:{chronic_illness:true},days:{[date]:day}};
+  const data={...ctx.vaultSnapshot(source,date,['weight','note','dailySymptoms']),pending:[]};
+  for(const field of ['weight','note','dailySymptoms']){
+    const key=field==='dailySymptoms'?'symptoms':field;
+    assert.equal(ctx.vaultRemoval({...data,scope:[]},date,field),null);
+    assert.equal(ctx.vaultRemoval(data,'2026-03-28',field),null);
+    const draft=ctx.vaultRemoval(data,date,field);
+    assert.equal(draft.value,null);
+    assert.deepEqual(JSON.parse(JSON.stringify(draft.expected)),day[key]);
+    assert.equal(ctx.vaultRemovalSurvives(day,draft),true);
+    assert.equal(ctx.vaultRemovalSurvives({...day,[key]:undefined},draft),false);
+    assert.equal(ctx.vaultRemovalSurvives(undefined,draft),false);
+    data.pending.push(draft);
+    assert.equal(ctx.vaultRemoval(data,date,field),null);
+  }
+  const record=await ctx.sealVaultDrafts(data,pass);
+  assert.ok(record.startsWith('pending:v9.'));
+  assert.ok(!record.includes('<test>'));
+  const copy=await ctx.readDiary(record,pass);
+  assert.equal(JSON.stringify(copy.pending),JSON.stringify(data.pending));
+});
+
 test('encrypted removal requires a saved scoped check-in, preserves zeros and blocks duplicates',async()=>{
   const {ctx}=app(),date='2026-03-29',pass='removal test phrase';
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
   const sleep={minutes:0,quality:null},wellbeing={fatigue:0,energy:null,exertion:3,pem:'no'};
-  const data={days:[{date,sleep,wellbeing,weight:70}],scope:['sleep','weight'],pending:[]};
+  const data={days:[{date,sleep,wellbeing,weight:70}],scope:['sleep'],pending:[]};
   assert.equal(ctx.vaultRemoval(data,date,'weight'),null);
   assert.equal(ctx.vaultRemoval(data,date,'wellbeing'),null);
   assert.equal(ctx.vaultRemoval(data,'2026-03-28','sleep'),null);

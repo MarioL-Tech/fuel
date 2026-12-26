@@ -210,6 +210,26 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         with self.assertRaises(ValueError):
             server.validate_snapshot(data)
 
+    def test_daily_removals_recalculate_weight_and_preserve_recreated_note(self):
+        path, date = "/api/diary/sync", "2026-03-29"
+        self.request("POST", "/api/profile", {
+            "age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+            "goal": "maintain", "weight_kg": 70,
+        })
+        self.request("POST", "/api/data", {"day": "2026-03-28", "set": {"weight": 66}})
+        self.request("POST", "/api/data", {"day": date, "set": {"weight": 68, "note": "prior", "water": 250}})
+        start = self.request("POST", path, {"start": True})[2]
+        op = {**start, "date": date, "id": "a"*32, "field": "weight", "value": None, "expected": 68}
+        self.assertEqual(self.request("POST", path, {**op, "expected": 67})[0], 409)
+        data = self.request("POST", path, op)[2]["data"]
+        self.assertNotIn("weight", data["days"][date])
+        self.assertEqual(data["targets"], server.calculate_targets(data["profile"], 66, data["targets"]))
+        note = {**op, "id": "b"*32, "field": "note", "expected": "prior"}
+        self.assertNotIn("note", self.request("POST", path, note)[2]["data"]["days"][date])
+        self.request("POST", "/api/data", {"day": date, "set": {"note": "prior"}})
+        day = self.request("POST", path, note)[2]["data"]["days"][date]
+        self.assertEqual((day["note"], day["water"]), ("prior", 250))
+
     def test_private_symptoms_profile_conflicts_and_receipts(self):
         path, date = "/api/diary/sync", "2026-03-29"
         start = self.request("POST", path, {"start": True})[2]
@@ -229,7 +249,14 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         edit = {**op, "id": "b"*32, "expected": value}
         self.assertEqual(self.request("POST", path, edit)[0], 409)
         self.assertEqual(self.request("POST", path, {**edit, "expected": changed})[0], 200)
+        remove = {**op, "id": "d"*32, "value": None, "expected": value}
+        self.assertEqual(self.request("POST", path, {**remove, "expected": changed})[0], 409)
+        self.assertNotIn("symptoms", self.request("POST", path, remove)[2]["data"]["days"][date])
+        self.request("POST", "/api/data", {"day": date, "set": {"symptoms": value}})
+        retry = self.request("POST", path, remove)[2]
+        self.assertEqual(retry["data"]["days"][date]["symptoms"], value)
         self.request("POST", "/api/profile", {**profile, "chronic_illness": False})
+        self.assertEqual(self.request("POST", path, {**remove, "id": "e"*32})[0], 403)
         self.assertEqual(self.request("POST", path, {**edit, "id": "c"*32})[0], 403)
 
     def test_sleep_wake_date_sync_compare_and_delete(self):

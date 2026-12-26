@@ -373,7 +373,7 @@ If you prepared it only for the schedule, discard the **meal** draft
 after checking the copy. Later edits to the source won't update the plan.
 To remove the entire schedule, choose **Draft removal**. Review each
 change after login. Copies with pending portion additions require shell
-v52 or newer (`pending:v8.`), even with other pending edits. On rollback,
+v52 or newer (`pending:v8.`), or v57 if combined with v9 removals. On rollback,
 do not clear storage; reopen with a compatible shell.
 
 While a change is pending the affected plan isn't offered for new
@@ -391,12 +391,19 @@ cannot be removed. Other records and schedules stay intact. Removing a
 scheduled record can make its logging prompt reappear. This does not mean
 a dose was missed or should be repeated. Check your actual records.
 
-**Remove a saved sleep or energy/PEM record.** In an unlocked offline
+**Remove a weight, daily note, daily pain and symptoms, sleep or energy/PEM record.** In an unlocked offline
 copy with that field selected, choose the date and field. Use **Draft
 removal** beside the saved value, not zero hours or zero fatigue. This marks
 the entire selected record for removal, not the day. Discard an outstanding
 draft for that field and date first, checking the live diary before discarding
 any uncertain delivery. To cancel before sending, discard the removal locally.
+
+Removing daily pain and symptoms clears that day's entire answer group,
+including explicit No and zero pain, not migraine attacks or energy ratings.
+It requires chronic tracking at sync. Removing weight can recalculate targets
+from the newest remaining weight; with none left, targets stay unchanged.
+Pending weight, note or daily symptom removals require shell v57 or newer
+(`pending:v9.`), including when mixed with older draft types.
 
 For all these removals, after login check the date and old values and confirm in **Review
 offline entries**. No undo is provided. A changed value blocks removal; the

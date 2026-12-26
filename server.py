@@ -1461,7 +1461,10 @@ class FuelHandler(BaseHTTPRequestHandler):
                         if data["profile"].get("chronic_illness") is not True:
                             self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
                             return
-                        if not isinstance(value, dict) or not value or any(
+                        if value is None:
+                            if not isinstance(payload["expected"], dict):
+                                raise ValueError("removal requires saved symptoms")
+                        elif not isinstance(value, dict) or not value or any(
                                 answer is None or answer == "" for answer in value.values()):
                             raise ValueError("record at least one symptom answer")
                         field = "symptoms"

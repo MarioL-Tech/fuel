@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Encrypted daily removals
+
+- Draft removal of saved weight, notes and daily pain and symptoms offline. Compare originals at signed-in review and protect recreated records on retry. Pending removals of these fields require shell v57.
+
 ## [Unreleased] - Fuel Bridge 0.5
 
 - Never substitute an older weight for an invalid latest reading. Explain omitted weight and step values in both languages and preserve other usable measurements for review.
