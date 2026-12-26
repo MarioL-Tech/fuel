@@ -253,42 +253,52 @@ function showSync(){
   bar.hidden=!op;
   if(!op){bar.replaceChildren();return}
   const labels={sleep:sleepLabel(),dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
-  const guarded=syncIssue==='doseConflict',conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
+  const dose=syncIssue==='doseConflict',routine=syncIssue?.error==='routineConflict';
+  const guarded=dose||routine,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
-  if(guarded)message=copy('Schedule changed or dose already recorded. Check your records. These edits were not applied.',
+  if(routine)message=copy('Meal differs or is missing. Compare before discarding. Do not log twice.',
+    'Mahlzeit weicht ab oder fehlt. Vor dem Verwerfen vergleichen. Nicht doppelt eintragen.');
+  else if(dose)message=copy('Schedule changed or dose already recorded. Check your records. These edits were not applied.',
     'Zeitplan geändert oder Einnahme bereits erfasst. Einträge prüfen. Diese Änderungen wurden nicht übernommen.');
   else if(syncIssue==='generation')message=copy('Diary changed or not verified. Queue paused. Check the original diary.',
     'Tagebuch geändert oder nicht bestätigt. Abgleich pausiert. Ursprüngliches Tagebuch prüfen.');
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=guarded?outbox.filter(item=>sameDoseSlot(op,item)):conflict?[op]:outbox;
+  const details=dose?outbox.filter(item=>sameDoseSlot(op,item)):conflict?[op]:outbox;
+  const discard=routine?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
+    dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
+    conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
   const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
   bar.innerHTML=`<div role="status"><b>${message} · ${outbox.length}</b>
     <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
-    ${syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
+    ${routine?`<div class="sync-details">${copy('Local','Lokal')}: ${esc(vaultEntrySummary(op))}<br>${copy('Diary','Tagebuch')}: ${esc(syncIssue.summary||'—')}</div>`:
+      syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
       ${conflict?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
     <div class="sync-actions">${guarded?'':`<button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${retry}</button>`}
-    ${syncIssue?'<button class="small-btn" id="skipSync">'+(guarded?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen'))+'</button>':''}</div>`;
+    ${syncIssue?'<button class="small-btn" id="skipSync">'+discard+'</button>':''}</div>`;
   if(!guarded)document.getElementById('retrySync').onclick=()=>requestSync('retry',op);
   if(syncIssue)document.getElementById('skipSync').onclick=()=>requestSync('skip',op);
 }
 async function requestSync(action='',op=outbox[0]){
   if(!op||op!==outbox[0]||syncBusy||(!action&&syncIssue))return;
-  if(syncIssue==='doseConflict'&&action!=='skip')return;
+  const routine=syncIssue?.error==='routineConflict';
+  if((syncIssue==='doseConflict'||routine)&&action!=='skip')return;
   const epoch=authEpoch;
   clearTimeout(syncTimer);
   syncBusy=true;
   try{
     if(action==='skip'){
-      if(syncIssue==='doseConflict'){
+      if(syncIssue==='doseConflict'||routine){
         // Later edits may depend on the optimistic creation. Never replay
         // them against someone else's record, even if its values match.
-        if(!confirm(copy('Discard all queued edits for this dose on this date? Other edits stay pending.',
+        if(!confirm(routine?copy('Discard this local meal only? The diary will not change.',
+          'Nur diese lokale Mahlzeit verwerfen? Das Tagebuch bleibt unverändert.'):
+          copy('Discard all queued edits for this dose on this date? Other edits stay pending.',
           'Alle Änderungen für diese Einnahme an diesem Tag verwerfen? Andere Änderungen bleiben ausstehend.')))return;
         const latest=await apiGet('/api/data');
         if(epoch!==authEpoch)return;
-        saveOutbox(outbox.filter(item=>!sameDoseSlot(op,item)));
+        saveOutbox(routine?outbox.slice(1):outbox.filter(item=>!sameDoseSlot(op,item)));
         DATA=latest;
         syncIssue=outbox.length?'resume':null;
         render();
@@ -332,6 +342,13 @@ async function requestSync(action='',op=outbox[0]){
         break;
       }
       if(body.id!==op.id||!body.data?.days)throw new Error();
+      // A receipt also acknowledges a competing occurrence or a later deletion.
+      if(op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(body.data.days[op.date],op.value)){
+        const matches=(body.data.days[op.date]?.meals||[]).filter(m=>m.routineId===op.value.routineId);
+        const summary=matches.map(value=>value.items?.length?vaultEntrySummary({field:'meal',value}):value.name);
+        syncIssue={error:'routineConflict',summary:summary.join('\n')};
+        break;
+      }
       saveOutbox(outbox.slice(1));
       // Intermediate responses may already include a previously committed
       // request whose acknowledgement was lost. Don't overlay it twice.

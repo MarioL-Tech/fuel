@@ -983,6 +983,57 @@ test('private attacks preserve start date, original comparison, timezone and mis
   assert.equal(add().expected,null);
 });
 
+test('tab receipt only confirms matching routine portions; keep other edits on mismatch',async()=>{
+  for(const outcome of ['same','different','deleted']){
+    const {ctx,run,pending,element}=offlineApp();
+    const date='2026-01-01',id='a'.repeat(32);
+    const plan={name:'Breakfast',time:'08:00',weekdays:[4],items:[{name:'<Oats>',qty:'100 g',kcal:340}]};
+    run('DATA.routines='+JSON.stringify({[id]:plan}));
+    const meal=ctx.routineMeal(id,plan);
+    await ctx.apiPost('/api/meals',{date,meal});
+    await ctx.adjustWater(date,250);
+    const original=pending();
+    assert.match(ctx.routinePanel(date),/Pending review/);
+    const other=structuredClone(meal);
+    if(outcome==='different')other.items[0].qty='200 g';
+    const data={days:{[date]:{meals:outcome==='deleted'?[]:[other]}},routines:{[id]:plan}};
+    const sent=[];
+    ctx.navigator.onLine=true;
+    ctx.fetch=async(_,options)=>{
+      const op=JSON.parse(options.body);
+      if(op.start)return generationReply();
+      sent.push(op);
+      if(sent.length===1)throw Error('lost receipt');
+      return {ok:true,json:async()=>({id:op.id,data})};
+    };
+    await ctx.requestSync();
+    assert.deepEqual(pending(),original);
+    await ctx.requestSync();
+    assert.deepEqual(sent[0],sent[1]);
+    if(outcome==='same'){
+      assert.equal(pending().length,0);
+      assert.equal(sent[2].field,'water');
+      assert.match(ctx.routinePanel(date),/In diary/);
+      continue;
+    }
+    const bar=element('syncBar').innerHTML;
+    assert.match(bar,/Discard local meal/);
+    assert.match(bar,/&lt;Oats&gt; · 100 g/);
+    assert.doesNotMatch(bar,/retrySync|<Oats>|Discard queue/);
+    if(outcome==='different')assert.match(bar,/200 g/);
+    else assert.match(bar,/Diary: —/);
+    await ctx.requestSync('retry');
+    assert.equal(sent.length,2);
+    assert.deepEqual(pending(),original);
+    ctx.confirm=()=>true;
+    ctx.apiGet=async()=>data;
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),original.slice(1));
+    assert.equal(run('syncIssue'),'resume');
+    assert.match(ctx.routinePanel(date),outcome==='different'?/Different version in diary/:/Log/);
+  }
+});
+
 test('encrypted routines require a scheduled day and explicit confirmation; freeze each portion',()=>{
   const {ctx}=app('de');
   ctx.crypto=require('node:crypto').webcrypto;

@@ -287,6 +287,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the original meal draft and restart offline. Confirm the revised schedule
    after login. Verify no intake, no duplicate portions on receipt replay,
    and v51 refusal followed by v52 recovery for pending v8 copies.
+   In v59, let a second session log different portions for the same
+   schedule and day. Verify the signed-in diary flags the difference.
+   Repeat with a queued confirmation followed by water. Compare both
+   portions, cancel, discard only the local meal, then send the water.
+   Test receipt replay after deletion without recreating the meal.
    In v57 draft removal of a weight, daily note and symptom group offline.
    Verify v56 refuses the pending v9 copy without losing it. Reopen in v57,
    cancel and confirm separately. Check target recalculation, a changed note,
