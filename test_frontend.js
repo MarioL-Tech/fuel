@@ -177,13 +177,44 @@ test('food writes use the selected date, even across a queued date change', asyn
   assert.equal(run('current'),'2026-01-02');
 });
 
+for (const language of ['en', 'de']) {
+  test(language + ': undo stays bound to the deleted meal, not the selected date', async () => {
+    const {ctx, element, run} = app(language);
+    run('DATA.days[current]={meals:[{name:"Example"}]}');
+    let restored = false;
+    ctx.showToast = () => {};
+    element('dismissUndo').setAttribute = () => {};
+    ctx.fetch = async (path,options) => {
+      const request = JSON.parse(options.body);
+      if (path === '/api/diary/delete') {
+        assert.deepEqual(request,{date:'2026-01-01',kind:'meal',index:0,expected:{name:'Example'}});
+      } else {
+        assert.equal(path, '/api/diary/undo');
+        assert.deepEqual(request,{id:'example'});
+        restored = true;
+      }
+      return {ok:true, json:async () => ({
+        data:{days:{},settings:{language}},undo:{id:'example',seconds:30},
+      })};
+    };
+    await ctx.deleteEntry({dataset:{deleteMeal:'0'}});
+    assert.equal(element('undoButton').textContent,language === 'de' ? 'Rückgängig' : 'Undo');
+    assert.equal(run('DATA.undo'),undefined);
+    run("current='2026-01-02'");
+    await ctx.undoDeletion();
+    assert.equal(restored,true);
+    assert.equal(run('current'),'2026-01-02');
+    assert.equal(element('undoBar').hidden,true);
+  });
+}
+
 test('shell upgrade retires the old cache, supports offline navigation and ignores API traffic', async () => {
   const handlers = {}, removed = [], shell = new Set();
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v11', 'fuel-v12', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v12'); return cache; },
+    keys: async () => ['fuel-v12', 'fuel-v13', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v13'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -199,7 +230,7 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v11']);
+  assert.deepEqual(removed, ['fuel-v12']);
   assert.ok(shell.has('/static/workspace.css'));
   assert.ok([...shell].every(path => !path.startsWith('/api')));
   function request(method, path) {

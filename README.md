@@ -19,6 +19,8 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
 - **Food logging** — bilingual German/English search with curated, USDA-backed generic foods placed ahead of Open Food Facts results; barcode lookup, drawer-based portion picker, editable values, recent foods, graceful upstream fallback, and manual entry.
 - **Favorites** — save meals and re-log them in one tap.
+- **Undo deletion** — after deleting a meal or weight in the app, select **Undo** within 30 seconds. Only the latest deletion in the session is reversible. It restores the original date and meal position, not an earlier copy of the whole diary. Reloading loses the button; signing out or restarting the server ends the opportunity. Conflicting changes are not overwritten.
+- **Automatic backups** — seven daily SQLite nutrition snapshots by default. See **Settings → Backup & export** for the last scheduled check. Restore is local to the server, not a browser operation. See [setup and recovery](SETUP.md#nutrition-snapshots).
 - **Progress at a glance** — calories, macros, and micronutrients against daily targets; exceeding the energy goal shows `+N kcal over` in a warning color instead of a misleading `0 kcal left`.
 - **Weight tracking** — enter weight for the selected date on Analysis, review the latest 30 entries, delete individual entries, and automatically recalculate personal targets after a new entry.
 - **Analysis** — 7-day momentum, weekly summary, rolling averages, and weight trend in responsive-height charts that stay legible from phone to desktop.
@@ -73,6 +75,9 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `GET` | `/api/data` | Returns the complete canonical data object, including `profile.weight_change_per_week` (default `0.0`). |
 | `POST` | `/api/data` | Update `day` fields (`water`, `weight`, `note`, `symptoms`), `targets`, or `favorites`; `symptoms` accepts a `pain` value from 0–10 plus the five boolean flags `fatigue`, `tiredness`, `nausea`, `light_sensitivity`, `dizziness`; returns the data object. |
 | `POST` | `/api/meals` | Append, update, or delete a meal for `date`; returns the data object. |
+| `GET` | `/api/backups/status` | Scheduled backup state (`disabled`, `checking`, `waiting`, `verified`, `failed`), retention count `keep` and, when verified, UTC snapshot `date`. No paths or backup contents. |
+| `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Returns `{data, undo: {id, seconds}}`. |
+| `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/product?code=…` | Looks up a numeric barcode and returns one normalized Open Food Facts product. |
 | `POST` | `/api/profile` | Save `age`, `sex`, `height_cm`, `activity`, `goal`, `weight_change_per_week`, chronic-illness fields, `protein_per_kg`, and `weight_kg`; recalculates and returns `{"profile":…, "targets":…}`. The weekly rate is validated from `0.0` to `3.0` kg/week. |
@@ -81,6 +86,8 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/provider-credentials` | Save or replace with `{"provider":"openai","action":"set","token":"…"}`; remove with `{"provider":"openai","action":"delete"}`. Provider is `openai`, `anthropic`, `google`, or `other`. Returns the same status object. Tokens must be 1–4096 printable ASCII characters without spaces. Requires a session, exact Origin, and CSRF token. |
 
 ## Data schema
+
+The diary endpoints return HTTP 409 for stale deletions or unavailable undo. Changes to that day's meal list block meal undo; changes to weights, profile or targets block weight undo. Other edits, such as hydration, survive. At most 32 sessions have pending undo records in server memory; old records may be evicted. Existing `/api/data` and `/api/meals` deletes do not create undo records.
 
 Fuel stores runtime data in SQLite (`~/fuel-data/fuel.db` by default). `db.py` enables WAL mode and a 5-second `busy_timeout`; it stores metadata, the singleton profile, and date-keyed days separately while preserving the JSON-compatible API document below. Override the path with `FUEL_DB_FILE` or `--db`.
 

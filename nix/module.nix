@@ -38,6 +38,11 @@ in {
       default = 8123;
       description = "TCP port on which Fuel listens.";
     };
+    backupKeep = lib.mkOption {
+      type = lib.types.ints.between 0 365;
+      default = 7;
+      description = "Daily nutrition snapshots to retain next to the database. Zero disables scheduling.";
+    };
     origin = lib.mkOption {
       type = lib.types.nullOr (lib.types.addCheck lib.types.str validOrigin);
       default = null;
@@ -65,6 +70,7 @@ in {
         FUEL_DATA_DIR = "/var/lib/fuel";
         FUEL_HOST = cfg.host;
         FUEL_PORT = toString cfg.port;
+        FUEL_BACKUP_KEEP = toString cfg.backupKeep;
       };
       serviceConfig = {
         User = "fuel";

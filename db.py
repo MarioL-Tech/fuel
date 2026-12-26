@@ -74,6 +74,12 @@ def has_data(path: Path) -> bool:
 def read_data(path: Path) -> dict[str, Any]:
     """Reassemble the historical top-level JSON document from SQLite rows."""
     initialize_database(path)
+    with database(path) as connection:
+        connection.execute("BEGIN")
+        return read_document(connection)
+
+
+def read_document(connection: sqlite3.Connection) -> dict[str, Any]:
     value: dict[str, Any] = {
         "updated": time.strftime("%Y-%m-%d"),
         "targets": {},
@@ -83,16 +89,15 @@ def read_data(path: Path) -> dict[str, Any]:
         "favorites": [],
         "recent": [],
     }
-    with database(path) as connection:
-        for key, value_json in connection.execute("SELECT key, value_json FROM meta"):
-            value[key] = json.loads(value_json)
-        row = connection.execute("SELECT value_json FROM profile WHERE id = 1").fetchone()
-        if row:
-            value["profile"] = json.loads(row[0])
-        value["days"] = {
-            date: json.loads(value_json)
-            for date, value_json in connection.execute("SELECT date, value_json FROM days ORDER BY date")
-        }
+    for key, value_json in connection.execute("SELECT key, value_json FROM meta"):
+        value[key] = json.loads(value_json)
+    row = connection.execute("SELECT value_json FROM profile WHERE id = 1").fetchone()
+    if row:
+        value["profile"] = json.loads(row[0])
+    value["days"] = {
+        date: json.loads(value_json)
+        for date, value_json in connection.execute("SELECT date, value_json FROM days ORDER BY date")
+    }
     return value
 
 

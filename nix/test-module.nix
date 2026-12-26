@@ -8,7 +8,7 @@ let
   };
   disabled = (evaluate { }).config;
   enabled = (evaluate { services.fuel.enable = true; }).config;
-  custom = (evaluate { services.fuel = { enable = true; host = "127.0.0.2"; port = 9000; }; }).config;
+  custom = (evaluate { services.fuel = { enable = true; host = "127.0.0.2"; port = 9000; backupKeep = 0; }; }).config;
   proxied = (evaluate { services.fuel = { enable = true; origin = "https://fuel.example.com:8443"; }; }).config;
   valid = origin: (builtins.tryEval ((evaluate { services.fuel.origin = origin; }).config.services.fuel.origin)).success;
   service = enabled.systemd.services.fuel;
@@ -21,6 +21,8 @@ assert !(disabled.users.users ? fuel);
 assert service.environment.FUEL_DATA_DIR == "/var/lib/fuel";
 assert service.environment.FUEL_HOST == "127.0.0.1";
 assert service.environment.FUEL_PORT == "8123";
+assert service.environment.FUEL_BACKUP_KEEP == "7";
+assert custom.systemd.services.fuel.environment.FUEL_BACKUP_KEEP == "0";
 assert enabled.services.fuel.origin == null;
 assert service.serviceConfig.ExecStart == lib.getExe enabled.services.fuel.package;
 assert proxied.systemd.services.fuel.serviceConfig.ExecStart == "${lib.getExe proxied.services.fuel.package} --origin https://fuel.example.com:8443";

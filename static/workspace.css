@@ -11,6 +11,24 @@ html[data-theme="light"] {
 body {background:var(--bg);font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .app {width:100%;max-width:none;margin:0;padding:0 0 56px}
 .drawer-backdrop {z-index:300}
+#undoBar {
+  position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:240;
+  display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);
+  background:var(--surface-1);color:var(--text);border:1px solid var(--progress);
+  border-radius:18px;padding:8px 10px 8px 16px;box-shadow:0 6px 24px #0003;
+}
+#undoMessage {font-size:14px;min-width:0;white-space:pre-line;overflow-wrap:anywhere}
+#undoBar button {flex:none;min-width:44px;min-height:44px;border:0;border-radius:12px;padding:0 12px;font-size:14px;color:#fff;background:var(--solid);font-weight:700}
+#undoBar #dismissUndo {background:none;color:var(--muted);font-size:22px}
+.backup-info {margin-bottom:12px;flex-wrap:wrap;gap:12px}
+.backup-info>div {flex:1 1 190px}
+.backup-info #backupStatus {color:var(--text);font-size:14px;margin:6px 0}
+.backup-info #backupStatus.backup-failed {color:var(--warn)}
+@media(max-width:820px) {
+  #undoBar {bottom:calc(78px + env(safe-area-inset-bottom));width:430px;gap:4px;padding-left:12px}
+  #undoMessage {font-size:12px}
+  #undoBar button {font-size:13px;padding:0 8px}
+}
 .drawer :is(.drawer-close,.small-btn,.portion-btn) {min-height:44px;min-width:44px}
 .drawer .drawer-close {z-index:1}
 .drawer .choice-card b {overflow-wrap:anywhere}

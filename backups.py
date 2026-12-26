@@ -1,0 +1,151 @@
+"""Local nutrition-only SQLite snapshots. No network or authentication state."""
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import stat
+import tempfile
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+import db
+
+
+AUTO = re.compile(r"daily-\d{4}-\d\d-\d\d\.sqlite3")
+TABLES = {"meta", "profile", "days"}
+
+
+def directory(database):
+    return database.with_name(database.name + ".backups")
+
+
+def private_directory(database):
+    folder = directory(database)
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = folder.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o700):
+        raise ValueError("backup directory must be private (0700) and owned by this user")
+    return folder
+
+
+@contextmanager
+def database_lock(path, *, exclusive=False):
+    """Running servers hold a shared advisory lock. Offline restore takes exclusive."""
+    with path.open("rb") as handle:
+        try:
+            fcntl.flock(handle, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("database in use; stop Fuel before restoring") from exc
+        yield
+
+
+def digest(data):
+    encoded = json.dumps(data, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def read(path, validate, *, snapshot=False):
+    """Read one consistent document. Only sealed snapshots may ignore SQLite journals."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("expected a regular, singly linked database")
+    if snapshot and (info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600):
+        raise ValueError("snapshot must be owned by this user and have mode 0600")
+    uri = path.absolute().as_uri() + "?mode=ro"
+    if snapshot:
+        if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+            raise ValueError("snapshot must be a standalone file")
+        uri += "&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        conn.execute("PRAGMA trusted_schema=OFF")
+        conn.execute("BEGIN")
+        expected = TABLES | ({"fuel_snapshot"} if snapshot else set())
+        objects = set(conn.execute("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"))
+        if objects != {("table", name) for name in expected}:
+            raise ValueError("unexpected database schema")
+        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise ValueError("SQLite integrity check failed")
+        data = db.read_document(conn)
+        if snapshot:
+            metadata = conn.execute("SELECT version, checksum FROM fuel_snapshot").fetchall()
+            if metadata != [(1, digest(data))]:
+                raise ValueError("unsupported snapshot version or checksum mismatch")
+    validate(data)
+    return data
+
+
+def publish(data, target, validate, *, snapshot=True):
+    """Create a clean standalone database, check it, then publish without overwriting."""
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".fuel-") as work:
+        tmp = Path(work) / "copy.db"
+        db.write_data(tmp, data)
+        with closing(sqlite3.connect(tmp)) as conn:
+            if conn.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
+                raise ValueError("could not finalize snapshot")
+            if snapshot:
+                with conn:
+                    conn.execute("CREATE TABLE fuel_snapshot (version INTEGER, checksum TEXT)")
+                    conn.execute("INSERT INTO fuel_snapshot VALUES (1, ?)", (digest(data),))
+        tmp.chmod(0o600)
+        if read(tmp, validate, snapshot=snapshot) != data:
+            raise ValueError("snapshot round trip failed")
+        with tmp.open("rb") as handle:
+            os.fsync(handle.fileno())
+        os.link(tmp, target)
+        tmp.unlink()
+        fd = os.open(target.parent, os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    return target
+
+
+def create(database, validate, *, safety=False):
+    folder = private_directory(database)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    name = ("before-restore-" if safety else "manual-") + stamp + ".sqlite3"
+    return publish(read(database, validate), folder / name, validate)
+
+
+def daily(database, validate, keep):
+    """At most one scheduled copy per UTC day. Never rotate manual/safety copies."""
+    if not keep:
+        return None
+    folder = private_directory(database)
+    today = datetime.now(timezone.utc).date().isoformat()
+    target = folder / f"daily-{today}.sqlite3"
+    if target.exists():
+        read(target, validate, snapshot=True)
+    else:
+        data = read(database, validate)
+        if not any(data[key] for key in ("profile", "days", "targets", "settings", "favorites", "recent")):
+            return None
+        publish(data, target, validate)
+    older = sorted(p for p in folder.iterdir() if AUTO.fullmatch(p.name) and p.name < target.name)
+    for old in older[:max(0, len(older) + 1 - keep)]:
+        # Even matching filenames must be valid private Fuel snapshots.
+        read(old, validate, snapshot=True)
+        old.unlink()
+    return target
+
+
+def restore(database, source, validate):
+    """Restore only app records; never install a supplied SQL schema or sidecars."""
+    data = read(source, validate, snapshot=True)
+    if database.is_symlink() or source.resolve() == database.resolve():
+        raise ValueError("choose a separate, non-symlink database")
+    if not database.exists():
+        if any(Path(str(database) + s).exists() for s in ("-wal", "-shm", "-journal")):
+            raise ValueError("destination has orphan SQLite files")
+        publish(data, database, validate, snapshot=False)
+        return None
+    with database_lock(database, exclusive=True):
+        safety = create(database, validate, safety=True)
+        db.write_data(database, data)
+        return safety

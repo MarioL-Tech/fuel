@@ -6,12 +6,14 @@ from __future__ import annotations
 import argparse
 import difflib
 import getpass
+import hashlib
 import hmac
 import ipaddress
 import json
 import math
 import os
 import re
+import secrets
 import socket
 import sqlite3
 import sys
@@ -28,6 +30,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import backups
 import db
 import fuel_auth
 import provider_credentials
@@ -393,6 +396,142 @@ def validate_meal(value: Any) -> dict[str, Any]:
     return value
 
 
+def validate_import(value: Any) -> int:
+    """Check nested records and compute the summary before touching the destination."""
+    if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
+        raise ValueError("JSON data must be an object containing a days object")
+    for key in ("profile", "targets", "settings"):
+        if not isinstance(value.get(key, {}), dict):
+            raise ValueError(f"{key} must be an object")
+    for key in ("favorites", "recent"):
+        if not isinstance(value.get(key, []), list):
+            raise ValueError(f"{key} must be an array")
+    for meal in value.get("favorites", []):
+        validate_meal(meal)
+    for item in value.get("recent", []):
+        validate_item(item)
+    count = 0
+    for date, day in value["days"].items():
+        validate_date(date)
+        if not isinstance(day, dict) or not isinstance(day.get("meals", []), list):
+            raise ValueError("expected a day object with an optional meals array")
+        for key in ("weight", "water"):
+            if day.get(key) not in (None, ""):
+                finite_number(day[key])
+        for meal in day.get("meals", []):
+            validate_meal(meal)
+            count += 1
+    json.dumps(value, allow_nan=False)
+    return count
+
+
+def validate_settings(payload: dict[str, Any]) -> None:
+    for key, choices in SETTING_CHOICES.items():
+        if key in payload and (not isinstance(payload[key], str) or payload[key] not in choices):
+            raise ValueError(f"invalid {key}")
+    if "timezone" in payload:
+        timezone = payload["timezone"]
+        if (not isinstance(timezone, str) or not timezone.strip() or len(timezone) > 100
+                or not re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", timezone)):
+            raise ValueError("timezone must be a valid IANA timezone name")
+        try:
+            ZoneInfo(timezone)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("timezone must be a valid IANA timezone name") from exc
+
+
+def validate_snapshot(data: dict[str, Any]) -> None:
+    validate_import(data)
+    if data["profile"]:
+        validate_profile(data["profile"])
+    for key in DEFAULT_TARGETS.keys() | {"weightGoal"}:
+        if key in data["targets"] and finite_number(data["targets"][key]) < 0:
+            raise ValueError("negative nutrition target")
+    validate_settings(data["settings"])
+    for day in data["days"].values():
+        if not isinstance(day.get("note", ""), str):
+            raise ValueError("invalid diary note")
+        symptoms = day.get("symptoms", {})
+        if not isinstance(symptoms, dict):
+            raise ValueError("invalid symptoms")
+        for key, value in symptoms.items():
+            if key == "pain":
+                if not 0 <= finite_number(value) <= 10:
+                    raise ValueError("invalid pain level")
+            elif not isinstance(value, bool):
+                raise ValueError("invalid symptom flag")
+
+
+UNDO_SECONDS = 30
+
+
+def weight_state(data):
+    weights = {date: day["weight"] for date, day in data["days"].items() if "weight" in day}
+    return [weights, data["profile"], data["targets"]]
+
+
+def recalculate_weight(data):
+    if data["profile"] and (weight := latest_weight(data["days"])) is not None:
+        profile = validate_profile(data["profile"])
+        data["targets"] = calculate_targets(profile, weight, data["targets"])
+        return True
+    return False
+
+
+@dataclass
+class Deletion:
+    date: str
+    index: int | None
+    removed: Any
+    previous_targets: dict | None
+    after: str
+    identifier: str
+    expires: float
+
+    def restore(self, data):
+        day = data["days"].get(self.date)
+        if day is None:
+            return False
+        if self.index is None:
+            if backups.digest(weight_state(data)) != self.after:
+                return False
+            day["weight"] = self.removed
+            data["targets"] = self.previous_targets
+        else:
+            if backups.digest(day.get("meals")) != self.after:
+                return False
+            day["meals"].insert(self.index, self.removed)
+        return True
+
+
+def delete_entry(data, payload):
+    date = validate_date(payload.get("date"))
+    kind = payload.get("kind")
+    keys = {"date", "kind", "expected"}
+    if kind == "meal":
+        keys.add("index")
+    if kind not in ("meal", "weight") or set(payload) != keys:
+        raise ValueError("invalid diary deletion")
+    day = data["days"].get(date, {})
+    index = payload.get("index")
+    previous = None
+    if kind == "meal":
+        meals = day.get("meals", [])
+        if type(index) is not int or not 0 <= index < len(meals) or meals[index] != payload["expected"]:
+            return None
+        removed = meals.pop(index)
+        after = backups.digest(meals)
+    else:
+        if "weight" not in day or day["weight"] != payload["expected"]:
+            return None
+        removed = day.pop("weight")
+        previous = data["targets"]
+        recalculate_weight(data)
+        after = backups.digest(weight_state(data))
+    return Deletion(date, index, removed, previous, after, secrets.token_hex(16),
+                    time.monotonic() + UNDO_SECONDS)
+
+
 class FuelHandler(BaseHTTPRequestHandler):
     server_version = "Fuel/0.1"
 
@@ -512,6 +651,9 @@ class FuelHandler(BaseHTTPRequestHandler):
         if path == "/api/auth/session":
             self._json(HTTPStatus.OK, {"authenticated": True, "csrf_token": self.csrf_token})
             return
+        if path == "/api/backups/status":
+            self._json(HTTPStatus.OK, self.server.backup_status)
+            return
         if path.startswith("/static/"):
             self._serve_static(path.removeprefix("/static/"))
             return
@@ -611,6 +753,8 @@ class FuelHandler(BaseHTTPRequestHandler):
         if path == "/api/auth/logout":
             try:
                 self.server.auth.revoke(self.auth_token)  # type: ignore[attr-defined]
+                with DATA_LOCK:
+                    self.server.deletions.pop(self._session_key(), None)
                 self._json(HTTPStatus.OK, {"authenticated": False}, {"Set-Cookie": self._cookie("", 0)})
             except (sqlite3.Error, OSError):
                 self._error(HTTPStatus.SERVICE_UNAVAILABLE, "authentication unavailable")
@@ -639,6 +783,9 @@ class FuelHandler(BaseHTTPRequestHandler):
             payload = self._read_json()
             if not isinstance(payload, dict):
                 raise ValueError("JSON body must be an object")
+            if path in ("/api/diary/delete", "/api/diary/undo"):
+                self._diary_change(payload, undo=path.endswith("/undo"))
+                return
             if path == "/api/meals":
                 self._update_meals(payload)
                 return
@@ -692,6 +839,38 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "credential store unavailable")
             return
         self._json(HTTPStatus.OK, {"providers": statuses})
+
+    def _session_key(self):
+        return hashlib.sha256(self.auth_token.encode()).digest()
+
+    def _diary_change(self, payload, *, undo):
+        # Only the last deletion per session is reversible. Never persist undo
+        # records or roll back the entire document over unrelated changes.
+        with DATA_LOCK:
+            records = self.server.deletions
+            session = self._session_key()
+            data = read_data(self.config.db_path)
+            if undo:
+                entry = records.get(session)
+                if (not entry or entry.expires <= time.monotonic()
+                        or payload != {"id": entry.identifier} or not entry.restore(data)):
+                    self._error(HTTPStatus.CONFLICT, "undo unavailable")
+                    return
+            else:
+                entry = delete_entry(data, payload)
+                if not entry:
+                    self._error(HTTPStatus.CONFLICT, "entry changed")
+                    return
+            data["updated"] = entry.date
+            db.write_data(self.config.db_path, data)
+            records.pop(session, None)
+            result = {"data": data}
+            if not undo:
+                if len(records) >= 32:
+                    del records[next(iter(records))]
+                records[session] = entry
+                result["undo"] = {"id": entry.identifier, "seconds": UNDO_SECONDS}
+        self._json(HTTPStatus.OK, result)
 
     def _update_meals(self, payload: dict[str, Any]) -> None:
         date = validate_date(payload.get("date"))
@@ -796,10 +975,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                 data["favorites"] = [validate_meal(meal) for meal in favorites]
             if not set(payload) & {"day", "targets", "favorites"}:
                 raise ValueError("no supported update supplied")
-            if weight_changed and data["profile"] and (weight := latest_weight(data["days"])) is not None:
-                profile = validate_profile(data["profile"])
-                data["targets"] = calculate_targets(profile, weight, data["targets"])
-                recalculated = True
+            if weight_changed:
+                recalculated = recalculate_weight(data)
             db.write_data(self.config.db_path, data)
             if recalculated:
                 data["recalculated"] = True
@@ -836,18 +1013,7 @@ class FuelHandler(BaseHTTPRequestHandler):
     def _update_settings(self, payload: dict[str, Any]) -> None:
         if not set(payload) <= set(DEFAULT_SETTINGS):
             raise ValueError("invalid settings fields")
-        for key, choices in SETTING_CHOICES.items():
-            if key in payload and (not isinstance(payload[key], str) or payload[key] not in choices):
-                raise ValueError(f"invalid {key}")
-        if "timezone" in payload:
-            timezone = payload["timezone"]
-            if (not isinstance(timezone, str) or not timezone.strip() or len(timezone) > 100
-                    or not re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", timezone)):
-                raise ValueError("timezone must be a valid IANA timezone name")
-            try:
-                ZoneInfo(timezone)
-            except ZoneInfoNotFoundError as exc:
-                raise ValueError("timezone must be a valid IANA timezone name") from exc
+        validate_settings(payload)
         with DATA_LOCK:
             data = read_data(self.config.db_path)
             data["settings"].update(payload)
@@ -855,7 +1021,25 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, data["settings"])
 
 
-class IPv6Server(ThreadingHTTPServer):
+class FuelServer(ThreadingHTTPServer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.deletions: dict[bytes, Deletion] = {}
+        self.backup_status = {"state": "disabled", "keep": 0}
+
+    def service_actions(self):
+        # Drop deleted data after the undo window even with no further requests.
+        if self.deletions and DATA_LOCK.acquire(blocking=False):
+            try:
+                now = time.monotonic()
+                for key, entry in list(self.deletions.items()):
+                    if entry.expires <= now:
+                        del self.deletions[key]
+            finally:
+                DATA_LOCK.release()
+
+
+class IPv6Server(FuelServer):
     address_family = socket.AF_INET6
 
 
@@ -898,7 +1082,7 @@ def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPSer
                 raise ValueError("noncanonical authority")
         except ValueError as exc:
             raise ValueError("invalid or noncanonical HTTPS origin") from exc
-    server_class = IPv6Server if ":" in host else ThreadingHTTPServer
+    server_class = IPv6Server if ":" in host else FuelServer
     server = server_class(("127.0.0.1" if host == "localhost" else host, port), FuelHandler)
     server.config = config  # type: ignore[attr-defined]
     server.origin = config.origin or local_origin(host, server.server_port)  # type: ignore[attr-defined]
@@ -906,15 +1090,61 @@ def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPSer
     return server
 
 
+def backup_worker(httpd: FuelServer, database: Path, keep: int, stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            snapshot = backups.daily(database, validate_snapshot, keep)
+            if snapshot:
+                httpd.backup_status = {"state": "verified", "keep": keep, "date": snapshot.stem[6:]}
+            else:
+                httpd.backup_status = {"state": "waiting", "keep": keep}
+        except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError):
+            httpd.backup_status = {"state": "failed", "keep": keep}
+            print("Fuel daily backup failed; check the database and backup directory.",
+                  file=sys.stderr, flush=True)
+        stop.wait(3600)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--host", default=os.environ.get("FUEL_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("FUEL_PORT", "8123")))
-    parser.add_argument("--db", type=Path, default=Path(os.environ.get("FUEL_DB_FILE", DEFAULT_DB_PATH)))
+    parser.add_argument("--db", type=Path)
     parser.add_argument("--auth-dir", type=Path, default=DEFAULT_DATA_DIR / "auth")
     parser.add_argument("--origin", help="exact public HTTPS origin when behind a reverse proxy")
-    parser.add_argument("--set-password", action="store_true", help="interactively set or reset the local password and revoke sessions")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--set-password", action="store_true", help="interactively set or reset the local password and revoke sessions")
+    action.add_argument("--backup-now", action="store_true", help="make a private manual snapshot and exit")
+    action.add_argument("--check-backup", type=Path, help="check a Fuel snapshot without restoring")
+    action.add_argument("--restore-backup", type=Path, help="offline restore; requires --db and --confirm-restore")
+    parser.add_argument("--confirm-restore", action="store_true", help="confirm offline restore into --db")
+    parser.add_argument("--backup-keep", type=int, default=os.environ.get("FUEL_BACKUP_KEEP", "7"),
+                        help="scheduled daily copies to retain (0 disables, default 7)")
     args = parser.parse_args()
+    if not 0 <= args.backup_keep <= 365:
+        parser.error("--backup-keep must be between 0 and 365")
+    if args.confirm_restore != bool(args.restore_backup):
+        parser.error("restore requires both --restore-backup and --confirm-restore")
+    if args.restore_backup and not args.db:
+        parser.error("restore requires an explicit --db destination")
+    args.db = args.db or Path(os.environ.get("FUEL_DB_FILE", DEFAULT_DB_PATH))
+    try:
+        if args.check_backup:
+            data = backups.read(args.check_backup, validate_snapshot, snapshot=True)
+            print(f"Valid Fuel snapshot: {len(data['days'])} days")
+            return
+        if args.backup_now:
+            with backups.database_lock(args.db):
+                print(f"Manual snapshot: {backups.create(args.db, validate_snapshot)}")
+            return
+        if args.restore_backup:
+            safety = backups.restore(args.db, args.restore_backup, validate_snapshot)
+            if safety:
+                print(f"Pre-restore snapshot: {safety}")
+            print(f"Restored nutrition database: {args.db}")
+            return
+    except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError):
+        parser.error("backup operation failed; check file format, ownership, permissions and whether Fuel is stopped")
 
     if args.set_password:
         if not sys.stdin.isatty() or not sys.stderr.isatty():
@@ -934,14 +1164,23 @@ def main() -> None:
         db.initialize_database(args.db)
 
     config = RuntimeConfig(args.db, args.auth_dir, args.origin)
-    httpd = make_server(args.host, args.port, config)
-    print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        httpd.server_close()
+    with backups.database_lock(args.db):
+        httpd = make_server(args.host, args.port, config)
+        print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)
+        stop = threading.Event()
+        worker = threading.Thread(target=backup_worker, args=(httpd, args.db, args.backup_keep, stop), daemon=True)
+        if args.backup_keep:
+            httpd.backup_status = {"state": "checking", "keep": args.backup_keep}
+            worker.start()
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            httpd.server_close()
+            stop.set()
+            if args.backup_keep:
+                worker.join()
 
 
 if __name__ == "__main__":
