@@ -11,7 +11,9 @@ revocation, duplicate clicks and retry after a lost response. Verify frozen
 portions include corrections. For a recurring meal verify its weekday and
 saved portions, then test schedule edits and a competing confirmation before
 approval. Neither conflict should produce a second meal or approval receipt.
-Test daily proposals with write-only grants.
+Test daily and medication proposals with write-only grants. Compare taken
+and skipped records, actual and scheduled times, missing effect versus no
+relief, and reject a DST gap, changed plan, changed zone and repeat dose.
 Verify zero sleep, explicit false and missing answers; enter a competing
 record before approval and check no replacement. Toggle off chronic illness
 while a health request is pending. Never approve a live request for testing.
