@@ -611,12 +611,20 @@ function foodLoggerPanel(){
       ${modes.map(([id,label])=>`<button type="button" data-mode="${id}" aria-pressed="${id==='search'}">${label}</button>`).join('')}
     </div>
     <div data-log-panel="search">
+      <label class="food-market">${copy('Catalog','Katalog')}
+        <select id="foodMarket">
+          <option value="">${copy('All local foods','Alle lokalen Lebensmittel')}</option>
+          <option value="AT">${copy('Austria · products','Österreich · Produkte')}</option>
+          ${['BILLA','SPAR','Hofer','Lidl'].map(store=>`<option value="${store}">AT · ${store}</option>`).join('')}
+        </select>
+      </label>
       <form class="logger-search" id="foodSearchForm"><input class="logger-input" id="foodSearchInput" placeholder="${copy('e.g. apple','z. B. Apfel')}" aria-label="Search foods"><button class="small-btn" type="submit">Search</button></form>
       <div class="catalog-links">
         <button type="button" class="small-btn" id="myFoods">${personalLabel()}</button>
         <button type="button" class="small-btn" id="onlineFoods">Open Food Facts ↗</button>
       </div>
       <div class="logger-results" id="foodResults"></div>
+      <div class="market-pages" id="marketPages"></div>
       ${recent.length?`<div class="recent-strip" aria-label="${i18n('recentFoods')}">${recent.map((item,i)=>`<button class="recent-chip" data-recent-food="${i}">${esc(item.name)}</button>`).join('')}</div>`:''}
     </div>
     <div data-log-panel="barcode" hidden><form class="barcode-row" id="barcodeForm"><input class="logger-input" id="barcodeInput" inputmode="numeric" pattern="[0-9]+" placeholder="Barcode" aria-label="Barcode"><button class="small-btn" type="submit">Lookup</button></form></div>
@@ -641,7 +649,7 @@ function wireLogModes(){
       panel.hidden=panel.dataset.logPanel!==button.dataset.mode;
       if(!panel.hidden)panel.querySelector('input').focus();
     }
-    if(button.dataset.mode==='search'&&logger.querySelector('#foodSearchInput').value)searchFoods();
+    if(button.dataset.mode==='search'&&(logger.querySelector('#foodSearchInput').value||logger.querySelector('#foodMarket').value))searchFoods();
   }));
 }
 async function apiGet(path){const epoch=authEpoch;if(!csrfToken)throw new Error('Not authenticated');const res=await fetch(path,{cache:'no-store'});if(epoch!==authEpoch)throw new Error('Session changed');if(res.status===401){expireSession();throw new Error('Session expired')}if(res.status===403){const error=new Error('Access denied');error.status=403;throw error}const body=await res.json();if(epoch!==authEpoch)throw new Error('Session changed');if(!res.ok)throw new Error(body.error||`Request failed (${res.status})`);return body}
@@ -672,9 +680,36 @@ function loadCore(){
     return response.json();
   }).then(indexCore).catch(error=>{corePromise=null;throw error});
 }
+let austriaPromise;
+function indexAustria({products}){
+  const entries=Object.values(products).map(food=>({
+    food,terms:foldFood([food.name,food.brand,...food.stores,food.code].join(' '))
+  }));
+  return {products,entries};
+}
+function loadAustria(){
+  return austriaPromise??=fetch('/static/austria.json').then(response=>{
+    if(!response.ok)throw new Error('Product catalog unavailable');
+    return response.json();
+  }).then(indexAustria).catch(error=>{austriaPromise=null;throw error});
+}
+function austrianMatches(catalog,query,market){
+  const words=foldFood(query).split(' ').filter(Boolean);
+  if(query&&!words.length)return [];
+  const hits=[];
+  for(const {food,terms} of catalog.entries){
+    if(market&&market!=='AT'&&!food.stores.includes(market))continue;
+    if(!words.every(word=>terms.includes(word)))continue;
+    const rank=food.code===query?0:terms.startsWith(words.join(' '))?1:2;
+    hits.push({food,rank});
+  }
+  hits.sort((a,b)=>a.rank-b.rank||a.food.name.length-b.food.name.length||a.food.code.localeCompare(b.food.code));
+  return hits.map(hit=>hit.food);
+}
 function mine(){return DATA?.myFoods||[]}
 function personalLabel(){return copy('My foods','Meine Lebensmittel')}
 function foodSource(food){
+  if(food.market==='AT')return 'OFF · AT';
   const key=String(food.foodId||'');
   if(key.startsWith('bls:'))return 'BLS 4.0 · '+key.slice(4);
   if(key.startsWith('staple:'))return 'USDA · Fuel';
@@ -723,9 +758,9 @@ function spellingHint(core,query){
   }
   return '';
 }
-function mergeFoods(query,items){
+function mergeFoods(query,items,market=''){
   const words=foldFood(query).split(' ');
-  const personal=mine().filter(food=>words.every(w=>foldFood(food.name+' '+food.brand+' '+food.code).includes(w)));
+  const personal=market?[]:mine().filter(food=>words.every(w=>foldFood(food.name+' '+food.brand+' '+food.code).includes(w)));
   const byKey=new Map(mine().map(f=>[f.foodId,f]));
   const results=new Map();
   for(const item of [...personal,...items]){
@@ -741,7 +776,7 @@ function renderFoodResults(){
   host.innerHTML=FOOD_RESULTS.length?FOOD_RESULTS.map((food,i)=>{
     const source=mine().includes(food)?personalLabel():foodSource(food);
     return `<button class="food-result" data-food-result="${i}"><span><b>${esc(food.name)}</b>
-      <small>${esc([food.brand,source,food.code].filter(Boolean).join(' · '))}</small></span>
+      <small>${esc([food.brand,food.quantity,source,food.stores?.join(', '),food.code].filter(Boolean).join(' · '))}</small></span>
       <span>${fmt(food.per100?.kcal)} kcal<small>${fmt(food.per100?.protein,1)}g ${i18n("protein")} / 100 g</small></span></button>`;
   }).join(''):`<div class="logger-status">${copy('No matches. Try manual entry.','Keine Treffer. Manuell erfassen.')}</div>`;
   host.querySelectorAll('[data-food-result]').forEach(button=>button.addEventListener('click',()=>showFoodPicker(FOOD_RESULTS[n(button.dataset.foodResult)])));
@@ -751,28 +786,50 @@ function resetSearch(){
   searchVersion++;
   FOOD_RESULTS=[];
   document.getElementById('foodResults')?.replaceChildren();
+  document.getElementById('marketPages')?.replaceChildren();
+}
+function showMarketPage(items,market,offset=0){
+  const size=32,pages=document.getElementById('marketPages');
+  FOOD_RESULTS=mergeFoods('',items.slice(offset,offset+size),market);
+  renderFoodResults();
+  document.getElementById('foodResults').scrollTop=0;
+  const range=(offset?(offset+1)+'–':'')+(offset+FOOD_RESULTS.length);
+  setFoodStatus(copy(`${range} of ${items.length} · Reported stores, not live stock`,
+    `${range} von ${items.length} · Gemeldete Händler, kein Live-Bestand`));
+  if(items.length<=size)return;
+  pages.innerHTML=`<button class="small-btn" type="button" ${offset?'':'disabled'}>${copy('Previous','Zurück')}</button>
+    <button class="small-btn" type="button" ${offset+size<items.length?'':'disabled'}>${copy('Next','Weiter')}</button>`;
+  pages.firstElementChild.onclick=()=>showMarketPage(items,market,offset-size);
+  pages.lastElementChild.onclick=()=>showMarketPage(items,market,offset+size);
 }
 async function searchFoods(remote=false){
   const input=document.getElementById('foodSearchInput'),query=input?.value.trim()||'';
+  const market=remote?'':document.getElementById('foodMarket')?.value||'';
   resetSearch();
   const version=searchVersion;
   const active=()=>version===searchVersion&&input===document.getElementById('foodSearchInput');
-  if(query.length<2){setFoodStatus(copy('Type at least 2 characters.','Mindestens 2 Zeichen eingeben.'));return}
+  if(!market&&query.length<2){setFoodStatus(copy('Type at least 2 characters.','Mindestens 2 Zeichen eingeben.'));return}
   setFoodStatus(copy('Searching…','Suche…'));
   const url=(remote?'/api/search?q=':'/api/products?q=')+encodeURIComponent(query);
-  const additional=navigator.onLine===false?Promise.resolve([]):apiGet(url).catch(()=>null);
-  const core=await loadCore().catch(()=>null);
+  const additional=market||navigator.onLine===false?Promise.resolve([]):apiGet(url).catch(()=>null);
+  const [core,catalog]=await Promise.all([market?null:loadCore().catch(()=>null),loadAustria().catch(()=>null)]);
   if(!active())return;
   const local=core?coreMatches(core,query):[];
-  FOOD_RESULTS=mergeFoods(query,local);
+  const at=catalog?austrianMatches(catalog,query,market):[];
+  if(market){
+    if(catalog)showMarketPage(at,market);
+    else setFoodStatus(copy('Catalog unavailable','Katalog nicht verfügbar'),true);
+    return;
+  }
+  FOOD_RESULTS=mergeFoods(query,[...local,...at.slice(0,32)]);
   renderFoodResults();
   const more=await additional;
   if(!active())return;
   const products=remote?(more||[]).filter(f=>f.code||f.brand).map(f=>({...f,source:'Open Food Facts'})):(more||[]);
-  FOOD_RESULTS=mergeFoods(query,remote?[...products,...local]:[...local,...products]);
+  FOOD_RESULTS=mergeFoods(query,remote?[...products,...local,...at.slice(0,12)]:[...local,...products,...at.slice(0,12)]);
   renderFoodResults();
   const total=FOOD_RESULTS.length;
-  if(!total&&core){
+  if(!total&&core&&catalog){
     const hint=spellingHint(core,query);
     if(hint){
       const host=document.getElementById('foodResults');
@@ -780,7 +837,7 @@ async function searchFoods(remote=false){
       host.querySelector('button').onclick=()=>{input.value=hint;searchFoods()};
     }
   }
-  setFoodStatus(!core?copy('Core database unavailable','Basisdatenbank nicht verfügbar'):
+  setFoodStatus(!core||!catalog?copy('Some local foods unavailable','Lokale Daten unvollständig'):
     more===null?copy('Product lookup unavailable','Produktsuche nicht verfügbar'):
     copy(`${total} results`,`${total} Treffer`));
 }
@@ -797,6 +854,7 @@ async function savePersonal(foodId,food,expected){
 }
 function personalList(){
   resetSearch();
+  document.getElementById('foodMarket').value='';
   FOOD_RESULTS=[...mine()];
   setFoodStatus(personalLabel()+' · '+FOOD_RESULTS.length);
   renderFoodResults();
@@ -873,6 +931,11 @@ function wireFoodActions(selected,host){
   <button type="button" class="small-btn" id="savePersonal" ${recipe?'hidden':''}>${previous?copy('Update my food','Eintrag aktualisieren'):copy('Save to My foods','Als eigenes Lebensmittel speichern')}</button>
   ${previous?`<button type="button" class="small-btn" id="removePersonal">${copy('Remove from My foods','Eigenen Eintrag entfernen')}</button>`:''}`;
   host.querySelector('.picker').append(container);
+  if(selected.market==='AT'){
+    const note=document.createElement('p');
+    note.textContent=[selected.quantity,selected.stores.join(', '),copy('Check the package before logging.','Vor dem Eintragen Verpackung prüfen.')].filter(Boolean).join(' · ');
+    host.querySelector('.picker-sub').append(note);
+  }
   const save=container.querySelector('#savePersonal'),remove=container.querySelector('#removePersonal');
   async function commit(food){
     save.disabled=true;
@@ -960,8 +1023,10 @@ async function addSelectedFood(){
 }
 function wireFoodLogger(){const search=document.getElementById('foodSearchInput');
   renderRecipe();
+  const market=document.getElementById('foodMarket');
+  market?.addEventListener('change',()=>searchFoods());
   document.getElementById('myFoods')?.addEventListener('click',personalList);
-  document.getElementById('onlineFoods')?.addEventListener('click',()=>searchFoods(true));
+  document.getElementById('onlineFoods')?.addEventListener('click',()=>{market.value='';searchFoods(true)});
   document.getElementById('foodSearchForm')?.addEventListener('submit',event=>{event.preventDefault();clearTimeout(foodTimer);searchFoods()});
   search?.addEventListener('input',()=>{resetSearch();foodTimer=setTimeout(searchFoods,300)});
   document.getElementById('barcodeForm')?.addEventListener('submit',async event=>{
@@ -970,8 +1035,10 @@ function wireFoodLogger(){const search=document.getElementById('foodSearchInput'
     if(!/^\d+$/.test(code)){setFoodStatus(i18n('digitsBarcode'),true);return}
     setFoodStatus(i18n('lookingBarcode'));
     try{
-      const food=mine().find(item=>item.code===code)||await apiGet('/api/product?code='+encodeURIComponent(code));
+      const food=mine().find(item=>item.code===code)||(navigator.onLine===false?
+        (await loadAustria()).products[code]:await apiGet('/api/product?code='+encodeURIComponent(code)));
       if(version!==searchVersion||date!==current)return;
+      if(!food){setFoodStatus(copy('Not in the offline catalog','Nicht im Offline-Katalog'),true);return}
       showFoodPicker(food);
       setFoodStatus(i18n('productFound'));
     }catch(error){

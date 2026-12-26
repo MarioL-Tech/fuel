@@ -18,6 +18,7 @@ import fuel_auth
 import db
 import migrate
 import products
+import build_austria
 from generic_foods import GENERIC_FOODS, find_generic_foods
 
 
@@ -772,6 +773,21 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
 
 
 class GenericFoodSearchTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_austrian_barcodes_without_network_and_private_override(self):
+        path = "/api/product?code=04184188"
+        self.assertEqual(self.request("GET", path, authenticated=False)[0], 401)
+        with patch("server.fetch_off", side_effect=AssertionError("unexpected upstream request")):
+            item = self.request("GET", path)[2]
+            self.assertEqual(item["stores"], ["SPAR"])
+            self.assertEqual(item["quantity"], "130 g")
+            self.assertEqual(item["per100"]["kcal"], 377)
+            private = {k: item[k] for k in ("foodId", "name", "brand", "code", "per100")}
+            private.update(name="My pesto", serving={"g": 12})
+            req = {"foodId": item["foodId"], "expected": None, "food": private}
+            self.assertEqual(self.request("POST", "/api/my-foods", req)[0], 200)
+            self.assertEqual(self.request("GET", path)[2], private)
+            self.assertEqual(products.austria()["04184188"], item)
+
     def test_local_products_are_separate_and_precede_network(self):
         source = self.db_path.with_name("products.tsv")
         destination = Path(str(self.db_path) + ".products.sqlite3")
@@ -914,6 +930,40 @@ class GenericFoodSearchTests(AuthenticatedServerMixin, unittest.TestCase):
 
 
 class GenericFoodsUnitTests(unittest.TestCase):
+    def test_austrian_snapshot_keys_and_values(self):
+        rows = products.austria()
+        self.assertEqual(len(rows), 7270)
+        self.assertEqual(sum(bool(row["stores"]) for row in rows.values()), 700)
+        for code, row in rows.items():
+            self.assertTrue(build_austria.valid_gtin(code))
+            self.assertEqual(code, row["code"])
+            self.assertEqual(row["foodId"], "barcode:" + code)
+            self.assertEqual(row["market"], "AT")
+            self.assertTrue(set(row["stores"]) <= {"BILLA", "SPAR", "Hofer", "Lidl"})
+            self.assertTrue({"protein", "fat", "carbs", "kcal"} <= row["per100"].keys())
+            self.assertTrue(all(0 <= server.finite_number(v) for v in row["per100"].values()))
+            server.validate_item(row)
+
+    def test_austrian_export_requires_country_mass_and_usable_label(self):
+        fields = [*build_austria.FIELDS, "countries_tags", "categories_tags", "data_quality_errors_tags"]
+        row = dict.fromkeys(fields, "")
+        row.update(code="04184188", product_name="Test", brands="Lidl", stores="Billa Plus,Hofer KG",
+                   quantity="1 kg", countries_tags="en:germany,en:austria", proteins_100g="5",
+                   fat_100g="3", carbohydrates_100g="10", **{"energy-kcal_100g": "87"})
+        self.assertEqual(build_austria.select(row)["stores"], ["BILLA", "Hofer"])
+        for invalid in [{"code": "04184189"}, {"quantity": "200 ml"}, {"quantity": ""},
+                        {"categories_tags": "en:beverages"}, {"data_quality_errors_tags": "flag"},
+                        {"fat_100g": "100"}, {"sugars_100g": "55"}, {"energy-kcal_100g": "950"}]:
+            self.assertIsNone(build_austria.select({**row, **invalid}))
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / "sample.tsv"
+            samples = [{**row, "countries_tags": "en:australia", "product_name": "Wrong"}, row, row]
+            source.write_text("\t".join(fields) + "\n" + "".join(
+                "\t".join(record[k] for k in fields) + "\n" for record in samples))
+            records = build_austria.extract(source)
+            self.assertEqual(list(records), ["04184188"])
+            self.assertEqual(records["04184188"]["name"], "Test")
+
     def test_every_generic_food_uses_app_language_for_its_display_name(self):
         for food in GENERIC_FOODS:
             german_alias = food["aliases_de"][0]
