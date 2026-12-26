@@ -8,16 +8,30 @@ function devicePanel(){
     <ul role="status" id="deviceResults"></ul>
   </details>`;
 }
+// Another version may be installing or waiting. Inspect only the controller.
+async function activeShellName(){
+  const worker=navigator.serviceWorker?.controller;
+  if(!worker)return null;
+  const {port1,port2}=new MessageChannel();
+  let timer;
+  try{
+    return await new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(null),1500);
+      port1.onmessage=({data})=>resolve(typeof data==='string'&&/^fuel-v\d+$/.test(data)?data:null);
+      worker.postMessage('fuel-shell-version',[port2]);
+    });
+  }finally{clearTimeout(timer);port1.close()}
+}
 async function deviceChecks(){
   let shell=false,storage=false,session=false,encryption=false;
   try{
-    const cacheName=(await caches.keys()).find(key=>/^fuel-v\d+$/.test(key));
-    if(navigator.serviceWorker.controller&&cacheName){
+    const cacheName=await activeShellName();
+    if(cacheName&&await caches.has(cacheName)){
       const cache=await caches.open(cacheName);
       const urls=['/nutrition-overlay.html','/manifest.webmanifest','/static/workspace.css',
         ...Array.from(document.querySelectorAll('script[src]'),s=>s.src)];
       const responses=await Promise.all(urls.map(url=>cache.match(url)));
-      shell=responses.every(r=>r?.ok)&&responses[0].headers.has('Content-Security-Policy');
+      shell=responses.every(r=>r?.ok&&r.headers.get('X-Fuel-Shell')===cacheName)&&responses[0].headers.has('Content-Security-Policy');
     }
   }catch{}
   function writable(store){
@@ -52,8 +66,16 @@ function wireDeviceCheck(){
     list.textContent=copy('Checking…','Prüfung läuft…');
     try{
       const checks=await deviceChecks();
+      let registration;
+      try{registration=await navigator.serviceWorker?.getRegistration()}catch{}
       if(!button.isConnected)return;
       list.innerHTML=checks.map(([name,ok])=>`<li>${esc(name)}: <b>${ok?'OK':copy('Unavailable','Nicht verfügbar')}</b></li>`).join('');
+      if(registration?.waiting){
+        const notice=document.createElement('li');
+        notice.textContent=copy('Update ready. Sync pending edits before closing every Fuel tab and app window, then reopen.',
+          'Update bereit. Ausstehende Änderungen abgleichen, alle Fuel-Tabs und App-Fenster schließen und erneut öffnen.');
+        list.append(notice);
+      }
     }finally{button.disabled=false}
   };
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuel-v29';
+const CACHE_NAME = 'fuel-v30';
 const APP_SHELL = [
   '/nutrition-overlay.html',
   '/manifest.webmanifest',
@@ -28,15 +28,34 @@ const APP_SHELL = [
   '/static/icons/apple-touch-icon.png'
 ];
 
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)));
-  self.skipWaiting();
+async function installShell() {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    await cache.addAll(APP_SHELL.map(path => new Request(new URL(path, self.location.origin), {
+      cache: 'no-store', credentials: 'omit', redirect: 'error'
+    })));
+    for (const path of APP_SHELL) {
+      const saved = await cache.match(path);
+      if (saved?.headers.get('X-Fuel-Shell') !== CACHE_NAME) throw Error('Mixed shell');
+    }
+  } catch (error) {
+    await caches.delete(CACHE_NAME);
+    throw error;
+  }
+}
+
+// Keep existing tabs on their worker until they close. A forced takeover
+// could swap scripts underneath a loaded document or interrupt a draft.
+self.addEventListener('install', event => event.waitUntil(installShell()));
+
+self.addEventListener('message', event => {
+  if (event.data === 'fuel-shell-version') event.ports[0]?.postMessage(CACHE_NAME);
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key.startsWith('fuel-') && key !== CACHE_NAME).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => /^fuel-v\d+$/.test(key) && key !== CACHE_NAME).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -64,6 +83,19 @@ async function market(request) {
   }
 }
 
+async function shellFile(path) {
+  const cache = await caches.open(CACHE_NAME);
+  const saved = await cache.match(path);
+  if (saved) return saved;
+  // Storage eviction is not a reason to run another release's scripts.
+  const response = await fetch(path, {cache:'no-store', credentials:'omit', redirect:'error'});
+  if (response.status !== 200 || response.headers.get('X-Fuel-Shell') !== CACHE_NAME) {
+    return new Response('Close all Fuel tabs and reopen online. / Alle Fuel-Tabs schließen und online neu öffnen.',
+      {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}});
+  }
+  return response;
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -77,27 +109,11 @@ self.addEventListener('fetch', event => {
   }
 
   if (request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/nutrition-overlay.html')) {
-    event.respondWith(
-      fetch(request).then(response => {
-        if (response.ok && !response.redirected) {
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put('/nutrition-overlay.html', copy)));
-        }
-        return response;
-      }).catch(() => caches.match('/nutrition-overlay.html'))
-    );
+    event.respondWith(shellFile('/nutrition-overlay.html'));
     return;
   }
 
-  if (url.pathname.startsWith('/static/') || url.pathname === '/manifest.webmanifest') {
-    event.respondWith(
-      caches.match(request).then(cached => cached || fetch(request).then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, copy)));
-        }
-        return response;
-      }))
-    );
+  if (APP_SHELL.includes(url.pathname) && !url.search) {
+    event.respondWith(shellFile(url.pathname));
   }
 });

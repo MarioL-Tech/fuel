@@ -47,6 +47,21 @@ class AuthIntegration(unittest.TestCase):
         self.assertEqual(status, 200)
         return headers['Set-Cookie'].split(';')[0], data['csrf_token']
 
+    def test_shell_assets_identify_the_same_package(self):
+        status, headers, worker = self.request('GET', '/sw.js')
+        self.assertEqual(status, 200)
+        version = headers['X-Fuel-Shell']
+        self.assertIn(f"const CACHE_NAME = '{version}';", worker.decode())
+        paths = re.findall(r"'(/[^']+)'", worker.decode().split('];', 1)[0])
+        self.assertIn('/nutrition-overlay.html', paths)
+        self.assertIn('/static/offline-editor.js', paths)
+        for path in ['/', *paths]:
+            with self.subTest(path=path):
+                status, headers, _ = self.request('GET', path)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers['X-Fuel-Shell'], version)
+        self.assertNotIn('X-Fuel-Shell', self.request('GET', '/api/data')[1])
+
     def test_dashboard_browser_policy(self):
         for path in ('/', '/nutrition-overlay.html'):
             status, headers, document = self.request('GET', path)
@@ -66,6 +81,8 @@ class AuthIntegration(unittest.TestCase):
             self.assertEqual(headers['Cache-Control'], 'no-store')
 
     def test_fail_closed_and_access(self):
+        status, _, error = self.request('GET', '/api/auth/session')
+        self.assertEqual((status, error), (503, {'error': 'authentication unavailable'}))
         self.assertEqual(self.request('GET', '/api/data')[0], 503)
         self.assertEqual(self.request('GET', '/')[0], 200)
         self.store.set_password('a-long-test-password')

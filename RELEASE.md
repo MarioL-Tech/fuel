@@ -42,7 +42,8 @@ inventory, not an installed browser or the behavior of your proxy.
   The proxy must restrict clients upstream, terminate trusted HTTPS, reject
   unexpected hosts, preserve the exact Host (including nondefault port) and
   browser Origin, and pass cookies and CSRF headers. Never synthesize Origin.
-  Preserve the response policies. Do not rewrite or minify the dashboard:
+  Preserve the response policies and `X-Fuel-Shell` on all shell responses.
+  Do not rewrite or minify the dashboard:
   the script hashes must match its inline script bytes. Disable proxy caching
   and logging of request bodies, cookies, credentials and query strings.
 - Verify a clean browser can load the public shell but not diary data before
@@ -53,7 +54,17 @@ inventory, not an installed browser or the behavior of your proxy.
 - Rehearse a checked manual backup, restore to a fresh scratch database and
   compare the synthetic record. Rehearse reverting to the previous package
   with a compatible scratch DB. Recheck that the service worker updates and
-  does not serve a mixed-version shell after rollback.
+  does not serve a mixed-version shell after rollback. For both directions,
+  test a running tab while the next worker waits, check Device check for a
+  pending update, then close every client and relaunch. Check the actual HTML
+  and script versions before and after the switch, not just cache names.
+  Verify a cold launch both with the network disconnected and with the proxy
+  returning 503 while only the backend is stopped. With a saved copy, check
+  that offline unlock actually works, not just that the shell opens. A v29
+  worker can mix new HTML and old scripts during transition and may display
+  the proxy error instead of the offline shell. Close all clients and verify
+  the active version before relying on offline access. Do not clear browser storage
+  or use a forced reload as a substitute for testing the update path.
 
 ## 3. Physical phone acceptance (owner operated)
 
