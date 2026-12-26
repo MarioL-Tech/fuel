@@ -844,6 +844,32 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/diary/sync", {"start": True})[2],
                          {"generation": replacement})
 
+    def test_water_correction_requires_saved_total_and_replay_preserves_later_glasses(self):
+        path, date = "/api/diary/sync", "2026-03-11"
+        start = self.request("POST", path, {"start": True})[2]
+        op = dict(start, id="a"*32, date=date, field="waterTotal", value=0, expected=500.5)
+        def send(**changes):
+            return self.request("POST", path, {**op, **changes})[0]
+        self.assertEqual(send(), 409)
+        self.assertEqual(send(expected=0, value=50), 409)
+        self.request("POST", "/api/data", {"day": date, "set": {"water": 500.5, "note": "keep"}})
+        before = self.request("GET", "/api/data")[2]
+        for value in [False, None, -1, 0.5, 100001, "500"]:
+            self.assertEqual(send(value=value), 400)
+        for old in [True, None, "500.5", -1]:
+            self.assertEqual(send(expected=old), 400)
+        self.assertEqual(send(expected=500), 409)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        self.assertEqual(send(), 200)
+        self.assertEqual(self.request("GET", "/api/data")[2]["days"][date]["water"], 0)
+        self.assertEqual(send(id="b"*32, expected=0, value=0), 400)
+        self.assertEqual(send(id="b"*32, expected=0, value=300), 200)
+        self.request("POST", "/api/diary/water", {"date": date, "delta": 250})
+        self.assertEqual(send(), 200)
+        self.assertEqual(send(value=200), 409)
+        self.assertEqual(self.request("GET", "/api/data")[2]["days"][date],
+                         {"note": "keep", "water": 550, "meals": []})
+
     def test_water_buttons_adjust_the_latest_total(self):
         path, date = "/api/diary/water", "2026-03-11"
         glass = {"date": date, "delta": 250}

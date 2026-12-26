@@ -54,6 +54,7 @@ function vaultEntrySummary(entry){
   if(entry.field==='medicationPlan')return vaultPlanSummary(entry);
   if(entry.field==='routinePlan')return privatePlanSummary(entry.value);
   if(entry.field==='water')return '+'+entry.value+' ml';
+  if(entry.field==='waterTotal')return vaultText('Water total','Wassermenge gesamt')+' · '+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
   if(isVaultRemoval(entry)){
     const action=vaultText('Remove saved entry','Gespeicherten Eintrag entfernen');
@@ -94,7 +95,13 @@ function vaultEntrySummary(entry){
     ' · '+amount(item.fat)+' g '+vaultText('fat','Fett');
 }
 function vaultBase(data,date,field){
+  if(field==='waterTotal')field='water';
   return data.days.find(day=>day.date===date)?.[field]??null;
+}
+function waterDraftConflict(rows,entry,editing){
+  return rows.some((row,i)=>i!==editing&&row.date===entry.date&&
+    (row.field==='waterTotal'&&['water','waterTotal'].includes(entry.field)||
+     row.field==='water'&&entry.field==='waterTotal'));
 }
 function isKeyedRemoval(entry){
   return ['attack','dose'].includes(entry.field)&&entry.value?.entry===null;
@@ -131,10 +138,16 @@ async function vaultCatalogs(){
   return Promise.all([cached('/static/foods.json',indexCore).catch(()=>null),
     cached('/static/austria.json',indexAustria).catch(()=>null)]);
 }
-function newVaultEntry(fields,data,selected){
+function newVaultEntry(fields,data,selected,original){
   if(fields.kind.value==='routine')return privateRoutineEntry(fields,data);
   const date=fields.date.value,id=crypto.randomUUID().replaceAll('-','');
   const field=fields.kind.value;
+  if(field==='waterTotal'){
+    const expected=original?.field===field&&original.date===date?original.expected:vaultBase(data,date,field);
+    const value=fields.waterTotal.valueAsNumber;
+    if(!Number.isFinite(expected)||expected<0||!Number.isInteger(value)||value<0||value>100000||value===expected)throw Error();
+    return {id,date,field,value,expected};
+  }
   if(data?.scope?.includes(field)){
     const expected=vaultBase(data,date,field);
     let value;
@@ -218,6 +231,7 @@ function vaultFields(zone,scope=[],search=false){
     <label>${tr('Entry','Eintrag')}<select name="kind"><option value="meal">${tr('Meal','Mahlzeit')}</option>
       ${search?`<option value="catalog">${tr('Find food offline','Lebensmittel offline suchen')}</option>`:''}
       <option value="water">${tr('Add water','Wasser hinzufügen')}</option>
+      <option value="waterTotal">${tr('Correct water total','Wassermenge korrigieren')}</option>
       ${options(Object.fromEntries(scope.map(key=>[key,vaultLabels()[key]])))}</select></label>
     <div id="privateBase" hidden><p class="vault-value"></p>
       <button type="button" class="small-btn">${tr('Load saved value','Gespeicherten Wert laden')}</button>
@@ -239,6 +253,9 @@ function vaultFields(zone,scope=[],search=false){
       ${[['grams',tr('Portion (g)','Portion (g)')],['kcal','kcal'],['protein',tr('Protein (g)','Eiweiß (g)')],
         ['carbs',tr('Carbs (g)','Kohlenhydrate (g)')],['fat',tr('Fat (g)','Fett (g)')]].map(([key,title])=>
         `<label>${title}<input type="number" name="${key}" required step="0.1" min="${key==='grams'?0.1:0}" max="100000"></label>`).join('')}
+    </fieldset>
+    <fieldset data-kind="waterTotal" hidden disabled>
+      <label>${tr('New daily total (ml) · 0 records zero','Neue Tagesmenge (ml) · 0 speichert null ml')}<input type="number" name="waterTotal" required min="0" max="100000"></label>
     </fieldset>
     <fieldset data-kind="water" hidden disabled>
       <label>${tr('Amount to add (ml)','Menge hinzufügen (ml)')}<input type="number" name="water" required min="1" max="10000" value="250"></label>
@@ -289,14 +306,18 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     // A receipt acknowledges processing, not which device won this occurrence.
     const plan=['routinePlan','routineChange','medicationPlan'].includes(op.field);
     const removal=isVaultRemoval(entry);
-    const differs=removal?vaultRemovalSurvives(DATA.days[op.date],op):
+    const correction=op.field==='waterTotal';
+    const differs=correction?DATA.days[op.date]?.water!==op.value:
+      removal?vaultRemovalSurvives(DATA.days[op.date],op):
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
       plan?!samePrivateRoutine(snapshot,entry):
       op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
-    const conflict=removal?'recreated':plan?'plan':'routine';
+    const conflict=correction?'waterChanged':removal?'recreated':plan?'plan':'routine';
     const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict}:row):
       data.pending.filter(row=>row.id!==op.id);
     await persist({...data,...snapshot,plans:snapshot.plans,pending});
+    if(differs&&correction)return tr('Review this date. The water total changed again.',
+      'Datum prüfen. Die Wassermenge hat sich erneut geändert.');
     if(differs&&removal)return tr('Review this date. A record exists again.','Datum prüfen. Es gibt wieder einen Eintrag.');
     if(differs&&plan)return tr('Check the current schedule. It differs or was removed.',
       'Aktuellen Plan prüfen. Er wurde geändert oder entfernt.');
@@ -307,8 +328,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
   function draw(message=''){
     const rows=data.pending;
     const combine=!online&&rows.filter(vaultSingleMeal).length>=2;
-    host.innerHTML=`<p>${online?tr('Send one entry at a time. Meals append, water is added to the current total.',
-      'Einzeln senden. Mahlzeiten werden angehängt, Wasser wird zur aktuellen Menge addiert.'):
+    host.innerHTML=`<p>${online?tr('Send one entry at a time. Meals and glasses are added. Water corrections replace a matching total.',
+      'Einzeln senden. Mahlzeiten und Gläser werden hinzugefügt. Wasserkorrekturen ersetzen nur die unveränderte Menge.'):
       tr('Saved locally. Sign in later and review these entries in Settings → Private offline startup.',
         'Lokal gespeichert. Später anmelden und unter Einstellungen → Privater Offline-Start prüfen.')}</p>
       <p role="status">${esc(message)}</p>
@@ -322,7 +343,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i):''}
         ${!plan&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
-        ${entry.conflict==='recreated'?`<p>${tr('Removal processed. A record exists again. Check the diary; do not retry.',
+        ${entry.conflict==='waterChanged'?`<p>${tr('Correction processed. Water total changed again. Check the diary; do not retry.',
+          'Korrektur verarbeitet. Wassermenge erneut geändert. Tagebuch prüfen, nicht erneut senden.')}</p>`:
+        entry.conflict==='recreated'?`<p>${tr('Removal processed. A record exists again. Check the diary; do not retry.',
           'Löschung verarbeitet. Es gibt wieder einen Eintrag. Tagebuch prüfen, nicht erneut senden.')}</p>`:
         entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
           'Plan nach Übertragung geändert oder entfernt. Nicht erneut senden.')}</p>`:
@@ -367,6 +390,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       const entry=rows[button.dataset.send];
       if(!confirm(isVaultRemoval(entry)?tr('Remove this saved record from Fuel?','Diesen Eintrag aus Fuel löschen?')+'\n'+
         entry.date+' · '+vaultEntrySummary({...entry,value:entry.expected}):
+        entry.field==='waterTotal'?tr('Replace the saved water total?','Gespeicherte Wassermenge ersetzen?')+'\n'+
+        entry.date+' · '+entry.expected+' ml → '+entry.value+' ml':
         tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?')+'\n'+
         (['routinePlan','routineChange','medicationPlan'].includes(entry.field)?'':entry.date+' · ')+vaultEntrySummary(entry)))return;
       change(()=>{
@@ -538,12 +563,15 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         };
         return;
       }
-      base.hidden=!data.scope?.includes(field);
+      base.hidden=field!=='waterTotal'&&!data.scope?.includes(field);
       if(base.hidden)return;
       const original=rows[editing];
       const value=original?.date===date&&original.field===field?original.expected:vaultBase(data,date,field);
       if(field==='dailySymptoms')populate(field,value);
-      base.querySelector('p').textContent=value==null?tr('Only if not already logged.','Nur falls noch nicht erfasst.'):
+      if(field==='waterTotal')fields.waterTotal.value='';
+      base.querySelector('p').textContent=field==='waterTotal'&&value==null?
+        tr('No saved total. Choose Add water.','Keine gespeicherte Menge. Wasser hinzufügen wählen.'):
+        value==null?tr('Only if not already logged.','Nur falls noch nicht erfasst.'):
         tr('Would replace: ','Ersetzt: ')+vaultEntrySummary({field,value});
       const load=base.querySelector('button');
       load.hidden=value==null;
@@ -611,9 +639,14 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       try{
         if(attack)entry=newVaultAttack(fields,data,rows[editing]);
         else if(dose)entry=newVaultDose(fields,data,rows[editing]);
-        else entry=newVaultEntry(fields,data,selected);
+        else entry=newVaultEntry(fields,data,selected,rows[editing]);
       }
       catch{
+        if(fields.kind.value==='waterTotal'){
+          status.textContent=tr('Choose a saved total and enter a different amount.',
+            'Gespeicherte Menge auswählen und einen anderen Wert eingeben.');
+          return;
+        }
         if(fields.kind.value==='dailySymptoms'){
           status.textContent=tr('Record pain or at least one symptom answer.','Schmerz oder mindestens eine Antwort erfassen.');
           return;
@@ -630,6 +663,12 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         status.textContent=dose?tr('Check medication, dose, status and local time.',
           'Medikament, Dosis, Status und Ortszeit prüfen.'):tr('Check the duration, enter a note or provide at least one rating.',
           'Dauer prüfen, Notiz eintragen oder mindestens einen Wert angeben.');
+        return;
+      }
+      if(waterDraftConflict(rows,entry,editing)){
+        status.textContent=tr('Resolve pending water entries for this date before correcting or adding more.',
+          'Zuerst ausstehende Wassereinträge für dieses Datum prüfen und abschließen.');
+        status.scrollIntoView({block:'nearest'});
         return;
       }
       if(data.scope?.includes(entry.field)){

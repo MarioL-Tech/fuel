@@ -869,6 +869,37 @@ test('expired private editor cannot replace ciphertext after waiting for a Web L
   assert.equal(stored,'prior');
 });
 
+test('encrypted water corrections freeze the original total and exclude same-day additions',async()=>{
+  const {ctx}=app(),date='2026-03-29',pass='water correction fixture';
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const fields={date:{value:date},kind:{value:'waterTotal'},waterTotal:{valueAsNumber:0}};
+  const data={days:[{date,water:500.5}],pending:[]};
+  const draft=ctx.newVaultEntry(fields,data);
+  assert.equal(draft.expected,500.5);
+  assert.equal(draft.value,0);
+  assert.equal(ctx.isVaultRemoval(draft),false);
+  assert.match(ctx.vaultEntrySummary(draft),/0 ml/);
+  const glass={date,field:'water',value:100};
+  for(const [prior,next,blocked] of [[draft,glass,true],[glass,draft,true],[draft,draft,true],
+    [glass,glass,false],[draft,{...glass,date:'2026-03-28'},false],[draft,{date,field:'meal'},false]]){
+    assert.equal(ctx.waterDraftConflict([prior],next,-1),blocked);
+    assert.equal(ctx.waterDraftConflict([prior],next,0),false);
+  }
+  data.days[0].water=0;
+  for(const value of [0,-1,2.5,NaN,100001]){
+    fields.waterTotal.valueAsNumber=value;
+    assert.throws(()=>ctx.newVaultEntry(fields,data));
+  }
+  fields.waterTotal.valueAsNumber=250;
+  assert.equal(ctx.newVaultEntry(fields,data).expected,0);
+  assert.equal(ctx.newVaultEntry(fields,data,null,draft).expected,500.5);
+  assert.throws(()=>ctx.newVaultEntry(fields,{days:[]}));
+  data.pending=[draft,{date,field:'note',value:null,expected:'prior'}];
+  const record=await ctx.sealVaultDrafts(data,pass);
+  assert.ok(record.startsWith('pending:v10.'));
+  assert.equal(JSON.stringify((await ctx.readDiary(record,pass)).pending),JSON.stringify(data.pending));
+});
+
 test('daily removals compare scoped originals and detect recreated server records after retry',async()=>{
   const {ctx}=app(),date='2026-03-29',pass='daily deletion fixture';
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

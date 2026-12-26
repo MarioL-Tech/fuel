@@ -1477,6 +1477,16 @@ class FuelHandler(BaseHTTPRequestHandler):
                 elif field in ("attack", "wellbeing", "dose", "sleep"):
                     if not self._change_health(data, field, date, value, payload["expected"]):
                         return
+                elif field == "waterTotal":
+                    expected = payload["expected"]
+                    if (type(expected) not in (int, float) or expected < 0
+                            or type(value) is not int or not 0 <= value <= 100000 or value == expected):
+                        raise ValueError("invalid water correction")
+                    current = day.get("water")
+                    if type(current) not in (int, float) or current != expected:
+                        self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": current})
+                        return
+                    self._update_data(data, {"day": date, "set": {"water": value}})
                 elif field in ("water", "note", "weight", "symptoms", "dailySymptoms"):
                     if field == "dailySymptoms":
                         # The encrypted editor requires a live profile check even
