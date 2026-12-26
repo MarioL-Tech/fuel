@@ -12,6 +12,13 @@ food-log.json.bak
 .env
 .env.*
 
+# Optional companion builds, signing material and local transfers
+*.apk
+*.idsig
+*.jks
+*.keystore
+fuel-day*.json
+
 # Python
 __pycache__/
 *.py[cod]

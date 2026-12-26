@@ -1,5 +1,6 @@
 // Optional UI modules. Preferences never remove records or grant API access.
 const trackingModules=[
+  {id:'steps',label:()=>copy('Steps','Schritte'),analysis:stepsPanel,mount:mountSteps},
   {id:'routines',label:()=>copy('Recurring meals','Regelmäßige Mahlzeiten'),
     side:date=>routinePanel(date),mount:(host,date)=>mountRoutines(host,date)},
   {id:'weight',label:()=>copy('Weight entry & trend','Gewichtseintrag und Verlauf'),

@@ -27,6 +27,7 @@ function app(language='en') {
     clearTimeout(fn) { timers.delete(fn); },
   });
   const run = code => vm.runInContext(code, ctx);
+  run(fs.readFileSync(__dirname+'/static/connect.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
   for(const name of ['trackers','routines','medication','sleep','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
@@ -524,6 +525,19 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('Fuel Bridge filters sleep locally and rejects malformed or extra data',()=>{
+  const {ctx,run}=app();
+  const sample={format:'fuel.day.1',date:'2026-03-29',weight:69.2,steps:0,minutes:440};
+  assert.equal(ctx.connectDay(sample).values.sleep,undefined);
+  run('DATA.profile={chronic_illness:true}');
+  const {values}=ctx.connectDay(sample);
+  assert.equal(values.steps,0);
+  assert.equal(values.sleep.minutes,440);
+  assert.equal(values.sleep.quality,null);
+  for(const bad of [{date:'2026-02-29'},{steps:-1},{weight:'69'},{minutes:0},{format:'x'},{notes:'unexpected'}])
+    assert.throws(()=>ctx.connectDay({...sample,...bad}));
+});
+
 test('sleep pairs use reported minutes, wake dates and adjacent nutrition across DST',()=>{
   const {ctx,run}=app();
   const end='2026-03-29';
@@ -786,8 +800,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v26', 'fuel-v27', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v27'); return cache; },
+    keys: async () => ['fuel-v27', 'fuel-v28', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v28'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -803,7 +817,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v26']);
+  assert.deepEqual(removed, ['fuel-v27']);
+  assert.ok(shell.has('/static/connect.js'));
   assert.ok(shell.has('/static/sleep.js'));
   assert.ok(shell.has('/static/medication.js'));
   assert.ok(shell.has('/static/routines.js'));

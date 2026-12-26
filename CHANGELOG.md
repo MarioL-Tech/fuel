@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Android Health Connect
+
+- Experimental Android 14+ read-only companion and reviewed one-day transfer of weight, steps and staged sleep. Existing measurements are protected. Shell cache v28. Physical acceptance pending.
+
 ## [Unreleased] - Sleep tracking
 
 - Added sleep duration and optional quality by wake date, a 30-day history, tab sync and matched comparisons with fatigue, migraine severity and food intake. Missing days remain unknown. Shell cache v27.
