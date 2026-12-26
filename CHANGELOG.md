@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect scheduled medication prompts
+
+- Compare the displayed medication schedule before recording a new dose in the signed-in diary or tab queue. If the schedule changed or the slot is occupied, discard the conflicting queued dose edits separately from unrelated work. Shell v56.
+
 ## [Unreleased] - Fit detailed photos for analysis
 
 - Resize oversized previews locally for meal recognition and label reading. Preserve the reviewed frame, send at most one JPEG per confirmation and cancel on reframing during preparation. Shell v55.

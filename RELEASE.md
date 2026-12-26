@@ -237,6 +237,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    changed notes, disabled tracking and retry after identical recreation.
    Keep v51 available for pending v7 copies.
    Draft a medication schedule addition, change and removal. Verify the
+   signed-in prompt against another session changing the dose while the
+   form is open. Repeat in the tab queue with a later edit to that dose
+   and unrelated water. Check that the stale dose cannot overwrite a
+   competing record and discarding its edits preserves pending water.
+   For the encrypted editor verify the
    affected schedules are unavailable for new doses after an offline restart.
    Exercise stale plan, timezone and profile checks and a lost-response retry.
    Preserve existing doses. Keep v47 available for pending v4 copies.

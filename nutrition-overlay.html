@@ -230,6 +230,9 @@ async function toggleOffline(event){
     if(epoch===authEpoch)showToast(copy('Connect and allow tab storage to enable offline logging.','Zum Aktivieren verbinden und Tab-Speicher erlauben.'));
   }finally{button.disabled=false}
 }
+function sameDoseSlot(a,b){
+  return a.field==='dose'&&b.field==='dose'&&a.date===b.date&&a.value.key===b.value.key;
+}
 function showSync(){
   const bar=document.getElementById('syncBar'),op=outbox[0];
   if(!op&&DATA&&navigator.onLine===false){
@@ -241,28 +244,45 @@ function showSync(){
   bar.hidden=!op;
   if(!op){bar.replaceChildren();return}
   const labels={sleep:sleepLabel(),dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
-  const conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
+  const guarded=syncIssue==='doseConflict',conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
-  if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
+  if(guarded)message=copy('Schedule changed or dose already recorded. Check your records. These edits were not applied.',
+    'Zeitplan geändert oder Einnahme bereits erfasst. Einträge prüfen. Diese Änderungen wurden nicht übernommen.');
+  else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=conflict?[op]:outbox;
+  const details=guarded?outbox.filter(item=>sameDoseSlot(op,item)):conflict?[op]:outbox;
+  const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
   bar.innerHTML=`<div role="status"><b>${message} · ${outbox.length}</b>
     <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
     ${syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
       ${conflict?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
-    <div class="sync-actions"><button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen')}</button>
-    ${syncIssue?'<button class="small-btn" id="skipSync">'+(conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen'))+'</button>':''}</div>`;
-  document.getElementById('retrySync').onclick=()=>requestSync('retry',op);
+    <div class="sync-actions">${guarded?'':`<button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${retry}</button>`}
+    ${syncIssue?'<button class="small-btn" id="skipSync">'+(guarded?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen'))+'</button>':''}</div>`;
+  if(!guarded)document.getElementById('retrySync').onclick=()=>requestSync('retry',op);
   if(syncIssue)document.getElementById('skipSync').onclick=()=>requestSync('skip',op);
 }
 async function requestSync(action='',op=outbox[0]){
   if(!op||op!==outbox[0]||syncBusy||(!action&&syncIssue))return;
+  if(syncIssue==='doseConflict'&&action!=='skip')return;
   const epoch=authEpoch;
   clearTimeout(syncTimer);
   syncBusy=true;
   try{
     if(action==='skip'){
+      if(syncIssue==='doseConflict'){
+        // Later edits may depend on the optimistic creation. Never replay
+        // them against someone else's record, even if its values match.
+        if(!confirm(copy('Discard all queued edits for this dose on this date? Other edits stay pending.',
+          'Alle Änderungen für diese Einnahme an diesem Tag verwerfen? Andere Änderungen bleiben ausstehend.')))return;
+        const latest=await apiGet('/api/data');
+        if(epoch!==authEpoch)return;
+        saveOutbox(outbox.filter(item=>!sameDoseSlot(op,item)));
+        DATA=latest;
+        syncIssue=outbox.length?'resume':null;
+        render();
+        return;
+      }
       const conflict=syncIssue?.error==='changed';
       if(!conflict&&!confirm(copy('Discard all pending edits?','Alle ausstehenden Änderungen verwerfen?')))return;
       const latest=await apiGet('/api/data');
@@ -283,7 +303,9 @@ async function requestSync(action='',op=outbox[0]){
       const {res,body}=await syncPost(op,epoch);
       if(epoch!==authEpoch)return;
       if(!res.ok){
-        if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
+        if(res.status===409&&op.field==='dose'&&op.value.plan&&['changed','schedule changed'].includes(body.error)){
+          syncIssue='doseConflict';
+        }else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
         break;
       }
       if(body.id!==op.id||!body.data?.days)throw new Error();

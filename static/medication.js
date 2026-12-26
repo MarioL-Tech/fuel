@@ -59,6 +59,11 @@ function medicationPanel(date,history=false){
       <button type="button" class="small-btn" data-med-plan="">${copy('+ Schedule','+ Zeitplan')}</button>
     </details></section>`;
 }
+function doseChange(key,entry,previous,plan){
+  // Only a new entry from a prompt depends on the plan shown at opening.
+  // History remains editable even after its original schedule disappears.
+  return !previous&&plan?{key,entry,plan:structuredClone(plan)}:{key,entry};
+}
 function editMedication(date,key,planMode){
   if(DATA?.profile?.chronic_illness!==true)return;
   const plan=key?DATA.medicationPlans?.[key]:null;
@@ -119,12 +124,15 @@ function editMedication(date,key,planMode){
     form.inert=true;
     try{
       const answer=planMode?await apiPost('/api/medication-plans',{id,expected:previous,value:entry}):
-        await apiPost('/api/diary/dose',{date,expected:previous,value:{key:id,entry}});
+        await apiPost('/api/diary/dose',{date,expected:previous,value:doseChange(id,entry,previous,plan)});
       if(!form.isConnected)return;
       closeDrawer();
       showToast(answer.queued?queuedMessage():entry?copy('Saved','Gespeichert'):copy('Deleted','Gelöscht'));
     }catch(err){
-      error.textContent=err.status===409?copy('Entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'):
+      error.textContent=err.status===409&&err.message==='schedule changed'?
+        copy('Schedule changed. Not recorded. Reload and check your records.',
+          'Zeitplan geändert. Nicht erfasst. Neu laden und Einträge prüfen.'):
+        err.status===409?copy('Entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'):
         copy('Not confirmed. Check entries and connection.','Nicht bestätigt. Angaben und Verbindung prüfen.');
     }finally{busy=false;form.inert=false}
   }
