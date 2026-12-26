@@ -98,6 +98,7 @@ function healthPanel(date){
   return `<section class="glass section checkin health-summary">
     <div class="section-head"><h2>${copy('Energy & PEM · 30 days','Energie & PEM · 30 Tage')}</h2>
     <button type="button" id="reviewHealth" class="small-btn">${copy('Review report','Bericht ansehen')}</button></div>
+    <button type="button" id="reviewPatterns" class="small-btn">${copy('Compare food & water with symptoms','Ernährung und Wasser mit Symptomen vergleichen')}</button>
     ${checks.length?healthMetrics(checks)+`<small>${copy('Averages out of 10 · n = days rated','Mittelwerte von 10 · n = bewertete Tage')}</small>`:
       `<small>${copy('No check-ins in this period.','Keine Einträge in diesem Zeitraum.')}</small>`}
   </section>`;
@@ -135,15 +136,18 @@ function reportContent(end,days,includeMedication=false,includeTriggers=false){
     <ul>${attacks}</ul>
     <h3>${copy('Daily ratings and symptoms','Tageswerte und Symptome')}</h3><ul>${rows}</ul>`;
 }
-async function openHealthReport(end){
+async function openHealthReview(end,button,show){
   if(DATA?.profile?.chronic_illness!==true)return;
-  const epoch=authEpoch,button=document.getElementById('reviewHealth');
+  const epoch=authEpoch;
   // Don't snapshot the previous pain rating during the slider debounce.
   if(symptomTimer!==null)await new Promise(resolve=>setTimeout(resolve,360));
   await writeQueue;
   if(epoch!==authEpoch||!button?.isConnected||DATA?.profile?.chronic_illness!==true)return;
   if(document.getElementById('drawerBackdrop').classList.contains('open'))return;
   if(outbox.length){showToast(copy('Sync pending edits first.','Zuerst offene Änderungen abgleichen.'));return}
+  show(end);
+}
+function showHealthReport(end){
   const host=document.getElementById('drawerContent');
   const title=copy('Review report','Bericht ansehen');
   host.innerHTML=`<section id="reportReview"><div class="report-controls">

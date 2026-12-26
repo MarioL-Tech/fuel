@@ -29,6 +29,7 @@ function app(language='en') {
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
+  run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
   ctx.refreshSelect = ctx.render = () => {};
@@ -124,6 +125,28 @@ test('recipe nutrients use final cooked weight and require all ingredients to ha
 });
 
 for(const language of ['en','de']){
+  test(language+': diary comparisons distinguish unknown from no and never infer attack-free days',()=>{
+    const {ctx,run}=app(language);
+    const end='2024-03-01';
+    run("DATA.days={'2024-02-28':{water:100},'2024-02-29':{water:400,wellbeing:{pem:'unsure'}},'2024-03-01':{water:0,wellbeing:{pem:'no',fatigue:0},attacks:{a:{pain:0},b:{pain:7},c:{pain:null}}}}");
+    const pairs=(field,lag=1)=>ctx.patternPairs(end,30,'water',field,lag);
+    assert.equal(pairs('fatigue').length,0);
+    run('DATA.profile={chronic_illness:true}');
+    assert.equal(pairs('pem').length,1);
+    assert.equal(pairs('pem')[0].y,0);
+    assert.equal(pairs('fatigue')[0].x,400);
+    assert.equal(pairs('fatigue')[0].y,0);
+    assert.equal(pairs('migraine').length,1);
+    assert.equal(pairs('migraine')[0].y,7);
+    assert.equal(pairs('migraine',0).length,0);
+    const result=ctx.patternResult(end,30,'water','pem',1);
+    assert.match(result,language==='de'?/Mindestens 14/:/At least 14/);
+    assert.match(result,/2024-02-29/);
+    run("delete DATA.days['2024-02-29']");
+    assert.equal(pairs('fatigue').length,0);
+    run("outbox=[{}]");
+    assert.equal(ctx.patternPairs(end,30,'water','pem',1).length,0);
+  });
   test(language+': report counts only supplied ratings and omits notes by default',()=>{
     const {ctx,run}=app(language);
     const end='2026-03-31';
@@ -167,6 +190,27 @@ for(const language of ['en','de']){
     assert.equal(ctx.validAttackTime('2026-10-25T02:15','Europe/Vienna'),true);
   });
 }
+
+test('patterns reject incomplete meals independently for each nutrient',()=>{
+  const {ctx}=app();
+  const day={meals:[{items:[{protein:0,kcal:200},{protein:4.5,kcal:null}]}]};
+  assert.equal(ctx.loggedAmount(day,'protein'),4.5);
+  assert.equal(ctx.loggedAmount(day,'kcal'),null);
+  assert.equal(ctx.loggedAmount(day,'fat'),null);
+  day.meals.push({items:[]});
+  assert.equal(ctx.loggedAmount(day,'protein'),null);
+});
+
+test('Spearman uses tied mean ranks and suppresses thin or constant comparisons',()=>{
+  const {ctx}=app();
+  const rows=Array.from({length:14},(_,x)=>({x,y:Number(x>=7)}));
+  assert.equal(ctx.rankCorrelation(rows.slice(1)).reason,'few');
+  // Two equal groups: centered y ranks ±3.5; centered x ranks ±0.5,...,±6.5.
+  assert.ok(Math.abs(ctx.rankCorrelation(rows,true).rho-Math.sqrt(171.5/227.5))<1e-12);
+  assert.equal(ctx.rankCorrelation(rows.map(({x})=>({x,y:-x}))).rho,-1);
+  assert.equal(ctx.rankCorrelation(rows.map(({x})=>({x,y:1}))).reason,'constant');
+  assert.equal(ctx.rankCorrelation(rows.map(({x})=>({x,y:Number(x<4)})),true).reason,'split');
+});
 
 test('offline check-ins preserve zeros, choice and expected value on deletion',async()=>{
   const {ctx,run,pending}=offlineApp();
@@ -537,8 +581,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v18', 'fuel-v19', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v19'); return cache; },
+    keys: async () => ['fuel-v19', 'fuel-v20', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v20'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -554,7 +598,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v18']);
+  assert.deepEqual(removed, ['fuel-v19']);
+  assert.ok(shell.has('/static/patterns.js'));
   assert.ok(shell.has('/static/health.js'));
   assert.ok(shell.has('/static/attacks.js'));
   assert.ok(shell.has('/static/barcode.js'));
