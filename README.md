@@ -17,6 +17,8 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Appearance** — choose a persistent dark or light theme in Settings; interface motion respects the device's reduced-motion preference.
 - **Hydration** — ±250 ml, +500 ml, +1 L, and −/+ glass (300 ml) buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
 - **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
+- **Energy & PEM** — with chronic illness enabled, rate energy, fatigue and exertion separately in Diary. Log post-exertional malaise (PEM) on the day symptoms worsen, even if the activity happened earlier. Analysis averages each rating only over days you recorded it. Fuel does not diagnose PEM or infer a cause.
+- **Health report** — Analysis → Energy & PEM → Review report. Preview 7, 30 or 90 calendar days ending on the selected date and use the browser to print or save PDF. Includes daily ratings, checked symptoms, pain and migraine starts. Medication and trigger notes are separate opt-ins each time. General notes, food, weight and profile details are omitted.
 - **Migraine attacks** — enable chronic illness in Profile, then use **Diary → Migraine → + Attack** on the start date. Record separate attacks with optional peak pain, aura, possible triggers and medication notes. Leave the end blank for an ongoing attack. Edit it on a later day to set the end. Analysis shows logged starts, distinct start dates and attacks with reported aura for the 30 calendar days ending on the selected date. Missing entries do not imply symptom-free days. The tracker does not determine triggers or recommend medication.
 - **Local food search** — 7,090 bilingual BLS 4.0 records and 27 USDA-based staples. Try *Semmel*, *Kaiserschmarrn*, *Reis roh* or *cooked rice*. Preparation matters: check the full name and weight before logging. Use the **Open Food Facts** button for an external search, or [import an optional local product index](SETUP.md#food-databases).
 - **Austrian products** — browse 7,270 bundled foods from [Open Food Facts](https://world.openfoodfacts.org/) in **Log food → Search → Catalog**. Pick Austria or filter by BILLA, SPAR, Hofer or Lidl. The date shows the loaded export, not live inventory. The [separate Austrian database](static/austria.json) is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Monthly updates](SETUP.md#optional-catalog-updates) are opt-in.
@@ -85,6 +87,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Returns `{data, undo: {id, seconds}}`. |
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
 | `POST` | `/api/diary/attack` | Send `{date,expected,value:{key,entry}}` on a chronic-illness profile. Returns `{data}`, 409 if that attack changed or 403 if logging is disabled. |
+| `POST` | `/api/diary/wellbeing` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 on a changed check-in, 403 when disabled. |
 | `POST` | `/api/diary/sync` | Start with `{"start":true}` for a database generation. Submit one operation at a time as described below. |
 | `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
 | `GET` | `/api/products?q=…` | Up to 12 matches from the optional local branded index. No upstream requests. The browser searches the public reference and personal foods separately. |
@@ -96,6 +99,8 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/provider-credentials` | Save or replace with `{"provider":"openai","action":"set","token":"…"}`; remove with `{"provider":"openai","action":"delete"}`. Provider is `openai`, `anthropic`, `google`, or `other`. Returns the same status object. Tokens must be 1–4096 printable ASCII characters without spaces. Requires a session, exact Origin, and CSRF token. |
 
 ## Data schema
+
+Optional `days[date].wellbeing` is one self-reported daily check-in: `{"energy":0,"fatigue":8,"exertion":null,"pem":"unsure"}`. All keys are required, with at least one non-null answer. Ratings are integers 0–10 (none to highest); `pem` is `"yes"`, `"no"`, `"unsure"` or null. Unknown is not zero or “no”. Send the previous object as `expected` (null on creation), and the replacement as `value` (null to delete). Offline field `wellbeing` compares the same whole check-in. Confirmed deletion has no undo. This does not change the separate daily symptom flags or nutrition targets.
 
 Optional `days[date].attacks` maps independent 32-character lowercase hex keys to entries. Use the start date for all edits, even after midnight. An entry contains `start` (HH:MM), `end` (YYYY-MM-DDTHH:MM or null), `timezone` (IANA), `pain` (integer 0–10 or null), `aura` (boolean or null), and strings `triggers` and `medication` (up to 1,000 characters each). Times are local to the recorded zone; skipped minutes are invalid. Repeated clock minutes are not distinguished. End must be later in local clock order. The app does not infer elapsed duration. Use null for `expected` on creation and the previous entry otherwise. A null `entry` deletes it after UI confirmation; the meal and weight undo feature does not apply. Offline operations use field `attack` with the same `value` and `expected` and a separate operation ID. Conflicts affect only that attack.
 
@@ -230,7 +235,6 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Roadmap
 
 - Modular tracking architecture and optional modules.
-- Energy/PEM tracking and clinician-friendly reports for chronic-illness profiles.
 - Correlation insights across nutrition, hydration, symptoms, and attacks.
 - Private offline startup beyond the existing signed-in tab.
 - In-app photo-assisted meal logging.

@@ -28,6 +28,7 @@ function app(language='en') {
   });
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
+  run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
   ctx.refreshSelect = ctx.render = () => {};
@@ -123,6 +124,29 @@ test('recipe nutrients use final cooked weight and require all ingredients to ha
 });
 
 for(const language of ['en','de']){
+  test(language+': report counts only supplied ratings and omits notes by default',()=>{
+    const {ctx,run}=app(language);
+    const end='2026-03-31';
+    assert.equal(ctx.checkInPanel(end),'');
+    assert.equal(ctx.healthPanel(end),'');
+    assert.equal(ctx.reportContent(end,30),'');
+    run("DATA.profile={chronic_illness:true};DATA.days={'2026-03-01':{symptoms:{pain:8}},'2026-04-01':{symptoms:{pain:8}}}");
+    run("DATA.days['2026-03-02']={wellbeing:{energy:0,fatigue:null,exertion:null,pem:'no'},note:'secret'}");
+    run("DATA.days['2026-03-31']={wellbeing:{energy:4,fatigue:0,exertion:null,pem:'unsure'},symptoms:{pain:0,nausea:true},attacks:{a:{start:'23:00',end:'2026-04-01T04:30',timezone:'UTC',pain:null,aura:false,medication:'<med>',triggers:'<hint>'}}}");
+    const report=ctx.reportContent(end,30);
+    assert.doesNotMatch(report,/secret|med&gt;|hint&gt;|2026-03-01|2026-04-01/);
+    assert.match(report,/n = 2/);
+    assert.match(report,/n = 1/);
+    assert.match(report,/n = 0/);
+    assert.match(report,language==='de'?/2,0<\/b>Energie/:/2\.0<\/b>Energy/);
+    assert.match(report,language==='de'?/Unsicher: 1/:/Unsure: 1/);
+    assert.match(report,language==='de'?/Übelkeit/:/Nausea/);
+    assert.doesNotMatch(ctx.reportContent(end,7),/2026-03-02/);
+    assert.match(ctx.reportContent(end,90),/2026-03-01/);
+    assert.match(ctx.reportContent(end,30,true),/&lt;med&gt;/);
+    assert.doesNotMatch(ctx.reportContent(end,30,true),/hint/);
+    assert.match(ctx.reportContent(end,30,false,true),/&lt;hint&gt;/);
+  });
   test(language+': attacks are gated, span midnight and count only starts in the selected window',()=>{
     const {ctx,run}=app(language);
     const entry={start:'22:30',end:'2026-03-02T03:00',pain:0,aura:true,timezone:'Europe/Vienna',medication:'<private>',triggers:''};
@@ -143,6 +167,18 @@ for(const language of ['en','de']){
     assert.equal(ctx.validAttackTime('2026-10-25T02:15','Europe/Vienna'),true);
   });
 }
+
+test('offline check-ins preserve zeros, choice and expected value on deletion',async()=>{
+  const {ctx,run,pending}=offlineApp();
+  run('DATA.profile={chronic_illness:true}');
+  const date='2026-01-01',value={energy:0,fatigue:null,exertion:null,pem:'no'};
+  await ctx.apiPost('/api/diary/wellbeing',{date,value,expected:null});
+  assert.equal(ctx.healthWindow(date,7).checks[0].energy,0);
+  await ctx.apiPost('/api/diary/wellbeing',{date,value:null,expected:value});
+  assert.equal(ctx.healthWindow(date,7).checks.length,0);
+  assert.deepEqual(pending().map(op=>op.field),['wellbeing','wellbeing']);
+  assert.deepEqual(pending()[1].expected,value);
+});
 
 test('offline attacks are separate operations with an immutable comparison value',async()=>{
   const {ctx,run,pending}=offlineApp();
@@ -501,8 +537,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v17', 'fuel-v18', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v18'); return cache; },
+    keys: async () => ['fuel-v18', 'fuel-v19', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v19'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -518,7 +554,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v17']);
+  assert.deepEqual(removed, ['fuel-v18']);
+  assert.ok(shell.has('/static/health.js'));
   assert.ok(shell.has('/static/attacks.js'));
   assert.ok(shell.has('/static/barcode.js'));
   assert.ok(shell.has('/static/austria.json'));

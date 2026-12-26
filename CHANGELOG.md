@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Energy and health reports
+
+- Added optional daily energy, fatigue, exertion and PEM check-ins with offline conflict detection, plus a bilingual 7/30/90-day report preview for printing or saving as PDF. Medication and trigger notes default to off. Shell cache v19.
+
 ## [Unreleased] - Migraine diary
 
 ### Added

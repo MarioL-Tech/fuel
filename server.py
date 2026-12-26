@@ -437,6 +437,20 @@ def validate_meal(value: Any) -> dict[str, Any]:
     return value
 
 
+def validate_wellbeing(entry):
+    ratings = ("energy", "fatigue", "exertion")
+    if not isinstance(entry, dict) or set(entry) != {*ratings, "pem"}:
+        raise ValueError("invalid daily check-in")
+    for key in ratings:
+        value = entry[key]
+        if value is not None and (type(value) is not int or not 0 <= value <= 10):
+            raise ValueError("ratings must be integers from 0 to 10 or null")
+    if entry["pem"] not in (None, "yes", "no", "unsure"):
+        raise ValueError("invalid PEM response")
+    if all(value is None for value in entry.values()):
+        raise ValueError("empty check-in")
+
+
 def validate_attack(date, key, entry):
     if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
         raise ValueError("invalid attack key")
@@ -491,6 +505,8 @@ def validate_import(value: Any) -> int:
         validate_date(date)
         if not isinstance(day, dict) or not isinstance(day.get("meals", []), list):
             raise ValueError("expected a day object with an optional meals array")
+        if "wellbeing" in day:
+            validate_wellbeing(day["wellbeing"])
         attacks = day.get("attacks", {})
         if not isinstance(attacks, dict):
             raise ValueError("attacks must be an object")
@@ -900,12 +916,13 @@ class FuelHandler(BaseHTTPRequestHandler):
             if path == "/api/my-foods":
                 self._save_food(payload)
                 return
-            if path == "/api/diary/attack":
+            if path in ("/api/diary/attack", "/api/diary/wellbeing"):
                 if set(payload) != {"date", "value", "expected"}:
-                    raise ValueError("invalid attack change")
+                    raise ValueError("invalid health change")
                 with DATA_LOCK:
                     data = read_data(self.config.db_path)
-                    if not self._change_attack(data, validate_date(payload["date"]), payload["value"], payload["expected"]):
+                    if not self._change_health(data, path.rsplit("/", 1)[1], validate_date(payload["date"]),
+                                               payload["value"], payload["expected"]):
                         return
                     db.write_data(self.config.db_path, data)
                 self._json(HTTPStatus.OK, {"data": data})
@@ -1025,11 +1042,26 @@ class FuelHandler(BaseHTTPRequestHandler):
             db.write_data(self.config.db_path, data)
         self._json(HTTPStatus.OK, data)
 
-    def _change_attack(self, data, date, value, expected):
-        # Compare one attack, never replace an entire day's history.
+    def _change_health(self, data, field, date, value, expected):
         if data["profile"].get("chronic_illness") is not True:
-            self._error(HTTPStatus.FORBIDDEN, "attack logging disabled")
+            self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
             return False
+        if field == "wellbeing":
+            if expected is not None:
+                validate_wellbeing(expected)
+            if value is not None:
+                validate_wellbeing(value)
+            previous = data["days"].get(date, {}).get(field)
+            if previous != expected:
+                self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": previous})
+                return False
+            if value is not None:
+                data["days"].setdefault(date, {"meals": []})[field] = value
+            elif previous is not None:
+                del data["days"][date][field]
+            data["updated"] = date
+            return True
+        # Compare one attack, never replace an entire day's history.
         if not isinstance(value, dict) or set(value) != {"key", "entry"}:
             raise ValueError("invalid attack change")
         key, entry = value["key"], value["entry"]
@@ -1081,8 +1113,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                 day = data["days"].get(date, {})
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
-                elif field == "attack":
-                    if not self._change_attack(data, date, value, payload["expected"]):
+                elif field in ("attack", "wellbeing"):
+                    if not self._change_health(data, field, date, value, payload["expected"]):
                         return
                 elif field in ("water", "note", "weight", "symptoms"):
                     if field == "water":
