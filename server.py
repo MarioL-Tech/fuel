@@ -557,6 +557,26 @@ def validate_dose(date, key, value):
         raise ValueError("choose a dose status")
 
 
+def private_routine_portion(item):
+    """Match privateRoutinePortion in static/routines.js, never write this projection back."""
+    def amounts(source):
+        return {key: finite_number(source[key]) for key in {"kcal", "protein", "carbs", "fat", *MICRONUTRIENT_FIELDS}
+                if source.get(key) not in (None, "")}
+
+    portion = amounts(item)
+    for key in ("name", "brand", "qty", "code", "source", "foodId"):
+        if isinstance(item.get(key), str):
+            portion[key] = item[key]
+    if isinstance(item.get("override"), bool):
+        portion["override"] = item["override"]
+    if isinstance(item.get("per100"), dict):
+        portion["per100"] = amounts(item["per100"])
+    serving = item.get("serving")
+    if isinstance(serving, dict) and type(serving.get("g")) in (int, float):
+        portion["serving"] = {"g": serving["g"]}
+    return portion
+
+
 def validate_routine(key, value):
     if not isinstance(value, dict) or set(value) != {"name", "time", "weekdays", "items"}:
         raise ValueError("invalid routine")
@@ -1355,6 +1375,29 @@ class FuelHandler(BaseHTTPRequestHandler):
         data["updated"] = date
         return True
 
+    def _change_saved_routine(self, data, value, expected):
+        if not isinstance(value, dict) or set(value) != {"key", "timezone", "plan"}:
+            raise ValueError("invalid routine change")
+        key, plan = value["key"], value["plan"]
+        validate_routine(key, expected)
+        current = data.get("routines", {}).get(key)
+        if (value["timezone"] != data["settings"]["timezone"] or current is None or
+                dict(current, items=[private_routine_portion(item) for item in current["items"]]) != expected):
+            self._error(HTTPStatus.CONFLICT, "schedule changed")
+            return False
+        if plan is not None:
+            if not isinstance(plan, dict) or set(plan) != {"name", "time", "weekdays", "keep"}:
+                raise ValueError("invalid routine details")
+            keep = plan["keep"]
+            if (not isinstance(keep, list) or not keep or
+                    any(type(i) is not int or not 0 <= i < len(current["items"]) for i in keep)
+                    or sorted(set(keep)) != keep):
+                raise ValueError("invalid portion selection")
+            # Take complete items from the server, including metadata absent from the private copy.
+            plan = dict(name=plan["name"], time=plan["time"], weekdays=plan["weekdays"],
+                        items=[current["items"][i] for i in keep])
+        return self._change_schedule(data, {"id": key, "expected": current, "value": plan}, medication=False)
+
     def _sync_diary(self, payload):
         with DATA_LOCK:
             if payload == {"start": True}:
@@ -1385,6 +1428,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                         return
                     change = {"id": value["key"], "value": value["plan"], "expected": payload["expected"]}
                     if not self._change_schedule(data, change, medication=True):
+                        return
+                elif field == "routineChange":
+                    if not self._change_saved_routine(data, value, payload["expected"]):
                         return
                 elif field == "routinePlan":
                     # The operation ID is also the new schedule ID. Never edit
