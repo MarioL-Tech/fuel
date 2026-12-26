@@ -22,6 +22,7 @@ let
 in {
   options.services.fuel = {
     enable = lib.mkEnableOption "Fuel nutrition tracker";
+    catalogUpdates = lib.mkEnableOption "monthly Austrian product refresh from the worldwide Open Food Facts export";
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
@@ -63,6 +64,41 @@ in {
       home = "/var/lib/fuel";
     };
     users.groups.fuel = { };
+    users.users.fuel-catalog = lib.mkIf cfg.catalogUpdates {
+      isSystemUser = true;
+      group = "fuel-catalog";
+    };
+    users.groups.fuel-catalog = lib.mkIf cfg.catalogUpdates { };
+    systemd.timers.fuel-catalog = lib.mkIf cfg.catalogUpdates {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "monthly";
+        Persistent = true;
+        RandomizedDelaySec = "6h";
+      };
+    };
+    systemd.services.fuel-catalog = lib.mkIf cfg.catalogUpdates {
+      description = "Refresh public Austrian Fuel products";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        User = "fuel-catalog";
+        Group = "fuel-catalog";
+        StateDirectory = "fuel-catalog";
+        StateDirectoryMode = "0755";
+        UMask = "0077";
+        ExecStart = "${cfg.package}/bin/fuel-update-catalog /var/lib/fuel-catalog";
+        TimeoutStartSec = "45min";
+        MemoryMax = "768M";
+        Nice = 15;
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        InaccessiblePaths = [ "-/var/lib/fuel" ];
+      };
+    };
     systemd.services.fuel = {
       description = "Fuel nutrition tracker";
       wantedBy = [ "multi-user.target" ];
@@ -71,7 +107,7 @@ in {
         FUEL_HOST = cfg.host;
         FUEL_PORT = toString cfg.port;
         FUEL_BACKUP_KEEP = toString cfg.backupKeep;
-      };
+      } // lib.optionalAttrs cfg.catalogUpdates { FUEL_CATALOG_DIR = "/var/lib/fuel-catalog"; };
       serviceConfig = {
         User = "fuel";
         Group = "fuel";

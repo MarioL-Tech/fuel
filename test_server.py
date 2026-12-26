@@ -1,4 +1,5 @@
 import http.client
+import gzip
 import io
 import json
 import os
@@ -19,6 +20,7 @@ import db
 import migrate
 import products
 import build_austria
+import update_catalog
 from generic_foods import GENERIC_FOODS, find_generic_foods
 
 
@@ -773,6 +775,68 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
 
 
 class GenericFoodSearchTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_catalog_update_is_atomic_and_served_by_text_and_barcode(self):
+        class Export(io.BytesIO):
+            status = 200
+            def getheader(self, name):
+                return {"Last-Modified": "Sat, 26 Dec 2026 10:05:04 GMT",
+                        "Content-Length": str(len(self.getvalue()))}[name]
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, FUEL_CATALOG_DIR=tmp):
+            directory = Path(tmp)
+            target = directory / products.CATALOG
+            code = "04184188"
+            before = products.current_snapshot()
+            self.assertEqual(self.request("GET", "/static/austria.json", authenticated=False)[1]["ETag"], before[3])
+            # Reuse public GTINs and store tags, synthetic macro values only.
+            fields = [*build_austria.FIELDS, "countries_tags", "categories_tags", "data_quality_errors_tags"]
+            template = dict.fromkeys(fields, "")
+            template.update({"quantity": "150 g", "energy-kcal_100g": "87", "countries_tags": "en:austria",
+                             "proteins_100g": "5", "fat_100g": "3", "carbohydrates_100g": "10",
+                             "product_name": "Test food"})
+            def line(record):
+                return "\t".join(record[k] for k in fields) + "\n"
+            body = "\t".join(fields) + "\n"
+            body += "".join(line({**template, "code": key, "stores": ",".join(food["stores"])})
+                            for key, food in before[1].items())
+            with patch("update_catalog.http.client.HTTPSConnection") as https, patch("update_catalog.time") as clock:
+                clock.time.return_value = 1798393104
+                conn = https.return_value
+                conn.getresponse.return_value = Export(gzip.compress(body.encode()))
+                self.assertEqual(update_catalog.refresh(directory), len(before[1]))
+                self.assertEqual(conn.request.call_args.args, ("GET", update_catalog.EXPORT))
+                self.assertIn("If-Modified-Since", conn.request.call_args.kwargs["headers"])
+                saved = target.read_bytes()
+                self.assertEqual(self.request("GET", "/api/product?code=" + code)[2]["name"], "Test food")
+                status, headers, data = self.request("GET", "/static/austria.json", authenticated=False)
+                self.assertEqual(status, 200)
+                self.assertNotEqual(headers["ETag"], before[3])
+                self.assertEqual(data["products"][code]["per100"]["kcal"], 87)
+                client = http.client.HTTPConnection("127.0.0.1", self.port)
+                try:
+                    client.request("GET", "/static/austria.json", headers={"If-None-Match": headers["ETag"]})
+                    self.assertEqual(client.getresponse().status, 304)
+                finally:
+                    client.close()
+                for bad in (b"not gzip", gzip.compress(body.encode())[:-9],
+                            gzip.compress(("\n".join(body.splitlines()[:100])+"\n").encode())):
+                    reply = Export(bad)
+                    with self.assertRaises((ValueError, OSError, EOFError)):
+                        update_catalog.publish(directory, reply, before)
+                    self.assertEqual(target.read_bytes(), saved)
+                with self.assertRaises(ValueError):
+                    update_catalog.publish(directory, Export(b"old"), products.current_snapshot())
+                reply = Export()
+                reply.status = 304
+                conn.getresponse.return_value = reply
+                self.assertIsNone(update_catalog.refresh(directory))
+                self.assertEqual(target.read_bytes(), saved)
+                target.write_bytes(saved.replace(b"Test food", b"Tampered", 1))
+                self.assertEqual(products.current_snapshot()[3], before[3])
+                with self.assertRaises(ValueError):
+                    update_catalog.refresh(directory)
+                self.assertEqual(list(directory.iterdir()), [target])
+
     def test_austrian_barcodes_without_network_and_private_override(self):
         path = "/api/product?code=04184188"
         self.assertEqual(self.request("GET", path, authenticated=False)[0], 401)

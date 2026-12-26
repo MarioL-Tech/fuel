@@ -24,6 +24,7 @@ Enter and confirm a password of at least 6 characters and at most 1024 UTF-8 byt
 | `FUEL_DATA_DIR` | `~/fuel-data` | Base for default data and authentication paths. |
 | `FUEL_DB_FILE` | `$FUEL_DATA_DIR/fuel.db` | SQLite database path. |
 | `FUEL_BACKUP_KEEP` | `7` | Daily nutrition snapshots to retain (0 disables scheduling, maximum 365). Override with `--backup-keep`. |
+| `FUEL_CATALOG_DIR` | unset | Optional dedicated directory for the refreshed public Austrian catalog. Keep separate from all private state. |
 | `FUEL_DATA_FILE` | `$FUEL_DATA_DIR/food-log.json` | Legacy JSON input for `migrate.py`, not read by the server. |
 | `FUEL_HOST` | `127.0.0.1` | Backend bind host; only loopback addresses or `localhost` are accepted. |
 | `FUEL_PORT` | `8123` | Backend TCP port. |
@@ -117,6 +118,23 @@ python3 products.py /path/to/products.tsv.gz /tmp/fuel-test/fuel.db.products.sql
 Omit the country tag for all countries. The importer streams plain TSV or gzip, requires a name, numeric barcode, energy in kcal and all three macros, and keeps the first valid product per barcode. The source supplies product names, not bilingual translations. It never writes the diary. Use the service account and a private directory. The output must not already exist. For updates, build and verify a new file, then atomically replace **only** the separate `<database>.products.sqlite3` on the same filesystem; do not modify an open index in place. The index is not in diary snapshots. Updates are operator-run, not scheduled downloads. Preserve OFF attribution and ODbL obligations if redistributing products.
 
 **My foods** are stored in the authenticated diary and take priority over matching core IDs and barcodes. Replacing the product index or updating the app does not replace these records. Saving a food or recipe requires the server. No external Fuel account or community service is needed.
+
+### Optional catalog updates
+
+Updates are **off by default**. They affect only the separate Austrian Open Food Facts catalog, not the pinned BLS reference, optional SQLite index, personal foods, recipes or diary. The updater makes a conditional HTTPS request to the Open Food Facts S3 export. When the source changes, the worldwide download can exceed **1.5 GB**. Budget at least 3 GB of free space plus working space. No user queries, cookies or diary records are needed.
+
+On NixOS set `services.fuel.catalogUpdates = true;` to configure the persistent monthly `fuel-catalog.timer` with up to six hours of randomized delay. The oneshot runs as `fuel-catalog` with a separate public state directory, `/var/lib/fuel-catalog`. The app reads that directory. Inspect `systemctl list-timers fuel-catalog.timer` and `journalctl -u fuel-catalog.service` after deployment. Disabling the option switches the app back to the bundled catalog.
+
+For a conventional install, create a **dedicated** directory owned by a separate updater account. Give the app read and traverse permissions but not write access. Set `FUEL_CATALOG_DIR` on the server to that directory. Schedule the following as the updater account (e.g. monthly), with a timeout and disk limits:
+
+```bash
+python3 -B update_catalog.py /path/to/public-catalog
+# Packaged equivalent: fuel-update-catalog /path/to/public-catalog
+```
+
+Only generated public data belongs there: the contents of `fuel-austria.json` are served without login at `/static/austria.json`. Updates require a newer release, a complete bounded download, successful parsing, at least 6,500 products, retention of at least 90% of existing barcodes and 80% of each store's previous count, and no more than twice the previous total. The updater checks a staged copy and replaces the catalog atomically. Failed checks leave the previous file in place. A damaged installed file falls back to the bundled version; inspect the cause and move the damaged file aside before retrying. Checksums detect corruption, not malicious replacements. The source is not independently signed.
+
+Reload an open tab online to revalidate the cached catalog on first use. Check the displayed export date in an Austrian catalog filter. Offline use can still show the last cached release. For camera scanning, allow camera use only on a trusted HTTPS origin or localhost. No microphone is requested, and no images are uploaded. Try manual entry for curved, reflective or hard-to-read labels, unsupported codes or unavailable cameras.
 
 ### Offline logging
 
