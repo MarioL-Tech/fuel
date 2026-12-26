@@ -167,8 +167,15 @@ version, build revision and outcomes, not identifiers or personal screenshots.
 
 1. Open Settings → Backup & export → Device check. Run it in the browser and
    installed app. It checks API availability, small temporary storage writes,
-   cached scripts and a generated encryption round trip. It does not open the
+   cached scripts, both offline catalog indexes, a temporary lock and a
+   generated encryption round trip. It does not open the
    camera, measure disk capacity, upload results or prove offline startup.
+   In a disposable browser profile only, remove the cached dashboard,
+   vault script and both public catalogs. Verify missing results without
+   network requests during the check. Reload online, search locally
+   without a store filter and repeat. Stop the test server, cold-start,
+   unlock the same synthetic copy and search both catalogs. Verify a
+   different release cannot refill an evicted script.
 2. Install and launch the PWA. Verify German and English, light and dark,
    portrait/landscape, keyboard visibility and large text. Confirm no clipped
    portion, save or cancel controls.

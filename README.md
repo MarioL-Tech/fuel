@@ -259,6 +259,9 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Updating the installed app
 
 After an update, open Fuel online and run **Settings → Backup & export → Device check**.
+If cached assets are missing, save pending work, reopen online and run a
+local food search without a store filter. Check again before going offline.
+This can restore evicted public files, not a lost private copy.
 If an update is waiting, sync pending tab edits and save any drafts first.
 Close all Fuel tabs and installed app windows, then reopen. Reloading one tab
 alone may keep the previous version. Never clear site data to force an update:

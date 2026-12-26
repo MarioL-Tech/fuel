@@ -65,6 +65,9 @@ Inline styling is still required. Do not modify the HTML at the proxy. The
 dashboard allows same-origin camera use subject to browser consent, and
 disables geolocation and microphone access. Settings → Backup & export →
 Device check runs local capability checks without a permission prompt.
+It tries a separate temporary Web Lock, never the diary lock, and builds
+the Core and Austrian indexes from the active cache without a network
+request. A readable index does not establish completeness or freshness.
 
 Remote access requires a separately designed HTTPS reverse proxy terminating TLS and forwarding to the loopback backend. Start Fuel with, for example, `--origin https://fuel.example.com` (illustrative only; not an existing deployment). Use a canonical lowercase hostname (or canonical IP literal); include a non-default public port when it appears in the browser's origin, for example `https://fuel.example.com:8443`. Omit port 443, paths, trailing slash, query, and fragment. The proxy must forward exactly one `Host` header equal to the origin's authority, including any port, and preserve the browser's `Origin` header. Do not use a proxy setting that strips a non-default port. Forward cookies and `X-CSRF-Token` unchanged. The backend does not infer its origin from forwarded headers.
 
@@ -81,6 +84,15 @@ fetches the public shell without cookies or redirects and rejects an install
 if any version marker is missing or different. A proxy sign-in redirect or
 cookie requirement on shell assets can prevent offline availability. Keep
 network access restricted; do not make the API public to solve this.
+
+From shell v54, if a public shell file is evicted, the worker tries to
+cache it again on its next online request. It checks the release marker
+and requires a Content-Security-Policy header for HTML. An online load
+can succeed even when a cache write fails. After saving pending work,
+reopen online and search for a food without a store filter to request
+both catalogs. Rerun Device check and test an offline restart. If a
+different release is serving files, follow the update steps below instead.
+This does not restore lost encrypted entries.
 
 Starting with v30, controlled tabs load the dashboard and scripts from their
 active cache. The Austrian catalog still revalidates independently. A new

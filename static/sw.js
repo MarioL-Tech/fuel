@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuel-v53';
+const CACHE_NAME = 'fuel-v54';
 const APP_SHELL = [
   '/nutrition-overlay.html',
   '/manifest.webmanifest',
@@ -30,6 +30,11 @@ const APP_SHELL = [
   '/static/icons/apple-touch-icon.png'
 ];
 
+function matchesShell(path, response) {
+  return response?.status === 200 && !response.redirected && response.headers.get('X-Fuel-Shell') === CACHE_NAME &&
+    (path !== '/nutrition-overlay.html' || !!response.headers.get('Content-Security-Policy'));
+}
+
 async function installShell() {
   const cache = await caches.open(CACHE_NAME);
   try {
@@ -38,7 +43,7 @@ async function installShell() {
     })));
     for (const path of APP_SHELL) {
       const saved = await cache.match(path);
-      if (saved?.headers.get('X-Fuel-Shell') !== CACHE_NAME) throw Error('Mixed shell');
+      if (!matchesShell(path, saved)) throw Error('Mixed shell');
     }
   } catch (error) {
     await caches.delete(CACHE_NAME);
@@ -88,13 +93,16 @@ async function market(request) {
 async function shellFile(path) {
   const cache = await caches.open(CACHE_NAME);
   const saved = await cache.match(path);
-  if (saved) return saved;
+  if (matchesShell(path, saved)) return saved;
   // Storage eviction is not a reason to run another release's scripts.
   const response = await fetch(path, {cache:'no-store', credentials:'omit', redirect:'error'});
-  if (response.status !== 200 || response.headers.get('X-Fuel-Shell') !== CACHE_NAME) {
+  if (!matchesShell(path, response)) {
     return new Response('Close all Fuel tabs and reopen online. / Alle Fuel-Tabs schließen und online neu öffnen.',
       {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}});
   }
+  // Restore an evicted public asset for the next cold start. A storage
+  // failure must not block this online load of the matching release.
+  try { await cache.put(path, response.clone()); } catch {}
   return response;
 }
 

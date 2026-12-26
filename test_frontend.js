@@ -620,13 +620,45 @@ test('device checks inspect the active worker, not a waiting shell',async()=>{
   assert.equal((await ctx.deviceChecks())[1][1],false);
 });
 
+test('device check exercises a disposable lock and both offline indexes without a fetch',async()=>{
+  const {ctx,run}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  ctx.crypto=require('node:crypto').webcrypto;
+  ctx.activeShellName=async()=>'fuel-v54';
+  let requests=0,probes=0;
+  ctx.fetch=()=>{requests++;throw Error()};
+  ctx.navigator.locks={request:async(key,options,callback)=>{
+    assert.match(key,/^fuel\.probe\./);
+    assert.equal(options.ifAvailable,true);
+    probes++;
+    return callback({});
+  }};
+  ctx.caches={match:async(path,{cacheName})=>{
+    assert.equal(cacheName,'fuel-v54');
+    return {ok:true,json:async()=>path.includes('austria')?austria:reference};
+  }};
+  const check=async()=>Object.fromEntries(await ctx.deviceChecks());
+  const first=await check();
+  assert.equal(first['Private edit locking'],true);
+  assert.equal(probes,1);
+  assert.equal(first['Offline food search · Core'],true);
+  assert.equal(first['Offline food search · Austria'],true);
+  ctx.navigator.locks.request=async()=>{throw Error('blocked')};
+  ctx.caches.match=async path=>({ok:true,json:async()=>path.includes('austria')?{products:{}}:reference});
+  const next=await check();
+  assert.equal(next['Private edit locking'],false);
+  assert.equal(next['Offline food search · Core'],true);
+  assert.equal(next['Offline food search · Austria'],false);
+  assert.equal(requests,0);
+});
+
 test('device checks report blocked storage and missing capabilities without prompting',async()=>{
   const {ctx,run}=app();
   run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
   let prompts=0;
   ctx.navigator.mediaDevices={getUserMedia(){prompts++}};
   const checks=await ctx.deviceChecks();
-  assert.equal(checks.length,8);
+  assert.equal(checks.length,10);
   assert.deepEqual(Array.from(checks.filter(([,ok])=>ok),r=>r[0]),['Camera API available']);
   assert.equal(prompts,0);
 });
@@ -1473,7 +1505,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
       assert.equal(request.cache,'no-store');
       shell.add(new URL(request.url).pathname);
     }),
-    match: async path => shell.has(path) ? new Response('active '+path,{headers:{'X-Fuel-Shell':shellName}}) : undefined
+    match: async path => shell.has(path) ? new Response('active '+path,{headers:{
+      'X-Fuel-Shell':shellName,'Content-Security-Policy':"default-src 'self'"}}) : undefined
   };
   const caches = {
     keys: async () => ['fuel-v31', shellName, 'another-app', 'fuel-unrelated'],
@@ -1526,11 +1559,47 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   assert.equal(request('POST','/api/meals'), undefined);
 });
 
+test('evicted shell files recover only from the same release, even across a later outage',async()=>{
+  const stored=new Map(), headers={'X-Fuel-Shell':shellName};
+  const cache={match:async path=>stored.get(path)?.clone(),put:async(path,response)=>stored.set(path,response)};
+  let reply,requests=0;
+  const load=vm.runInNewContext(workerSource+';shellFile',{
+    self:{addEventListener(){}},Response,caches:{open:async()=>cache},
+    fetch:async(path,options)=>{
+      requests++;
+      assert.equal(options.credentials,'omit');
+      assert.equal(options.redirect,'error');
+      if(!reply)throw Error('offline');
+      return reply.clone();
+    }
+  });
+  const page='/nutrition-overlay.html',script='/static/vault.js';
+  for(reply of [new Response('no CSP',{headers}),new Response('unavailable',{status:503,headers}),
+      new Response('mixed',{headers:{'X-Fuel-Shell':'fuel-v1','Content-Security-Policy':"default-src 'self'"}})]){
+    assert.equal((await load(page)).status,503);
+    assert.equal(stored.size,0);
+  }
+  reply=new Response('page',{headers:{...headers,'Content-Security-Policy':"default-src 'self'"}});
+  assert.equal(await (await load(page)).text(),'page');
+  stored.set(script,new Response('different version'));
+  reply=new Response('script',{headers});
+  assert.equal(await (await load(script)).text(),'script');
+  reply=null;
+  assert.equal(await (await load(page)).text(),'page');
+  assert.equal(await (await load(script)).text(),'script');
+  assert.equal(requests,5);
+  cache.put=async()=>{throw Error('quota')};
+  reply=new Response('online only',{headers});
+  assert.equal(await (await load('/static/workspace.css')).text(),'online only');
+  assert.equal(stored.size,2);
+});
+
 test('install aborts a package switch without removing the active shell',async()=>{
   const deleted=[];
   const cache={
     addAll:async()=>{},
-    match:async path=>new Response('',{headers:{'X-Fuel-Shell':path==='/static/vault.js'?'fuel-v31':shellName}})
+    match:async path=>new Response('',{headers:{'X-Fuel-Shell':path==='/static/vault.js'?'fuel-v31':shellName,
+      'Content-Security-Policy':"default-src 'self'"}})
   };
   const install=vm.runInNewContext(workerSource+';installShell',{
     self:{location:{origin:'https://fuel.test'},addEventListener(){}},URL,Request,
