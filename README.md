@@ -264,6 +264,8 @@ that can erase the encrypted offline copy.
 [Fuel Bridge](android/README.md) is an optional, experimental Android 14+ companion.
 Transfer one completed day of weight, steps and staged sleep via a local file.
 Bridge rechecks selected permissions, date and device time zone before saving.
+Bridge 0.3 skips sleep sessions with overlapping or out-of-session stages
+rather than counting ambiguous intervals.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
 entries. No automatic transfer or writes to Android. The file is unencrypted;
 delete it after use. This requires a separate Android build and device validation.

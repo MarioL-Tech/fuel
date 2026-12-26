@@ -4,10 +4,65 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.*;
 import java.util.*;
+import static android.health.connect.datatypes.SleepSessionRecord.StageType.*;
 
 public final class DayTest {
+    private static void stageChecks(ZoneId zone) {
+        Day day = new Day(LocalDate.parse("2026-03-29"), zone, Collections.singleton("sleep"));
+        Instant start = day.start.minusSeconds(3600);
+        Instant wake = day.start.plusSeconds(3600);
+        new SleepStages(start, wake).record(day);
+        assert day.json() == null;
+        int[] excluded = {STAGE_TYPE_AWAKE, STAGE_TYPE_AWAKE_IN_BED, STAGE_TYPE_AWAKE_OUT_OF_BED,
+                          STAGE_TYPE_UNKNOWN, 99};
+        for (int type : excluded) {
+            SleepStages session = new SleepStages(start, wake);
+            session.add(start, wake, type);
+            session.record(day);
+            assert day.json() == null;
+        }
+        // A bad final stage must invalidate the entire session, not just its tail.
+        for (int[] bounds : new int[][] {{-1, 0}, {0, 3600}, {3500, 3700}, {3600, 3600},
+                                        {3700, 3600}, {3600, 7201}}) {
+            SleepStages session = new SleepStages(start, wake);
+            session.add(start, day.start, STAGE_TYPE_SLEEPING);
+            session.add(start.plusSeconds(bounds[0]), start.plusSeconds(bounds[1]), STAGE_TYPE_SLEEPING_REM);
+            session.record(day);
+            assert day.json() == null;
+        }
+        SleepStages conflict = new SleepStages(start, wake);
+        conflict.add(start, wake, STAGE_TYPE_SLEEPING);
+        conflict.add(day.start, wake, STAGE_TYPE_AWAKE);
+        conflict.record(day);
+        assert day.json() == null;
+        SleepStages mixed = new SleepStages(start, wake);
+        // Deliberately unordered. Two 30-second stages count as one minute.
+        mixed.add(day.start, wake, STAGE_TYPE_SLEEPING_REM);
+        mixed.add(start.plusSeconds(30), start.plusSeconds(60), STAGE_TYPE_SLEEPING_LIGHT);
+        mixed.add(start, start.plusSeconds(30), STAGE_TYPE_SLEEPING);
+        mixed.add(start.plusSeconds(60), start.plusSeconds(120), STAGE_TYPE_AWAKE);
+        mixed.add(start.plusSeconds(120), start.plusSeconds(720), STAGE_TYPE_SLEEPING_DEEP);
+        mixed.record(day);
+        mixed.record(day); // Another provider with identical staging must not double the total.
+        assert day.minutes == 71;
+        SleepStages boundary = new SleepStages(day.start, day.end);
+        boundary.add(day.start, day.end, STAGE_TYPE_SLEEPING);
+        boundary.record(day);
+        assert day.minutes == 71;
+        for (String date : new String[] {"2026-03-29", "2026-10-25"}) {
+            Day dst = new Day(LocalDate.parse(date), zone, Collections.singleton("sleep"));
+            Instant bedtime = dst.date.minusDays(1).atTime(23, 0).atZone(zone).toInstant();
+            Instant morning = dst.date.atTime(7, 0).atZone(zone).toInstant();
+            SleepStages overnight = new SleepStages(bedtime, morning);
+            overnight.add(bedtime, morning, STAGE_TYPE_SLEEPING);
+            overnight.record(dst);
+            assert dst.minutes == (dst.date.getMonthValue() == 3 ? 420 : 540);
+        }
+    }
+
     public static void main(String[] args) throws IOException {
         ZoneId zone = ZoneId.of("Europe/Vienna");
+        stageChecks(zone);
         Set<String> fields = new HashSet<>(Arrays.asList("weight", "steps", "sleep"));
         Day day = new Day(LocalDate.parse("2026-03-29"), zone, fields);
         assert Duration.between(day.start, day.end).toHours() == 23;
@@ -36,9 +91,12 @@ public final class DayTest {
         assert day.json() == null;
         day.weigh(day.start.plusSeconds(50), 71.5);
         day.weigh(day.start.plusSeconds(10), 66);
-        day.night(day.start.plusSeconds(25000), Duration.ofMinutes(421));
+        Instant bedtime = day.start.minusSeconds(3600);
+        SleepStages staged = new SleepStages(bedtime, day.start.plusSeconds(25000));
+        staged.add(bedtime, bedtime.plusSeconds(25260), STAGE_TYPE_SLEEPING_LIGHT);
+        staged.record(day);
+        assert day.minutes == 421;
         day.night(day.start.plusSeconds(36000), Duration.ofMinutes(42));
-        day.night(day.start.plusSeconds(38000), Duration.ofMinutes(421));
         day.steps = 0L;
         assert day.json().contains("\"steps\":0");
         day.steps = 7354L;

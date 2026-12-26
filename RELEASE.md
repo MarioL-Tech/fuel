@@ -27,7 +27,10 @@ Follow [Bridge build and device checks](android/README.md) separately from the
 web release. Verify the actual APK permissions. On an approved disposable
 Android 14+ profile, verify the reviewed transfer, cancellation and permission
 loss during the picker with synthetic records. Record Android and Health
-Connect versions. A JVM test or unsigned APK is not device acceptance.
+Connect versions. Compare known overnight intervals across DST with the
+preview, excluding awake stages and gaps. Verify separate providers are not
+summed. Record any malformed fixtures rejected by Android separately from
+Bridge validation. A JVM test or unsigned APK is not device acceptance.
 
 ## Optional local MCP gate
 

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Fuel Bridge 0.3
+
+- Check sleep-stage intervals before transfer. Skip ambiguous sessions, preserve gaps and count only explicit asleep stages. JVM fixtures now exercise the app's actual calculation, not just precomputed durations. Physical Android acceptance is still required.
+
 ## [Unreleased] - Reject ambiguous photo analysis
 
 - Reject repeated JSON keys, invalid numeric readings and incomplete or contradictory model responses instead of silently selecting the last label or portion value.

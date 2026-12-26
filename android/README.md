@@ -10,7 +10,8 @@ installable. Do not treat compilation as device acceptance.
 Use JDK 17, Android SDK platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME`
 to the SDK root (optionally set `BUILD_TOOLS` to another compatible tools directory).
 Run `bash android/build.sh` from the repository. This runs the synthetic Day test
-(including permission loss before and during a simulated provider open),
+(including the same sleep-stage calculation used by Bridge and permission
+loss before and during a simulated provider open),
 compiles and aligns an unsigned APK in a new private temporary directory and prints
 its path. Inspect the package: exactly READ_WEIGHT, READ_STEPS and READ_SLEEP.
 For owner testing sign a copy locally using Android SDK apksigner and a private
@@ -52,7 +53,11 @@ or interrupted save can leave an empty or partial document. Remove it locally.
   as wake date. Only explicitly sleeping, light, deep and REM stages count; awake,
   unknown and unclassified time do not. Incomplete staging can undercount sleep.
   Keep the longest staged duration in whole minutes, never sum overlapping
-  providers or naps. Unstaged sessions are skipped. No inferred quality.
+  providers or naps. Bridge sorts stages within each session and sums elapsed
+  time before rounding down to minutes. It skips unstaged sessions and rejects
+  the entire session if any interval overlaps another, falls outside the
+  session, or has zero or negative length. A separate valid session can still
+  contribute. No inferred quality.
 - No raw samples, origins, notes, identifiers or time zone in the file. One JSON
   object up to 1024 bytes with format `fuel.day.1`, ISO date and any available
   weight (kg), steps (count), minutes (sleep). A paginated result aborts rather

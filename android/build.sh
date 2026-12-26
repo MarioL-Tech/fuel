@@ -8,7 +8,7 @@ tools=${BUILD_TOOLS:-"$sdk/build-tools/35.0.0"}
 platform="$sdk/platforms/android-35/android.jar"
 out=$(mktemp -d)
 mkdir "$out/classes" "$out/test" "$out/dex"
-javac --release 11 -d "$out/test" src/Day.java test/DayTest.java
+javac --release 11 -cp "$platform" -d "$out/test" src/Day.java src/SleepStages.java test/DayTest.java
 java -ea -cp "$out/test" org.fueltracker.bridge.DayTest
 javac --release 11 -cp "$platform" -d "$out/classes" src/*.java
 "$tools/d8" --min-api 34 --lib "$platform" --output "$out/dex" "$out/classes/org/fueltracker/bridge/"*.class
