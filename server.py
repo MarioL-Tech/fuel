@@ -786,11 +786,11 @@ class FuelHandler(BaseHTTPRequestHandler):
             if path in ("/api/diary/delete", "/api/diary/undo"):
                 self._diary_change(payload, undo=path.endswith("/undo"))
                 return
-            if path == "/api/meals":
-                self._update_meals(payload)
+            if path == "/api/diary/sync":
+                self._sync_diary(payload)
                 return
-            if path == "/api/data":
-                self._update_data(payload)
+            if path in ("/api/meals", "/api/data"):
+                self._save_diary(payload, meals=path == "/api/meals")
                 return
             if path == "/api/profile":
                 self._update_profile(payload)
@@ -872,115 +872,149 @@ class FuelHandler(BaseHTTPRequestHandler):
                 result["undo"] = {"id": entry.identifier, "seconds": UNDO_SECONDS}
         self._json(HTTPStatus.OK, result)
 
-    def _update_meals(self, payload: dict[str, Any]) -> None:
+    def _save_diary(self, payload, *, meals):
+        with DATA_LOCK:
+            data = read_data(self.config.db_path)
+            (self._update_meals if meals else self._update_data)(data, payload)
+            db.write_data(self.config.db_path, data)
+        self._json(HTTPStatus.OK, data)
+
+    def _sync_diary(self, payload):
+        with DATA_LOCK:
+            if payload == {"start": True}:
+                generation, _ = db.sync_state(self.config.db_path)
+                self._json(HTTPStatus.OK, {"generation": generation})
+                return
+            identifier = payload.get("id")
+            if (not isinstance(identifier, str) or not re.fullmatch("[0-9a-f]{32}", identifier)
+                    or set(payload) != {"generation", "id", "date", "field", "expected", "value"}):
+                raise ValueError("invalid diary operation")
+            date = validate_date(payload["date"])
+            field, value = payload["field"], payload["value"]
+            generation, previous = db.sync_state(self.config.db_path, identifier)
+            digest = hashlib.sha256(json.dumps(payload, sort_keys=True, allow_nan=False).encode()).hexdigest()
+            if payload["generation"] != generation or (previous and previous != digest):
+                self._error(HTTPStatus.CONFLICT, "operation unavailable")
+                return
+            data = read_data(self.config.db_path)
+            if not previous:
+                day = data["days"].get(date, {})
+                if field == "meal":
+                    self._update_meals(data, {"date": date, "meal": value})
+                elif field in ("water", "note", "weight", "symptoms"):
+                    if field == "water":
+                        # Glass buttons are relative, not replacements of a stale total.
+                        value = max(0, finite_number(day.get(field, 0)) + finite_number(value))
+                    elif day.get(field) != payload["expected"]:
+                        self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": day.get(field)})
+                        return
+                    self._update_data(data, {"day": date, "set": {field: value}})
+                else:
+                    raise ValueError("invalid diary field")
+                db.write_data(self.config.db_path, data, receipt=(identifier, digest))
+        self._json(HTTPStatus.OK, {"id": identifier, "data": data})
+
+    def _update_meals(self, data, payload: dict[str, Any]) -> None:
         date = validate_date(payload.get("date"))
         action = payload.get("action", "append")
-        with DATA_LOCK:
-            data = read_data(self.config.db_path)
-            day = data["days"].setdefault(date, {})
-            meals = day.setdefault("meals", [])
-            if not isinstance(meals, list):
-                raise ValueError("day meals must be an array")
-            if action == "append":
-                meal = validate_meal(payload.get("meal"))
-                meals.append(meal)
-                recent = data.setdefault("recent", [])
-                if not isinstance(recent, list):
-                    recent = data["recent"] = []
-                for item in meal.get("items", []):
-                    if not isinstance(item, dict) or not str(item.get("name") or "").strip():
-                        continue
-                    allowed = {"name", "brand", "code", "qty", "kcal", "protein", "carbs", "fat",
-                               "serving", "per100", "override", *MICRONUTRIENT_FIELDS}
-                    clean = {key: value for key, value in item.items() if key in allowed}
-                    identity = (str(clean.get("name", "")).strip().casefold(), str(clean.get("code", "")).strip())
-                    recent[:] = [old for old in recent if not isinstance(old, dict) or
-                                 (str(old.get("name", "")).strip().casefold(), str(old.get("code", "")).strip()) != identity]
-                    recent.insert(0, clean)
-                del recent[8:]
-            elif action == "update":
-                index = int(payload.get("index"))
-                meals[index] = validate_meal(payload.get("meal"))
-            elif action == "delete":
-                index = int(payload.get("index"))
-                meals.pop(index)
-            else:
-                raise ValueError("action must be append, update, or delete")
-            data["updated"] = date
-            db.write_data(self.config.db_path, data)
-            self._json(HTTPStatus.OK, data)
+        day = data["days"].setdefault(date, {})
+        meals = day.setdefault("meals", [])
+        if not isinstance(meals, list):
+            raise ValueError("day meals must be an array")
+        if action == "append":
+            meal = validate_meal(payload.get("meal"))
+            meals.append(meal)
+            recent = data.setdefault("recent", [])
+            if not isinstance(recent, list):
+                recent = data["recent"] = []
+            for item in meal.get("items", []):
+                if not isinstance(item, dict) or not str(item.get("name") or "").strip():
+                    continue
+                allowed = {"name", "brand", "code", "qty", "kcal", "protein", "carbs", "fat",
+                           "serving", "per100", "override", *MICRONUTRIENT_FIELDS}
+                clean = {key: value for key, value in item.items() if key in allowed}
+                identity = (str(clean.get("name", "")).strip().casefold(), str(clean.get("code", "")).strip())
+                recent[:] = [old for old in recent if not isinstance(old, dict) or
+                             (str(old.get("name", "")).strip().casefold(), str(old.get("code", "")).strip()) != identity]
+                recent.insert(0, clean)
+            del recent[8:]
+        elif action == "update":
+            index = int(payload.get("index"))
+            meals[index] = validate_meal(payload.get("meal"))
+        elif action == "delete":
+            index = int(payload.get("index"))
+            meals.pop(index)
+        else:
+            raise ValueError("action must be append, update, or delete")
+        data["updated"] = date
 
-    def _update_data(self, payload: dict[str, Any]) -> None:
+    def _update_data(self, data, payload: dict[str, Any]) -> None:
         allowed_day_fields = {"water", "weight", "note", "symptoms"}
         symptom_flags = {"fatigue", "tiredness", "nausea", "light_sensitivity", "dizziness"}
-        with DATA_LOCK:
-            data = read_data(self.config.db_path)
-            weight_changed = False
-            recalculated = False
-            if "day" in payload:
-                date = validate_date(payload["day"])
-                changes = payload.get("set")
-                if not isinstance(changes, dict) or not set(changes) <= allowed_day_fields:
-                    raise ValueError("set may only contain water, weight, note, and symptoms")
-                day = data["days"].setdefault(date, {})
-                day.setdefault("meals", [])
-                for key, value in changes.items():
-                    if value is None or value == "":
-                        day.pop(key, None)
-                    elif key in ("water", "weight"):
-                        number = finite_number(value)
-                        if number < 0 or (key == "weight" and number == 0):
-                            raise ValueError(f"{key} must be positive")
-                        day[key] = number
-                    elif key == "symptoms":
-                        if not isinstance(value, dict):
-                            raise ValueError("symptoms must be an object")
-                        clean_symptoms = {}
-                        for symptom, symptom_value in value.items():
-                            if symptom not in symptom_flags | {"pain"}:
-                                raise ValueError(f"unknown symptom {symptom}")
-                            if symptom_value is None or symptom_value == "":
-                                continue
-                            if symptom == "pain":
-                                if isinstance(symptom_value, bool) or not isinstance(symptom_value, (int, float)):
-                                    raise ValueError("pain must be a number between 0 and 10")
-                                if not 0 <= symptom_value <= 10:
-                                    raise ValueError("pain must be between 0 and 10")
-                            elif not isinstance(symptom_value, bool):
-                                raise ValueError(f"{symptom} must be a boolean")
-                            clean_symptoms[symptom] = symptom_value
-                        day[key] = clean_symptoms
-                    elif not isinstance(value, str) or len(value) > 20_000:
-                        raise ValueError("note must be a string under 20000 characters")
-                    else:
-                        day[key] = value
-                weight_changed = "weight" in changes
-                data["updated"] = date
-            if "targets" in payload:
-                targets = payload["targets"]
-                allowed_targets = set(DEFAULT_TARGETS) | {"weightGoal"}
-                if not isinstance(targets, dict) or not set(targets) <= allowed_targets:
-                    raise ValueError("invalid targets")
-                clean_targets = {}
-                for key, value in targets.items():
+        weight_changed = False
+        recalculated = False
+        if "day" in payload:
+            date = validate_date(payload["day"])
+            changes = payload.get("set")
+            if not isinstance(changes, dict) or not set(changes) <= allowed_day_fields:
+                raise ValueError("set may only contain water, weight, note, and symptoms")
+            day = data["days"].setdefault(date, {})
+            day.setdefault("meals", [])
+            for key, value in changes.items():
+                if value is None or value == "":
+                    day.pop(key, None)
+                elif key in ("water", "weight"):
                     number = finite_number(value)
-                    if number <= 0:
-                        raise ValueError("targets must be positive")
-                    clean_targets[key] = number
-                data["targets"].update(clean_targets)
-            if "favorites" in payload:
-                favorites = payload["favorites"]
-                if not isinstance(favorites, list):
-                    raise ValueError("favorites must be an array")
-                data["favorites"] = [validate_meal(meal) for meal in favorites]
-            if not set(payload) & {"day", "targets", "favorites"}:
-                raise ValueError("no supported update supplied")
-            if weight_changed:
-                recalculated = recalculate_weight(data)
-            db.write_data(self.config.db_path, data)
-            if recalculated:
-                data["recalculated"] = True
-            self._json(HTTPStatus.OK, data)
+                    if number < 0 or (key == "weight" and number == 0):
+                        raise ValueError(f"{key} must be positive")
+                    day[key] = number
+                elif key == "symptoms":
+                    if not isinstance(value, dict):
+                        raise ValueError("symptoms must be an object")
+                    clean_symptoms = {}
+                    for symptom, symptom_value in value.items():
+                        if symptom not in symptom_flags | {"pain"}:
+                            raise ValueError(f"unknown symptom {symptom}")
+                        if symptom_value is None or symptom_value == "":
+                            continue
+                        if symptom == "pain":
+                            if isinstance(symptom_value, bool) or not isinstance(symptom_value, (int, float)):
+                                raise ValueError("pain must be a number between 0 and 10")
+                            if not 0 <= symptom_value <= 10:
+                                raise ValueError("pain must be between 0 and 10")
+                        elif not isinstance(symptom_value, bool):
+                            raise ValueError(f"{symptom} must be a boolean")
+                        clean_symptoms[symptom] = symptom_value
+                    day[key] = clean_symptoms
+                elif not isinstance(value, str) or len(value) > 20_000:
+                    raise ValueError("note must be a string under 20000 characters")
+                else:
+                    day[key] = value
+            weight_changed = "weight" in changes
+            data["updated"] = date
+        if "targets" in payload:
+            targets = payload["targets"]
+            allowed_targets = set(DEFAULT_TARGETS) | {"weightGoal"}
+            if not isinstance(targets, dict) or not set(targets) <= allowed_targets:
+                raise ValueError("invalid targets")
+            clean_targets = {}
+            for key, value in targets.items():
+                number = finite_number(value)
+                if number <= 0:
+                    raise ValueError("targets must be positive")
+                clean_targets[key] = number
+            data["targets"].update(clean_targets)
+        if "favorites" in payload:
+            favorites = payload["favorites"]
+            if not isinstance(favorites, list):
+                raise ValueError("favorites must be an array")
+            data["favorites"] = [validate_meal(meal) for meal in favorites]
+        if not set(payload) & {"day", "targets", "favorites"}:
+            raise ValueError("no supported update supplied")
+        if weight_changed:
+            recalculated = recalculate_weight(data)
+        if recalculated:
+            data["recalculated"] = True
 
     def _update_profile(self, payload: dict[str, Any]) -> None:
         allowed = PROFILE_FIELDS | {"weight_kg", "created", "updated"}

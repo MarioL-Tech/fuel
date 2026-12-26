@@ -160,6 +160,47 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_sync_receipts_merge_and_survive_other_writes(self):
+        path, date = "/api/diary/sync", "2026-03-11"
+        self.assertEqual(self.request("POST", path, {"start": True}, authenticated=False)[0], 401)
+        csrf, self.csrf = self.csrf, "invalid"
+        self.assertEqual(self.request("POST", path, {"start": True})[0], 403)
+        self.csrf = csrf
+        start = self.request("POST", path, {"start": True})[2]
+        water = {**start, "date": date, "id": "1"*32, "field": "water", "value": 250, "expected": None}
+        self.request("POST", "/api/data", {"day": date, "set": {"water": 500}})
+        meal = {**water, "id": "2"*32, "field": "meal", "value": {"name": "Fruit", "items": []}}
+        for op in [water, meal, water, meal]:
+            status, _, reply = self.request("POST", path, op)
+            self.assertEqual(status, 200, reply)
+            self.assertEqual(reply["id"], op["id"])
+        self.assertEqual(reply["data"]["days"][date]["water"], 750)
+        self.assertEqual(len(reply["data"]["days"][date]["meals"]), 1)
+        self.assertEqual(self.request("POST", path, {**water, "value": 500})[0], 409)
+        self.assertNotIn("sync_log", reply["data"])
+        self.assertEqual(self.request("POST", path, {**water, "generation": "expired", "id": "4"*32})[0], 409)
+        decrease = {**water, "id": "3"*32, "value": -900}
+        self.assertEqual(self.request("POST", path, decrease)[2]["data"]["days"][date]["water"], 0)
+
+    def test_sync_conflict_rechecks_each_choice_and_validates(self):
+        path, date = "/api/diary/sync", "2026-03-11"
+        start = self.request("POST", path, {"start": True})[2]
+        for i, (field, value, other, invalid) in enumerate([
+            ("note", "local", "remote", 42), ("symptoms", {"pain": 1}, {"pain": 4}, {"pain": 11}),
+            ("weight", 80, 81, -2),
+        ]):
+            op = {**start, "date": date, "id": str(i)*32, "field": field, "value": value, "expected": None}
+            self.assertEqual(self.request("POST", path, {**op, "value": invalid})[0], 400)
+            self.request("POST", "/api/data", {"day": date, "set": {field: other}})
+            status, _, conflict = self.request("POST", path, op)
+            self.assertEqual(status, 409)
+            self.assertEqual(conflict, {"error": "changed", "current": other})
+            op["expected"] = other
+            self.request("POST", "/api/data", {"day": date, "set": {field: None}})
+            self.assertEqual(self.request("POST", path, op)[0], 409)
+            op["expected"] = None
+            self.assertEqual(self.request("POST", path, op)[2]["data"]["days"][date][field], value)
+
     def test_backup_status_is_private_and_reports_success_or_failure(self):
         path = "/api/backups/status"
         self.assertEqual(self.request("GET", path, authenticated=False)[0], 401)
@@ -875,6 +916,18 @@ class FetchOffRetryTests(unittest.TestCase):
 
 
 class BackupTests(unittest.TestCase):
+    def test_restore_invalidates_queues_and_excludes_receipts(self):
+        generation, _ = db.sync_state(self.path)
+        db.write_data(self.path, self.data, receipt=("id", "digest"))
+        with self.assertRaises(ValueError):
+            db.write_data(self.path, {**self.data, "bad": float("inf")}, receipt=("failed", "digest"))
+        self.assertIsNone(db.sync_state(self.path, "failed")[1])
+        snapshot = backups.create(self.path, self.validate)
+        backups.restore(self.path, snapshot, self.validate)
+        current, previous = db.sync_state(self.path, "id")
+        self.assertNotEqual(generation, current)
+        self.assertIsNone(previous)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

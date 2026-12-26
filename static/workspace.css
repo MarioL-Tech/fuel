@@ -35,6 +35,15 @@ body {background:var(--bg);font-family:Inter,system-ui,sans-serif;font-variant-n
 .drawer .picker h3,.drawer .food-name {padding-right:36px}
 .auth-panel #authLanguage {margin:6px 0 0}
 #root,.topbar-inner {width:min(1180px,93%);margin:auto}
+#syncBar:not([hidden]) {
+  position:sticky;top:0;z-index:150;display:flex;flex-wrap:wrap;align-items:center;
+  justify-content:space-between;gap:8px;width:min(1180px,93%);margin:8px auto;
+  padding:12px 16px;border:1px solid var(--solid);border-radius:16px;
+  background:var(--surface-1);font-size:14px;max-height:48dvh;overflow:auto;
+}
+#syncBar span {display:block;margin-top:3px}
+.sync-actions {display:flex;gap:8px;flex-wrap:wrap}
+.sync-details {width:100%;overflow-wrap:anywhere;white-space:pre-wrap;max-height:20dvh;overflow:auto}
 html .app .topbar {position:static;width:auto;padding:0;margin:0;background:var(--surface-1);border:0;border-bottom:1px solid var(--line-subtle)}
 .topbar-inner {flex-direction:row;align-items:center;gap:6%;height:76px;min-height:0}
 .brand {padding:0;gap:9px;font-size:26px;letter-spacing:-1px}

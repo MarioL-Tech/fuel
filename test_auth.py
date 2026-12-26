@@ -175,11 +175,12 @@ class AuthIntegration(unittest.TestCase):
         self.store.set_password('a-long-test-password')
         cookie, csrf = self.login()
         entered, release = threading.Event(), threading.Event()
-        def blocked(handler, payload):
+        def blocked(handler, payload, *, meals):
+            self.assertFalse(meals)
             entered.set()
             self.assertTrue(release.wait(5))
             handler._json(200, {'completed': True})
-        with mock.patch.object(server.FuelHandler, '_update_data', blocked):
+        with mock.patch.object(server.FuelHandler, '_save_diary', blocked):
             with ThreadPoolExecutor(max_workers=1) as pool:
                 pending = pool.submit(self.request, 'POST', '/api/data', {}, {'Origin': self.origin, 'Cookie': cookie, 'X-CSRF-Token': csrf})
                 try:

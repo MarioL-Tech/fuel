@@ -4,6 +4,13 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Offline diary
+
+### Added
+
+- Opt-in logging in an open, signed-in tab, with automatic retries, duplicate protection and explicit review of conflicting values. English and German status and recovery actions. Shell cache v14 continues to exclude API traffic.
+- SQLite sync receipts are local to the live database. Restore and replacement migration invalidate old queues.
+
 ## [Unreleased] - Backup, restore and undo
 
 ### Added

@@ -98,6 +98,7 @@ html[data-theme="light"] :is(.nav-link,button,input,select,summary):focus-visibl
 <div id="authScreen" class="onboarding" hidden></div>
 <div class="app" id="app" hidden>
 <header class="topbar"><div class="topbar-inner"><div class="brand"><span class="mark"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="currentColor" d="M16 1C19 11 4 14 4 24a12 12 0 0 0 24 0q0-6-5-11 1 5-3 6C24 10 21 5 16 1Z"/><path fill="var(--solid)" d="M16 19c0 3-5 5-5 9a5 5 0 0 0 10 0c0-3-3-7-5-9Z"/></svg></span><span>fuel</span></div><nav class="desktop-nav" aria-label="Primary"><a class="nav-link" data-route="diary" href="#diary"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v17H5zM9 2v4m6-4v4M9 11h6m-6 5h4"/></svg></i><span>Diary</span></a><a class="nav-link" data-route="analysis" href="#analysis"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12m8 8V4m8 16V9"/></svg></i><span>Analysis</span></a><a class="nav-link" id="settingsBtn" data-route="settings" href="#settings"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0m8 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg></i><span>Settings</span></a><button type="button" class="nav-link" id="jumpLog"><i aria-hidden="true">+</i><span>Log</span></button><button type="button" class="nav-link" id="logoutBtn"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg></i><span>Sign out</span></button></nav></div></header>
+<section id="syncBar" hidden></section>
 <main id="root"><div class="load-state"><div><div class="loader"></div>Loading your fuel flow…</div></div></main>
 <div id="undoBar" hidden>
   <span id="undoMessage" role="status" aria-live="polite"></span>
@@ -122,7 +123,7 @@ function i18n(key){return I18N[lang()]?.[key]??I18N.en[key]??key}
 function t(key){return i18n(key)}
 const ORIGINAL_TEXT=new WeakMap(),ORIGINAL_ATTRS=new WeakMap();
 function translateText(value){const match=value.match(/^(\s*)(.*?)(\s*)$/s);if(!match)return value;const key=Object.keys(I18N.en).find(k=>I18N.en[k]===match[2]);return key?match[1]+i18n(key)+match[3]:value}
-function localizeDocument(){const skip='.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
+function localizeDocument(){const skip='#syncBar,.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
 const MICRO=[['fiber','Fiber','g'],['sodium_mg','Sodium','mg'],['sugars','Sugars','g'],['sat_fat','Saturated fat','g'],['cholesterol_mg','Cholesterol','mg'],['potassium_mg','Potassium','mg'],['calcium_mg','Calcium','mg'],['iron_mg','Iron','mg'],['magnesium_mg','Magnesium','mg'],['zinc_mg','Zinc','mg'],['vitamin_c_mg','Vitamin C','mg'],['vitamin_d_ug','Vitamin D','µg'],['vitamin_b12_ug','Vitamin B12','µg']];
 const ACTIVITY=[
   ['1.2','sedentary','Little or no exercise','Wenig oder kein Sport'],
@@ -150,12 +151,203 @@ function todayKey(){const tz=DATA?.settings?.timezone||'Europe/Vienna';try{const
 let toastTimer;function showToast(message){const el=document.getElementById('toast');if(!el)return;el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),3200)}
 // Responses carry whole documents. Apply writes in order, and never carry a
 // queued edit into a new session. Water deltas need the latest committed day.
-function apiPost(path,payload,rerender=true){
+// Opt-in for this tab only. Never persist the diary, credentials or responses.
+const outboxKey='fuel.pending.v1';
+let generation=null,outbox=[],syncIssue=null,syncTimer,syncBusy=false;
+function resetSync(){
+  clearTimeout(syncTimer);
+  generation=null;
+  outbox=[];
+  syncIssue=null;
+  syncBusy=false;
+  document.getElementById('syncBar').hidden=true;
+  document.getElementById('syncBar').replaceChildren();
+}
+function queuedMessage(){return copy('Pending in this tab','In diesem Tab ausstehend')}
+function saveOutbox(next){
+  try{
+    if(next.length)sessionStorage.setItem(outboxKey,JSON.stringify(next));
+    else sessionStorage.removeItem(outboxKey);
+  }catch{
+    throw new Error(copy('Tab storage unavailable. Nothing queued.','Tab-Speicher nicht verfügbar. Nichts vorgemerkt.'));
+  }
+  outbox=next;
+}
+function restoreOutbox(){
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(outboxKey)||'[]');
+    if(!Array.isArray(saved)||!saved.length)return;
+    outbox=saved;
+    syncIssue='resume';
+    showSync();
+  }catch{showToast(copy('Cannot read pending edits','Ausstehende Änderungen nicht lesbar'))}
+}
+function offlinePanel(){
+  return `<div class="settings-tool backup-info"><div><b>${copy('Offline logging','Offline erfassen')}</b>
+    <span>${copy('Private devices only. Pending entries and previous field values stay unencrypted in this tab. Keep it open until synced.','Nur auf privaten Geräten. Offene Einträge und vorherige Feldwerte bleiben unverschlüsselt in diesem Tab. Bis zum Abgleich geöffnet lassen.')}</span></div>
+    <button class="small-btn" id="toggleOffline" type="button" aria-pressed="${!!generation}">${generation?copy('Disable','Deaktivieren'):copy('Enable for tab','Für Tab aktivieren')}</button></div>`;
+}
+async function syncPost(payload,epoch){
+  const res=await fetch('/api/diary/sync',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(8000),
+    headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify(payload)});
+  if(epoch!==authEpoch)throw new Error('Session changed');
+  if(res.status===401){expireSession();throw new Error('Session expired')}
+  const body=await res.json();
+  if(epoch!==authEpoch)throw new Error('Session changed');
+  return {res,body};
+}
+async function toggleOffline(event){
+  const button=event.currentTarget,epoch=authEpoch;
+  if(outbox.length){showToast(queuedMessage());return}
+  button.disabled=true;
+  try{
+    if(generation)generation=null;
+    else{
+      saveOutbox([]);
+      const {res,body}=await syncPost({start:true},epoch);
+      if(epoch!==authEpoch)return;
+      if(!res.ok||!body.generation)throw new Error();
+      generation=body.generation;
+    }
+    render();
+  }catch{
+    if(epoch===authEpoch)showToast(copy('Connect and allow tab storage to enable offline logging.','Zum Aktivieren verbinden und Tab-Speicher erlauben.'));
+  }finally{button.disabled=false}
+}
+function showSync(){
+  const bar=document.getElementById('syncBar'),op=outbox[0];
+  if(!op&&DATA&&navigator.onLine===false){
+    bar.hidden=false;
+    bar.textContent=generation?copy('Offline · Log in this tab and keep it open','Offline · In diesem Tab erfassen und geöffnet lassen'):
+      copy('Offline · Connect to save entries','Offline · Zum Speichern verbinden');
+    return;
+  }
+  bar.hidden=!op;
+  if(!op){bar.replaceChildren();return}
+  const labels={meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome')};
+  const conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
+  let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
+  if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
+  else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
+  else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
+  const details=conflict?[op]:outbox;
+  bar.innerHTML=`<div role="status"><b>${message} · ${outbox.length}</b>
+    <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
+    ${syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
+      ${conflict?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
+    <div class="sync-actions"><button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen')}</button>
+    ${syncIssue?'<button class="small-btn" id="skipSync">'+(conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen'))+'</button>':''}</div>`;
+  document.getElementById('retrySync').onclick=()=>requestSync('retry',op);
+  if(syncIssue)document.getElementById('skipSync').onclick=()=>requestSync('skip',op);
+}
+async function requestSync(action='',op=outbox[0]){
+  if(!op||op!==outbox[0]||syncBusy||(!action&&syncIssue))return;
+  const epoch=authEpoch;
+  clearTimeout(syncTimer);
+  syncBusy=true;
+  try{
+    if(action==='skip'){
+      const conflict=syncIssue?.error==='changed';
+      if(!conflict&&!confirm(copy('Discard all pending edits?','Alle ausstehenden Änderungen verwerfen?')))return;
+      const latest=await apiGet('/api/data');
+      if(epoch!==authEpoch)return;
+      saveOutbox(conflict?outbox.slice(1):[]);
+      if(!conflict)generation=null;
+      if(!outbox.length){DATA=latest;syncIssue=null;render();return}
+    }else if(syncIssue?.error==='changed'){
+      // Compare again against precisely the server value shown to the user.
+      saveOutbox([{...op,expected:syncIssue.current},...outbox.slice(1)]);
+    }
+    syncIssue=null;
+    // One sender, independent of writeQueue: continue recording local edits
+    // while a request is stalled. Other writes wait for an empty outbox.
+    while(outbox.length&&navigator.onLine!==false){
+      showSync();
+      const op=outbox[0];
+      const {res,body}=await syncPost(op,epoch);
+      if(epoch!==authEpoch)return;
+      if(!res.ok){
+        if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
+        break;
+      }
+      if(body.id!==op.id||!body.data?.days)throw new Error();
+      saveOutbox(outbox.slice(1));
+      // Intermediate responses may already include a previously committed
+      // request whose acknowledgement was lost. Don't overlay it twice.
+      if(!outbox.length){
+        DATA=body.data;
+        renderAfterSync();
+        showToast(copy('Synced','Abgeglichen'));
+      }
+    }
+  }catch{
+    // Reuse the same operation ID even if the server may have committed.
+    if(epoch===authEpoch&&action)showToast(copy('Check connection and tab storage','Verbindung und Tab-Speicher prüfen'));
+  }finally{
+    if(epoch===authEpoch){
+      syncBusy=false;
+      showSync();
+      if(outbox.length&&!syncIssue)syncTimer=setTimeout(()=>requestSync(),15000);
+    }
+  }
+}
+function renderAfterSync(){
+  const active=document.activeElement;
+  const field=active?.id;
+  const weight=document.getElementById('weightInput');
+  const draft=weight&&weight.value!==weight.defaultValue?weight.value:null;
+  const range=field==='dailyNote'?[active.selectionStart,active.selectionEnd]:null;
+  render();
+  const input=document.getElementById('weightInput');
+  if(input&&draft!==null)input.value=draft;
+  if(range||field==='weightInput'||field==='painRange'){
+    const replacement=document.getElementById(field);
+    replacement?.focus({preventScroll:true});
+    if(range)replacement?.setSelectionRange(...range);
+  }
+}
+function queueDiary(path,payload,base,rerender){
+  const date=payload.date||payload.day,day=DATA.days[date]||{};
+  const field=path==='/api/meals'?'meal':Object.keys(payload.set)[0];
+  const value=field==='meal'?payload.meal:field==='water'?payload.set.water-getWaterFor(date):payload.set[field];
+  const expected=['water','meal'].includes(field)?null:base===undefined?day[field]??null:base;
+  const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  const op={generation,id,date,field,value,expected};
+  const first=!outbox.length;
+  saveOutbox([...outbox,op]);
+  DATA.days[date]=day;
+  day.meals??=[];
+  if(field==='meal')day.meals.push(value);
+  else if(field==='water')day.water=payload.set.water;
+  else if(value===null)delete day[field];
+  else day[field]=value;
+  showSync();
+  if(rerender)render();
+  if(first)requestSync();
+  return {queued:true};
+}
+window.addEventListener('online',()=>{showSync();requestSync()});
+window.addEventListener('offline',showSync);
+window.addEventListener('beforeunload',event=>{
+  if(outbox.length){event.preventDefault();event.returnValue=true}
+});
+function apiPost(path,payload,rerender=true,base=undefined){
   const epoch=authEpoch;
   const snapshot=typeof payload==='function'?payload:structuredClone(payload);
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
-    return sendPost(path,typeof snapshot==='function'?snapshot():snapshot,rerender);
+    const body=typeof snapshot==='function'?snapshot():snapshot;
+    const append=path==='/api/meals'&&(!body.action||body.action==='append');
+    const edit=path==='/api/data'&&body.day&&body.set&&Object.keys(body.set).length===1;
+    if(generation&&!syncIssue&&(append||edit)){
+      return queueDiary(path,body,base,rerender);
+    }
+    if(outbox.length){
+      const message=copy('Resolve pending edits first','Zuerst ausstehende Änderungen klären');
+      showToast(message);
+      throw new Error(message);
+    }
+    return sendPost(path,body,rerender);
   });
   writeQueue=pending.catch(()=>{});
   return pending;
@@ -278,15 +470,16 @@ function wireDailyNote(){
   }
   input.addEventListener('input',()=>{
     clearTimeout(noteDrafts.get(date)?.timer);
-    const edit={value:input.value};
+    const previous=noteDrafts.get(date);
+    const edit={value:input.value,base:previous?previous.base:DATA.days[date]?.note??null};
     noteDrafts.set(date,edit);
     status(i18n('saving'));
     edit.timer=setTimeout(async()=>{
       try{
-        await apiPost('/api/data',{day:date,set:{note:edit.value||null}},false);
+        const result=await apiPost('/api/data',{day:date,set:{note:edit.value||null}},false,edit.base);
         if(noteDrafts.get(date)!==edit)return;
         noteDrafts.delete(date);
-        status(i18n(edit.value?'savedServer':'emptyRemoved'));
+        status(result.queued?queuedMessage():i18n(edit.value?'savedServer':'emptyRemoved'));
         const node=document.querySelector('[data-streak]');
         if(node)node.textContent=streak();
       }catch(error){
@@ -300,7 +493,7 @@ function wireDailyNote(){
 }
 function updateWater(){const v=getWater(),goal=settings().water,p=Math.min(100,pct(v,goal));document.getElementById('waterValue')?.replaceChildren(document.createTextNode(fmt(v)));const lvl=document.getElementById('waterLevel'),bar=document.getElementById('waterBar');if(lvl)lvl.style.height=p+'%';if(bar)bar.style.width=p+'%'}
 function weightEntries(){return Object.entries(DATA?.days||{}).flatMap(([key,day])=>{const value=Number(day?.weight);return /^\d{4}-\d{2}-\d{2}$/.test(key)&&Number.isFinite(value)&&value>0?[{key,value}]:[]}).sort((a,b)=>a.key.localeCompare(b.key))}
-async function setWeight(value){await apiPost('/api/data',{day:current,set:{weight:value}})}
+async function setWeight(value){try{await apiPost('/api/data',{day:current,set:{weight:value}})}catch(error){showToast(error.message)}}
 function logWeight(e){e.preventDefault();const input=document.getElementById('weightInput'),value=Number(input?.value);if(!Number.isFinite(value)||value<=0){input?.setCustomValidity(copy('Enter a valid weight above 0 kg.','Gib ein Gewicht über 0 kg ein.'));input?.reportValidity();return}input.setCustomValidity('');setWeight(Math.round(value*10)/10)}
 function weightSvg(entries,goal){if(!entries.length)return '<div class="weight-empty"><div><div class="empty-mark">∿</div>No entries yet — log your first weight</div></div>';const W=720,H=250,L=42,R=16,T=16,B=30,iw=W-L-R,ih=H-T-B,times=entries.map(e=>new Date(e.key+'T12:00:00').getTime()),values=entries.map(e=>e.value),validGoal=Number.isFinite(+goal)&&+goal>0?+goal:null,domain=validGoal?[...values,validGoal]:values,minV=Math.min(...domain),maxV=Math.max(...domain),pad=Math.max(.5,(maxV-minV)*.22),lo=minV-pad,hi=maxV+pad,spanT=Math.max(1,times[times.length-1]-times[0]),x=(time,i)=>entries.length===1?L+iw/2:L+(time-times[0])/spanT*iw,y=value=>T+(hi-value)/(hi-lo)*ih;let grid='';for(let i=0;i<4;i++){const yy=T+ih*i/3,value=hi-(hi-lo)*i/3;grid+=`<line class="grid-line" x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}"/><text class="axis-label" x="${L-6}" y="${yy+3}" text-anchor="end">${fmt(value,1)}</text>`}const points=entries.map((e,i)=>`${x(times[i],i)},${y(e.value)}`).join(' '),area=entries.length>1?`<path class="weight-area" d="M ${points.split(' ').join(' L ')} L ${x(times[times.length-1],entries.length-1)} ${T+ih} L ${x(times[0],0)} ${T+ih} Z"/>`:'',line=entries.length>1?`<polyline class="weight-line" points="${points}"/>`:'',dots=entries.map((e,i)=>`<circle class="weight-dot" cx="${x(times[i],i)}" cy="${y(e.value)}" r="5" tabindex="0" role="img" aria-label="${esc(dateLabel(e.key))}: ${fmt(e.value,1)} kg"><title>${esc(dateLabel(e.key))} · ${fmt(e.value,1)} kg</title></circle>`).join(''),labelEvery=Math.max(1,Math.ceil(entries.length/6)),labels=entries.map((e,i)=>i%labelEvery===0||i===entries.length-1?`<text class="axis-label" x="${x(times[i],i)}" y="${H-7}" text-anchor="middle">${esc(e.key.slice(5).replace('-','/'))}</text>`:'').join(''),goalLine=validGoal&&validGoal>=lo&&validGoal<=hi?`<line class="weight-goal" x1="${L}" y1="${y(validGoal)}" x2="${W-R}" y2="${y(validGoal)}"/><text class="axis-label" x="${W-R}" y="${y(validGoal)-5}" text-anchor="end">${i18n("goal")} ${fmt(validGoal,1)} kg</text>`:'';return `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${copy("Weight trend from","Gewichtsverlauf von")} ${fmt(entries[0].value,1)} ${copy("to","bis")} ${fmt(entries[entries.length-1].value,1)} kg"><defs><linearGradient id="weightGrad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5b8cff" stop-opacity=".25"/><stop offset="1" stop-color="#5b8cff" stop-opacity=".01"/></linearGradient></defs>${grid}${goalLine}${area}${line}${dots}${labels}</svg>`}
 function weightEntryPanel(){const selected=weightEntries().find(e=>e.key===current)?.value??'';return `<section class="glass section weight weight-entry enter"><div class="section-head"><div><div class="eyebrow">Body weight</div><h2>${copy('Log weight','Gewicht eintragen')}</h2></div><div class="mini-note">${esc(current)}</div></div><form class="weight-log" id="weightForm"><input class="weight-input" id="weightInput" type="number" inputmode="decimal" min="1" step="0.1" value="${selected}" placeholder="Weight in kg" aria-label="Weight in kilograms" required><button class="weight-submit" type="submit">Log</button></form><p class="weight-note">${copy('Saved for the selected date.','Wird für das gewählte Datum gespeichert.')}</p></section>`}
@@ -491,8 +684,8 @@ function mealTime(){
 }
 async function logFoodItem(item){
   const meal={name:item.name,time:mealTime(),source:'manual entry',items:[item]};
-  await apiPost('/api/meals',{date:current,action:'append',meal});
-  showToast(copy('Added to diary','Im Tagebuch gespeichert'));
+  const result=await apiPost('/api/meals',{date:current,action:'append',meal});
+  showToast(result.queued?queuedMessage():copy('Added to diary','Im Tagebuch gespeichert'));
 }
 async function addSelectedFood(){
   const selected=SELECTED_FOOD,button=document.getElementById('addFoodButton');
@@ -605,7 +798,7 @@ function syncNavigation(route){
   document.querySelector('#jumpLog span').textContent=copy('Log food','Eintrag');
   document.getElementById('jumpLog').setAttribute('aria-label',i18n('logFood'));
 }
-function wireSymptoms(){const card=document.querySelector('.symptoms-card');if(!card)return;const date=current,state=card.querySelector('#symptomState'),slider=card.querySelector('#painRange'),display=card.querySelector('#painValue');let values=symptomsFor(date);const save=async()=>{state.textContent=i18n('saving');try{await apiPost('/api/data',{day:date,set:{symptoms:values}},false);state.textContent=i18n('symptomsSaved')}catch(err){state.textContent=err.message}};card.querySelectorAll('[data-symptom]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.symptom;values[key]=!values[key];button.classList.toggle('active',values[key]);button.setAttribute('aria-pressed',String(values[key]));save()}));const setPain=value=>{const pain=Math.max(0,Math.min(10,Math.round(Number(value))));values.pain=pain;slider.value=String(pain);display.textContent=String(pain);clearTimeout(symptomTimer);state.textContent=i18n('saving');symptomTimer=setTimeout(save,350)};slider?.addEventListener('input',e=>setPain(e.currentTarget.value));card.querySelectorAll('[data-pain-step]').forEach(button=>button.addEventListener('click',()=>setPain((typeof values.pain==='number'?values.pain:0)+Number(button.dataset.painStep))))}
+function wireSymptoms(){const card=document.querySelector('.symptoms-card');if(!card)return;const date=current,state=card.querySelector('#symptomState'),slider=card.querySelector('#painRange'),display=card.querySelector('#painValue');let values=symptomsFor(date),base=DATA.days[date]?.symptoms??null;const save=async()=>{state.textContent=i18n('saving');try{const saved={...values},result=await apiPost('/api/data',{day:date,set:{symptoms:saved}},false,base);base=saved;state.textContent=result.queued?queuedMessage():i18n('symptomsSaved')}catch(err){state.textContent=err.message}};card.querySelectorAll('[data-symptom]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.symptom;values[key]=!values[key];button.classList.toggle('active',values[key]);button.setAttribute('aria-pressed',String(values[key]));save()}));const setPain=value=>{const pain=Math.max(0,Math.min(10,Math.round(Number(value))));values.pain=pain;slider.value=String(pain);display.textContent=String(pain);clearTimeout(symptomTimer);state.textContent=i18n('saving');symptomTimer=setTimeout(save,350)};slider?.addEventListener('input',e=>setPain(e.currentTarget.value));card.querySelectorAll('[data-pain-step]').forEach(button=>button.addEventListener('click',()=>setPain((typeof values.pain==='number'?values.pain:0)+Number(button.dataset.painStep))))}
 function backupPanel(){
   return `<div class="settings-tool backup-info">
     <div><b>${copy('Daily snapshots','Tägliche Sicherungen')}</b>
@@ -637,6 +830,7 @@ async function loadBackupStatus(){
 }
 function render(){
   showUndo();
+  showSync();
   const day=mergedDay(current),meals=day.meals,t=dayTotals(day),g=settings();
   const previous=root.querySelector('.quick-log');
   const sameDate=previous?.dataset.date===current&&previous.dataset.language===lang();
@@ -697,12 +891,15 @@ ${weightTrendPanel()}
 <section class="glass section weekly enter"><div class="section-head"><div><div class="eyebrow">Rolling insight</div><h2>Weekly summary</h2></div></div>${weekSummary()}</section>
 ${statsPanel()}
 </div></div>`;
-const profile=DATA.profile||{},activityLabel=({'1.2':i18n('sedentary'),'1.375':i18n('light'),'1.55':i18n('moderate'),'1.725':i18n('veryActive'),'1.9':i18n('extraActive')})[String(profile.activity)]||(lang()==='de'?'Aktivität nicht festgelegt':'Activity not set'),summaryRate=Math.max(0,n(profile.weight_change_per_week)),summaryRateDigits=Math.abs(summaryRate*10-Math.round(summaryRate*10))<.001?1:2,summaryChange=summaryRate?` · ${profile.goal==='lose'?'−':profile.goal==='gain'?'+':'±'}${fmt(summaryRate,summaryRateDigits)} ${copy('kg/wk','kg/Woche')}`:'',profileSummary=[profile.height_cm?`${fmt(profile.height_cm,1)} cm`:(lang()==='de'?'Größe nicht festgelegt':'Height not set'),(weightEntries().at(-1)?.value??profile.weight_kg)?`${fmt(weightEntries().at(-1)?.value??profile.weight_kg,1)} kg`:(lang()==='de'?'Gewicht nicht festgelegt':'Weight not set'),activityLabel].join(' · ')+summaryChange,sg=settings(),targetSummary=`${fmt(sg.kcal)} kcal · P${fmt(sg.protein)} C${fmt(sg.carbs)} F${fmt(sg.fat)}`,settingsPage=`<div class="page settings-page" data-page="settings"><header class="settings-intro"><div class="eyebrow">${lang()==='de'?'Dein Bereich':'Your workspace'}</div><h1>${i18n('settings')}</h1><p>${lang()==='de'?'Verwalte dein Profil, deine Ziele und Verbindungen an einem Ort.':'Manage your profile, targets and connections in one place.'}</p></header><div class="settings-stack"><section class="glass settings-card settings-menu-card enter"><div class="settings-head"><div><div class="eyebrow">Nutrition</div><h2>Profile & targets</h2></div></div><div class="settings-tools"><button class="settings-tool settings-menu-row" type="button" data-settings-panel="profile"><div><b>Nutrition profile</b><span class="settings-summary">${esc(profileSummary)}</span></div><span class="settings-chevron" aria-hidden="true">›</span></button><button class="settings-tool settings-menu-row" type="button" data-settings-panel="target"><div><b>Nutrition target</b><span class="settings-summary">${esc(targetSummary)}</span></div><span class="settings-chevron" aria-hidden="true">›</span></button></div></section><section class="glass settings-card settings-language-card enter"><div class="settings-head"><div><div class="eyebrow">${i18n('settings')}</div><h2>${i18n('language')}</h2></div></div><label class="field">${i18n('language')}<select id="languageSelect"><option value="en" ${lang()==='en'?'selected':''}>${i18n('english')}</option><option value="de" ${lang()==='de'?'selected':''}>${i18n('german')}</option></select></label></section><section class="glass settings-card enter"><div class="settings-head"><h2>${lang()==='de'?'Darstellung':'Appearance'}</h2></div><label class="field" for="themeSelect">${lang()==='de'?'Farbschema':'Theme'}</label><select class="logger-input" id="themeSelect" aria-describedby="themeMessage"><option value="dark" ${DATA.settings?.theme!=='light'?'selected':''}>${lang()==='de'?'Dunkel':'Dark'}</option><option value="light" ${DATA.settings?.theme==='light'?'selected':''}>${lang()==='de'?'Hell':'Light'}</option></select><p class="form-message" id="themeMessage" role="status" aria-live="polite"></p></section><section class="glass settings-card settings-timezone-card enter"><div class="settings-head"><div><div class="eyebrow">Dates</div><h2>Timezone</h2></div></div><form id="timezoneForm"><label class="field">IANA timezone<input name="timezone" list="timezoneSuggestions" value="${esc(DATA.settings?.timezone||'Europe/Vienna')}" required></label><datalist id="timezoneSuggestions"><option value="Europe/Vienna"><option value="Europe/Berlin"><option value="Europe/London"><option value="America/New_York"><option value="America/Los_Angeles"><option value="Asia/Tokyo"><option value="UTC"></datalist><div class="profile-actions"><button class="small-btn" type="submit">Save timezone</button><span class="form-message" id="timezoneMessage"></span></div></form></section>${integrationMarkup()}${credentialsMarkup()}</div><div class="settings-tools"><section class="glass settings-card enter"><div class="section-head"><div><div class="eyebrow">${copy('Data','Daten')}</div><h2>${copy('Backup & export','Sicherung & Export')}</h2></div></div>${backupPanel()}<div class="settings-tool"><div><b>${copy('Diary file','Tagebuchdatei')}</b><span>${copy('Days, targets and favorites as JSON.','Tage, Ziele und Favoriten als JSON.')}</span></div><button class="export-btn" id="exportBtn">Export</button></div></section><section class="glass settings-card settings-about enter"><div class="eyebrow">About</div><h2>Fuel</h2><div class="about-list"><div class="about-row"><span>App</span><b>Fuel</b></div><div class="about-row"><span>Version</span><b>0.1</b></div><div class="about-row"><span>${copy('Storage','Speicher')}</span><b>${copy('On your server','Auf deinem Server')}</b></div></div></section></div><button id="mobileLogout" class="small-btn" type="button">${i18n('signOut')}</button></div>`;
+const profile=DATA.profile||{},activityLabel=({'1.2':i18n('sedentary'),'1.375':i18n('light'),'1.55':i18n('moderate'),'1.725':i18n('veryActive'),'1.9':i18n('extraActive')})[String(profile.activity)]||(lang()==='de'?'Aktivität nicht festgelegt':'Activity not set'),summaryRate=Math.max(0,n(profile.weight_change_per_week)),summaryRateDigits=Math.abs(summaryRate*10-Math.round(summaryRate*10))<.001?1:2,summaryChange=summaryRate?` · ${profile.goal==='lose'?'−':profile.goal==='gain'?'+':'±'}${fmt(summaryRate,summaryRateDigits)} ${copy('kg/wk','kg/Woche')}`:'',profileSummary=[profile.height_cm?`${fmt(profile.height_cm,1)} cm`:(lang()==='de'?'Größe nicht festgelegt':'Height not set'),(weightEntries().at(-1)?.value??profile.weight_kg)?`${fmt(weightEntries().at(-1)?.value??profile.weight_kg,1)} kg`:(lang()==='de'?'Gewicht nicht festgelegt':'Weight not set'),activityLabel].join(' · ')+summaryChange,sg=settings(),targetSummary=`${fmt(sg.kcal)} kcal · P${fmt(sg.protein)} C${fmt(sg.carbs)} F${fmt(sg.fat)}`,settingsPage=`<div class="page settings-page" data-page="settings"><header class="settings-intro"><div class="eyebrow">${lang()==='de'?'Dein Bereich':'Your workspace'}</div><h1>${i18n('settings')}</h1><p>${lang()==='de'?'Verwalte dein Profil, deine Ziele und Verbindungen an einem Ort.':'Manage your profile, targets and connections in one place.'}</p></header><div class="settings-stack"><section class="glass settings-card settings-menu-card enter"><div class="settings-head"><div><div class="eyebrow">Nutrition</div><h2>Profile & targets</h2></div></div><div class="settings-tools"><button class="settings-tool settings-menu-row" type="button" data-settings-panel="profile"><div><b>Nutrition profile</b><span class="settings-summary">${esc(profileSummary)}</span></div><span class="settings-chevron" aria-hidden="true">›</span></button><button class="settings-tool settings-menu-row" type="button" data-settings-panel="target"><div><b>Nutrition target</b><span class="settings-summary">${esc(targetSummary)}</span></div><span class="settings-chevron" aria-hidden="true">›</span></button></div></section><section class="glass settings-card settings-language-card enter"><div class="settings-head"><div><div class="eyebrow">${i18n('settings')}</div><h2>${i18n('language')}</h2></div></div><label class="field">${i18n('language')}<select id="languageSelect"><option value="en" ${lang()==='en'?'selected':''}>${i18n('english')}</option><option value="de" ${lang()==='de'?'selected':''}>${i18n('german')}</option></select></label></section><section class="glass settings-card enter"><div class="settings-head"><h2>${lang()==='de'?'Darstellung':'Appearance'}</h2></div><label class="field" for="themeSelect">${lang()==='de'?'Farbschema':'Theme'}</label><select class="logger-input" id="themeSelect" aria-describedby="themeMessage"><option value="dark" ${DATA.settings?.theme!=='light'?'selected':''}>${lang()==='de'?'Dunkel':'Dark'}</option><option value="light" ${DATA.settings?.theme==='light'?'selected':''}>${lang()==='de'?'Hell':'Light'}</option></select><p class="form-message" id="themeMessage" role="status" aria-live="polite"></p></section><section class="glass settings-card settings-timezone-card enter"><div class="settings-head"><div><div class="eyebrow">Dates</div><h2>Timezone</h2></div></div><form id="timezoneForm"><label class="field">IANA timezone<input name="timezone" list="timezoneSuggestions" value="${esc(DATA.settings?.timezone||'Europe/Vienna')}" required></label><datalist id="timezoneSuggestions"><option value="Europe/Vienna"><option value="Europe/Berlin"><option value="Europe/London"><option value="America/New_York"><option value="America/Los_Angeles"><option value="Asia/Tokyo"><option value="UTC"></datalist><div class="profile-actions"><button class="small-btn" type="submit">Save timezone</button><span class="form-message" id="timezoneMessage"></span></div></form></section>${integrationMarkup()}${credentialsMarkup()}</div><div class="settings-tools"><section class="glass settings-card enter"><div class="section-head"><div><div class="eyebrow">${copy('Data','Daten')}</div><h2>${copy('Backup & export','Sicherung & Export')}</h2></div></div>${offlinePanel()}${backupPanel()}<div class="settings-tool"><div><b>${copy('Diary file','Tagebuchdatei')}</b><span>${copy('Days, targets and favorites as JSON.','Tage, Ziele und Favoriten als JSON.')}</span></div><button class="export-btn" id="exportBtn">Export</button></div></section><section class="glass settings-card settings-about enter"><div class="eyebrow">About</div><h2>Fuel</h2><div class="about-list"><div class="about-row"><span>App</span><b>Fuel</b></div><div class="about-row"><span>Version</span><b>0.1</b></div><div class="about-row"><span>${copy('Storage','Speicher')}</span><b>${copy('On your server','Auf deinem Server')}</b></div></div></section></div><button id="mobileLogout" class="small-btn" type="button">${i18n('signOut')}</button></div>`;
 if(!keepLogger||route!=='diary')resetSearch();
 document.documentElement.lang=lang();
 root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');root.innerHTML=route==='analysis'?analysis:route==='settings'?settingsPage:diary;syncNavigation(route);queueMicrotask(localizeDocument);
 document.getElementById('mobileLogout')?.addEventListener('click',logout);
-if(route==='settings')loadBackupStatus();
+if(route==='settings'){
+  loadBackupStatus();
+  document.getElementById('toggleOffline').onclick=toggleOffline;
+}
 if(route==='diary'){
   if(keepLogger){
     const fresh=root.querySelector('.quick-log');
@@ -727,7 +924,7 @@ root.querySelectorAll('[data-count]').forEach(x=>animatedNumber(x,n(x.dataset.co
 root.querySelectorAll('[data-meal]').forEach(b=>b.addEventListener('click',()=>openMeal(meals[n(b.dataset.meal)])));
 root.querySelectorAll('[data-water]').forEach(b=>b.addEventListener('click',()=>adjustWater(current,n(b.dataset.water))));
 root.querySelectorAll('[data-delete-weight],[data-delete-meal]').forEach(b=>b.addEventListener('click',()=>deleteEntry(b)));
-root.querySelectorAll('[data-log-fav]').forEach(b=>b.addEventListener('click',()=>logFavorite(n(b.dataset.logFav))));
+root.querySelectorAll('[data-log-fav]').forEach(b=>b.addEventListener('click',()=>logFavorite(n(b.dataset.logFav)).catch(error=>showToast(error.message))));
 root.querySelectorAll('[data-unstar]').forEach(b=>b.addEventListener('click',async()=>{const list=favorites().map(cleanMeal);list.splice(n(b.dataset.unstar),1);await apiPost('/api/data',{favorites:list})}));document.getElementById('weightForm')?.addEventListener('submit',logWeight);wireDailyNote();wireTrendTooltip();wireWaterTooltip();wireSymptoms();updateWater();wireView(route);wireCredentials()}
 function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;const t=mealTotals(m),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${isFavorite(m)?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${isFavorite(m)?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${fmt(t.kcal)}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${fmt(t.protein)}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${fmt(t.carbs)}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${fmt(t.fat)}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${fmt(i.kcal)} kcal<div class="item-macros">P ${fmt(i.protein)} · C ${fmt(i.carbs)} · F ${fmt(i.fat)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;document.getElementById('drawerStar').addEventListener('click',()=>toggleFavorite(OPEN_MEAL));presentDrawer()}
 let drawerTrigger=null;
@@ -763,14 +960,20 @@ function shiftDay(delta){const d=new Date(current+'T12:00:00');d.setDate(d.getDa
 let csrfToken=null,authEpoch=0,authLanguage=(navigator.language||'').toLowerCase().startsWith('de')?'de':'en',chosenAuthLanguage=null;
 const authCopy={en:{title:'Sign in to Fuel',password:'Password',remember:'Remember me for 30 days',submit:'Sign in',setup:'Authentication is not initialized. Ask the server administrator to complete the authentication setup, then retry.',retry:'Retry',failed:'Sign in failed. Check your password and try again.',offline:'Unable to reach the server. Please retry.',address:'Access was denied. Check the address and origin with your server administrator, then retry.',languageSaveFailed:'Language could not be saved. You can try again in Settings.',expired:'Your session has ended. Please sign in again.',logoutFailed:'Sign out could not be confirmed by the server. Retry when connected.',language:'Language'},de:{title:'Bei Fuel anmelden',password:'Passwort',remember:'30 Tage angemeldet bleiben',submit:'Anmelden',setup:'Die Anmeldung ist noch nicht eingerichtet. Bitte die Serveradministration, die Authentifizierung einzurichten, und versuche es erneut.',retry:'Erneut versuchen',failed:'Anmeldung fehlgeschlagen. Prüfe dein Passwort und versuche es erneut.',offline:'Der Server ist nicht erreichbar. Bitte versuche es erneut.',address:'Der Zugriff wurde verweigert. Prüfe Adresse und Origin mit der Serveradministration und versuche es erneut.',languageSaveFailed:'Die Sprache konnte nicht gespeichert werden. Versuche es in den Einstellungen erneut.',expired:'Deine Sitzung ist beendet. Bitte melde dich erneut an.',logoutFailed:'Die Abmeldung konnte vom Server nicht bestätigt werden. Versuche es erneut, sobald eine Verbindung besteht.',language:'Sprache'}};
 function applyTheme(theme){const light=theme==='light';document.documentElement.dataset.theme=light?'light':'dark';document.querySelector('meta[name="theme-color"]').content=light?'#f4f6fb':'#0b0f17'}
-function clearUserData(){dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;clearTimeout(symptomTimer);clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');if(window.__fuelLastExport){URL.revokeObjectURL(window.__fuelLastExport.url);delete window.__fuelLastExport}}
+function clearUserData(){resetSync();dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;clearTimeout(symptomTimer);clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');if(window.__fuelLastExport){URL.revokeObjectURL(window.__fuelLastExport.url);delete window.__fuelLastExport}}
 function showAuth(mode='login',message=''){const screen=document.getElementById('authScreen'),c=authCopy[authLanguage];screen.hidden=false;screen.innerHTML=`<section class="glass onboarding-shell auth-panel" aria-labelledby="authTitle"><div class="auth-landscape">${horizon()}<div class="auth-wordmark">fuel</div></div><label class="field" for="authLanguage">${c.language}</label><select id="authLanguage"><option value="en" ${authLanguage==='en'?'selected':''}>English</option><option value="de" ${authLanguage==='de'?'selected':''}>Deutsch</option></select><h1 id="authTitle" tabindex="-1">${c.title}</h1>${mode==='login'?`<form id="loginForm"><label class="field" for="authPassword">${c.password}</label><input class="logger-input" id="authPassword" type="password" autocomplete="current-password" required><label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input id="authRemember" type="checkbox"> ${c.remember}</label><div class="profile-actions"><button class="primary-btn" type="submit">${c.submit}</button></div></form>`:`<p>${mode==='setup'?c.setup:mode==='address'?c.address:c.offline}</p><button class="primary-btn" id="authRetry" type="button">${c.retry}</button>`}<p id="authMessage" class="form-message error" role="alert">${message?c[message]:''}</p></section>`;document.documentElement.lang=authLanguage;document.getElementById('authLanguage').onchange=e=>{authLanguage=e.target.value;chosenAuthLanguage=authLanguage;showAuth(mode,message)};document.getElementById('authRetry')?.addEventListener('click',boot);document.getElementById('loginForm')?.addEventListener('submit',login);document.getElementById(mode==='login'?'authPassword':'authTitle').focus()}
 function expireSession(){clearUserData();showAuth('login','expired')}
-async function loadData(epoch,loginSelection=null){const data=await apiGet('/api/data');if(epoch!==authEpoch)return;DATA=data;DATA.days=DATA.days&&typeof DATA.days==='object'?DATA.days:{};DATA.settings={timezone:'Europe/Vienna',language:'en',theme:'dark',...(DATA.settings||{})};applyTheme(DATA.settings.theme);let saveFailed=false;if(loginSelection){try{if(DATA.settings.language!==loginSelection)await apiPost('/api/settings',{language:loginSelection},false)}catch(err){if(epoch!==authEpoch)throw err;saveFailed=true}if(epoch!==authEpoch)return;DATA.settings={...DATA.settings,language:loginSelection}}authLanguage=DATA.settings.language==='de'?'de':'en';chosenAuthLanguage=null;document.documentElement.lang=authLanguage;current=todayKey();document.getElementById('authScreen').hidden=true;document.getElementById('authScreen').replaceChildren();document.getElementById('app').hidden=false;render();if(!DATA.profile||!Object.keys(DATA.profile).length)showOnboarding();if(saveFailed)showToast(authCopy[authLanguage].languageSaveFailed)}
+async function loadData(epoch,loginSelection=null){const data=await apiGet('/api/data');if(epoch!==authEpoch)return;DATA=data;DATA.days=DATA.days&&typeof DATA.days==='object'?DATA.days:{};DATA.settings={timezone:'Europe/Vienna',language:'en',theme:'dark',...(DATA.settings||{})};applyTheme(DATA.settings.theme);let saveFailed=false;if(loginSelection){try{if(DATA.settings.language!==loginSelection)await apiPost('/api/settings',{language:loginSelection},false)}catch(err){if(epoch!==authEpoch)throw err;saveFailed=true}if(epoch!==authEpoch)return;DATA.settings={...DATA.settings,language:loginSelection}}authLanguage=DATA.settings.language==='de'?'de':'en';chosenAuthLanguage=null;document.documentElement.lang=authLanguage;current=todayKey();document.getElementById('authScreen').hidden=true;document.getElementById('authScreen').replaceChildren();document.getElementById('app').hidden=false;restoreOutbox();render();if(!DATA.profile||!Object.keys(DATA.profile).length)showOnboarding();if(saveFailed)showToast(authCopy[authLanguage].languageSaveFailed)}
 async function acceptSession(body,epoch,loginSelection=null){if(epoch!==authEpoch)return;if(!body||body.authenticated!==true||typeof body.csrf_token!=='string'||!body.csrf_token)throw new Error('Invalid session response');csrfToken=body.csrf_token;await loadData(epoch,loginSelection)}
 async function login(e){e.preventDefault();const form=e.currentTarget,input=document.getElementById('authPassword'),button=form.querySelector('button'),password=input.value,remember=document.getElementById('authRemember').checked,epoch=authEpoch;input.value='';button.disabled=true;try{const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password,remember}),cache:'no-store'});if(epoch!==authEpoch)return;if(res.status===503){showAuth('setup');return}if(res.status===403){showAuth('address');return}if(!res.ok){showAuth('login','failed');return}await acceptSession(await res.json(),epoch,chosenAuthLanguage)}catch(err){if(epoch===authEpoch){clearUserData();showAuth(err.status===403?'address':'offline')}}finally{button.disabled=false}}
 async function boot(){clearUserData();showAuth('offline');const epoch=authEpoch;try{const res=await fetch('/api/auth/session',{cache:'no-store'});if(epoch!==authEpoch)return;if(res.status===401){showAuth('login');return}if(res.status===503){showAuth('setup');return}if(res.status===403){showAuth('address');return}if(!res.ok)throw new Error('Session unavailable');await acceptSession(await res.json(),epoch)}catch(err){if(epoch===authEpoch){clearUserData();showAuth(err.status===403?'address':'offline')}}}
-async function logout(){const token=csrfToken;clearUserData();showAuth('login');const epoch=authEpoch,screen=document.getElementById('authScreen');screen.querySelectorAll('input,button,select').forEach(el=>el.disabled=true);try{const res=await fetch('/api/auth/logout',{method:'POST',headers:{'X-CSRF-Token':token},cache:'no-store'});if(!res.ok&&res.status!==401)throw new Error('Logout failed');if(epoch===authEpoch)showAuth('login')}catch(_){if(epoch===authEpoch)showAuth('login','logoutFailed')}}
+async function logout(){
+  if(outbox.length&&!confirm(copy('Sign out and discard pending edits? Sent requests may still complete.','Abmelden und offene Änderungen verwerfen? Gesendete Anfragen können noch abgeschlossen werden.')))return;
+  if(outbox.length){
+    try{saveOutbox([])}
+    catch{alert(copy('Could not clear tab storage. Clear site data on this device.','Tab-Speicher nicht löschbar. Website-Daten auf diesem Gerät löschen.'))}
+  }
+  const token=csrfToken;clearUserData();showAuth('login');const epoch=authEpoch,screen=document.getElementById('authScreen');screen.querySelectorAll('input,button,select').forEach(el=>el.disabled=true);try{const res=await fetch('/api/auth/logout',{method:'POST',headers:{'X-CSRF-Token':token},cache:'no-store'});if(!res.ok&&res.status!==401)throw new Error('Logout failed');if(epoch===authEpoch)showAuth('login')}catch(_){if(epoch===authEpoch)showAuth('login','logoutFailed')}}
 document.getElementById('jumpLog').addEventListener('click',()=>{
   function focusLogger(){
     const logger=root.querySelector('.quick-log');
