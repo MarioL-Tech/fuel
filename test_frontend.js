@@ -658,6 +658,55 @@ test('encrypted pending records preserve operation identity and exclude local re
   assert.notEqual(water.id,op.id);
 });
 
+test('daily snapshot uses only explicitly selected fields and limits health to enabled profiles',()=>{
+  const {ctx}=app();
+  const date='2026-03-29',scope=['weight','note','sleep','wellbeing','attacks','doses'];
+  const day={weight:72,note:'private line',sleep:{minutes:0,quality:null,other:'omit'},
+    wellbeing:{fatigue:0,pem:'no',energy:null,exertion:3,other:'omit'},doses:{a:'omit'},attacks:{b:'omit'}};
+  const data={profile:{chronic_illness:true},days:{[date]:day}};
+  const snap=keys=>JSON.parse(JSON.stringify(ctx.vaultSnapshot(data,date,keys)));
+  assert.deepEqual(snap().days,[]);
+  assert.deepEqual(snap(['note']).days[0],{date,note:day.note,water:null,meals:[]});
+  const full=snap(scope);
+  assert.deepEqual(full.scope,['weight','note','sleep','wellbeing']);
+  assert.equal(full.days[0].sleep.minutes,0);
+  assert.equal(full.days[0].wellbeing.fatigue,0);
+  assert.doesNotMatch(JSON.stringify(full),/omit|doses|attacks|profile/);
+  data.profile.chronic_illness=false;
+  assert.deepEqual(snap(full.scope).scope,['weight','note']);
+  assert.doesNotMatch(JSON.stringify(snap(full.scope)),/sleep|wellbeing/);
+});
+
+test('daily encrypted edits keep comparison values across refresh and lost responses',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',scope=['weight','note','sleep','wellbeing'];
+  const data={days:[{date,note:'before',weight:61}],scope,generation:'g'};
+  const number=n=>({value:String(n),valueAsNumber:n});
+  const create=(field,fields)=>ctx.newVaultEntry({date:{value:date},kind:{value:field},...fields},data);
+  const entry=create('note',{note:{value:'after'}});
+  assert.equal(create('weight',{weight:number(62)}).expected,61);
+  assert.throws(()=>create('weight',{weight:number(NaN)}));
+  assert.throws(()=>create('note',{note:{value:'  '}}));
+  const night={hours:number(0),minutes:number(0),quality:{value:''}};
+  assert.equal(create('sleep',night).value.minutes,0);
+  assert.throws(()=>create('sleep',{...night,quality:number(4)}));
+  const empty={value:''},ratings={energy:empty,fatigue:empty,exertion:empty,pem:empty};
+  assert.throws(()=>create('wellbeing',ratings));
+  const check=create('wellbeing',{...ratings,fatigue:number(0)});
+  assert.equal(check.value.energy,null);
+  assert.equal(check.value.fatigue,0);
+  assert.equal(check.expected,null);
+  data.days[0].note='other device';
+  const sealed=await ctx.sealDiary({...data,pending:[{...entry,sent:true}]},'synthetic passphrase');
+  const restored=await ctx.readDiary(sealed,'synthetic passphrase');
+  const op=ctx.vaultOperation(restored,restored.pending[0]);
+  assert.equal(op.expected,'before');
+  assert.equal(op.value,'after');
+  assert.equal(op.id,entry.id);
+  assert.ok(!('sent' in op));
+});
+
 test('offline copy retains only meal display fields and water within 30 calendar days',()=>{
   const {ctx}=app();
   const day={note:'omit',symptoms:{pain:7},wellbeing:{energy:0},water:123,
@@ -800,8 +849,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v27', 'fuel-v28', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v28'); return cache; },
+    keys: async () => ['fuel-v28', 'fuel-v29', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v29'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -817,7 +866,7 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v27']);
+  assert.deepEqual(removed, ['fuel-v28']);
   assert.ok(shell.has('/static/connect.js'));
   assert.ok(shell.has('/static/sleep.js'));
   assert.ok(shell.has('/static/medication.js'));

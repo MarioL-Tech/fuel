@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Encrypted daily edits
+
+- Opt in separately to weight, daily notes, sleep and energy/PEM in private offline copies. Review changes against the original value before sync. Conflicts preserve the server entry. Shell cache v29.
+
 ## [Unreleased] - Android Health Connect
 
 - Experimental Android 14+ read-only companion and reviewed one-day transfer of weight, steps and staged sleep. Existing measurements are protected. Shell cache v28. Physical acceptance pending.
