@@ -214,6 +214,10 @@ Check the image and model configuration before explicitly sending it again.
 
 Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use. Label results are null if no usable per-100 g table was reported, otherwise `label` includes `kcal`, `protein`, `carbs`, `fat` and optionally `sugars`, `sat_fat`, `fiber`, `salt_g`, `sodium_mg`. Missing readings may be null. All quantities except kcal and sodium are grams. The API returns printed amounts, not converted sodium.
 
+The [synthetic label check](RELEASE.md#optional-synthetic-label-check)
+generates fictional German and English test images without a model.
+ImageMagick is only needed for that source-tree check, not by Fuel.
+
 ### Local MCP
 
 Experimental Linux stdio transport for a **trusted operator-controlled launcher** only. The client must not be able to choose server arguments or execute arbitrary code as the Fuel user. A process running as the same OS user can read the entire database and credentials directly; MCP scopes do **not** sandbox such a process. Do not launch an untrusted agent as the service user, forward the socket, expose a network listener or put credentials in prompts. A client can retain or forward every result, including to a cloud model. Review the destination first.

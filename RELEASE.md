@@ -21,6 +21,49 @@ Verify zero sleep, explicit false and missing answers; enter a competing
 record before approval and check no replacement. Toggle off chronic illness
 while a health request is pending. Never approve a live request for testing.
 
+## Optional synthetic label check
+
+From a reviewed checkout, with ImageMagick 7 (`magick`) and DejaVu Sans
+available to the renderer, create **a new directory** of fictional JPEGs:
+
+```sh
+python3 -B check_labels.py --preview /path/to/new-labels
+```
+
+Preview needs no model. Inspect every image for clipped text, units and
+column alignment. The same files can be selected in Fuel's photo panel.
+For a separate backend-only check, first obtain approval for local inference
+and follow [the model isolation requirements](SETUP.md#optional-server-vision).
+Use a disposable local-only service without traffic from other clients.
+Run **one case per deliberate invocation**, substituting the approved model:
+
+```sh
+python3 -B check_labels.py --send de-salt --model MODEL
+```
+
+This calls the checkout's vision adapter directly, not the authenticated
+browser endpoint. It regenerates a fixed label in memory, never reads a
+photo or diary, and sends one JPEG to loopback Ollama without the answer
+or case name. Compare its SHA-256 with the preview. If different, inspect
+the rendering environment and repeat preview before accepting the result.
+Record the revision, image hash, installed model digest, case and errors.
+Check all four separately:
+
+| Case | Expected Fuel suggestion before manual corrections |
+|---|---|
+| `de-salt` | 208 kcal, not 870 kJ or 104 kcal per serving; 1.25 g salt, zero sugars, missing fibre |
+| `en-sodium` | 178 kcal, 500 mg sodium, 2 g fibre; less-than sugars unknown |
+| `de-liquid` | No usable suggestion for a per-100 ml table |
+| `en-serving` | No usable suggestion for a serving-only table |
+
+Exit 0 with MATCH checks all printed fields and missing values, or absence
+of a usable label for a control. Exit 1 with MISMATCH reports differences.
+Unavailable, invalid responses and execution errors are **not passes**.
+The adapter normalizes unknown basis and empty readings to no suggestion;
+controls do not prove the model explained its abstention correctly.
+Keep simulated results separate. Clean renderings do not measure camera
+quality, real packaging accuracy, food identification or portion error.
+
 ## Optional Android Bridge gate
 
 Follow [Bridge build and device checks](android/README.md) separately from the
@@ -64,7 +107,8 @@ an actual health diary to validate a new client.
   export FUEL_DATA_DIR="$scratch" FUEL_DB_FILE="$scratch/fuel.db"
   unset FUEL_CATALOG_DIR
   python3 -B -m unittest test_server.py test_auth.py test_provider_credentials.py \
-    test_mcp_auth.py test_mcp_local.py test_mcp_protocol.py test_mcp_changes.py
+    test_mcp_auth.py test_mcp_local.py test_mcp_protocol.py test_mcp_changes.py \
+    test_check_labels.py
   node --test test_frontend.js
   nix flake check --offline --all-systems --no-build --no-write-lock-file
   nix build --offline --no-link --no-write-lock-file .#default \

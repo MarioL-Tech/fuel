@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Synthetic nutrition label checks
+
+- Add four reproducible German and English label examples and a source-only, opt-in check of uncorrected Fuel suggestions. Includes serving and liquid controls. No model or image tooling is added to the server package.
+
 ## [Unreleased] - Reject ambiguous diary input
 
 - Reject duplicate JSON fields and numeric underflow to zero before accepting API writes or migrating a diary. Share the same decoding checks with local MCP and vision responses. Existing records are unchanged.
