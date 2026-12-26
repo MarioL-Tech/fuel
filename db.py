@@ -118,6 +118,12 @@ def sync_state(path: Path, identifier: str = "") -> tuple[str, str | None]:
         return generation, row[0] if row else None
 
 
+def record_decline(path: Path, identifier: str, digest: str) -> None:
+    """Remember a human rejection without rewriting the diary. Caller holds DATA_LOCK."""
+    with database(path) as connection:
+        connection.execute("INSERT INTO sync_log VALUES (?, ?)", (identifier, "declined:" + digest))
+
+
 def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=False) -> None:
     """Atomically replace stored application data while retaining JSON shapes."""
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):

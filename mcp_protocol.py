@@ -1,4 +1,4 @@
-"""Transport-independent, read-only MCP protocol session.
+"""Transport-independent MCP session. No approval method is exposed to clients.
 
 The caller authenticates and authorizes every message, owns session isolation,
 transport limits and JSON parsing, and supplies a locked day lookup. This module
@@ -13,6 +13,7 @@ import json
 from typing import Any
 
 from mcp_foods import valid_query
+import mcp_changes
 from mcp_tools import TOOLS
 
 PROTOCOL_VERSION = "2025-11-25"
@@ -29,6 +30,8 @@ _TOOL = {
 
 
 def _tool(name):
+    if name in mcp_changes.PROPOSALS:
+        return mcp_changes.schema(name)
     schema = json.loads(json.dumps(_TOOL))
     if name == "search_foods":
         schema["inputSchema"] = {
@@ -113,18 +116,26 @@ class MCPSession:
         elif method == "tools/call":
             if not isinstance(params.get("name"), str) or not isinstance(params.get("arguments", {}), dict):
                 return error(-32602, "Invalid params")
-            if params["name"] not in TOOLS:
+            proposal = params["name"] in mcp_changes.PROPOSALS
+            if not proposal and params["name"] not in TOOLS:
                 return error(-32602, "Unknown tool")
             arguments = params.get("arguments", {})
             search = params["name"] == "search_foods"
-            if search:
+            if proposal:
+                try:
+                    mcp_changes.validate(params["name"], arguments)
+                except ValueError:
+                    return error(-32602, "Invalid proposal arguments")
+            elif search:
                 if (set(arguments) != {"query", "language"} or not valid_query(arguments["query"])
                         or arguments["language"] not in ("de", "en")):
                     return error(-32602, "Invalid food search arguments")
             elif set(arguments) != {"date"} or not _valid_date(arguments["date"]):
                 return error(-32602, "Invalid date arguments")
             try:
-                if search:
+                if proposal:
+                    answer = self._tools.propose(params["name"], arguments)
+                elif search:
                     answer = self._tools.search_foods(**arguments)
                 else:
                     day = self._tools.call(params["name"], arguments["date"])
@@ -134,7 +145,7 @@ class MCPSession:
                     raise ValueError
                 result = {"content": [{"type": "text", "text": text}]}
             except Exception:
-                result = {"content": [{"type": "text", "text": "Lookup unavailable"}], "isError": True}
+                result = {"content": [{"type": "text", "text": "Operation unavailable"}], "isError": True}
         else:
             return error(-32601, "Method not found")
         return {"jsonrpc": "2.0", "id": request_id, "result": result}

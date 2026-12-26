@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reviewed local MCP nutrition requests
+
+- Add separately granted water and meal proposals. Check portions and approve or decline in authenticated Settings. Record decisions once per client and request ID. Shell v40.
+
 ## [Unreleased] - Local MCP food search
 
 - Add a separate foods:read permission for bilingual Core, Austrian product and personal food search. Preserve barcode corrections and missing nutrients. Existing clients receive no new access.

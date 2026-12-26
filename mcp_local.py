@@ -90,7 +90,7 @@ def private_dir(path):
 
 
 @contextmanager
-def listener(directory, store, load, targets):
+def listener(directory, store, load, targets, reviews=None):
     """Use a trusted private runtime directory; never replace an existing path."""
     private_dir(directory)
     path = directory / "fuel.sock"
@@ -98,7 +98,7 @@ def listener(directory, store, load, targets):
         info = path.stat()
         service.slots = threading.BoundedSemaphore(8)
         service.stopping = threading.Event()
-        service.factory = lambda token: DiaryTools(store, token, load, targets)
+        service.factory = lambda token: DiaryTools(store, token, load, targets, reviews)
         thread = threading.Thread(target=service.serve_forever, daemon=True)
         thread.start()
         try:
@@ -157,7 +157,7 @@ def main():
         if name == 'issue':
             action.add_argument('--name', required=True)
             action.add_argument('--grant', action='append', required=True,
-                                choices=sorted(area + ':read' for area, _ in TOOLS.values()))
+                                choices=sorted(area + ':read' for area, _ in TOOLS.values()) + ['nutrition:write'])
             action.add_argument('--credential', type=Path, required=True)
     bridge = actions.add_parser('stdio')
     bridge.add_argument('--runtime-dir', type=Path, required=True)

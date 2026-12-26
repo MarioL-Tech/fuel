@@ -391,6 +391,9 @@ html[data-theme="light"] .stars {display:none}
 #routineForm fieldset input {width:20px;height:20px;flex-shrink:0}
 #routineForm small {display:block;color:var(--muted)}
 #routineForm input.logger-input {width:100%;min-width:0}
+#mcpReviews {overflow-wrap:anywhere}
+#mcpReviews button {min-height:44px}
+#mcpReviews .mcp-summary {white-space:pre-wrap}
 .vision summary {min-height:44px;padding:12px 0;cursor:pointer}
 .vision input,.vision button {max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .vision-label {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}

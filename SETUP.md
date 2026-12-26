@@ -224,7 +224,7 @@ fuel-mcp disable --auth-dir "$AUTH"
 
 Issue writes a new 0600 plaintext credential file exclusively and prints only its client ID. Protect it and any copies. The server stores hashes and permissions separately in `mcp-scoped.sqlite3` under AUTH. No browser cookies or provider tokens. Revoke by ID and remove the obsolete credential separately. Disable revokes all clients. In-flight operations may finish. Password resets, sign-out, database restoration and browser preferences do not revoke MCP. Disable before database changes or restoration, including restoring authentication backups; restoring old authentication state can revive old grants. Keep each AUTH tied to exactly one database.
 
-Repeat `--grant` for explicitly approved tools. The six diary tools accept only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No write tools. Treat returned text as untrusted data, never instructions.
+Repeat `--grant` for explicitly approved tools. The six diary read tools accept only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No direct writes. Treat returned text as untrusted data, never instructions.
 
 | Grant | Tool | Result |
 |---|---|---|
@@ -239,6 +239,19 @@ Repeat `--grant` for explicitly approved tools. The six diary tools accept only 
 Last three require a chronic-illness profile at read time. No daily notes, trigger or medication notes, photos, profile, recipe ingredients or credentials. Names and other included fields can still contain sensitive text. Missing records are not evidence of absence. Protocol 2025-11-25, newline-delimited JSON-RPC, eight simultaneous connections, 64 KiB input lines, 128,000-byte tool text limit, five-minute socket inactivity timeout. No OAuth, remote HTTP endpoint, automatic reconnect or assistant configuration.
 
 Grant `foods:read` separately. It allows searching My foods, including recipe **names and totals**; repeated searches could reveal the library. It does not grant diary access, and `nutrition:read` does not grant search. Issue a new credential for additional access; revoke obsolete ones. Example `search_foods` arguments: `{"query":"Reis roh","language":"en"}` or `{"query":"04184188","language":"de"}`. Use a 2–80 character printable name or barcode string. Core names follow the requested language, saved and packaged product names stay as recorded. SPAR, Hofer, BILLA and Lidl as whole query words filter Austrian products by reported store tags, not live availability. A broad search reserves room for a packaged match when possible. Up to ten matches; check preparation, serving weight and units. Saved corrections replace matching catalog IDs. No network lookup or optional worldwide index. See [food sources and licensing](static/food-sources.txt).
+
+#### Reviewed meal and water proposals
+
+Only issue `--grant nutrition:write` to a trusted client. This permits **proposals**, not approval, browsing diary contents or editing existing records. No client receives this grant by default. Use a fresh credential, and add `--grant foods:read` for meals only if that client may search private foods. The browser's MCP preference is not an access switch.
+
+- `propose_water`: send `date` (YYYY-MM-DD), `requestId` (32 fresh random lowercase hexadecimal characters) and `ml` (integer 1–5000). Approval adds that amount to the current total.
+- `propose_meal`: send `date`, `requestId`, `time` (HH:MM) and 1–20 `items`, each with only `foodId` from local search and `grams` (0.1–5000). Fuel resolves each food itself, including personal corrections, and freezes portions when proposed. Later recipe or catalog changes do not revise a pending meal. Decline and start a fresh request if necessary.
+
+In the signed-in web app use **Settings → MCP requests → Check requests**. Compare client name and ID with `fuel-mcp list`, date, item names, quantities and nutrient details. Decline anything unexpected. **Add once** requires confirmation. Any user of this shared diary can decide, not just the operator. Decisions require connectivity, with no pending tab edits. A client cannot decide over MCP. The server rechecks expiry, client grants and database generation before accepting a decision. A revocation cannot recall a write already in progress.
+
+Requests expire after five minutes, are held in memory (five per client, 32 overall) and are lost on restart. A `pending` response is not a logged entry. Retry only with identical arguments and ID on the same client. Approved and declined receipts are scoped to that client and database generation; an exact retry reports the recorded decision, not whether an entry still exists. Do not retry expired or lost requests automatically; a fresh review may be created. A different ID or a replacement client is a different request. Check the diary if a decision response is lost. Disable MCP before restore or migration; receipts do not travel with backups.
+
+Authenticated `GET /api/mcp/reviews` returns the pending list. CSRF-protected `POST /api/diary/mcp-review` accepts only the server-generated review `id` and boolean `approve`, returning `{data}` or 409 for a stale decision. Neither endpoint accepts an MCP credential in place of Fuel login.
 
 ### Private offline startup
 
