@@ -5,6 +5,7 @@ import math
 from datetime import date
 
 import mcp_foods
+from mcp_changes import PROPOSALS
 
 READS = {
     "get_nutrition": ("nutrition", "Logged meals, portion nutrients, water (ml) and current targets."),
@@ -73,7 +74,8 @@ def project(area, data, day_key, targets):
 class DiaryTools:
     """One trusted binding per connection. Refresh permissions even after initialize."""
 
-    def __init__(self, store, token, load, targets):
+    def __init__(self, store, token, load, targets, reviews=None):
+        self.reviews = reviews
         self.store = store
         self.token = token
         self.load = load
@@ -83,7 +85,15 @@ class DiaryTools:
         client = self.store.authenticate(self.token)
         if not client:
             raise PermissionError
-        return [name for name, (area, _) in TOOLS.items() if area + ":read" in client["grants"]]
+        names = [name for name, (area, _) in TOOLS.items() if area + ":read" in client["grants"]]
+        if self.reviews:
+            names.extend(name for name, scopes in PROPOSALS.items() if client["grants"].issuperset(scopes))
+        return names
+
+    def propose(self, name, args):
+        if not self.reviews:
+            raise PermissionError
+        return self.reviews.submit(self.token, name, args)
 
     def search_foods(self, query, language):
         self.store.authorize(self.token, "foods:read")

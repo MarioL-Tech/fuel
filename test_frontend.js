@@ -1019,6 +1019,17 @@ test('photo framing maps each displayed edge to original pixels after rotation',
   assert.equal(ctx.previewSize({w:160,h:5000},1),null);
 });
 
+test('MCP request review shows the date-independent portion description and fails closed on unknown tools',()=>{
+  const {ctx,run}=app('de');
+  run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
+  assert.equal(ctx.mcpDescription({tool:'propose_water',value:125}),'+125 ml Wasser');
+  assert.match(ctx.mcpDescription({tool:'propose_meal',value:{time:'08:15',name:'Meal',items:[
+    {name:'Rice',qty:'50 g',kcal:175.5},{name:'Sauce',qty:'75 g',kcal:210}
+  ]}}),/08:15.*Meal\nRice.*50 g.*175,5 kcal\nSauce.*75 g/);
+  assert.throws(()=>ctx.mcpDescription({tool:'other'}));
+  assert.match(ctx.mcpReviewMarkup(),/Anfragen prüfen/);
+});
+
 test('label review checks printed sub-totals and converts salt exactly once',()=>{
   const {ctx}=app();
   const basic={kcal:208,protein:12,carbs:22,fat:8};
@@ -1191,6 +1202,7 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   assert.ok(shell.has('/static/routines.js'));
   assert.ok(shell.has('/static/offline-editor.js'));
   assert.ok(shell.has('/static/vision.js'));
+  assert.ok(shell.has('/static/mcp-review.js'));
   assert.ok(shell.has('/static/device.js'));
   for(const name of ['trackers','photo','vault'])assert.ok(shell.has('/static/'+name+'.js'));
   assert.ok(shell.has('/static/patterns.js'));

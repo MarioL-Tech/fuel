@@ -887,6 +887,13 @@ class FuelHandler(BaseHTTPRequestHandler):
         if path == "/api/auth/session":
             self._json(HTTPStatus.OK, {"authenticated": True, "csrf_token": self.csrf_token})
             return
+        if path == "/api/mcp/reviews":
+            reviews = self.server.mcp_reviews
+            try:
+                self._json(HTTPStatus.OK, {"pending": reviews.listing() if reviews else []})
+            except (OSError, sqlite3.Error):
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, "review unavailable")
+            return
         if path == "/api/backups/status":
             self._json(HTTPStatus.OK, self.server.backup_status)
             return
@@ -1045,6 +1052,14 @@ class FuelHandler(BaseHTTPRequestHandler):
             payload = self._read_json()
             if not isinstance(payload, dict):
                 raise ValueError("JSON body must be an object")
+            if path == "/api/diary/mcp-review":
+                reviews = self.server.mcp_reviews
+                data = reviews.decide(payload, self) if reviews else None
+                if data is None:
+                    self._error(HTTPStatus.CONFLICT, "review unavailable")
+                else:
+                    self._json(HTTPStatus.OK, {"data": data})
+                return
             if path == "/api/vision":
                 model = self.config.vision_model
                 if not model:
@@ -1536,12 +1551,15 @@ class FuelServer(ThreadingHTTPServer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.deletions: dict[bytes, Deletion] = {}
+        self.mcp_reviews = None
         self.backup_status = {"state": "disabled", "keep": 0}
 
     def service_actions(self):
         # Drop deleted data after the undo window even with no further requests.
-        if self.deletions and DATA_LOCK.acquire(blocking=False):
+        if (self.deletions or self.mcp_reviews) and DATA_LOCK.acquire(blocking=False):
             try:
+                if self.mcp_reviews:
+                    self.mcp_reviews.expire()
                 now = time.monotonic()
                 for key, entry in list(self.deletions.items()):
                     if entry.expires <= now:
@@ -1696,12 +1714,15 @@ def main() -> None:
             mcp = nullcontext()
             if args.mcp_runtime_dir:
                 from mcp_local import MCPAuthStore, listener
+                from mcp_changes import Reviews
 
                 def load_diary():
                     with DATA_LOCK:
                         return read_data(args.db)
 
-                mcp = listener(args.mcp_runtime_dir, MCPAuthStore(args.auth_dir), load_diary, DEFAULT_TARGETS)
+                store = MCPAuthStore(args.auth_dir)
+                httpd.mcp_reviews = Reviews(store, args.db, DATA_LOCK, read_data, DEFAULT_TARGETS)
+                mcp = listener(args.mcp_runtime_dir, store, load_diary, DEFAULT_TARGETS, httpd.mcp_reviews)
             with mcp:
                 print(f"Fuel listening on {local_origin(args.host, httpd.server_port)} (database: {args.db})", flush=True)
                 httpd.serve_forever()

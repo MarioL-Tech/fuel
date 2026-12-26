@@ -1,0 +1,66 @@
+// Signed-in human decisions only. Never queue these in either offline editor.
+function mcpReviewMarkup(){
+  return `<section class="glass settings-card enter" id="mcpReviews">
+    <h2>${copy('MCP requests','MCP-Anfragen')}</h2>
+    <p>${copy('Only approve entries you recognize. Anyone signed in to this diary can decide. Requests expire after five minutes.',
+      'Nur bekannte Einträge bestätigen. Alle im Tagebuch Angemeldeten können entscheiden. Anfragen verfallen nach fünf Minuten.')}</p>
+    <button class="small-btn" type="button" id="checkMcp">${copy('Check requests','Anfragen prüfen')}</button>
+    <div role="status"></div><div class="mcp-rows"></div></section>`;
+}
+function mcpDescription(row){
+  const value=row.value;
+  if(row.tool==='propose_water')return '+'+value+' ml '+copy('water','Wasser');
+  if(row.tool!=='propose_meal')throw Error();
+  return [value.time+' · '+value.name,...value.items.map(item=>
+    [item.name,item.brand,item.code,item.source,item.qty,fmt(item.kcal,1)+' kcal'].filter(Boolean).join(' · ')
+  )].join('\n');
+}
+function wireMcpReviews(){
+  const view=document.getElementById('mcpReviews');
+  if(!view||view.dataset.wired)return;
+  view.dataset.wired='1';
+  const refresh=view.querySelector('#checkMcp'),status=view.querySelector('[role=status]'),list=view.querySelector('.mcp-rows');
+  const epoch=authEpoch,active=()=>view.isConnected&&epoch===authEpoch;
+  refresh.onclick=async()=>{
+    if(refresh.disabled||!active())return;
+    refresh.disabled=true;
+    list.replaceChildren();
+    status.textContent=copy('Checking…','Prüfen…');
+    try{
+      const {pending}=await apiGet('/api/mcp/reviews');
+      if(!active())return;
+      status.textContent=pending.length?'':copy('No pending requests.','Keine offenen Anfragen.');
+      for(const row of pending){
+        const section=document.createElement('section');
+        const text=mcpDescription(row);
+        section.innerHTML=`<hr><strong>${esc(row.date)}</strong>
+          <p>${copy('Client','Anwendung')}: <bdi>${esc(row.name)}</bdi> · ${esc(row.client)}</p>
+          <p class="mcp-summary">${esc(text)}</p>
+          ${row.tool==='propose_meal'?`<details><summary>${copy('All portion values','Alle Portionswerte')}</summary>
+          ${row.value.items.map(item=>`<p>${esc(item.name)}: ${esc(Object.keys(item.per100).map(key=>key+' '+item[key]).join(' · '))}</p>`).join('')}</details>`:''}
+          <button type="button" class="small-btn" data-deny>${copy('Decline','Ablehnen')}</button>
+          <button type="button" class="small-btn" data-approve>${copy('Add once','Einmal eintragen')}</button>`;
+        async function decide(approve){
+          if(!active()||!section.isConnected||refresh.disabled)return;
+          if(approve&&!confirm(copy('Add to this diary?','In dieses Tagebuch eintragen?')+'\n'+row.date+'\n'+text))return;
+          refresh.disabled=true;
+          list.inert=true;
+          try{
+            await apiPost('/api/diary/mcp-review',{id:row.id,approve});
+            if(epoch===authEpoch)showToast(approve?copy('Added','Eingetragen'):copy('Declined','Abgelehnt'));
+          }catch{
+            if(active()){
+              list.replaceChildren();
+              status.textContent=copy('Decision unconfirmed. Check the diary and pending requests before retrying.',
+                'Entscheidung nicht bestätigt. Tagebuch und offene Anfragen vor erneutem Versuch prüfen.');
+            }
+          }finally{refresh.disabled=false;list.inert=false}
+        }
+        section.querySelector('[data-approve]').onclick=()=>decide(true);
+        section.querySelector('[data-deny]').onclick=()=>decide(false);
+        list.append(section);
+      }
+    }catch{if(active())status.textContent=copy('Cannot check requests.','Anfragen nicht verfügbar.')}
+    finally{refresh.disabled=false}
+  };
+}

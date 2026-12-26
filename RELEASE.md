@@ -5,6 +5,11 @@ each gate against the exact revision. **Not run is not a pass.** Use disposable
 synthetic records for rehearsal. Do not copy real data, credentials, request
 headers, URLs with queries, or private host details into release evidence.
 
+For proposals, check write-only water vs. food search plus write for meals.
+Verify no diary edit before a signed-in decision, rejection, expiry, client
+revocation, duplicate clicks and retry after a lost response. Verify frozen
+portions include corrections. Never approve a live request as part of testing.
+
 ## Optional Android Bridge gate
 
 Follow [Bridge build and device checks](android/README.md) separately from the
@@ -38,7 +43,8 @@ an actual health diary to validate a new client.
   trap 'rm -rf -- "$scratch"' EXIT
   export FUEL_DATA_DIR="$scratch" FUEL_DB_FILE="$scratch/fuel.db"
   unset FUEL_CATALOG_DIR
-  python3 -B -m unittest test_server.py test_auth.py test_provider_credentials.py
+  python3 -B -m unittest test_server.py test_auth.py test_provider_credentials.py \
+    test_mcp_auth.py test_mcp_local.py test_mcp_protocol.py test_mcp_changes.py
   node --test test_frontend.js
   nix flake check --offline --all-systems --no-build --no-write-lock-file
   nix build --offline --no-link --no-write-lock-file .#default \
