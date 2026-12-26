@@ -361,6 +361,12 @@ html[data-theme="light"] .stars {display:none}
 .tracker-options label,.meal-photo summary,.tracker-options summary,.vault-options summary,#vaultReader summary {padding-block:12px;cursor:pointer;min-height:44px;overflow-wrap:anywhere}
 .tracker-options label {display:flex;align-items:center;gap:12px}
 .tracker-options input {width:20px;height:20px}
+.sleep-pairs {display:flex;flex-wrap:wrap;gap:6px}
+.sleep-pairs button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.sleep summary,.sleep button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.sleep summary {cursor:pointer;padding:12px 0}
+#sleepForm {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:18px}
+#sleepForm .field :is(input,select) {width:100%;min-width:0;font-size:16px;min-height:44px}
 .medication .section-head {gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .medication summary,.medication button,#medForm button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .medication summary {cursor:pointer;padding:12px 0}

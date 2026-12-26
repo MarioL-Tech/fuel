@@ -1,5 +1,6 @@
 // Pair calendar dates, never adjacent records. Missing entries stay missing.
 function loggedAmount(day,field){
+  if(field==='sleep')return day?.sleep?.minutes??null;
   if(field==='water'){
     const ml=day?.water;
     return Number.isFinite(ml)&&ml>0?ml:null;
@@ -17,6 +18,7 @@ function loggedAmount(day,field){
   return Number.isFinite(total)?total:null;
 }
 function patternRating(day,field){
+  if(field==='sleep')return day?.sleep?.minutes??null;
   if(field==='pem'){
     const answer=day?.wellbeing?.pem;
     return answer==='yes'?1:answer==='no'?0:null;
@@ -74,42 +76,65 @@ function patternResult(end,days,input,outcome,lag){
   };
   const yes=pairs.filter(p=>p.y===1).length;
   const unit=input==='water'?'ml':input==='kcal'?'kcal':'g';
-  const display=y=>outcome==='pem'?(y?copy('Yes','Ja'):copy('No','Nein')):fmt(y,1)+'/10';
+  const display=y=>outcome==='sleep'?sleepDuration(y):outcome==='pem'?(y?copy('Yes','Ja'):copy('No','Nein')):fmt(y,1)+'/10';
   const result=reason?messages[reason]:'Spearman ρ = '+fmt(Math.round(rho*100)/100||0,2);
   return `<div class="pattern-score" role="status"><strong>${result}</strong>
     <div>${copy('Matched days','Passende Tage')}: ${pairs.length} / ${days}</div>
     ${outcome==='pem'?`<div>${copy('Yes','Ja')}: ${yes} · ${copy('No','Nein')}: ${pairs.length-yes}</div>`:''}</div>
     ${outcome==='migraine'?`<p>${copy('Highest recorded peak among attacks starting that day, not attack risk.',
       'Höchster erfasster Schmerz der an diesem Tag begonnenen Attacken, kein Attackenrisiko.')}</p>`:''}
-    ${!reason?`<p>${copy('From −1 to +1: positive means higher logged amounts tend to go with higher ratings; negative means lower ratings. Near zero: little consistent rank trend.',
-      'Von −1 bis +1: Positiv bedeutet, dass höhere Mengen eher mit höheren Bewertungen einhergehen, negativ mit niedrigeren. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
+    ${input==='sleep'||outcome==='sleep'?`<p>${copy('Sleep is dated by waking. Calendar dates do not establish which event came first.',
+      'Für Schlaf zählt das Aufwachdatum. Kalendertage belegen keine zeitliche Reihenfolge.')}</p>`:''}
+    ${!reason?`<p>${copy('From −1 to +1: positive means higher values tend to occur together, negative means higher values of one measure tend to accompany lower values of the other. Near zero: little consistent rank trend.',
+      'Von −1 bis +1: Positiv bedeutet, dass höhere Werte eher gemeinsam auftreten, negativ, dass höhere Werte eher mit niedrigeren einhergehen. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
     ${pairs.length?`<details><summary>${copy('Inspect matched days','Passende Tage ansehen')}</summary>
-      <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${fmt(p.x,1)} ${unit}</span>
+      <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${input==='sleep'?sleepDuration(p.x):fmt(p.x,1)+' '+unit}</span>
         <span>→ ${esc(p.date)} · ${display(p.y)}</span></li>`).join('')}</ol></details>`:''}`;
 }
-function showPatterns(end){
+function showPatterns(end,startWithSleep=false){
   const title=copy('Diary patterns','Muster im Tagebuch');
   const host=document.getElementById('drawerContent');
   const inputs={water:copy('Water (ml)','Wasser (ml)'),kcal:copy('Food energy (kcal)','Nahrungsenergie (kcal)'),
     protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
   const outcomes={fatigue:ratingNames().fatigue,energy:ratingNames().energy,pain:copy('Daily pain','Tagesschmerz'),
     migraine:copy('Migraine peak pain','Migräne · Schmerzspitze'),pem:'PEM'};
+  if(trackerEnabled('sleep'))inputs.sleep=outcomes.sleep=copy('Sleep duration','Schlafdauer');
   const select=(key,label,options)=>`<label class="field">${label}<select id="${key}">
     ${Object.entries(options).map(([v,name])=>`<option value="${v}">${esc(name)}</option>`).join('')}</select></label>`;
   host.innerHTML=`<section id="patterns"><h2>${title}</h2>
-    ${select('patternInput',copy('Logged amount','Erfasste Menge'),inputs)}
-    ${select('patternLag',copy('Amount from','Menge vom'),{0:copy('Same day','Selben Tag'),1:copy('Previous calendar day','Vortag')})}
+    ${inputs.sleep?`<div class="sleep-pairs">
+      <button class="small-btn" type="button" data-pair="fatigue">${copy('Sleep & fatigue','Schlaf & Erschöpfung')}</button>
+      <button class="small-btn" type="button" data-pair="migraine">${copy('Sleep & migraine','Schlaf & Migräne')}</button>
+      <button class="small-btn" type="button" data-pair="sleep">${copy('Prior food & sleep','Vortagskost & Schlaf')}</button>
+    </div>`:''}
+    ${select('patternInput',copy('First measure','Erster Wert'),inputs)}
+    ${select('patternLag',copy('First measure from','Erster Wert vom'),{0:copy('Same day','Selben Tag'),1:copy('Previous calendar day','Vortag')})}
     ${select('patternOutcome',copy('Compare with','Vergleichen mit'),outcomes)}
-    ${select('patternDays',copy('Rating dates through ','Bewertungstage bis ')+esc(end),{30:copy('30 days','30 Tage'),90:copy('90 days','90 Tage')})}
+    ${select('patternDays',copy('Comparison through ','Vergleich bis ')+esc(end),{30:copy('30 days','30 Tage'),90:copy('90 days','90 Tage')})}
     <p>${copy('Exploratory only. Incomplete logs, illness and chance can affect results. A pattern does not prove a trigger or a cause.',
       'Nur zur Orientierung. Unvollständige Einträge, Krankheit und Zufall können Ergebnisse beeinflussen. Ein Muster belegt weder Auslöser noch Ursache.')}</p>
     <div id="patternResult"></div>
     <small>${copy('Only recorded pairs count. Empty meals, missing nutrient amounts, water at zero and uncertain PEM are skipped for the relevant comparison.',
       'Nur erfasste Paare zählen. Leere Mahlzeiten, fehlende Nährwerte, Wasser bei null und unsichere PEM-Angaben entfallen im jeweiligen Vergleich.')}</small></section>`;
   const value=id=>host.querySelector('#'+id).value;
-  const update=()=>host.querySelector('#patternResult').innerHTML=patternResult(end,Number(value('patternDays')),
-    value('patternInput'),value('patternOutcome'),Number(value('patternLag')));
+  if(startWithSleep&&inputs.sleep)host.querySelector('#patternInput').value='sleep';
+  const update=()=>{
+    const outcome=host.querySelector('#patternOutcome'),sleep=outcome.querySelector('option[value=sleep]');
+    if(sleep){
+      sleep.disabled=value('patternInput')==='sleep';
+      if(sleep.disabled&&outcome.value==='sleep')outcome.value='fatigue';
+    }
+    host.querySelector('#patternResult').innerHTML=patternResult(end,Number(value('patternDays')),
+      value('patternInput'),value('patternOutcome'),Number(value('patternLag')));
+  };
   host.querySelector('#patterns').onchange=update;
+  host.querySelectorAll('[data-pair]').forEach(button=>button.onclick=()=>{
+    const nutrition=button.dataset.pair==='sleep';
+    host.querySelector('#patternInput').value=nutrition?'kcal':'sleep';
+    host.querySelector('#patternLag').value=nutrition?'1':'0';
+    host.querySelector('#patternOutcome').value=button.dataset.pair;
+    update();
+  });
   update();
   document.getElementById('drawerBackdrop').setAttribute('aria-label',title);
   presentDrawer();

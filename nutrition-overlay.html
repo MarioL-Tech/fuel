@@ -115,6 +115,7 @@ html[data-theme="light"] :is(.nav-link,button,input,select,summary):focus-visibl
 <script src="/static/trackers.js"></script>
 <script src="/static/routines.js"></script>
 <script src="/static/medication.js"></script>
+<script src="/static/sleep.js"></script>
 <script src="/static/photo.js"></script>
 <script src="/static/vision.js"></script>
 <script src="/static/vault.js"></script>
@@ -135,7 +136,7 @@ function i18n(key){return I18N[lang()]?.[key]??I18N.en[key]??key}
 function t(key){return i18n(key)}
 const ORIGINAL_TEXT=new WeakMap(),ORIGINAL_ATTRS=new WeakMap();
 function translateText(value){const match=value.match(/^(\s*)(.*?)(\s*)$/s);if(!match)return value;const key=Object.keys(I18N.en).find(k=>I18N.en[k]===match[2]);return key?match[1]+i18n(key)+match[3]:value}
-function localizeDocument(){const skip='#medForm,.medication,#routineForm,.routines,#vaultReader,.device-check,.vault-options,.tracker-options,.meal-photo,#patterns,#checkInForm,#reportReview,.checkin,#attackForm,.attacks,#syncBar,.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
+function localizeDocument(){const skip='#sleepForm,.sleep,#medForm,.medication,#routineForm,.routines,#vaultReader,.device-check,.vault-options,.tracker-options,.meal-photo,#patterns,#checkInForm,#reportReview,.checkin,#attackForm,.attacks,#syncBar,.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
 const MICRO=[['fiber','Fiber','g'],['sodium_mg','Sodium','mg'],['sugars','Sugars','g'],['sat_fat','Saturated fat','g'],['cholesterol_mg','Cholesterol','mg'],['potassium_mg','Potassium','mg'],['calcium_mg','Calcium','mg'],['iron_mg','Iron','mg'],['magnesium_mg','Magnesium','mg'],['zinc_mg','Zinc','mg'],['vitamin_c_mg','Vitamin C','mg'],['vitamin_d_ug','Vitamin D','µg'],['vitamin_b12_ug','Vitamin B12','µg']];
 const ACTIVITY=[
   ['1.2','sedentary','Little or no exercise','Wenig oder kein Sport'],
@@ -236,7 +237,7 @@ function showSync(){
   }
   bar.hidden=!op;
   if(!op){bar.replaceChildren();return}
-  const labels={dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
+  const labels={sleep:sleepLabel(),dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
   const conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
   if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
@@ -354,7 +355,7 @@ function apiPost(path,payload,rerender=true,base=undefined){
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
     const body=typeof snapshot==='function'?snapshot():snapshot;
-    if(generation&&!syncIssue&&['/api/diary/attack','/api/diary/wellbeing','/api/diary/dose'].includes(path)){
+    if(generation&&!syncIssue&&['/api/diary/attack','/api/diary/wellbeing','/api/diary/dose','/api/diary/sleep'].includes(path)){
       const field=path.split('/').pop();
       return queueDiary(path,{day:body.date,set:{[field]:body.value}},body.expected,rerender);
     }
@@ -1266,7 +1267,7 @@ async function loadBackupStatus(){
 }
 function render(){
   stopScanner();
-  if(DATA?.profile?.chronic_illness!==true&&document.querySelector('#patterns,#attackForm,#medForm,#checkInForm,#reportReview'))closeDrawer();
+  if(DATA?.profile?.chronic_illness!==true&&document.querySelector('#patterns,#attackForm,#medForm,#sleepForm,#checkInForm,#reportReview'))closeDrawer();
   showUndo();
   showSync();
   const day=mergedDay(current),meals=day.meals,t=dayTotals(day),g=settings();
@@ -1382,6 +1383,7 @@ function presentDrawer(){
 function closeDrawer(){
   document.getElementById('routineForm')?.remove();
   document.getElementById('medForm')?.remove();
+  document.getElementById('sleepForm')?.remove();
   document.querySelector('#drawerContent #vaultReader')?.remove();
   document.body.classList.remove('report-mode');
   document.getElementById('checkInForm')?.remove();

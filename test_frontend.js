@@ -29,7 +29,7 @@ function app(language='en') {
   const run = code => vm.runInContext(code, ctx);
   run(fs.readFileSync(__dirname+'/static/attacks.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/health.js','utf8'));
-  for(const name of ['trackers','routines','medication','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
+  for(const name of ['trackers','routines','medication','sleep','photo','vision','vault','offline-editor'])run(fs.readFileSync(__dirname+'/static/'+name+'.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
@@ -524,6 +524,26 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('sleep pairs use reported minutes, wake dates and adjacent nutrition across DST',()=>{
+  const {ctx,run}=app();
+  const end='2026-03-29';
+  assert.equal(ctx.sleepPanel(end),'');
+  run("DATA.profile={chronic_illness:true};DATA.days={'2026-03-27':{sleep:{minutes:0,quality:null}},'2026-03-28':{meals:[{items:[{kcal:1700}]}]},'2026-03-29':{sleep:{minutes:430,quality:4},wellbeing:{fatigue:6},attacks:{a:{pain:7},b:{pain:4}}}}");
+  assert.equal(ctx.sleepHistory(end).length,2);
+  assert.match(ctx.sleepPanel(end,true),/3 h 35 min/);
+  assert.equal(ctx.patternPairs(end,30,'sleep','migraine',0)[0].y,7);
+  assert.equal(ctx.patternPairs(end,30,'sleep','fatigue',0)[0].y,6);
+  assert.equal(ctx.patternPairs(end,30,'sleep','fatigue',1).length,0);
+  const rows=ctx.patternPairs(end,30,'kcal','sleep',1);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].x,1700);
+  assert.equal(rows[0].y,430);
+  assert.equal(rows[0].source,'2026-03-28');
+  assert.match(ctx.patternResult(end,30,'kcal','sleep',1),/7 h 10 min/);
+  assert.equal(ctx.loggedAmount({sleep:{minutes:0}},'sleep'),0);
+  assert.equal(ctx.loggedAmount({},'sleep'),null);
+});
+
 test('medication schedule is not an intake; history and report are independently gated',()=>{
   const {ctx,run}=app();
   const date='2026-03-29';
@@ -766,8 +786,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   const origin = 'https://fuel.test';
   const cache = {addAll: async paths => paths.forEach(path => shell.add(path))};
   const caches = {
-    keys: async () => ['fuel-v25', 'fuel-v26', 'another-app'],
-    open: async key => { assert.equal(key, 'fuel-v26'); return cache; },
+    keys: async () => ['fuel-v26', 'fuel-v27', 'another-app'],
+    open: async key => { assert.equal(key, 'fuel-v27'); return cache; },
     delete: async key => removed.push(key),
     match: async path => shell.has(path) ? 'offline shell' : undefined,
   };
@@ -783,7 +803,8 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
     handlers[name]({waitUntil(promise) { pending = promise; }});
     await pending;
   }
-  assert.deepEqual(removed, ['fuel-v25']);
+  assert.deepEqual(removed, ['fuel-v26']);
+  assert.ok(shell.has('/static/sleep.js'));
   assert.ok(shell.has('/static/medication.js'));
   assert.ok(shell.has('/static/routines.js'));
   assert.ok(shell.has('/static/offline-editor.js'));

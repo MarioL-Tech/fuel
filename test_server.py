@@ -165,6 +165,40 @@ class AuthenticatedServerMixin:
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_sleep_wake_date_sync_compare_and_delete(self):
+        path, date = "/api/diary/sleep", "2026-03-29"
+        night = {"minutes": 415, "quality": 3}
+        create = {"date": date, "value": night, "expected": None}
+        self.assertEqual(self.request("POST", path, create, authenticated=False)[0], 401)
+        self.assertEqual(self.request("POST", path, create)[0], 403)
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        self.assertEqual(self.request("POST", path, create)[0], 200)
+        self.assertEqual(self.request("POST", path, create)[0], 409)
+        self.request("POST", "/api/data", {"day": date, "set": {"water": 300}})
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        corrected = {"minutes": 0, "quality": None}
+        op = {**start, "date": date, "field": "sleep", "id": "a"*32, "value": corrected, "expected": night}
+        for _ in range(2):
+            status, _, answer = self.request("POST", sync, op)
+            self.assertEqual(status, 200)
+            server.validate_snapshot(answer["data"])
+            self.assertEqual(answer["data"]["days"][date]["sleep"], corrected)
+        status, _, conflict = self.request("POST", sync, {**op, "id": "b"*32})
+        self.assertEqual(status, 409)
+        self.assertEqual(conflict["current"], corrected)
+        result = self.request("POST", path, {"date": date, "value": None, "expected": corrected})[2]
+        self.assertEqual(result["data"]["days"][date], {"water": 300, "meals": []})
+
+    def test_sleep_validation_on_import(self):
+        for minutes, quality in [(True, None), (600.5, 1), (-1, 1), (1441, 2), (0, 3), (480, False),
+                                 (180, 0), (600, 6), (None, None)]:
+            with self.subTest(minutes=minutes, quality=quality), self.assertRaises(ValueError):
+                server.validate_import({"days": {"2026-03-29": {"sleep": {"minutes": minutes, "quality": quality}}}})
+        server.validate_sleep({"minutes": 1440, "quality": 5})
+
     def test_medication_plan_and_history(self):
         schedules, doses = "/api/medication-plans", "/api/diary/dose"
         key, date = "a"*32, "2026-03-29"
