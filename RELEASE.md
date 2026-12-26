@@ -1,0 +1,94 @@
+# Fuel release gates
+
+This is a checklist, not a deployment script. Record pass, fail or not run for
+each gate against the exact revision. **Not run is not a pass.** Use disposable
+synthetic records for rehearsal. Do not copy real data, credentials, request
+headers, URLs with queries, or private host details into release evidence.
+
+## 1. Review and build
+
+- Review the diff, exact package, supported platforms and outstanding changes.
+  Review browser permissions, scripts, storage, outbound requests and data
+  included in exports. Confirm service-worker upgrades retain no API responses.
+- Run in a temporary environment with explicit data paths:
+
+```sh
+(
+  set -eu
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  export FUEL_DATA_DIR="$scratch" FUEL_DB_FILE="$scratch/fuel.db"
+  unset FUEL_CATALOG_DIR
+  python3 -B -m unittest test_server.py test_auth.py test_provider_credentials.py
+  node --test test_frontend.js
+  nix flake check --offline --all-systems --no-build --no-write-lock-file
+  nix build --offline --no-link --no-write-lock-file .#default \
+    .#checks.x86_64-linux.package .#checks.x86_64-linux.module
+)
+```
+
+The example builds x86_64 Linux. Evaluate and build on the intended architecture.
+An evaluation is not a booted service. The package check verifies the shell
+inventory, not an installed browser or the behavior of your proxy.
+
+## 2. Prepare a separate staging site
+
+- Obtain approval for the staging machine and test site. Confirm one writer,
+  a private service user, distinct scratch DB and auth directories, no shared
+  production paths or mounts, no real provider tokens, and a dedicated origin.
+  Do not point an older installation at the new DB. Do not enable catalog
+  updates implicitly.
+- Follow [SETUP.md](SETUP.md#tls--reverse-proxy). Keep the backend on loopback.
+  The proxy must restrict clients upstream, terminate trusted HTTPS, reject
+  unexpected hosts, preserve the exact Host (including nondefault port) and
+  browser Origin, and pass cookies and CSRF headers. Never synthesize Origin.
+  Preserve the response policies. Do not rewrite or minify the dashboard:
+  the script hashes must match its inline script bytes. Disable proxy caching
+  and logging of request bodies, cookies, credentials and query strings.
+- Verify a clean browser can load the public shell but not diary data before
+  login. Sign in, save a synthetic record, reload it and sign out. Verify
+  Secure/HttpOnly/SameSite=Strict cookie attributes without copying values.
+  Verify the signed-out API no longer returns the diary. Review access controls
+  and rate limits: the shared login throttle can deny access to all users.
+- Rehearse a checked manual backup, restore to a fresh scratch database and
+  compare the synthetic record. Rehearse reverting to the previous package
+  with a compatible scratch DB. Recheck that the service worker updates and
+  does not serve a mixed-version shell after rollback.
+
+## 3. Physical phone acceptance (owner operated)
+
+Use only the approved synthetic HTTPS site. Record device type, OS, browser
+version, build revision and outcomes, not identifiers or personal screenshots.
+
+1. Open Settings → Backup & export → Device check. Run it in the browser and
+   installed app. It checks API availability, small temporary storage writes,
+   cached scripts and a generated encryption round trip. It does not open the
+   camera, measure disk capacity, upload results or prove offline startup.
+2. Install and launch the PWA. Verify German and English, light and dark,
+   portrait/landscape, keyboard visibility and large text. Confirm no clipped
+   portion, save or cancel controls.
+3. Deny camera and confirm manual entry still works. Grant camera only for the
+   test, scan known EAN-8 and EAN-13 labels, check digits before Lookup and
+   confirm camera stops on success, cancel, leaving the view and timeout.
+   Try a curved label and dim light. Select a nonpersonal meal photo and log
+   two reviewed portions as one meal. Revoke permission afterwards.
+4. Save an encrypted sample copy. Close all tabs and the installed app, enable
+   airplane mode and relaunch. Check wrong and correct passphrases, lock by
+   leaving the app, then reconnect. Delete the copy and repeat the offline
+   launch to confirm it is unavailable.
+5. Separately enable tab logging. Log offline on a previous date. Reconnect,
+   confirm exactly one entry and check conflict handling with a second
+   synthetic session. Verify no unreviewed delivery after reauthentication.
+6. Delete disposable state and permissions. Record failures before proceeding.
+
+## 4. Production decision
+
+Only after a distinct deployment approval: verify the actual target, pinned
+revision, paths, data owner, router, proxy, access restrictions, free space and
+rollback plan. Require verified protected backups of the correct state and
+separate recovery for auth/provider files before any migration. Nutrition
+snapshots do not cover those files or protect against disk loss. Resolve all
+queued writes first. Stop on any mismatch, failed or missing gate. Do not
+silently revert data or replay writes. Review the installed service logs for
+privacy, then verify the approved origin, backup schedule and, only if opted
+in, the separate catalog timer. A Git merge is not a deployment.

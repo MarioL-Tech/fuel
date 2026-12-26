@@ -1,4 +1,7 @@
 import http.client
+import base64
+import hashlib
+import re
 from concurrent.futures import ThreadPoolExecutor
 import os
 import stat
@@ -43,6 +46,24 @@ class AuthIntegration(unittest.TestCase):
         status, headers, data = self.request('POST', '/api/auth/login', {'password': 'a-long-test-password'}, {'Origin': self.origin})
         self.assertEqual(status, 200)
         return headers['Set-Cookie'].split(';')[0], data['csrf_token']
+
+    def test_dashboard_browser_policy(self):
+        for path in ('/', '/nutrition-overlay.html'):
+            status, headers, document = self.request('GET', path)
+            self.assertEqual(status, 200)
+            policy = dict(rule.split(' ', 1) for rule in headers['Content-Security-Policy'].split('; '))
+            scripts = re.findall(r'<script>(.*?)</script>', document.decode().replace('\r\n', '\n'), re.S)
+            self.assertEqual(len(scripts), 2)
+            expected = ["'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'"
+                        for s in scripts]
+            self.assertEqual(policy['script-src'].split(), ["'self'", *expected])
+            for name in ('default-src', 'base-uri', 'form-action', 'frame-ancestors', 'script-src-attr'):
+                self.assertEqual(policy[name], "'none'")
+            for name in ('connect-src', 'worker-src', 'manifest-src'):
+                self.assertEqual(policy[name], "'self'")
+            self.assertEqual(headers['Permissions-Policy'], 'camera=(self), microphone=(), geolocation=()')
+            self.assertEqual(headers['Referrer-Policy'], 'no-referrer')
+            self.assertEqual(headers['Cache-Control'], 'no-store')
 
     def test_fail_closed_and_access(self):
         self.assertEqual(self.request('GET', '/api/data')[0], 503)

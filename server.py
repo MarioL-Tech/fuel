@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import difflib
 import getpass
 import hashlib
@@ -629,6 +630,23 @@ def delete_entry(data, payload):
                     time.monotonic() + UNDO_SECONDS)
 
 
+def dashboard_policy(document: bytes) -> str:
+    # Hash only the literal inline blocks of the trusted, static app shell.
+    # The browser normalizes line endings before checking script hashes.
+    normalized = document.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    scripts = re.findall(rb"<script>(.*?)</script>", normalized, re.DOTALL)
+    hashes = " ".join(
+        "'sha256-" + base64.b64encode(hashlib.sha256(script).digest()).decode("ascii") + "'"
+        for script in scripts
+    )
+    return (
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; "
+        f"script-src 'self' {hashes}; script-src-attr 'none'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
+        "connect-src 'self'; worker-src 'self'; manifest-src 'self'; media-src 'self' blob:"
+    )
+
+
 class FuelHandler(BaseHTTPRequestHandler):
     server_version = "Fuel/0.1"
 
@@ -866,7 +884,11 @@ class FuelHandler(BaseHTTPRequestHandler):
             return
         if path in ("/", "/nutrition-overlay.html"):
             try:
-                self._send(HTTPStatus.OK, DASHBOARD_PATH.read_bytes(), "text/html; charset=utf-8")
+                document = DASHBOARD_PATH.read_bytes()
+                self._send(HTTPStatus.OK, document, "text/html; charset=utf-8", {
+                    "Content-Security-Policy": dashboard_policy(document),
+                    "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+                })
             except OSError:
                 self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "dashboard unavailable")
             return

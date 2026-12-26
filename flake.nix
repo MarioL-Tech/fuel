@@ -22,6 +22,21 @@
           test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/foods.json
           test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/static/austria.json
           test -s ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel/products.py
+          cd ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/share/fuel
+          ${pkgs.python3}/bin/python3 -IB - <<'PY'
+          import re
+          from pathlib import Path
+          shell = Path("static/sw.js").read_text().split("const APP_SHELL = [", 1)[1].split("];", 1)[0]
+          urls = set(re.findall(r"'(/[^']+)'", shell))
+          document = Path("nutrition-overlay.html").read_text()
+          scripts = set(re.findall(r'<script src="([^"]+)"', document))
+          assert scripts and scripts <= urls, scripts - urls
+          assert {"/nutrition-overlay.html", "/manifest.webmanifest", "/static/workspace.css"} <= urls
+          for url in urls:
+              assert url.startswith("/static/") or url in ("/nutrition-overlay.html", "/manifest.webmanifest"), url
+              file = Path("static/manifest.webmanifest" if url == "/manifest.webmanifest" else url[1:])
+              assert file.is_file() and file.stat().st_size, url
+          PY
           touch "$out"
         '';
         module = import ./nix/test-module.nix { inherit self nixpkgs pkgs; };

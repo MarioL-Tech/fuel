@@ -248,6 +248,8 @@ With chronic illness enabled, open **Analysis → Energy & PEM → Compare food 
 
 These are built-in modules, not downloadable plugins. The shared diary and API stay authoritative. Visibility preferences (`fuel.hide.<id>` in browser storage) are not permissions: hiding a panel does not delete records, disable API endpoints or redact summaries, reports and exports. Blocked storage defaults to enabled for otherwise eligible modules.
 
+See [Release gates](RELEASE.md) for staging, physical phone checks and rollback preparation.
+
 ## Tests
 
 ```bash
