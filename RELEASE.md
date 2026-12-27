@@ -437,6 +437,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify sleep is absent until selected, then inspect wake dates and
    quality in the PDF, including page breaks. Reopen to check consent
    resets. With Sleep hidden, check the option is absent.
+   Adjust pain on two dates and immediately open the report through
+   the Analysis button. Verify both saved ratings (including zero) in
+   the preview and PDF. Open comparisons through both Energy & PEM and
+   Sleep. With tab queuing off, interrupt a pain save: all three buttons
+   should withhold previews until the unsaved date is resolved.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
    leaving the app. Add a synthetic meal and water offline, edit the meal,

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Restore health reports and comparisons
+
+- Fixed a missing timer reference that prevented the report, diary patterns and sleep comparison buttons from opening. The buttons now wait for pending pain saves across dates and flag unsaved symptoms instead of showing older ratings.
+
 ## [Unreleased] - Review 30 days of imported steps
 
 - Analysis lists recorded days through the selected date and averages only recorded counts, including zero. View a day without changing its records. Step removal confirms the date and count.
