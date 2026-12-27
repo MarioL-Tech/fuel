@@ -645,6 +645,36 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request('POST', sync, dict(op, id=other))[0], 409)
         self.assertIsNone(db.sync_state(self.db_path, other)[1])
 
+    def test_meal_edits_preserve_occurrence_and_reject_invalid_positions(self):
+        date, key = "2026-03-29", "a"*32
+        original = dict(name="Breakfast", routineId=key, items=[dict(name="Pear", kcal=70)])
+        other = dict(name="Lunch")
+        revised = dict(name="Revised", items=[dict(name="Pear", kcal=35)])
+
+        def post(**fields):
+            return self.request("POST", "/api/meals", dict(date=date, **fields))
+
+        self.assertEqual(post(meal=original)[0], 200)
+        self.assertEqual(post(meal=other)[0], 200)
+        before = self.request("GET", "/api/data")[2]
+        for action in ("update", "delete"):
+            for index in (-1, 2, False, True, 0.9, None, "-1", "1.5", [], {}):
+                with self.subTest(action=action, index=index):
+                    self.assertEqual(post(action=action, index=index, meal=revised)[0], 400)
+            self.assertEqual(post(action=action, meal=revised)[0], 400)
+        for index, replacement in [(0, None), (0, "b"*32), (1, key), (1, "b"*32), (1, None)]:
+            self.assertEqual(post(action="update", index=index, meal=dict(revised, routineId=replacement))[0], 400)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
+        saved = dict(revised, routineId=key)
+        for index, meal in [(0, revised), ("0", saved)]:
+            status, _, result = post(action="update", index=index, meal=meal)
+            self.assertEqual(status, 200)
+            self.assertEqual(result["days"][date]["meals"], [saved, other])
+        self.assertEqual(post(meal=original)[2]["days"][date]["meals"], [saved, other])
+        self.assertEqual(post(action="delete", index="0")[2]["days"][date]["meals"], [other])
+        self.assertEqual(post(meal=original)[2]["days"][date]["meals"], [other, original])
+
     def test_routine_changes_and_once_per_date_across_clients(self):
         key, date = "d"*32, "2026-03-29"
         routine = {"name": "Sunday", "time": "08:15", "weekdays": [7],

@@ -1561,12 +1561,26 @@ class FuelHandler(BaseHTTPRequestHandler):
                              (str(old.get("name", "")).strip().casefold(), str(old.get("code", "")).strip()) != identity]
                 recent.insert(0, clean)
             del recent[8:]
-        elif action == "update":
-            index = int(payload.get("index"))
-            meals[index] = validate_meal(payload.get("meal"))
-        elif action == "delete":
-            index = int(payload.get("index"))
-            meals.pop(index)
+        elif action in ("update", "delete"):
+            index = payload.get("index")
+            # Retain decimal indices from older clients, but never truncate
+            # a fraction, accept a boolean or index from the end of the day.
+            if isinstance(index, str) and re.fullmatch("[0-9]+", index):
+                index = int(index)
+            if type(index) is not int or not 0 <= index < len(meals):
+                raise ValueError("invalid meal index")
+            if action == "delete":
+                meals.pop(index)
+            else:
+                meal = validate_meal(payload.get("meal"))
+                # The occurrence belongs to the logged meal, not its portions.
+                # An edit must neither free a slot nor claim another one.
+                previous = meals[index]
+                if "routineId" in meal and ("routineId" not in previous or meal["routineId"] != previous["routineId"]):
+                    raise ValueError("cannot change meal routine id")
+                if "routineId" in previous:
+                    meal = {**meal, "routineId": previous["routineId"]}
+                meals[index] = meal
         else:
             raise ValueError("action must be append, update, or delete")
         data["updated"] = date
