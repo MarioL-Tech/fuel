@@ -1997,7 +1997,8 @@ def main() -> None:
         try:
             locks.enter_context(backups.writer_lock(args.db))
         except (ValueError, OSError, RuntimeError):
-            parser.error("cannot acquire diary writer lock; check running servers, paths and permissions")
+            parser.error("cannot acquire diary writer lock; check running servers, paths, "
+                         "SQLite sidecars and permissions")
         if not args.db.exists():
             db.initialize_database(args.db)
         locks.enter_context(backups.database_lock(args.db))

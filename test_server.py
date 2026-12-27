@@ -2427,6 +2427,51 @@ class FetchOffRetryTests(unittest.TestCase):
 
 
 class BackupTests(unittest.TestCase):
+    def test_startup_preserves_orphan_sidecars_before_opening_sqlite(self):
+        def refused(path):
+            with patch("sys.argv", ["server.py", "--db", str(path)]), \
+                    patch("sys.stderr", io.StringIO()) as stderr, patch("server.make_server") as make, \
+                    patch("db.initialize_database") as initialize:
+                with self.assertRaises(SystemExit) as failure:
+                    server.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn("SQLite sidecars", stderr.getvalue())
+                initialize.assert_not_called()
+                make.assert_not_called()
+
+        for suffix in backups.SIDECARS:
+            target = self.root / ("new" + suffix + ".db")
+            alias = self.root / ("alias" + suffix + ".db")
+            alias.symlink_to(target)
+            side = target.with_name(target.name + suffix)
+            side.write_bytes(b"recovery fixture")
+            refused(side)
+            refused(target)
+            refused(alias)
+            self.assertFalse(target.exists())
+            target.touch()
+            refused(target)
+            self.assertEqual(target.stat().st_size, 0)
+            self.assertEqual(side.read_bytes(), b"recovery fixture")
+            side.unlink()
+            side.symlink_to(self.root / "missing")
+            refused(alias)
+            self.assertTrue(side.is_symlink())
+
+    def test_startup_checks_existing_sidecars_but_allows_committed_wal(self):
+        side = self.path.with_name(self.path.name + "-wal")
+        side.symlink_to(self.root / "missing")
+        with self.assertRaises(ValueError), backups.writer_lock(self.path):
+            self.fail("unexpected writer")
+        self.assertTrue(side.is_symlink())
+        side.unlink()
+        with db.database(self.path) as conn:
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            db.write_data(self.path, self.data)
+            self.assertGreater(side.stat().st_size, 0)
+            with backups.writer_lock(self.path):
+                self.assertEqual(db.read_data(self.path), self.data)
+
     def test_writer_lock_blocks_second_server_but_not_manual_backup(self):
         alias = self.root / "alias.db"
         alias.symlink_to(self.path)

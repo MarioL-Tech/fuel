@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve recovery files at startup
+
+- Server startup now refuses a missing or empty diary with leftover SQLite sidecars before opening SQLite. Existing diaries can still recover normal committed WAL changes.
+
 ## [Unreleased] - Restore health reports and comparisons
 
 - Fixed a missing timer reference that prevented the report, diary patterns and sleep comparison buttons from opening. The buttons now wait for pending pain saves across dates and flag unsaved symptoms instead of showing older ratings.

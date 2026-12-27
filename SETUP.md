@@ -255,6 +255,17 @@ This only coordinates cooperating server launches sharing the same lock
 file. Stop older versions and unrelated writers first; it is not a
 distributed lock or a substitute for backups.
 
+The server checks the resolved diary path before opening SQLite. Do not
+use a database name ending in `-wal`, `-shm` or `-journal`. If the main
+file is missing or empty, any of these companion files blocks startup,
+including a dangling link. An existing nonempty database can still use
+regular, singly linked sidecars. This check does not verify their contents.
+If startup fails, stop all writers and preserve the entire directory.
+Check the configured path and mount. Never delete the companion files to
+force startup: the WAL may contain committed entries. Restore a verified
+backup into a fresh private path if recovery is needed. A completely empty
+location still permits first-time setup.
+
 For a conventional service, run the server as a dedicated unprivileged user with a private writable data directory and loopback bind. Initialize the password interactively as that same service user, with the same `FUEL_DATA_DIR` or `--auth-dir` and a real terminal; do not put a password in a unit file, environment variable, or command argument. If using a proxy, pass the reviewed `--origin` to the server. Verify ownership and paths before enabling or restarting a service. See the NixOS module above for its specific defaults.
 
 ## Provider tokens and integration preferences
