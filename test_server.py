@@ -645,6 +645,39 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request('POST', sync, dict(op, id=other))[0], 409)
         self.assertIsNone(db.sync_state(self.db_path, other)[1])
 
+    def test_offline_meal_removal_checks_position_uniqueness_and_receipt(self):
+        date = "2026-03-29"
+        sync = "/api/diary/sync"
+        meal = dict(name="Breakfast", notes="original", items=[dict(name="Pear", kcal=70.0)])
+        other = dict(name="Lunch", items=[dict(name="Rice")])
+        def append(value):
+            self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=value))[0], 200)
+        def send(op):
+            return self.request("POST", sync, op)
+
+        append(meal)
+        append(other)
+        op = dict(send({"start": True})[2], id="a"*32, date=date, field="mealRemoval",
+                  expected=dict(meal, items=[dict(name="Pear", kcal=70)]), value=dict(index=0))
+        for value in [None, {}, dict(index=0, meal=None), dict(index=False), dict(index=-1)]:
+            self.assertEqual(send(dict(op, value=value))[0], 400)
+        for stale in [dict(op, value=dict(index=1)), dict(op, value=dict(index=2)),
+                      dict(op, expected=dict(meal, notes="changed"))]:
+            self.assertEqual(send(stale)[0], 409)
+        append(meal)
+        self.assertEqual(send(op)[0], 409)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        self.assertEqual(self.request("GET", "/api/data")[2]["days"][date]["meals"], [meal, other, meal])
+        delete = dict(date=date, kind="meal", expected=meal, index=2)
+        self.assertEqual(self.request("POST", "/api/diary/delete", delete)[0], 200)
+        status, _, reply = send(op)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["data"]["days"][date]["meals"], [other])
+        self.assertEqual(send(dict(op, id="b"*32))[0], 409)
+        append(meal)
+        self.assertEqual(send(dict(op, value=dict(index=1)))[0], 409)
+        self.assertEqual(send(op)[2]["data"]["days"][date]["meals"], [other, meal])
+
     def test_offline_meal_selection_keeps_original_metadata(self):
         date, key = "2026-03-29", "d"*32
         items = [dict(name="Pear", kcal=70.0, extra={"rating": True}), dict(name="Rice")]

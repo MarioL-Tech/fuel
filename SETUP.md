@@ -382,6 +382,18 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+From shell v71, **Draft removal of entire meal** refers to the original
+saved meal, regardless of unsaved checkboxes, name or time. Confirm
+locally, then review and confirm again after login. No undo. Resolve
+other logged-meal corrections on that date first because a removal
+shifts later positions. Identical duplicates block removal. A replacement
+identical to the original at the same position before first delivery is
+indistinguishable. A receipt retry never repeats the removal. If the
+same meal or recurring occurrence is present again, check the diary;
+discarding the local warning does not remove it. A weekly prompt may
+reappear after removal; it does not mean you need to log another meal.
+Pending removals use `pending:v12.` and need v71 or newer.
+
 From shell v70, select **Correct logged meals** only if you want to
 store complete meal records locally, including meal notes, food IDs,
 recurring meal IDs and any imported metadata. This is independent of

@@ -92,7 +92,8 @@ async function sealVaultDrafts(snapshot,password){
   // v44 and earlier edit only items[0]. Keep their overwrite guard but fail closed on unlock.
   // Earlier readers assume a non-null sleep or wellbeing value.
   // v51 and earlier would omit added portions from the schedule review.
-  const prefix=snapshot.pending.some(row=>row.field==='mealCorrection')?'pending:v11.':
+  const prefix=snapshot.pending.some(row=>row.field==='mealRemoval')?'pending:v12.':
+    snapshot.pending.some(row=>row.field==='mealCorrection')?'pending:v11.':
     snapshot.pending.some(row=>row.field==='waterTotal')?'pending:v10.':
     snapshot.pending.some(isDailyRemoval)?'pending:v9.':
     snapshot.pending.some(row=>row.field==='routineChange'&&row.value.plan?.add)?'pending:v8.':
@@ -103,7 +104,7 @@ async function sealVaultDrafts(snapshot,password){
   return prefix+await sealDiary(snapshot,password);
 }
 async function readDiary(record,password){
-  const parts=record.replace(/^pending:(?:v(?:[2-9]|10|11)\.)?/,'').split('.');
+  const parts=record.replace(/^pending:(?:v(?:[2-9]|1[0-2])\.)?/,'').split('.');
   if(parts.length!==3)throw Error();
   const [salt,iv,bytes]=parts.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
   if(salt.length!==16||iv.length!==12)throw Error();

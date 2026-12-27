@@ -61,8 +61,19 @@ function sameSavedMeal(a,b){
 function mealCorrectionChoices(data){
   if(!data.editMeals)return [];
   return data.days.flatMap(({date,originalMeals})=>(originalMeals||[]).flatMap((meal,index)=>
-    !meal.items?.length||data.pending.some(row=>row.field==='mealCorrection'&&row.date===date&&row.value.index===index)
+    !meal.items?.length||data.pending.some(row=>row.date===date&&
+      (row.field==='mealRemoval'||row.field==='mealCorrection'&&row.value.index===index))
       ?[]:[{date,index,meal}]));
+}
+function mealRemovalDraft(data,{date,index,meal}){
+  // Removal shifts later indices. Resolve other corrections for this date first.
+  const meals=vaultBase(data,date,'originalMeals');
+  if(!data.editMeals||!meal?.items?.length||meals?.[index]!==meal||
+     meals.some((other,i)=>i!==index&&sameSavedMeal(other,meal))||
+     data.pending.some(row=>row.date===date&&['mealCorrection','mealRemoval'].includes(row.field)))return null;
+  const row={field:'mealRemoval',date,id:crypto.randomUUID().replaceAll('-',''),
+    expected:structuredClone(meal),value:{index}};
+  return new TextEncoder().encode(JSON.stringify(vaultOperation(data,row))).length<=1000000?row:null;
 }
 function mealCorrectionDraft(data,choice,name,time,keep){
   const {date,index,meal}=choice;
@@ -94,12 +105,25 @@ function mealCorrectionForm(choices){
         <small>${tr('Unchecked portions will be removed. Schedules stay unchanged.',
           'Nicht ausgewählte Portionen werden entfernt. Zeitpläne bleiben unverändert.')}</small>
         <button class="small-btn" type="submit">${tr('Draft correction','Korrektur vormerken')}</button>
+        <button class="small-btn" type="button" data-remove-meal>${tr('Draft removal of entire meal','Gesamte Mahlzeit zum Löschen vormerken')}</button>
         <p role="alert"></p>
       </div>
     </form></details>`;
 }
 function wireMealCorrection(form,data,choices,save){
   const f=form.elements,tr=vaultText,error=form.querySelector('[role=alert]');
+  form.querySelector('[data-remove-meal]').onclick=()=>{
+    const choice=choices[f.slot.value];
+    if(!choice)return;
+    const row=mealRemovalDraft(data,choice);
+    if(!row){
+      error.textContent=tr('Cannot draft removal. Check for identical meals, pending meal changes on this date or oversized entries.',
+        'Löschung nicht möglich. Identische Mahlzeiten, offene Mahlzeitenänderungen an diesem Tag oder zu große Einträge prüfen.');
+      return;
+    }
+    if(confirm(row.date+' · '+vaultEntrySummary(row)+'\n'+tr('Save removal locally? Unsaved edits reset.',
+      'Löschung lokal vormerken? Ungespeicherte Änderungen werden verworfen.')))save(row);
+  };
   f.slot.onchange=()=>{
     const choice=choices[f.slot.value];
     form.querySelector('div').hidden=!choice;
@@ -123,6 +147,10 @@ function wireMealCorrection(form,data,choices,save){
   };
 }
 function vaultEntrySummary(entry){
+  if(entry.field==='mealRemoval')return vaultText('Remove entire meal','Gesamte Mahlzeit entfernen')+' #'+(entry.value.index+1)+
+    '\n'+mealCorrectionText(entry.expected)+'\n'+vaultText(
+      'Sends the full meal including notes. No undo. Schedule unchanged; a logging prompt may return.',
+      'Sendet die vollständige Mahlzeit mit Notizen. Nicht rückgängig zu machen. Zeitplan unverändert; Eintrag kann wieder angeboten werden.');
   if(entry.field==='mealCorrection')return vaultText('Correct meal','Mahlzeit korrigieren')+' #'+(entry.value.index+1)+
     '\n'+vaultText('Before: ','Bisher: ')+mealCorrectionText(entry.expected)+'\n'+
     vaultText('After: ','Danach: ')+mealCorrectionText(correctedMeal(entry))+'\n'+
@@ -188,6 +216,7 @@ function isDailyRemoval(entry){
   return ['weight','note','dailySymptoms'].includes(entry.field)&&entry.value===null;
 }
 function isVaultRemoval(entry){
+  if(entry.field==='mealRemoval')return true;
   return isDailyRemoval(entry)||isKeyedRemoval(entry)||(['sleep','wellbeing'].includes(entry.field)&&entry.value===null);
 }
 function vaultRemoval(data,date,field,key){
@@ -202,6 +231,8 @@ function vaultRemoval(data,date,field,key){
   return {date,field,value,expected};
 }
 function vaultRemovalSurvives(day,op){
+  if(op.field==='mealRemoval')return !!day?.meals?.some(meal=>sameSavedMeal(meal,op.expected)||
+    (op.expected.routineId&&op.expected.routineId===meal.routineId));
   if(op.field==='dailySymptoms')return day?.symptoms!=null;
   return isKeyedRemoval(op)?day?.[op.field+'s']?.[op.value.key]!=null:day?.[op.field]!=null;
 }
@@ -417,7 +448,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       <div id="privateQueue">${rows.map((entry,i)=>{
         const disabled=online&&['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
         const plan=['routinePlan','routineChange','medicationPlan'].includes(entry.field);
-        const correction=entry.field==='mealCorrection';
+        const correction=entry.field==='mealCorrection'||entry.field==='mealRemoval';
         const editable=!plan&&!correction&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${plan?tr('Schedule','Zeitplan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
@@ -470,7 +501,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     }
     host.querySelectorAll('[data-send]').forEach(button=>button.onclick=()=>{
       const entry=rows[button.dataset.send];
-      if(!confirm(isVaultRemoval(entry)?tr('Remove this saved record from Fuel?','Diesen Eintrag aus Fuel löschen?')+'\n'+
+      if(!confirm(entry.field==='mealRemoval'?tr('Delete this entire meal from Fuel?','Diese gesamte Mahlzeit aus Fuel löschen?')+'\n'+
+        entry.date+' · '+vaultEntrySummary(entry):
+        isVaultRemoval(entry)?tr('Remove this saved record from Fuel?','Diesen Eintrag aus Fuel löschen?')+'\n'+
         entry.date+' · '+vaultEntrySummary({...entry,value:entry.expected}):
         entry.field==='waterTotal'?tr('Replace the saved water total?','Gespeicherte Wassermenge ersetzen?')+'\n'+
         entry.date+' · '+entry.expected+' ml → '+entry.value+' ml':
