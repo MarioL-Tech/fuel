@@ -326,7 +326,12 @@ rejects repeated file fields and requires whole decimal counts
 for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;
 delete it after use. This requires a separate Android build and device validation.
 
-`POST /api/diary/connect` accepts `{date,values}` with one or more of numeric
+From shell v80 the browser sends `{date,values,timezone}` to
+`POST /api/diary/connect`. The server compares the reviewed diary time zone
+with the current setting under the write lock. A mismatch returns 409
+without importing any measurement. Legacy `{date,values}` imports skip
+this check. The file does not identify the phone zone; dates are not
+converted. The `values` object accepts one or more of numeric
 `weight` (kg, >0 through 1000), integer `steps` (0–1000000) and `sleep`
 (1–1440 minutes and null quality, chronic profile only). Any existing selected
 field rejects the entire import with 409. Alternatively send `{date,removeSteps}`

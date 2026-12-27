@@ -69,11 +69,20 @@ function wireConnect(){
     if(!currentReview())return;
     try{
       const {date,values,hasSleep}=parseBridgeFile(raw);
+      const timezone=DATA.settings.timezone;
+      if(!timezone){
+        host.textContent=copy('Diary time zone unavailable. Reload Fuel.',
+          'Tagebuch-Zeitzone nicht verfügbar. Fuel neu laden.');
+        return;
+      }
       const day=DATA.days[date]||{};
       const labels={weight:copy('Weight','Gewicht')+' · '+values.weight+' kg',
         steps:copy('Steps','Schritte')+' · '+values.steps,
         sleep:sleepLabel()+' · '+sleepDuration(values.sleep?.minutes||0)};
       host.innerHTML=`<h3>${esc(date)}</h3>
+        <p>${copy('Diary time zone','Tagebuch-Zeitzone')}: <b>${esc(timezone)}</b></p>
+        <p>${copy('Check the date against the phone preview. The file has no time zone. Fuel will not convert the date.',
+          'Datum mit der Vorschau am Handy vergleichen. Die Datei enthält keine Zeitzone. Fuel rechnet das Datum nicht um.')}</p>
         ${hasSleep&&!values.sleep?`<p>${copy('Sleep disabled · omitted','Schlaf deaktiviert · ausgelassen')}</p>`:''}
         ${Object.keys(values).map(key=>`<label><input type="checkbox" value="${key}" ${key in day?'disabled':''}>
           ${esc(labels[key])} ${key in day?copy('(already logged)','(bereits erfasst)'):''}</label>`).join('')}
@@ -88,11 +97,14 @@ function wireConnect(){
         const selected=Object.fromEntries(chosen().map(box=>[box.value,values[box.value]]));
         host.inert=file.disabled=true;
         try{
-          await apiPost('/api/diary/connect',{date,values:selected});
+          await apiPost('/api/diary/connect',{date,values:selected,timezone});
           showToast(copy('Imported · ','Importiert · ')+date);
-        }catch{
-          if(currentReview())host.textContent=copy('Import not confirmed. Reload and check the date before retrying.',
-            'Import nicht bestätigt. Neu laden und Tag vor erneutem Versuch prüfen.');
+        }catch(error){
+          if(currentReview())host.textContent=error.status===409&&error.message==='diary time zone changed'
+            ?copy('Diary time zone changed. Nothing imported. Reload Fuel and check the date.',
+              'Tagebuch-Zeitzone geändert. Nichts importiert. Fuel neu laden und Datum prüfen.')
+            :copy('Import not confirmed. Reload and check the date before retrying.',
+              'Import nicht bestätigt. Neu laden und Tag vor erneutem Versuch prüfen.');
         }finally{host.inert=file.disabled=false}
       };
     }catch{

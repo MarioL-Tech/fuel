@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Health Connect diary time zone
+
+- Show the diary time zone when reviewing a Bridge file. Refuse the entire import if that setting has changed. The file does not specify the phone zone; the date stays as recorded.
+
 ## [Unreleased] - Move offline portions into logged meals
 
 - Add or replace portions in a logged meal by moving unsent same-day meal drafts into one encrypted correction. Confirm locally and review after login. The moved drafts no longer queue separate meals. Requires shell v79 for pending corrections with additions.
