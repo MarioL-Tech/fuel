@@ -9,7 +9,7 @@ import sqlite3
 import stat
 import tempfile
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import db
@@ -145,10 +145,22 @@ def daily(database, validate, keep):
         if not any(value for key, value in data.items() if key != "updated"):
             return None
         publish(data, target, validate)
-    older = sorted(p for p in folder.iterdir() if AUTO.fullmatch(p.name) and p.name < target.name)
-    for old in older[:max(0, len(older) + 1 - keep)]:
-        # Even matching filenames must be valid private Fuel snapshots.
+    older = []
+    for path in folder.iterdir():
+        if not AUTO.fullmatch(path.name) or path.name >= target.name:
+            continue
+        try:
+            date.fromisoformat(path.stem[6:])
+        except ValueError:
+            continue  # Not a date Fuel could have generated.
+        older.append(path)
+    if len(older) < keep:
+        return target
+    # Before the first deletion, verify both the copies we would retain
+    # and those we would remove. A damaged newer file is not a replacement.
+    for old in older:
         read(old, validate, snapshot=True)
+    for old in sorted(older)[:len(older) + 1 - keep]:
         old.unlink()
     return target
 

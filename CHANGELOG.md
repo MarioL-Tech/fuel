@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect daily backup history
+
+- Validate the entire daily rotation set before deleting any old snapshots. Damaged newer copies can no longer displace a usable older copy. Ignore filenames with impossible calendar dates.
+
 ## [Unreleased] - Tied intake values in diary patterns
 
 - Avoid a spurious sleep association from ranking 0.1 g plus 0.2 g above 0.3 g. Browser and MCP comparisons round daily intake to ten significant digits before ranking. Matched days now show small amounts instead of rounding them to zero.
