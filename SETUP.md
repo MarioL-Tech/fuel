@@ -541,6 +541,12 @@ after summation. Very small differences may now tie. If that leaves only
 one distinct value, the result is `constant`, not a correlation of zero.
 An older cached tab can show a different score until updated.
 
+Daily pain ratings are ranked without rounding. From shell v103,
+**Inspect matched days** shows fractional ratings at their saved numeric
+precision. Older tabs can show distinct values such as 4.01 and 4.02 as
+4.0 even though they have different ranks. This display change does not
+alter the score, stored ratings or the information returned over MCP.
+
 #### Reviewed diary proposals
 
 Only issue write grants to a trusted client. Each permits **proposals**, not approval, browsing diary contents or editing existing records. No client receives these grants by default. Use a fresh credential. The browser's MCP preference is not an access switch.

@@ -575,6 +575,29 @@ test('intake comparisons tie split portions without hiding small readings or rou
   }
 });
 
+test('matched sleep dates show distinct fractional daily pain ratings used for ranking',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    const days={};
+    for(let i=1;i<=14;i++){
+      days['2026-03-'+String(i).padStart(2,'0')]={
+        sleep:{minutes:360+i},symptoms:{pain:(4000+i)/1000}
+      };
+    }
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    const html=ctx.patternResult('2026-03-14',30,'sleep','pain',0);
+    const ratings=[...html.matchAll(/ · ([^ ]+?)\/10<\/span>/g)].map(m=>m[1]);
+    assert.match(html,/Spearman ρ = 1[.,]00/);
+    assert.equal(new Set(ratings).size,14);
+    assert.equal(ratings[0],language==='de'?'4,014':'4.014');
+    assert.equal(ratings.at(-1),language==='de'?'4,001':'4.001');
+    run("DATA.days['2026-03-14'].symptoms.pain=0;DATA.days['2026-03-13'].symptoms.pain=1e-8");
+    const tiny=ctx.patternResult('2026-03-14',30,'sleep','pain',0);
+    assert.match(tiny,/1e-8\/10/);
+    assert.match(tiny,/ · 0[.,]0\/10/);
+  }
+});
+
 test('Spearman uses tied mean ranks and suppresses thin or constant comparisons',()=>{
   const {ctx}=app();
   const rows=Array.from({length:14},(_,x)=>({x,y:Number(x>=7)}));

@@ -94,7 +94,14 @@ function patternResult(end,days,input,outcome,lag){
   const unit=input==='water'?'ml':input==='kcal'?'kcal':'g';
   const displaySleep=(field,n)=>field==='sleep'?sleepDuration(n):n+'/5';
   const intake=new Intl.NumberFormat(lang(),{maximumSignificantDigits:10});
-  const display=y=>sleepMeasure(outcome)?displaySleep(outcome,y):outcome==='pem'?(y?copy('Yes','Ja'):copy('No','Nein')):fmt(y,1)+'/10';
+  const display=y=>{
+    if(sleepMeasure(outcome))return displaySleep(outcome,y);
+    if(outcome==='pem')return y?copy('Yes','Ja'):copy('No','Nein');
+    // Fractional daily pain is ranked without rounding. Show the shortest
+    // round-trip decimal so distinct ranks don't look like identical scores.
+    const rating=Number.isInteger(y)?fmt(y,1):String(y).replace('.',copy('.',','));
+    return rating+'/10';
+  };
   const result=reason?messages[reason]:'Spearman ρ = '+fmt(Math.round(rho*100)/100||0,2);
   return `<div class="pattern-score" role="status"><strong>${result}</strong>
     <div>${copy('Matched days','Passende Tage')}: ${pairs.length} / ${days}</div>
