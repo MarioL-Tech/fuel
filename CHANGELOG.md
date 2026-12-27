@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve recurring meal identity during edits
+
+- Keep the original occurrence when updating meal portions through the API. Reject attempts to assign a different schedule or use negative, fractional or boolean meal positions for updates and deletions.
+
 ## [Unreleased] - Complete JSON uploads
 
 - Require one bounded decimal Content-Length and no transfer encoding on JSON requests to the backend. Reject short reads before decoding or saving.
