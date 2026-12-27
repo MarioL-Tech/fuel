@@ -301,6 +301,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify the plate and weekly schedule show incomplete calories. Check
    the diary hides calories left and still shows complete macro totals.
    Compare with an explicit zero and repeat after removing the partial portion.
+   In Analysis put a protein-only day between two calorie-only days.
+   Verify independent gaps, keyboard and touch values, per-nutrient
+   counts and a recorded zero. Select a past day: later entries must
+   not affect weekly averages, best day or goal rates.
    Compare printed per-100 g values with the raw model
    readings before correction. Include decimal commas, kJ beside kcal,
    missing fibre, zero sugars, serving-only and per-100 ml controls. Check

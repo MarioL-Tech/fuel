@@ -335,8 +335,10 @@ weight uses normal target recalculation.
 
 When a logged portion lacks calories, Fuel withholds the plate, meal and
 diary calorie totals and the remaining calorie estimate. A missing macro
-does not hide other complete values. Rolling summaries and charts can
-still include partial sums. Check the original portions before interpreting them.
+does not hide other complete values. Analysis counts each nutrient separately.
+The 7-day chart and 7/30-day averages end on the selected date. The weekly
+summary uses up to seven logged food days through that date, not necessarily
+consecutive days. Missing values create gaps, not zeros or missed goals.
 
 ## Diary patterns
 

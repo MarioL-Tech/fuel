@@ -193,9 +193,17 @@ Maintainers can reproduce `static/foods.json` with `python3 -B build_foods.py /p
 
 From v74, a plate or recurring meal with unknown calories shows
 **Calories incomplete**. The diary hides the calorie balance for that
-day and shows a dash for each incomplete macro. This applies to the
-diary summary and meal breakdown, not rolling charts or micronutrient
-estimates. Enter zero only when it is a known value.
+day and shows a dash for each incomplete macro. Enter zero only when
+it is a known value. Micronutrient estimates can still be partial.
+
+From v75, Analysis omits a day's calories or individual macro from its
+chart, averages and goal rates if any portion lacks that value. A day
+with known protein but missing calories can contribute protein only
+to the seven-day chart. Select the day on the chart to see its values.
+The weekly summary takes up to seven logged food days ending on or before
+the selected date, then excludes missing amounts per nutrient, without
+backfilling older days. Rolling averages show each count over 7 or 30
+calendar days. Water averages still use only positive amounts.
 
 From v73, live Open Food Facts results show a dash for missing calories
 or protein. Check the package. You can log a partial portion, but fill
