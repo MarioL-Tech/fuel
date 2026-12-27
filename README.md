@@ -327,6 +327,14 @@ Close all Fuel tabs and installed app windows, then reopen. Reloading one tab
 alone may keep the previous version. Never clear site data to force an update:
 that can erase the encrypted offline copy.
 
+## Daily pain and symptoms
+
+With chronic illness enabled, the diary keeps a separate pending pain
+value for each date while you move between days. Toggling a symptom
+saves it together with that date's latest pain value. Wait for the save
+or tab queue confirmation before reloading or signing out. Pending slider
+changes are in memory only. Daily pain is separate from migraine peak pain.
+
 ## Android Health Connect
 
 [Fuel Bridge](android/README.md) is an optional, experimental Android 14+ companion.
