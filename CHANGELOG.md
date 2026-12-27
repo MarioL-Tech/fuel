@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check photo analysis response lengths
+
+- Reject incomplete or ambiguously framed local model replies before showing food suggestions or nutrition labels, even if the received bytes form valid JSON.
+
 ## [Unreleased] - Narrow migraine history access
 
 - Add local MCP `get_attacks` and `attacks:read` for start-date records and eligible migraine comparisons without daily symptom or wellbeing access. Existing symptom grants are unchanged.
