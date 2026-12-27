@@ -405,8 +405,13 @@ converted. The `values` object accepts one or more of numeric
 `weight` (kg, >0 through 1000), integer `steps` (0–1000000) and `sleep`
 (1–1440 minutes and null quality, chronic profile only). Any existing selected
 field rejects the entire import with 409. Alternatively send `{date,removeSteps}`
-with the current count to remove only steps. Both return `{data}`. Analysis shows
-the selected day's steps; hide them via Tracking modules. Steps persist in daily
+with the current count to remove only steps. Both return `{data}`.
+
+In **Analysis → Steps → Recorded days**, choose **View day** to check an
+import. The 30-day window ends on the selected date. The average includes
+recorded zeros but skips missing days. A dash means no count for the selected
+date. If the window has no counts, the panel stays hidden. You can also
+hide it via Tracking modules. Steps persist in daily
 JSON and backups without changing activity level or calorie targets. Imported
 weight uses normal target recalculation.
 

@@ -191,6 +191,11 @@ Change the diary zone to UTC in another session before submitting. Check
 409 and unchanged days and targets. Reload, review UTC and verify the
 selected values import under the original calendar date. Compare the
 phone preview manually; the file does not encode the phone zone.
+Import 0 and 7,353 steps on two dates in a fresh 30-day period. Select
+the following day. Expect a dash, no Delete button, coverage 2/30 and
+an average of 3,676.5. Use **Recorded days → View day** to select the
+zero count. Verify navigation makes no write. Cancel deletion, then
+confirm the date and count. Verify the other count and targets remain.
 A JVM test or unsigned APK is not device acceptance.
 
 ## Server deadlines

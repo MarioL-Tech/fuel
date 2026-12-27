@@ -74,7 +74,10 @@ or interrupted save can leave an empty or partial document. Remove it locally.
   omitted. It never substitutes an older sample. Android aggregates steps;
   a total outside 0–1,000,000 is omitted, not clamped. Other valid fields
   remain available for review. Fuel does not
-  add provider counts or infer exercise calories. Step deletion is in Analysis.
+  add provider counts or infer exercise calories. In Fuel, open **Analysis →
+  Steps → Recorded days** to review imports over the 30 days ending on
+  the selected date. Only recorded days count toward the average, including
+  zero. Choose **View day** to review or delete a count in Fuel only.
 - Sleep reads an extra 24 hours to find overnight sessions and uses session end
   as wake date. Only explicitly sleeping, light, deep and REM stages count; awake,
   unknown and unclassified time do not. Incomplete staging can undercount sleep.

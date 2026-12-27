@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review 30 days of imported steps
+
+- Analysis lists recorded days through the selected date and averages only recorded counts, including zero. View a day without changing its records. Step removal confirms the date and count.
+
 ## [Unreleased] - Adjust recurring portions in the diary
 
 - The signed-in weekly meal editor can resize eligible saved portions and copies from the diary or Favorites. The preview updates as grams change. Source meals, Favorites and past logs stay unchanged.
