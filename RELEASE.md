@@ -301,6 +301,9 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify the plate and weekly schedule show incomplete calories. Check
    the diary hides calories left and still shows complete macro totals.
    Compare with an explicit zero and repeat after removing the partial portion.
+   Check two portions with sodium in only one, 0.02 mg iron in one and
+   explicit zero sugars in both. Expect partial sodium and iron without
+   goal bars, a complete zero for sugars and a dash for unknown nutrients.
    In Analysis put a protein-only day between two calorie-only days.
    Verify independent gaps, keyboard and touch values, per-nutrient
    counts and a recorded zero. Select a past day: later entries must

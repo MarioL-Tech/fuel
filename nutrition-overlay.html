@@ -170,7 +170,6 @@ const n=v=>Number.isFinite(+v)?+v:0;
 const sum=(a,k)=>a.reduce((t,x)=>t+n(x[k]),0);
 function mealTotals(meal){const it=Array.isArray(meal?.items)?meal.items:[],keys=['kcal','protein','carbs','fat',...MICRO.map(x=>x[0])],out={};keys.forEach(k=>out[k]=sum(it,k));return out}
 function dayTotals(day){const keys=['kcal','protein','carbs','fat',...MICRO.map(x=>x[0])],ms=Array.isArray(day?.meals)?day.meals:[],out=Object.fromEntries(keys.map(k=>[k,0]));return ms.reduce((a,m)=>{const t=mealTotals(m);keys.forEach(k=>a[k]+=t[k]);return a},out)}
-function hasNutrient(day,key){return (day?.meals||[]).some(m=>(m?.items||[]).some(i=>Object.prototype.hasOwnProperty.call(i,key)&&i[key]!==null&&i[key]!==''))}
 function dateLabel(key){const d=new Date(key+'T12:00:00');return Number.isNaN(d.getTime())?key:new Intl.DateTimeFormat(lang()==='de'?'de-DE':'en',{weekday:'long',month:'long',day:'numeric'}).format(d)}
 function shortDay(key){const d=new Date(key+'T12:00:00');return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat(lang(),{weekday:'short'}).format(d).slice(0,2)}
 function fmt(v,d=0){return n(v).toLocaleString(lang(),{maximumFractionDigits:d,minimumFractionDigits:d})}
@@ -689,7 +688,7 @@ function dailySummary(day,t,g){
       <summary>${copy('Protein & micronutrients','Eiweiß & Mikronährstoffe')}</summary>
       <p>${protein?fmt(Math.max(0,n(g.protein)-t.protein)):'—'} g ${copy('protein left','Eiweiß übrig')} · ${calories&&protein&&t.kcal?fmt(t.protein*100/t.kcal,1):'—'} g / 100 kcal</p>
       <p>${copy('Share of macro calories','Anteil an den Makrokalorien')}: ${shares}</p>
-      ${micronutrientPanel(day,t,g)}
+      ${micronutrientPanel(day.meals,g)}
     </details>
   </section>`;
 }
@@ -1003,15 +1002,20 @@ function localFoodPortion(food,grams){
 function reviewItems(meals){
   return meals.flatMap(m=>m.items?.length?m.items:[{}]);
 }
-function reviewTotal(items,key){
-  if(!items?.length)return null;
-  let total=0;
-  for(const item of items){
+function portionCoverage(items,key){
+  let total=0,known=0;
+  for(const item of items||[]){
     const value=nutrientAmount(item?.[key]);
-    if(value===null||value<0)return null;
+    if(value===null||value<0)continue;
     total+=value;
+    known++;
   }
-  return Number.isFinite(total)?total:null;
+  const amount=known&&Number.isFinite(total)?total:null;
+  return {amount,known,complete:amount!==null&&known===items.length};
+}
+function reviewTotal(items,key){
+  const {amount,complete}=portionCoverage(items,key);
+  return complete?amount:null;
 }
 function reviewEnergy(items){
   const kcal=reviewTotal(items,'kcal');
@@ -1466,7 +1470,33 @@ function wireRecentFoods(host){
   host.querySelectorAll('[data-recent-food]').forEach(button=>button.addEventListener('click',()=>showFoodPicker(recentItems()[n(button.dataset.recentFood)])));
 }
 function waterHistory(){const end=new Date(current+'T12:00:00'),rows=[];for(let i=6;i>=0;i--){const d=new Date(end);d.setDate(d.getDate()-i);const key=localDateKey(d);rows.push({key,value:getWaterFor(key)})}const max=Math.max(settings().water,...rows.map(x=>x.value),1);return `<div class="water-history" role="group" aria-label="Seven day water history">${rows.map(r=>`<div class="water-day" data-water-date="${esc(r.key)}" data-water-value="${r.value}" tabindex="0" role="button" aria-label="${esc(dateLabel(r.key))}: ${fmt(r.value)} ml, ${fmt(Math.round(pct(r.value,settings().water)))}% of daily goal"><i style="height:${Math.max(2,r.value/max*70)}px"></i><span>${shortDay(r.key)}<br>${fmt(r.value)}</span></div>`).join('')}<div class="chart-tooltip water-tooltip" id="waterTooltip" role="status"></div></div>`}
-function micronutrientPanel(day,t,g){return `<div id="micronutrients"><div class="micro-grid">${MICRO.map(([key,label,unit])=>{const known=hasNutrient(day,key),value=t[key],target=n(g[key]),p=known?Math.min(100,pct(value,target)):0,digits=unit==='µg'||value<10?1:0;return `<div class="micro-row" data-nutrient="${key}"><span class="micro-name">${label}</span><span class="micro-track"><i class="micro-fill" style="width:${p}%"></i></span><span class="micro-value">${known?`<b>${fmt(value,digits)} ${unit}</b> / ${fmt(target,target<10?1:0)} ${unit}`:'—'}</span></div>`}).join('')}</div></div>`}
+function micronutrientPanel(meals,goals){
+  const items=reviewItems(meals);
+  // A meal without item details makes even the portion count unknown.
+  const counted=meals.every(meal=>meal.items?.length);
+  let partial=false;
+  const rows=MICRO.map(([key,label,unit])=>{
+    const {amount,known,complete}=portionCoverage(items,key);
+    const target=n(goals[key]),compare=complete&&target>0;
+    const track=compare?`<span class="micro-track"><i class="micro-fill" style="width:${Math.min(100,pct(amount,target))}%"></i></span>`:'';
+    let value='—';
+    if(amount!==null){
+      value=`<b>${amount.toLocaleString(lang(),{maximumSignificantDigits:6})} ${unit}</b>`;
+      if(compare)value+=' / '+searchNutrient(target,target<10?1:0)+' '+unit;
+      if(!complete){
+        partial=true;
+        const count=counted?' · '+known+'/'+items.length:'';
+        value+=`<small>${copy('Partial','Teilwert')}${count}</small>`;
+      }
+    }
+    return `<div class="micro-row" data-nutrient="${key}">
+      <span class="micro-name">${label}</span>${track}<span class="micro-value">${value}</span>
+    </div>`;
+  });
+  const note=partial?`<p>${copy('Partial: only portions with a recorded value are included. No target comparison.',
+    'Teilwert: Nur Portionen mit erfasstem Wert sind enthalten. Kein Zielvergleich.')}</p>`:'';
+  return `<div id="micronutrients">${note}<div class="micro-grid">${rows.join('')}</div></div>`;
+}
 function weightChangeRate(value){return Math.max(0,Math.min(3,n(value)))}
 function profileFields(profile={},weight='',prefix='profile'){const chronic=!!profile.chronic_illness,activity=String(profile.activity||1.55),goal=profile.goal||'maintain',rate=weightChangeRate(profile.weight_change_per_week);return `<div class="profile-fields"><label class="field">Age<input name="age" type="number" min="14" max="120" step="1" value="${esc(profile.age||'')}" required></label><label class="field">Sex<select name="sex" required><option value="male" ${profile.sex==='male'?'selected':''}>Male</option><option value="female" ${profile.sex==='female'?'selected':''}>Female</option><option value="other" ${profile.sex==='other'?'selected':''}>Other</option></select></label><label class="field">Height (cm)<input name="height_cm" type="number" min="80" max="250" step="0.1" value="${esc(profile.height_cm||'')}" required></label><label class="field">Current weight (kg)<input name="weight_kg" type="number" min="1" max="500" step="0.1" value="${esc(weight)}" required></label><fieldset class="choice-group wide"><legend>Activity level</legend><div class="choice-cards activity">${ACTIVITY.map(([value,label,en,de])=>`<label class="choice-card"><input type="radio" name="activity" value="${value}" ${activity===value?'checked':''} required><span><b>${i18n(label)} · ${value}</b>${copy(en,de)}</span></label>`).join('')}</div></fieldset><fieldset class="choice-group wide"><legend>Goal</legend><div class="choice-cards">${[['lose','Lose',copy('Calorie deficit','Kaloriendefizit')],['maintain','Maintain',copy('Balanced intake','Ausgeglichene Bilanz')],['gain','Gain',copy('Calorie surplus','Kalorienüberschuss')]].map(([value,label,desc])=>`<label class="choice-card"><input type="radio" name="goal" value="${value}" ${goal===value?'checked':''} required><span><b>${label}</b>${desc}</span></label>`).join('')}</div></fieldset><fieldset class="choice-group wide weight-change-regulator" data-weight-change-regulator><legend id="${esc(prefix)}WeightChangeLabel" data-weight-change-label>Expected change per week</legend><div class="regulator-main"><button class="regulator-step" type="button" data-weight-change-step="-1" aria-label="${copy('Decrease weekly change','Wöchentliche Änderung verringern')}">−</button><output class="regulator-value" for="${esc(prefix)}WeightChangeRange" data-weight-change-display>${rate} kg/week</output><button class="regulator-step" type="button" data-weight-change-step="1" aria-label="${copy('Increase weekly change','Wöchentliche Änderung erhöhen')}">+</button></div><input class="regulator-range" id="${esc(prefix)}WeightChangeRange" type="range" min="0" max="3" step="0.01" value="${rate}" aria-labelledby="${esc(prefix)}WeightChangeLabel"><input type="hidden" name="weight_change_per_week" value="${rate}"><small class="regulator-hint" data-weight-change-hint aria-live="polite"></small></fieldset><fieldset class="choice-group wide"><legend>Chronic illness</legend><div class="choice-cards"><label class="choice-card"><input type="radio" name="chronic_illness" value="false" ${!chronic?'checked':''}><span><b>No</b>${copy('No known chronic illness','Keine bekannte chronische Erkrankung')}</span></label><label class="choice-card"><input type="radio" name="chronic_illness" value="true" ${chronic?'checked':''}><span><b>Yes</b>${copy('Show daily symptoms and notes','Symptome und Notizen anzeigen')}</span></label></div></fieldset><label class="field wide illness-note" ${chronic?'':'hidden'}>${copy('Which condition? (optional)','Welche Erkrankung? (optional)')}<textarea name="chronic_illness_note" rows="3" placeholder="${copy('Optional context for your profile','Optionale Angaben zum Profil')}">${esc(profile.chronic_illness_note||'')}</textarea></label><label class="field">${copy('Protein per kg','Eiweiß pro kg')}<input name="protein_per_kg" type="number" min="0.5" max="4" step="0.1" value="${esc(profile.protein_per_kg??1.6)}" required><small class="advanced-hint">${copy('Default: 1.6 g/kg','Standard: 1,6 g/kg')}</small></label></div>`}
 function profilePayload(form){const fd=new FormData(form);return {age:Number(fd.get('age')),sex:String(fd.get('sex')),height_cm:Number(fd.get('height_cm')),weight_kg:Number(fd.get('weight_kg')),activity:Number(fd.get('activity')),goal:String(fd.get('goal')),weight_change_per_week:weightChangeRate(fd.get('weight_change_per_week')),chronic_illness:fd.get('chronic_illness')==='true',chronic_illness_note:String(fd.get('chronic_illness_note')||''),protein_per_kg:Number(fd.get('protein_per_kg'))}}

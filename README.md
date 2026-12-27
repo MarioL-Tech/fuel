@@ -340,6 +340,11 @@ The 7-day chart and 7/30-day averages end on the selected date. The weekly
 summary uses up to seven logged food days through that date, not necessarily
 consecutive days. Missing values create gaps, not zeros or missed goals.
 
+In **Protein & micronutrients**, a partial amount is the sum of reported
+portions, not the daily total. For example, “Partial · 1/2” means one of
+two portions has a value. Only complete amounts get a target bar. A dash
+means no usable amount; a reported zero is still a value.
+
 ## Diary patterns
 
 With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration or quality can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.

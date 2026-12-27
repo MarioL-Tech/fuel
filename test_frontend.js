@@ -1142,6 +1142,36 @@ test('medication schedule is not an intake; history and report are independently
   assert.doesNotMatch(printed,/private|&lt;Plan&gt;/);
 });
 
+test('micronutrient targets require every portion, not just one reported amount',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    const items=[{iron_mg:0.02,sodium_mg:400,fiber:0,sugars:0},{sugars:0,fiber:null}];
+    const day={meals:[{items}]};
+    const goals={iron_mg:12,sodium_mg:2000,fiber:30,sugars:50};
+    const row=key=>ctx.dailySummary(day,ctx.dayTotals(day),goals)
+      .split('data-nutrient="'+key+'">')[1].split('</div>')[0];
+    const partial=language==='en'?'Partial':'Teilwert';
+    assert.ok(row('iron_mg').includes(language==='en'?'0.02 mg':'0,02 mg'));
+    assert.match(row('sodium_mg'),/400 mg/);
+    assert.match(row('fiber'),/<b>0 g<\/b>/);
+    for(const key of ['iron_mg','sodium_mg','fiber']){
+      assert.ok(row(key).includes(partial+' · 1/2'));
+      assert.doesNotMatch(row(key),/micro-track|<\/b> \/ /);
+    }
+    assert.match(row('sugars'),/width:0%/);
+    assert.match(row('sugars'),/<b>0 g<\/b> \/ 50 g/);
+    assert.match(row('vitamin_d_ug'),/micro-value">—/);
+    assert.doesNotMatch(row('vitamin_d_ug'),/micro-track/);
+    items[1].sodium_mg='100';
+    assert.match(row('sodium_mg'),/width:25%/);
+    day.meals.push({items:[]});
+    assert.ok(row('sodium_mg').includes(partial));
+    assert.doesNotMatch(row('sodium_mg'),/micro-track|2\/3/);
+    day.meals=[];
+    assert.match(row('fiber'),/micro-value">—/);
+  }
+});
+
 test('rolling windows count complete nutrients separately, never meals after the selected date',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language);

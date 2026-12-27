@@ -194,7 +194,14 @@ Maintainers can reproduce `static/foods.json` with `python3 -B build_foods.py /p
 From v74, a plate or recurring meal with unknown calories shows
 **Calories incomplete**. The diary hides the calorie balance for that
 day and shows a dash for each incomplete macro. Enter zero only when
-it is a known value. Micronutrient estimates can still be partial.
+it is a known value.
+
+From v76, expand **Protein & micronutrients** to distinguish complete
+amounts from partial sums. Check each partial label for the number of
+portions reporting that nutrient. A meal without item details makes
+the count unknown, so only the partial label appears. Partial amounts
+have no target comparison. This does not change saved values or infer
+whether all meals were logged.
 
 From v75, Analysis omits a day's calories or individual macro from its
 chart, averages and goal rates if any portion lacks that value. A day
