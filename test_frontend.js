@@ -2699,16 +2699,16 @@ test('MCP request review shows the date-independent portion description and fail
   assert.match(ctx.mcpDescription({tool:'propose_dose',value:dose}),/Geplant 08:15 · Europe\/Vienna\nAusgelassen$/);
   assert.match(ctx.mcpDescription({tool:'propose_dose',value:{...dose,status:'taken',scheduled:null,time:'09:45',effect:'none'}}),
     /Bei Bedarf · Europe\/Vienna\nEingenommen 09:45\nKeine Besserung$/);
-  assert.match(ctx.mcpDescription({tool:'propose_routine',value:{time:'07:30',name:'Start',items:[
+  assert.match(ctx.mcpDescription({tool:'propose_routine',timezone:'Europe/Vienna',value:{time:'07:30',name:'Start',items:[
     {name:'Coffee',kcal:0},{name:'Milk',qty:'10 ml'}
-  ]}}),/Regelmäßige Mahlzeit · 07:30 · Start\nCoffee · 0,0 kcal\nMilk · 10 ml · — kcal/);
+  ]}}),/Regelmäßige Mahlzeit · 07:30 · Europe\/Vienna · Start\nCoffee · 0,0 kcal\nMilk · 10 ml · — kcal/);
   assert.match(ctx.mcpDescription({tool:'propose_weight',value:71.5}),/71.5 kg.*\n.*Nährstoffziele/);
   assert.match(ctx.mcpDescription({tool:'propose_sleep',value:{minutes:0,quality:null}}),/Aufwachdatum: 0 h 00 min$/);
   assert.match(ctx.mcpDescription({tool:'propose_symptoms',value:{pain:0,nausea:false}}),/Schmerz: 0.*Übelkeit: Nein.*Schwindel: —/);
   assert.match(ctx.mcpDescription({tool:'propose_wellbeing',value:{energy:0,pem:'unsure'}}),/Energie: 0.*PEM: Unsicher/);
   assert.match(ctx.mcpDescription({tool:'propose_meal',value:{time:'08:15',name:'Meal',items:[
     {name:'Rice',qty:'50 g',kcal:175.5},{name:'Sauce',qty:'75 g',kcal:210}
-  ]}}),/08:15.*Meal\nRice.*50 g.*175,5 kcal\nSauce.*75 g/);
+  ]}}),/08:15 · Zeitzone nicht geprüft · Meal\nRice.*50 g.*175,5 kcal\nSauce.*75 g/);
   assert.throws(()=>ctx.mcpDescription({tool:'other'}));
   assert.match(ctx.mcpReviewMarkup(),/Anfragen prüfen/);
 });

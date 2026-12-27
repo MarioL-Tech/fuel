@@ -29,7 +29,8 @@ function mcpDescription(row){
   const routine=row.tool==='propose_routine';
   if(!routine&&row.tool!=='propose_meal')throw Error();
   const prefix=routine?copy('Recurring meal','Regelmäßige Mahlzeit')+' · ':'';
-  return [prefix+value.time+' · '+value.name,...value.items.map(item=>
+  const zone=row.timezone||copy('Time zone not checked','Zeitzone nicht geprüft');
+  return [prefix+value.time+' · '+zone+' · '+value.name,...value.items.map(item=>
     [item.name||'—',item.brand,item.code,item.source,item.qty,
       (item.kcal==null||item.kcal===''?'—':fmt(item.kcal,1))+' kcal'].filter(Boolean).join(' · ')
   )].join('\n');

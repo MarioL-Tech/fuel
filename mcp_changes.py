@@ -282,6 +282,7 @@ class Reviews:
             if len(self.pending) >= 32 or sum(r["client"] == client["id"] for r in self.pending.values()) >= 5:
                 raise ValueError
             schedule = None
+            review = {}
             if name in ("propose_dose", "propose_attack"):
                 data = self.load(self.path)
                 if data["profile"].get("chronic_illness") is not True:
@@ -297,13 +298,6 @@ class Reviews:
                     # Do not reveal matching plans or previous doses to a write-only caller.
                     if value["scheduled"] is not None:
                         schedule = _matching_plan(data, args["date"], value)
-            elif name == "propose_routine":
-                key = args["routineId"]
-                schedule = self.load(self.path).get("routines", {}).get(key)
-                if not schedule or date.fromisoformat(args["date"]).isoweekday() not in schedule["weekdays"]:
-                    raise ValueError
-                value = dict(routineId=key, source="routine", name=schedule["name"],
-                             time=schedule["time"], items=schedule["items"])
             elif name in DAILY:
                 if name in CHRONIC and self.load(self.path)["profile"].get("chronic_illness") is not True:
                     raise PermissionError
@@ -312,9 +306,22 @@ class Reviews:
             elif name == "propose_water":
                 value = args["ml"]
             else:
-                value = _meal(args, self.load(self.path), self.targets)
+                data = self.load(self.path)
+                # Bind the wall time to the same snapshot as the portions,
+                # without changing the saved meal or the client's receipt.
+                review["timezone"] = data["settings"]["timezone"]
+                if name == "propose_routine":
+                    key = args["routineId"]
+                    schedule = data.get("routines", {}).get(key)
+                    if not schedule or date.fromisoformat(args["date"]).isoweekday() not in schedule["weekdays"]:
+                        raise ValueError
+                    value = dict(routineId=key, source="routine", name=schedule["name"],
+                                 time=schedule["time"], items=schedule["items"])
+                else:
+                    value = _meal(args, data, self.targets)
             self.pending[secrets.token_hex(16)] = {
                 "tool": name, "client": client["id"], "name": client["name"], "date": args["date"],
+                **review,
                 "value": value, "generation": generation, "receipt": receipt, "digest": digest,
                 "expires": fuel_auth.elapsed_seconds() + 300, "schedule": schedule,
             }
@@ -328,7 +335,8 @@ class Reviews:
                     and self.load(self.path)["profile"].get("chronic_illness") is not True):
                 self.clear_health()
             self._active()
-            return [dict(id=key, **{k: row[k] for k in ("name", "client", "tool", "date", "value")})
+            fields = ("name", "client", "tool", "date", "value", "timezone")
+            return [dict(id=key, **{k: row[k] for k in fields if k in row})
                     for key, row in self.pending.items()]
 
     def decide(self, payload, handler):
@@ -381,6 +389,8 @@ class Reviews:
                     total = float(data["days"].get(day, {}).get("water", 0)) + row["value"]
                     handler._update_data(data, {"day": day, "set": {"water": total}})
                 else:
+                    if row["timezone"] != data["settings"]["timezone"]:
+                        return None
                     if row["tool"] == "propose_routine":
                         key = row["value"]["routineId"]
                         current = data.get("routines", {}).get(key)

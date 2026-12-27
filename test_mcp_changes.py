@@ -281,6 +281,33 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/routines', dict(id=key, expected=None, value=routine))[0], 200)
         return routine, dict(date=DATE, requestId='a'*32, routineId=key)
 
+    def test_meal_reviews_bind_diary_timezone_without_changing_saved_meals(self):
+        _, routine = self.routine()
+        self.client('routines:read', 'routines:write', 'nutrition:write', 'foods:read')
+        for name, op in [('propose_meal', MEAL), ('propose_routine', routine)]:
+            with self.subTest(name=name):
+                self.assertEqual(self.request('POST', '/api/settings', dict(timezone='Europe/Vienna'))[0], 200)
+                self.assertEqual(self.state(op, name), 'pending')
+                row, = self.pending()
+                self.assertEqual(self.request('POST', '/api/settings', dict(timezone='UTC'))[0], 200)
+                self.assertEqual(self.state(op, name), 'pending')
+                self.assertEqual(self.pending(), [row])
+                before = db.read_data(self.db_path)
+                self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 409)
+                self.assertEqual(db.read_data(self.db_path), before)
+                self.assertEqual(self.pending(), [])
+                self.assertEqual(row['timezone'], 'Europe/Vienna')
+                self.assertEqual(self.state(op, name), 'pending')
+                fresh, = self.pending()
+                self.assertNotEqual(row['id'], fresh['id'])
+                self.assertEqual(fresh['timezone'], 'UTC')
+                self.assertNotIn('timezone', fresh['value'])
+                self.assertEqual(self.request('POST', DECIDE, dict(id=fresh['id'], approve=True))[0], 200)
+                self.assertEqual(db.read_data(self.db_path)['days'][DATE]['meals'][-1], fresh['value'])
+                self.assertEqual(self.request('POST', '/api/settings', dict(timezone='Europe/Vienna'))[0], 200)
+                self.assertEqual(self.state(op, name), 'approved')
+                self.assertEqual(self.pending(), [])
+
     def test_schedule_discovery_grants_and_confirm(self):
         routine, op = self.routine()
         scopes = {'routines:read', 'routines:write', 'nutrition:write'}

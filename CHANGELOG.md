@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check meal times during MCP review
+
+- Settings shows the diary time zone captured for a proposed meal or recurring meal. Approval now stops if the zone has changed, even when the schedule and portions still match.
+
 ## [Unreleased] - Accept decimal label totals at the macro limit
 
 - Fixed valid per-100 g labels rejected during transcription or review when decimal protein, carbohydrate and fat readings added up to 102 g but rounded slightly higher in binary arithmetic.
