@@ -434,15 +434,26 @@ def validate_personal_food(food):
 
 def same_json_record(a, b):
     """Browser JSON round-trips 1.0 as 1, but never true as 1."""
-    if type(a) in (float, int):
-        return type(b) in (float, int) and a == b
-    if type(a) is not type(b):
-        return False
-    if isinstance(a, dict):
-        return a.keys() == b.keys() and all(same_json_record(a[k], b[k]) for k in a)
-    if isinstance(a, list):
-        return len(a) == len(b) and all(same_json_record(x, y) for x, y in zip(a, b))
-    return a == b
+    # Imported meal metadata can nest deeper than recursive generators allow.
+    pending = [(a, b)]
+    while pending:
+        left, right = pending.pop()
+        if type(left) in (float, int):
+            if type(right) not in (float, int) or left != right:
+                return False
+        elif type(left) is not type(right):
+            return False
+        elif isinstance(left, dict):
+            if left.keys() != right.keys():
+                return False
+            pending.extend((left[k], right[k]) for k in left)
+        elif isinstance(left, list):
+            if len(left) != len(right):
+                return False
+            pending.extend(zip(left, right))
+        elif left != right:
+            return False
+    return True
 
 
 def validate_meal(value: Any) -> dict[str, Any]:
@@ -761,12 +772,13 @@ def delete_entry(data, payload):
     previous = None
     if kind == "meal":
         meals = day.get("meals", [])
-        if type(index) is not int or not 0 <= index < len(meals) or meals[index] != payload["expected"]:
+        if (type(index) is not int or not 0 <= index < len(meals)
+                or not same_json_record(meals[index], payload["expected"])):
             return None
         removed = meals.pop(index)
         after = backups.digest(meals)
     else:
-        if "weight" not in day or day["weight"] != payload["expected"]:
+        if "weight" not in day or not same_json_record(day["weight"], payload["expected"]):
             return None
         removed = day.pop("weight")
         previous = data["targets"]
@@ -1269,7 +1281,7 @@ class FuelHandler(BaseHTTPRequestHandler):
             data = read_data(self.config.db_path)
             foods = data.setdefault("myFoods", [])
             previous = next((f for f in foods if f["foodId"] == key), None)
-            if previous != payload["expected"] or (previous is None and food is None):
+            if not same_json_record(previous, payload["expected"]) or (previous is None and food is None):
                 self._error(HTTPStatus.CONFLICT, "food changed")
                 return
             if previous:
@@ -1301,7 +1313,7 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
             return False
         routines = data.setdefault("medicationPlans" if medication else "routines", {})
-        if routines.get(key) != expected:
+        if not same_json_record(routines.get(key), expected):
             self._error(HTTPStatus.CONFLICT, "schedule changed")
             return False
         if value is None:
@@ -1437,7 +1449,8 @@ class FuelHandler(BaseHTTPRequestHandler):
         validate_routine(key, expected)
         current = data.get("routines", {}).get(key)
         if (value["timezone"] != data["settings"]["timezone"] or current is None or
-                dict(current, items=[private_routine_portion(item) for item in current["items"]]) != expected):
+                not same_json_record(dict(current, items=[private_routine_portion(item) for item in current["items"]]),
+                                     expected)):
             self._error(HTTPStatus.CONFLICT, "schedule changed")
             return False
         if plan is not None:
@@ -1579,7 +1592,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                         field = "symptoms"
                     if field == "water":
                         self._adjust_water(data, date, value)
-                    elif day.get(field) != payload["expected"]:
+                    elif not same_json_record(day.get(field), payload["expected"]):
                         self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": day.get(field)})
                         return
                     else:
