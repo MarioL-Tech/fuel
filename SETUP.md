@@ -212,6 +212,15 @@ The module validates the backend host at evaluation: use canonical IPv4
 loopback (127.x.x.x), `::1` or `localhost`, and a port from 1 to 65535.
 This is independent of the public HTTPS origin.
 
+The module also checks `services.fuel.visionModel` during evaluation.
+Use `null` (the default) to disable it, not an empty string. The name
+starts with an ASCII letter or digit and is at most 81 characters. A
+single optional colon introduces a tag of 1–60 characters. Both parts
+allow ASCII letters, digits, dots, underscores and hyphens. Neither may
+contain `cloud` in any letter case. For example, `"fixture:1"` is valid
+syntax, not a model recommendation. Evaluation cannot verify installation,
+local execution or accuracy.
+
 Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules.default`, and set `services.fuel.enable = true;` in the consuming configuration. For example, the module list may include:
 
 ```nix
@@ -242,6 +251,9 @@ Run one Fuel server process per diary, even when using different ports.
 Fuel reads and rewrites a whole diary document. SQLite transactions
 alone do not prevent two servers from overwriting one another's changes.
 The server CLI takes an exclusive advisory writer lock before startup.
+It checks the loopback host, port range, proxy origin and optional vision
+model name before creating this lock or initializing a diary. This does
+not check port availability, network routing or model service readiness.
 Manual backups use a separate shared database lock and remain available.
 
 For `fuel.db`, reserve `fuel.db.server.lock` beside the resolved database

@@ -1870,7 +1870,9 @@ def local_origin(host: str, port: int) -> str:
     return f"http://{authority}:{port}"
 
 
-def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPServer:
+def validate_server_config(host: str, port: int, config: RuntimeConfig) -> None:
+    if not 0 <= port <= 65535:
+        raise ValueError("invalid backend port")
     if config.vision_model is not None:
         vision.check_model(config.vision_model)
     # The backend must never expose cleartext authentication to a network.
@@ -1906,6 +1908,10 @@ def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPSer
                 raise ValueError("noncanonical authority")
         except ValueError as exc:
             raise ValueError("invalid or noncanonical HTTPS origin") from exc
+
+
+def make_server(host: str, port: int, config: RuntimeConfig) -> ThreadingHTTPServer:
+    validate_server_config(host, port, config)
     # A running package is immutable. A worker installing across a package
     # switch must reject any response belonging to a different shell.
     worker = (STATIC_ROOT / "sw.js").read_text(encoding="utf-8")
@@ -1993,6 +1999,12 @@ def main() -> None:
         return
 
     config = RuntimeConfig(args.db, args.auth_dir, args.origin, os.environ.get("FUEL_VISION_MODEL") or None)
+    # Reject configuration errors before creating a database or writer lock.
+    # make_server also validates independent callers at the bind boundary.
+    try:
+        validate_server_config(args.host, args.port, config)
+    except ValueError:
+        parser.error("invalid server configuration; check loopback host, port, HTTPS origin and local vision model name")
     with ExitStack() as locks:
         try:
             locks.enter_context(backups.writer_lock(args.db))
