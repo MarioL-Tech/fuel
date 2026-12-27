@@ -297,6 +297,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    names and gram errors before correction. Check a saved correction, change
    a search, adjust grams, remove and re-add one portion. Verify no premature
    diary entry and exactly two portions in one saved meal.
+   Add a portion without calories next to one with known calories.
+   Verify the plate and weekly schedule show incomplete calories. Check
+   the diary hides calories left and still shows complete macro totals.
+   Compare with an explicit zero and repeat after removing the partial portion.
    Compare printed per-100 g values with the raw model
    readings before correction. Include decimal commas, kJ beside kcal,
    missing fibre, zero sugars, serving-only and per-100 ml controls. Check

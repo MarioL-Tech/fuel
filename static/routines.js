@@ -219,7 +219,7 @@ function routinePanel(date){
       different?copy('Different version in diary','Andere Version im Tagebuch'):
       done?copy('In diary','Im Tagebuch'):copy('Log','Eintragen');
     return `<div class="routine-row">
-      <details><summary>${esc(r.time)} · ${esc(r.name)} · ${fmt(mealTotals(r).kcal)} kcal</summary>
+      <details><summary>${esc(r.time)} · ${esc(r.name)} · ${reviewEnergy(r.items)}</summary>
       <small>${r.weekdays.map(d=>week[d-1]).join(' · ')}</small>
       <ul>${r.items.map(item=>`<li>${esc(item.name)} · ${esc(item.qty)}</li>`).join('')}</ul>
       <button type="button" class="small-btn" data-edit-routine="${esc(id)}">${copy('Edit schedule & foods','Zeitplan und Lebensmittel ändern')}</button>
@@ -248,7 +248,7 @@ function routineEditor(date,key){
     const lines=meals.filter(m=>m.items?.length).map(meal=>{
       const index=choices.push(meal)-1;
       return `<label><input type="checkbox" name="part" value="${index}" ${checked?'checked':''}>
-        <span>${esc(meal.name)} · ${fmt(mealTotals(meal).kcal)} kcal
+        <span>${esc(meal.name)} · ${reviewEnergy(meal.items)}
         <small>${meal.items.map(item=>esc(item.name)+' '+esc(item.qty)).join(' · ')}</small></span></label>`;
     });
     return lines.length?`<fieldset><legend>${esc(label)}</legend>${lines.join('')}</fieldset>`:'';
@@ -274,7 +274,7 @@ function routineEditor(date,key){
   const portions=()=>selected('part').flatMap(index=>choices[index].items);
   form.onchange=()=>{
     const items=portions();
-    form.querySelector('output').textContent=items.length+' · '+fmt(mealTotals({items}).kcal)+' kcal';
+    form.querySelector('output').textContent=items.length?items.length+' · '+reviewEnergy(items):'0';
   };
   form.onchange();
   let busy=false;

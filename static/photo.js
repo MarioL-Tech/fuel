@@ -80,7 +80,7 @@ function wirePhoto(host){
   const items=[],date=current,save=tools.querySelector('#savePlate'),list=tools.querySelector('#plateItems');
   const removed=new WeakMap();
   function drawPlate(){
-    list.innerHTML=items.map((item,i)=>`<div>${esc(item.name)} · ${esc(item.qty)} · ${fmt(item.kcal)} kcal
+    list.innerHTML=items.map((item,i)=>`<div>${esc(item.name)} · ${esc(item.qty)} · ${searchNutrient(item.kcal,0)} kcal
       <button type="button" class="small-btn" data-remove="${i}">${copy('Remove','Entfernen')}</button></div>`).join('');
     list.querySelectorAll('button').forEach(button=>button.onclick=()=>{
       const [item]=items.splice(Number(button.dataset.remove),1);
@@ -88,7 +88,7 @@ function wirePhoto(host){
       drawPlate();
     });
     save.hidden=!items.length;
-    save.textContent=copy('Log plate','Teller eintragen')+' · '+fmt(mealTotals({items}).kcal)+' kcal · '+date;
+    save.textContent=copy('Log plate','Teller eintragen')+' · '+reviewEnergy(items)+' · '+date;
   }
   tools.addPortion=(item,onRemove)=>{
     if(!tools.isConnected||tools.hidden||tools.inert||tools.framing||save.disabled||current!==date)return false;

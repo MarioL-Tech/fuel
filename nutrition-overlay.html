@@ -650,15 +650,21 @@ function horizon(){
 }
 
 function dailySummary(day,t,g){
-  const balance=n(g.kcal)-t.kcal,over=balance<0;
-  const percent=Math.min(100,pct(t.kcal,g.kcal));
+  const items=reviewItems(day.meals);
+  const keys=['protein','carbs','fat'];
+  const missing=new Set(day.meals.length?['kcal',...keys].filter(key=>reviewTotal(items,key)===null):[]);
+  const calories=!missing.has('kcal'),protein=!missing.has('protein');
+  const balance=n(g.kcal)-t.kcal,over=calories&&balance<0;
+  const percent=calories?Math.min(100,pct(t.kcal,g.kcal)):0;
   const energy=4*t.protein+4*t.carbs+9*t.fat;
-  const macros=['protein','carbs','fat'].map(key=>{
-    const goal=n(g[key]),value=t[key];
+  const shares=energy&&!keys.some(key=>missing.has(key))?
+    keys.map(key=>i18n(key)+' '+fmt(t[key]*(key==='fat'?9:4)*100/energy)+'%').join(' · '):'—';
+  const macros=keys.map(key=>{
+    const goal=n(g[key]),value=missing.has(key)?null:t[key];
     return `<div class="nutrient" style="--ink:var(--${key})">
       <div><b>${i18n(key)}</b></div>
-      <div class="meter"><i style="width:${Math.min(100,pct(value,goal))}%"></i></div>
-      <strong>${fmt(value)} <small>/ ${fmt(goal)} g</small></strong>
+      <div class="meter"><i style="width:${value===null?0:Math.min(100,pct(value,goal))}%"></i></div>
+      <strong>${searchNutrient(value,0)} <small>/ ${fmt(goal)} g</small></strong>
     </div>`;
   }).join('');
   return `<section class="summary-card glass">
@@ -668,20 +674,21 @@ function dailySummary(day,t,g){
         <circle cx="90" cy="90" r="73"/>
         <circle cx="90" cy="90" r="73" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 90 90)"/>
       </svg>
-      <div><strong>${over?'+':''}${fmt(Math.abs(balance))}</strong>
-      <span>kcal ${over?copy('over','darüber'):copy('left','übrig')}</span></div>
+      <div><strong>${calories?(over?'+':'')+fmt(Math.abs(balance)):'—'}</strong>
+      <span>${calories?'kcal '+(over?copy('over','darüber'):copy('left','übrig')):'kcal'}</span></div>
     </div>
     <div class="intake">
       <div class="energy-copy">
         <h2>${i18n('dailyIntake')}</h2>
-        <div class="energy-amount">${fmt(t.kcal)} <span>/ ${fmt(g.kcal)} kcal</span></div>
+        <div class="energy-amount">${calories?searchNutrient(t.kcal,0):'—'} <span>/ ${fmt(g.kcal)} kcal</span></div>
       </div>
       <div class="nutrients">${macros}</div>
+      ${missing.size?`<small>${copy('— Missing values in logged portions','— Fehlende Angaben in erfassten Portionen')}</small>`:''}
     </div>
     <details class="nutrition-more" id="nutritionMore">
       <summary>${copy('Protein & micronutrients','Eiweiß & Mikronährstoffe')}</summary>
-      <p>${fmt(Math.max(0,n(g.protein)-t.protein))} g ${copy('protein left','Eiweiß übrig')} · ${fmt(t.kcal?t.protein*100/t.kcal:0,1)} g / 100 kcal</p>
-      <p>${copy('Share of macro calories','Anteil an den Makrokalorien')}: ${['protein','carbs','fat'].map(k=>i18n(k)+' '+fmt(energy?t[k]*(k==='fat'?9:4)*100/energy:0)+'%').join(' · ')}</p>
+      <p>${protein?fmt(Math.max(0,n(g.protein)-t.protein)):'—'} g ${copy('protein left','Eiweiß übrig')} · ${calories&&protein&&t.kcal?fmt(t.protein*100/t.kcal,1):'—'} g / 100 kcal</p>
+      <p>${copy('Share of macro calories','Anteil an den Makrokalorien')}: ${shares}</p>
       ${micronutrientPanel(day,t,g)}
     </details>
   </section>`;
@@ -708,10 +715,10 @@ function trendSvg(points,targets){if(!points.some(x=>x.exists))return '<div clas
 function weekSummary(){const keys=allDayKeys().filter(k=>mergedDay(k).meals?.length).slice(-7);if(!keys.length)return '<div class="empty" style="min-height:120px"><div><div class="empty-mark">▤</div>Your first logged day will unlock rolling insights.</div></div>';const days=keys.map(k=>({key:k,t:dayTotals(mergedDay(k))})),count=days.length,avg=k=>days.reduce((s,d)=>s+d.t[k],0)/count,avgK=Math.round(avg('kcal')),avgP=Math.round(avg('protein')),g=settings(),proteinHits=days.filter(d=>d.t.protein>=n(g.protein)).length,energyHits=days.filter(d=>d.t.kcal>=n(g.kcal)*.9&&d.t.kcal<=n(g.kcal)*1.1).length,best=days.reduce((a,d)=>d.t.protein>a.t.protein?d:a,days[0]),pRate=Math.round(proteinHits/count*100),eRate=Math.round(energyHits/count*100),need=Math.max(0,2-count);return `<div class="week-grid"><div class="week-cell energy"><small>${count} ${(count===1?copy('day','Tag'):copy('days','Tage'))}</small><b>${fmt(avgK)}</b><span>${copy('avg kcal / logged day','Ø kcal pro Eintragstag')}</span></div><div class="week-cell protein"><small>${pRate}% ${copy('hit rate','erreicht')}</small><b>${fmt(avgP)}g</b><span>${copy('avg protein / logged day','Ø Eiweiß pro Eintragstag')}</span></div><div class="week-cell protein"><small>${copy('best day','Bester Tag')}</small><b>${fmt(best.t.protein)}g</b><span>${esc(dateLabel(best.key).split(',')[0])} · ${i18n("protein")}</span></div><div class="week-cell energy"><small>±10% ${i18n("goal")}</small><b>${eRate}%</b><span>${copy('energy range hit rate','im Kalorienbereich')}</span></div></div><div class="insight-banner"><i>${need?'◌':'✦'}</i><span>${lang()==='de'?(need?'Ein weiterer Tag zeigt den Trend.':`Letzte ${count} Eintragstage: Eiweißziel ${proteinHits}×, Kalorienbereich ${energyHits}× erreicht.`):need?`Add ${need} more logged day to turn this snapshot into a trend.`:`Rolling over the latest ${count} logged days. Protein goal landed ${proteinHits}×; energy range landed ${energyHits}×.`}</span></div>`}
 function wireTrendTooltip(){const tip=document.getElementById('chartTooltip'),wrap=tip?.parentElement;if(!tip||!wrap)return;const show=e=>{const el=e.currentTarget,[key,kcal,protein]=el.dataset.tip.split('|'),box=el.getBoundingClientRect(),host=wrap.getBoundingClientRect();tip.innerHTML=`<b>${esc(dateLabel(key))}</b>${esc(kcal)} kcal · <strong>${esc(protein)} g ${i18n("protein")}</strong>`;tip.style.left=Math.max(70,Math.min(host.width-70,box.left-host.left+box.width/2))+'px';tip.style.top=Math.max(8,box.top-host.top-48)+'px';tip.classList.add('show')},hide=()=>tip.classList.remove('show');wrap.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('mouseenter',show);el.addEventListener('focus',show);el.addEventListener('mouseleave',hide);el.addEventListener('blur',hide)})}
 function wireWaterTooltip(){const tip=document.getElementById('waterTooltip'),wrap=tip?.parentElement;if(!tip||!wrap)return;const show=e=>{const el=e.currentTarget,key=el.dataset.waterDate,value=n(el.dataset.waterValue),goal=settings().water,box=el.getBoundingClientRect(),host=wrap.getBoundingClientRect(),percent=Math.round(pct(value,goal));tip.innerHTML=`<b>${esc(dateLabel(key))}</b><strong>${esc(value)} ml</strong> · ${fmt(percent)}% ${copy("of goal","des Ziels")}`;tip.classList.add('show');const half=tip.offsetWidth/2,top=box.top-host.top-tip.offsetHeight-8;tip.style.left=Math.max(half+4,Math.min(host.width-half-4,box.left-host.left+box.width/2))+'px';tip.style.top=Math.max(4,Math.min(host.height-tip.offsetHeight-4,top))+'px'},hide=()=>tip.classList.remove('show');wrap.querySelectorAll('.water-day').forEach(el=>{el.addEventListener('mouseenter',show);el.addEventListener('focus',show);el.addEventListener('mouseleave',hide);el.addEventListener('blur',hide)})}
-function foodDetail(day){const meals=Array.isArray(day.meals)?day.meals:[];if(!meals.length)return '<div class="empty" style="min-height:110px"><div><div class="empty-mark">＋</div>No meals logged for this day</div></div>';const t=dayTotals(day);const tables=meals.map((m,i)=>{const mt=mealTotals(m),items=Array.isArray(m.items)?m.items:[];const rows=items.map(it=>`<tr><td class="name">${esc(it.name||'—')}</td><td class="qty">${esc(it.qty||'')}</td><td class="num">${fmt(it.kcal)}</td><td class="num">${fmt(it.protein)} g</td><td class="num">${fmt(it.fat)} g</td><td class="num">${fmt(it.carbs)} g</td></tr>`).join('')||'<tr><td class="name" colspan="6">No item details.</td></tr>';return `<div class="meal-subhead${i===0?' first':''}"><b>${esc(m.name||'Untitled meal')}</b><span>${esc(m.time||'time not set')} · ${(m.items||[]).length} items · ${esc(m.source||'log')}</span><span class="kcal">${fmt(mt.kcal)} kcal</span></div><div class="food-wrap"><table class="food-table"><thead><tr><th>Food</th><th>Quantity</th><th class="num">kcal</th><th class="num">P</th><th class="num">F</th><th class="num">C</th></tr></thead><tbody>${rows}<tr class="subtotal"><td>Meal subtotal</td><td></td><td class="num">${fmt(mt.kcal)}</td><td class="num">${fmt(mt.protein)} g</td><td class="num">${fmt(mt.fat)} g</td><td class="num">${fmt(mt.carbs)} g</td></tr></tbody></table></div>`}).join('');return `${tables}<div class="food-wrap"><table class="food-table"><tbody><tr class="daytotal"><td>Day total</td><td></td><td class="num">${fmt(t.kcal)}</td><td class="num">${fmt(t.protein)} g</td><td class="num">${fmt(t.fat)} g</td><td class="num">${fmt(t.carbs)} g</td></tr></tbody></table></div>`}
+function foodDetail(day){const meals=Array.isArray(day.meals)?day.meals:[];if(!meals.length)return '<div class="empty" style="min-height:110px"><div><div class="empty-mark">＋</div>No meals logged for this day</div></div>';const t=reviewMacros(reviewItems(meals));const tables=meals.map((m,i)=>{const mt=reviewMacros(m.items),items=Array.isArray(m.items)?m.items:[];const rows=items.map(it=>`<tr><td class="name">${esc(it.name||'—')}</td><td class="qty">${esc(it.qty||'')}</td><td class="num">${searchNutrient(it.kcal,0)}</td><td class="num">${searchNutrient(it.protein,0)} g</td><td class="num">${searchNutrient(it.fat,0)} g</td><td class="num">${searchNutrient(it.carbs,0)} g</td></tr>`).join('')||'<tr><td class="name" colspan="6">No item details.</td></tr>';return `<div class="meal-subhead${i===0?' first':''}"><b>${esc(m.name||'Untitled meal')}</b><span>${esc(m.time||'time not set')} · ${(m.items||[]).length} items · ${esc(m.source||'log')}</span><span class="kcal">${mt.kcal} kcal</span></div><div class="food-wrap"><table class="food-table"><thead><tr><th>Food</th><th>Quantity</th><th class="num">kcal</th><th class="num">P</th><th class="num">F</th><th class="num">C</th></tr></thead><tbody>${rows}<tr class="subtotal"><td>Meal subtotal</td><td></td><td class="num">${mt.kcal}</td><td class="num">${mt.protein} g</td><td class="num">${mt.fat} g</td><td class="num">${mt.carbs} g</td></tr></tbody></table></div>`}).join('');return `${tables}<div class="food-wrap"><table class="food-table"><tbody><tr class="daytotal"><td>Day total</td><td></td><td class="num">${t.kcal}</td><td class="num">${t.protein} g</td><td class="num">${t.fat} g</td><td class="num">${t.carbs} g</td></tr></tbody></table></div>`}
 function windowStats(days){const end=new Date(current+'T12:00:00'),nutrition=[],hydration=[];for(let i=days-1;i>=0;i--){const d=new Date(end);d.setDate(d.getDate()-i);const key=localDateKey(d),day=mergedDay(key),water=getWaterFor(key);if(day.meals?.length)nutrition.push(dayTotals(day));if(water>0)hydration.push(water)}const avg=k=>nutrition.length?nutrition.reduce((s,r)=>s+r[k],0)/nutrition.length:0;return {nutritionCount:nutrition.length,waterCount:hydration.length,kcal:avg('kcal'),protein:avg('protein'),carbs:avg('carbs'),fat:avg('fat'),water:hydration.length?hydration.reduce((a,b)=>a+b,0)/hydration.length:0}}
 function statsPanel(){const card=days=>{const s=windowStats(days),nutritionNote=copy('Days with food','Tage mit Mahlzeiten')+': '+s.nutritionCount,waterNote=copy('Days with water','Tage mit Wasser')+': '+s.waterCount;return `<div class="stats-card" data-window="${days}"><h3>${days} ${copy('day average','Tage im Schnitt')}</h3>${[['kcal','kcal',s.nutritionCount],['protein','g '+i18n('protein'),s.nutritionCount],['carbs','g '+i18n('carbs'),s.nutritionCount],['fat','g '+i18n('fat'),s.nutritionCount],['water','ml '+i18n('hydration'),s.waterCount]].map(([k,label,count])=>`<div class="stat-line"><span>${label}</span><b data-stat="${days}-${k}">${count?fmt(s[k],k==='kcal'||k==='water'?0:1):'—'}</b></div>`).join('')}<div class="trend-honesty">${nutritionNote}<br>${waterNote}</div></div>`},weights=weightEntries(),vals=weights.map(x=>x.value),w=vals.length?`<div class="stats-card"><h3>${copy('Weight · all entries','Gewicht · alle Einträge')}</h3><div class="stat-line"><span>minimum</span><b>${fmt(Math.min(...vals),1)} kg</b></div><div class="stat-line"><span>maximum</span><b>${fmt(Math.max(...vals),1)} kg</b></div><div class="stat-line"><span>${copy('average','Durchschnitt')}</span><b>${fmt(vals.reduce((a,b)=>a+b,0)/vals.length,1)} kg</b></div></div>`:`<div class="stats-card"><h3>${copy('Weight · all entries','Gewicht · alle Einträge')}</h3><div class="empty" style="min-height:100px">${i18n("noWeight")}</div></div>`;return `<section class="glass section stats enter"><div class="section-head"><div><div class="eyebrow">Stats</div><h2>Rolling averages</h2></div><div class="mini-note">server data</div></div><div class="stats-grid">${card(7)}${card(30)}${w}</div></section>`}
-function favoritesPanel(){const list=favorites();return `<section class="glass section favorites enter"><div class="section-head"><h2>${i18n("favorites")}</h2><span class="star" aria-hidden="true">★</span></div><div class="fav-list">${list.length?list.map((m,i)=>{const t=mealTotals(m);return `<div class="fav-row"><div><b>${esc(m.name||'Meal')}</b><span>${fmt(t.kcal)} kcal · ${fmt(t.protein)}g ${i18n("protein")}</span></div><button class="small-btn" data-log-fav="${i}">Log</button><button class="small-btn star-btn" data-unstar="${i}" aria-label="${copy('Remove favorite','Favorit entfernen')}: ${esc(m.name)}">★</button></div>`}).join(''):`<div class="empty" style="min-height:90px">${copy('Open a meal and tap the star to save it here.','Öffne eine Mahlzeit und tippe auf den Stern.')}</div>`}</div></section>`}
+function favoritesPanel(){const list=favorites();return `<section class="glass section favorites enter"><div class="section-head"><h2>${i18n("favorites")}</h2><span class="star" aria-hidden="true">★</span></div><div class="fav-list">${list.length?list.map((m,i)=>{const t=reviewMacros(m.items);return `<div class="fav-row"><div><b>${esc(m.name||'Meal')}</b><span>${t.kcal} kcal · ${t.protein}g ${i18n("protein")}</span></div><button class="small-btn" data-log-fav="${i}">Log</button><button class="small-btn star-btn" data-unstar="${i}" aria-label="${copy('Remove favorite','Favorit entfernen')}: ${esc(m.name)}">★</button></div>`}).join(''):`<div class="empty" style="min-height:90px">${copy('Open a meal and tap the star to save it here.','Öffne eine Mahlzeit und tippe auf den Stern.')}</div>`}</div></section>`}
 function recentItems(){return Array.isArray(DATA?.recent)?DATA.recent:[]}
 function foodLoggerPanel(){
   const recent=recentItems();
@@ -903,6 +910,28 @@ function localFoodPortion(food,grams){
     if(Number.isFinite(per100[key]))item[key]=per100[key]*(grams/100);
   }
   return item;
+}
+// Review complete portions only. A missing macro does not invalidate other fields.
+function reviewItems(meals){
+  return meals.flatMap(m=>m.items?.length?m.items:[{}]);
+}
+function reviewTotal(items,key){
+  if(!items?.length)return null;
+  let total=0;
+  for(const item of items){
+    const value=nutrientAmount(item?.[key]);
+    if(value===null||value<0)return null;
+    total+=value;
+  }
+  return Number.isFinite(total)?total:null;
+}
+function reviewEnergy(items){
+  const kcal=reviewTotal(items,'kcal');
+  return kcal===null?copy('Calories incomplete','Kalorien unvollständig'):searchNutrient(kcal,0)+' kcal';
+}
+function reviewMacros(items){
+  return Object.fromEntries(['kcal','protein','carbs','fat'].map(key=>
+    [key,searchNutrient(reviewTotal(items,key),0)]));
 }
 function searchNutrient(value,places){
   const amount=nutrientAmount(value);
@@ -1446,17 +1475,17 @@ function render(){
   const keepLogger=sameDate&&!previous.querySelector('#manualFoodForm button').disabled;
   const dateTitle=current===todayKey()?i18n('today'):dateLabel(current);
   const mealCards=meals.map((m,i)=>{
-    const mt=mealTotals(m);
+    const mt=reviewMacros(m.items);
     return `<div class="meal-row">
       <button class="meal-card" data-meal="${i}">
         <span class="meal-time">${esc(String(m.time||'—').slice(0,5))}</span>
-        <span><span class="meal-title">${esc(m.name)}</span><span class="meal-meta">${fmt(mt.protein)} g ${i18n('protein')} · ${fmt(mt.carbs)} g ${i18n('carbs')} · ${fmt(mt.fat)} g ${i18n('fat')}</span></span>
-        <span class="meal-kcal"><b>${fmt(mt.kcal)}</b><span>kcal</span></span>
+        <span><span class="meal-title">${esc(m.name)}</span><span class="meal-meta">${mt.protein} g ${i18n('protein')} · ${mt.carbs} g ${i18n('carbs')} · ${mt.fat} g ${i18n('fat')}</span></span>
+        <span class="meal-kcal"><b>${mt.kcal}</b><span>kcal</span></span>
       </button>
       <button class="small-btn danger-btn meal-delete" data-delete-meal="${m._overlayIndex}" aria-label="${copy('Delete','Löschen')}: ${esc(m.name)}">×</button>
     </div>`;
   }).join('')||`<div class="empty">${i18n('noMeals')}</div>`;
-const timeline=meals.length?meals.map(m=>{const mt=mealTotals(m);return `<div class="timeline-item"><small>${esc(m.time||'—')}</small><div class="food-name">${esc(m.name||'Meal')}</div><span>${fmt(mt.kcal)} kcal · ${(m.items||[]).length} ${copy("items","Einträge")}</span></div>`}).join(''):'<div class="empty" style="min-height:140px"><div>Your meal rhythm will appear here.</div></div>';
+const timeline=meals.length?meals.map(m=>{const mt=reviewMacros(m.items);return `<div class="timeline-item"><small>${esc(m.time||'—')}</small><div class="food-name">${esc(m.name||'Meal')}</div><span>${mt.kcal} kcal · ${(m.items||[]).length} ${copy("items","Einträge")}</span></div>`}).join(''):'<div class="empty" style="min-height:140px"><div>Your meal rhythm will appear here.</div></div>';
 const route=currentRoute(),dayNav=`<div class="day-nav" aria-label="Diary date navigation"><button class="today-btn" id="prevDayBtn" aria-label="Previous day">‹</button><div class="day-nav-main"><button class="today-btn" id="todayBtn">Today</button><label class="select-wrap"><select class="day-select" id="daySelect" aria-label="Choose date"></select></label></div><button class="today-btn" id="nextDayBtn" aria-label="Next day">›</button></div>`;
 const chronic=!!(DATA.profile&&DATA.profile.chronic_illness),symptoms=symptomsFor(current),painSet=typeof symptoms.pain==='number',symptomFlags=[['fatigue','fatigue'],['tiredness','tiredness'],['nausea','nausea'],['light_sensitivity','lightSensitivity'],['dizziness','dizziness']];
 const diary=`<div class="page diary-page" data-page="diary">
@@ -1474,7 +1503,7 @@ const diary=`<div class="page diary-page" data-page="diary">
     <div class="journal-main">
       ${foodLoggerPanel()}
       <section class="glass section meals">
-        <div class="section-head"><h2>${copy('Meals','Mahlzeiten')}</h2><span>${fmt(t.kcal)} kcal</span></div>
+        <div class="section-head"><h2>${copy('Meals','Mahlzeiten')}</h2><span>${meals.length?reviewEnergy(reviewItems(meals)):'0 kcal'}</span></div>
         <div class="meal-list">${mealCards}</div>
         ${meals.length?`<details id="itemsDetail"><summary>${i18n('foodDetail')}</summary>${foodDetail(day)}</details>`:''}
       </section>
@@ -1537,7 +1566,7 @@ root.querySelectorAll('[data-water]').forEach(b=>b.addEventListener('click',()=>
 root.querySelectorAll('[data-delete-weight],[data-delete-meal]').forEach(b=>b.addEventListener('click',()=>deleteEntry(b)));
 root.querySelectorAll('[data-log-fav]').forEach(b=>b.addEventListener('click',()=>logFavorite(n(b.dataset.logFav)).catch(error=>showToast(error.message))));
 root.querySelectorAll('[data-unstar]').forEach(b=>b.addEventListener('click',async()=>{const list=favorites().map(cleanMeal);list.splice(n(b.dataset.unstar),1);await apiPost('/api/data',{favorites:list})}));mountTrackers(root,current);wireDailyNote();wireTrendTooltip();wireWaterTooltip();wireSymptoms();updateWater();wireView(route);wireCredentials()}
-function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;const t=mealTotals(m),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${isFavorite(m)?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${isFavorite(m)?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${fmt(t.kcal)}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${fmt(t.protein)}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${fmt(t.carbs)}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${fmt(t.fat)}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${fmt(i.kcal)} kcal<div class="item-macros">P ${fmt(i.protein)} · C ${fmt(i.carbs)} · F ${fmt(i.fat)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;document.getElementById('drawerStar').addEventListener('click',()=>toggleFavorite(OPEN_MEAL));presentDrawer()}
+function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;const t=reviewMacros(m.items),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${isFavorite(m)?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${isFavorite(m)?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${t.kcal}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${t.protein}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${t.carbs}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${t.fat}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${searchNutrient(i.kcal,0)} kcal<div class="item-macros">P ${searchNutrient(i.protein,0)} · C ${searchNutrient(i.carbs,0)} · F ${searchNutrient(i.fat,0)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;document.getElementById('drawerStar').addEventListener('click',()=>toggleFavorite(OPEN_MEAL));presentDrawer()}
 let drawerTrigger=null;
 function presentDrawer(){
   stopScanner();
