@@ -278,16 +278,25 @@ def latest_weight(days: dict[str, Any]) -> float | None:
     return None
 
 
-def normalize_off_nutriments(nutriments: dict[str, Any]) -> dict[str, float]:
-    result = {
-        target: _number(nutriments.get(source))
-        for source, (target, _) in OFF_NUTRIENTS.items()
-        if target in {"kcal", "protein", "carbs", "fat"}
-    }
+def normalize_off_nutriments(nutriments: dict[str, Any], *, catalog=False) -> dict[str, float]:
+    # Omit unknown readings. A zero is a measurement in pattern analysis.
+    result = {}
     for source, (target, multiplier) in OFF_NUTRIENTS.items():
-        if target in result or source not in nutriments or nutriments[source] in (None, ""):
+        raw = nutriments.get(source)
+        if raw in (None, ""):
             continue
-        result[target] = round(_number(nutriments[source]) * multiplier, 1)
+        try:
+            amount = finite_number(raw) * multiplier
+        except ValueError:
+            continue
+        if catalog:
+            # Keep the existing TSV snapshot format and its row-level checks.
+            result[target] = amount if target in {"kcal", "protein", "carbs", "fat"} else round(amount, 1)
+            continue
+        if not 0 <= amount <= products.nutrient_limit(target):
+            continue
+        # Converting grams to mg or µg must not round small positives to zero.
+        result[target] = amount if multiplier == 1 else float(format(amount, ".15g"))
     return result
 
 
@@ -337,7 +346,7 @@ def rank_search_results(query: str, results: list[dict[str, Any]]) -> list[dict[
     return (ordered + [item for item in unique if item not in ordered])[:20]
 
 
-def normalize_off_product(product: Any) -> dict[str, Any] | None:
+def normalize_off_product(product: Any, *, catalog=False) -> dict[str, Any] | None:
     if not isinstance(product, dict):
         return None
     name = str(product.get("product_name") or "").strip()
@@ -356,7 +365,7 @@ def normalize_off_product(product: Any) -> dict[str, Any] | None:
         "name": name,
         "brand": str(product.get("brands") or "").strip(),
         "code": str(product.get("code") or "").strip(),
-        "per100": normalize_off_nutriments(nutriments),
+        "per100": normalize_off_nutriments(nutriments, catalog=catalog),
         "serving": {"g": serving_g},
     }
 

@@ -1737,9 +1737,34 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body, [{
             "name": "Plain Skyr", "brand": "Dairy Co", "code": "1234",
-            "per100": {"kcal": 63.0, "protein": 11.0, "carbs": 4.1, "fat": 0.0},
+            "per100": {"kcal": 63.0, "protein": 11.0, "carbs": 4.1},
             "serving": {"g": 125.0},
         }])
+
+    def test_partial_live_product_keeps_only_reported_nutrients(self):
+        product = {"product_name": "Partial", "code": "12345", "nutriments": {
+            "proteins_100g": "unknown", "carbohydrates_100g": "", "fat_100g": "0",
+            "sugars_100g": False, "fiber_100g": -2, "saturated-fat_100g": 0.02,
+            "sodium_100g": "1e308", "iron_100g": "0.00002", "calcium_100g": "NaN",
+            "potassium_100g": 102, "magnesium_100g": "not reported",
+        }}
+        payload = {"status": 1, "product": product, "products": [product]}
+        with patch("server.fetch_off", return_value=payload):
+            for path in ("/api/product?code=12345", "/api/search?q=partialfixture"):
+                status, _, reply = self.request("GET", path)
+                self.assertEqual(status, 200)
+                item = reply[0] if isinstance(reply, list) else reply
+                self.assertEqual(item["per100"], {"fat": 0, "sat_fat": 0.02, "iron_mg": 0.02})
+        self.assertEqual(server.normalize_off_product({"product_name": "Absent"})["per100"], {})
+
+    def test_tsv_nutrient_precision_and_row_limits_unchanged(self):
+        row = {"product_name": "Pear", "code": "12345", "energy-kcal_100g": "52",
+               "proteins_100g": "0.4", "fat_100g": "0", "carbohydrates_100g": "12",
+               "iron_100g": "0.00002", "fiber_100g": "0.18"}
+        self.assertEqual(products.parse_product(row)["per100"],
+                         dict(kcal=52, protein=0.4, carbs=12, fat=0, iron_mg=0, fiber=0.2))
+        for invalid in [{"fat_100g": ""}, {"proteins_100g": "101"}, {"iron_100g": "1e308"}]:
+            self.assertIsNone(products.parse_product({**row, **invalid}))
 
     def test_search_includes_non_barcode_generic_food_with_full_nutrients(self):
         payload = {"products": [{

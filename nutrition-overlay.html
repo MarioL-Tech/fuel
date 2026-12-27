@@ -904,6 +904,12 @@ function localFoodPortion(food,grams){
   }
   return item;
 }
+function searchNutrient(value,places){
+  const amount=nutrientAmount(value);
+  if(amount===null)return '—';
+  return amount>0&&amount<10**-places?
+    amount.toLocaleString(lang(),{maximumSignificantDigits:3}):fmt(amount,places);
+}
 function renderFoodResults(){
   const host=document.getElementById('foodResults');
   if(!host)return;
@@ -911,7 +917,7 @@ function renderFoodResults(){
     const source=mine().includes(food)?personalLabel():foodSource(food);
     return `<button class="food-result" data-food-result="${i}"><span><b>${esc(food.name)}</b>
       <small>${esc([food.brand,food.quantity,source,food.stores?.join(', '),food.code].filter(Boolean).join(' · '))}</small></span>
-      <span>${fmt(food.per100?.kcal)} kcal<small>${fmt(food.per100?.protein,1)}g ${i18n("protein")} / 100 g</small></span></button>`;
+      <span>${searchNutrient(food.per100?.kcal,0)} kcal<small>${searchNutrient(food.per100?.protein,1)}g ${i18n("protein")} / 100 g</small></span></button>`;
   }).join(''):`<div class="logger-status">${copy('No matches. Try manual entry.','Keine Treffer. Manuell erfassen.')}</div>`;
   host.querySelectorAll('[data-food-result]').forEach(button=>button.addEventListener('click',()=>showFoodPicker(FOOD_RESULTS[n(button.dataset.foodResult)])));
 }
@@ -1059,7 +1065,7 @@ function wireFoodActions(selected,host){
     ${recipe.ingredients.map(item=>`<div>${esc(item.name)} · ${fmt(item.g,1)} g</div>`).join('')}</details>`:''}
   <details><summary>${esc([previous?personalLabel():'',source].filter(Boolean).join(' · '))} · ${known.length}/${MICRO.length} ${copy('nutrients','Nährstoffe')}</summary>
     <p>${copy('Per 100 g','Pro 100 g')}</p>
-    ${known.map(([k,label,unit])=>`<div>${esc(label)} · ${fmt(selected.per100[k],3)} ${esc(unit)}</div>`).join('')}
+    ${known.map(([k,label,unit])=>`<div>${esc(label)} · ${searchNutrient(selected.per100[k],3)} ${esc(unit)}</div>`).join('')}
   </details>
   <button type="button" class="small-btn" id="ingredient">${copy('Add to recipe','Zum Rezept hinzufügen')}</button>
   <button type="button" class="small-btn" id="savePersonal" ${recipe?'hidden':''}>${previous?copy('Update my food','Eintrag aktualisieren'):copy('Save to My foods','Als eigenes Lebensmittel speichern')}</button>
@@ -1089,7 +1095,13 @@ function wireFoodActions(selected,host){
       if(!input.reportValidity())return;
       const key=input.dataset.macro;
       const amount=pickerAmount(per100,key,grams,input.value);
-      if(amount!=null&&amount!==portionAmount(per100,key,grams)){
+      if(amount===null){
+        input.focus();
+        showToast(copy('Fill in missing calories and macros before saving a food or recipe.',
+          'Vor dem Speichern als Lebensmittel oder Rezept fehlende Kalorien und Makros ergänzen.'));
+        return;
+      }
+      if(amount!==portionAmount(per100,key,grams)){
         Object.assign(per100,perHundred({[key]:amount},grams));
       }
     }

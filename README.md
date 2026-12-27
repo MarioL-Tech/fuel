@@ -101,7 +101,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/diary/wellbeing` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 on a changed check-in, 403 when disabled. |
 | `POST` | `/api/diary/water` | Send `{date,delta}` with a signed adjustment in ml (−10000 to 10000). Applies once per request to the latest total, floored at zero. Returns `{data}`. Check before retrying after an uncertain response. |
 | `POST` | `/api/diary/sync` | Start with `{"start":true}` for a database generation. Submit one operation at a time as described below. |
-| `GET` | `/api/search?q=banana` | Searches Open Food Facts and returns normalized products with per-100 g nutrients. |
+| `GET` | `/api/search?q=banana` | Searches Open Food Facts. Live search and barcode results omit missing or invalid per-100 g nutrients; a reported zero remains zero. |
 | `GET` | `/api/products?q=…` | Up to 12 matches from the optional local branded index. No upstream requests. The browser searches the public reference and personal foods separately. |
 | `GET` | `/api/product?code=…` | Numeric barcode: personal food first, then the optional operator index, the bundled Austrian products, and finally live Open Food Facts. |
 | `POST` | `/api/my-foods` | Send `{foodId,expected,food}`. The expected record is null on creation; food is null on deletion. Returns `{myFoods}`, or 409 on conflict. |
