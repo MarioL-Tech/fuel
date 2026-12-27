@@ -336,6 +336,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the ciphertext is unchanged and no edit leaves the device. Repeat
    during the generation check and while waiting to save. Unlock again
    and confirm a deliberate send works. Test real sleep separately.
+   In v72 draft a weekly meal and confirm a separate intake offline.
+   Change the diary time zone before delivery. Only the intake should
+   sync. Repeat with a zone change after a lost creation reply; verify
+   one schedule and a processed warning. Test v71 refusal and v72 recovery.
    In v59, let a second session log different portions for the same
    schedule and day. Verify the signed-in diary flags the difference.
    Repeat with a queued confirmation followed by water. Compare both

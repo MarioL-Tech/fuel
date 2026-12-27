@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Weekly meal time zones
+
+- Show the original diary time zone on new offline meal schedules. Block creation if it changed and flag a changed zone on receipt replay without duplicating the plan.
+
 ## [Unreleased] - Remove a logged meal offline
 
 - Draft removal of an entire saved meal with separate signed-in review. Refuse changed, moved or duplicate records, preserve weekly schedules and never repeat a processed removal on retry.

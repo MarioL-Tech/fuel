@@ -38,10 +38,11 @@ function privatePlanEligible(row){
 }
 function privatePlanDraft(data,row,name,time,weekdays){
   name=name.trim();
-  if(!data.scope?.includes('routine')||!privatePlanEligible(row)||!name||name.length>120||
+  if(!data.scope?.includes('routine')||!data.zone||!privatePlanEligible(row)||!name||name.length>120||
      !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!weekdays.length||new Set(weekdays).size!==weekdays.length||
      !weekdays.every(d=>Number.isInteger(d)&&d>=1&&d<=7))throw Error();
   return {id:crypto.randomUUID().replaceAll('-',''),date:row.date,field:'routinePlan',
+    expected:{timezone:data.zone},
     value:{name,time,weekdays,items:row.value.items.map(privateRoutinePortion)}};
 }
 function privatePlanSummary(plan){
@@ -51,14 +52,14 @@ function privatePlanSummary(plan){
       field:'meal',value:{name:item.name,items:[item]}
     }))].join('\n');
 }
-function privatePlanForm(row,index){
+function privatePlanForm(row,index,zone){
   const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
   return `<details class="private-plan"><summary>${tr('Make a weekly schedule instead','Stattdessen Wochenplan erstellen')}</summary>
     <form data-plan="${index}" autocomplete="off">
       <p>${tr('Replaces this draft. No intake is recorded. Confirm meals separately.',
         'Ersetzt diesen Entwurf. Kein Verzehr wird erfasst. Mahlzeiten separat bestätigen.')}</p>
       <label>${tr('Meal name','Name der Mahlzeit')}<input name="planName" required maxlength="120" value="${esc(row.value.name)}"></label>
-      <label>${tr('Time','Uhrzeit')}<input name="planTime" type="time" required value="${esc(row.value.time)}"></label>
+      <label>${tr('Time','Uhrzeit')} · ${esc(zone)}<input name="planTime" type="time" required value="${esc(row.value.time)}"></label>
       <fieldset><legend>${tr('Repeat on','Wiederholen am')}</legend>
         ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
       </fieldset>
@@ -101,7 +102,8 @@ function privateRoutineReview(row){
     plan&&tr('New: ','Neu: ')+privatePlanSummary(plan),
     tr('Logged and pending meals stay unchanged.','Erfasste und ausstehende Mahlzeiten bleiben unverändert.')].filter(Boolean).join('\n');
 }
-function samePrivateRoutine(snapshot,row){
+function samePrivateRoutine(snapshot,row,zone){
+  if(row.field==='routinePlan'&&row.expected&&row.expected.timezone!==zone)return false;
   const change=row.field==='routineChange',key=change?row.value.key:row.id;
   const wanted=change?privateRoutineResult(row):row.value;
   const saved=snapshot.routines?.[key];
