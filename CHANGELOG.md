@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Separate MCP medication schedule access
+
+- Add `get_medication_plans` under the new read-only `medication-plans:read` grant. Existing clients gain no access. Matching current plans are independent of dose history.
+
 ## [Unreleased] - Partial product labels
 
 - Keep unknown live Open Food Facts nutrients out of logged portions and diary comparisons instead of recording zeros. Preserve small positive readings. Require complete calories and macros before saving a personal food or recipe ingredient.

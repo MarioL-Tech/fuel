@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import math
 from datetime import date
+from zoneinfo import ZoneInfo
 
 import mcp_foods
 import mcp_patterns
-from mcp_changes import PROPOSALS, can_propose
+from mcp_changes import PROPOSALS, can_propose, medication_plans_on
 
 READS = {
     "get_nutrition": ("nutrition", "Logged meals, portion nutrients, water (ml) and current targets."),
@@ -16,9 +17,11 @@ READS = {
     "get_symptoms": ("symptoms", "Daily symptoms, wellbeing and migraine starts. No notes."),
     "get_attacks": ("attacks", "Migraine attacks starting on this date only. No notes. Empty does not mean symptom-free."),
     "get_medication": ("medication", "Recorded doses and effects, not medication advice. No notes."),
+    "get_medication_plans": ("medication-plans", "Current schedules matching one diary date. "
+                             "Not instructions or history. Never infer taken, skipped or missed doses."),
     "get_routines": ("routines", "Current meal schedules matching this weekday, not recorded intake."),
 }
-HEALTH = {"sleep", "symptoms", "attacks", "medication"}
+HEALTH = {"sleep", "symptoms", "attacks", "medication", "medication-plans"}
 TOOLS = {**READS, "compare_patterns": ("analysis", "Spearman association for matched calendar days. "
          "Requires analysis:read plus sleep:read for sleep (minutes) or sleepQuality (1 poor to 5 excellent, "
          "unrated nights excluded), nutrition:read for other sources (or hydration:read for water) and "
@@ -70,6 +73,17 @@ def project(area, data, day_key, targets):
             ), (int, str, type(None))),
             "attacks": attacks,
         }
+    if area == "medication-plans":
+        plans = [_fields(plan, ("name", "dose", "time"), (str,))
+                 for _, plan in medication_plans_on(data, day_key)]
+        if any(len(plan) != 3 for plan in plans):
+            raise ValueError
+        zone = data["settings"]["timezone"] if plans else None
+        if plans and not isinstance(zone, str):
+            raise ValueError
+        return {"plans": sorted(plans, key=lambda p: p["time"]),
+                "timezone": ZoneInfo(zone).key if plans else None,
+                "caution": "Current schedules only. Not medical advice or evidence of intake or missed doses."}
     if area == "medication":
         return {"doses": [_fields(entry, ("name", "dose", "time", "timezone", "scheduled", "status", "effect"),
                                    (str, type(None))) for entry in day.get("doses", {}).values()]}
