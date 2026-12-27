@@ -14,6 +14,14 @@ function vaultScope(data,requested=[]){
   if(data.profile?.chronic_illness===true)allowed.push('sleep','wellbeing','dose','attack','dailySymptoms');
   return allowed.filter(key=>requested.includes(key));
 }
+function vaultAmount(value){
+  return Number.isFinite(value)?portionDisplay(value):'—';
+}
+function vaultEnergy(day,tr){
+  if(!day.meals.length)return tr('No meals','Keine Mahlzeiten');
+  const kcal=loggedAmount(day,'kcal');
+  return kcal===null?tr('Calories incomplete','Kalorien unvollständig'):vaultAmount(kcal)+' kcal';
+}
 function vaultSnapshot(data,through,requested=[],includeFoods=false){
   const scope=vaultScope(data,requested);
   const cursor=new Date(through+'T12:00Z'),days=[];
@@ -26,7 +34,8 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
       ...(scope.includes('routine')&&typeof meal.routineId==='string'?{routineId:meal.routineId}:{}),
       name:String(meal.name??''),items:(meal.items||[]).map(item=>({
         name:String(item.name??''),qty:String(item.qty??''),
-        kcal:n(item.kcal),protein:n(item.protein),carbs:n(item.carbs),fat:n(item.fat)
+        kcal:nutrientAmount(item.kcal),protein:nutrientAmount(item.protein),
+        carbs:nutrientAmount(item.carbs),fat:nutrientAmount(item.fat)
       }))
     }));
     const daily={};
@@ -50,7 +59,7 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
     }
     if(meals.length||Number.isFinite(day.water)||Object.keys(daily).length)days.push({date,meals,water:day.water??null,...daily});
   }
-  const snapshot={saved:new Date().toISOString(),through,days,scope};
+  const snapshot={saved:new Date().toISOString(),through,days,scope,nullableMealAmounts:true};
   if(scope.includes('routine'))snapshot.routines=privateRoutines(data.routines);
   if(scope.includes('dose'))snapshot.plans=structuredClone(data.medicationPlans||{});
   if(includeFoods){
@@ -239,13 +248,16 @@ function unlockDiary(screen,online=false){
       content.innerHTML=`<p>${tr('Saved','Gespeichert')}: ${esc(data.saved)}<br>
         ${tr('30 days through','30 Tage bis')} ${esc(data.through)}</p>
         <p>${tr('No live updates. Locks after five minutes or on leaving this tab.','Keine Live-Aktualisierung. Sperre nach fünf Minuten oder beim Tabwechsel.')}</p>
-        ${data.days.map(day=>`<details><summary>${esc(day.date)} · ${day.meals.length?n(dayTotals(day).kcal).toFixed(0)+' kcal':tr('No meals','Keine Mahlzeiten')}</summary>
+        ${!data.nullableMealAmounts&&data.days.some(day=>day.meals.length)?`<p>${tr(
+          'Older copy: missing nutrients may appear as zero and calorie totals may be incomplete.',
+          'Ältere Kopie: Fehlende Nährwerte können als null erscheinen und Kaloriensummen unvollständig sein.')}</p>`:''}
+        ${data.days.map(day=>`<details><summary>${esc(day.date)} · ${vaultEnergy(day,tr)}</summary>
           <p>${tr('Water','Wasser')}: ${day.water==null?'—':n(day.water)+' ml'}</p>
           ${(data.scope||[]).filter(key=>day[key]!=null).map(field=>`<p class="vault-value">${esc(vaultEntrySummary({field,value:day[field]}))}</p>`).join('')}
           ${Object.values(day.attacks||{}).map(entry=>`<p class="vault-value">${esc(vaultAttackSummary(entry))}</p>`).join('')}
           ${Object.values(day.doses||{}).map(entry=>`<p class="vault-value">${esc(vaultDoseSummary(entry))}</p>`).join('')}
           ${day.meals.map(meal=>`<h3>${esc(meal.name)}</h3>
-            ${meal.items.map(item=>`<p>${esc(item.name)} · ${esc(item.qty)}<br>${n(item.kcal)} kcal · ${n(item.protein)} g ${tr('protein','Eiweiß')} · ${n(item.carbs)} g ${tr('carbs','Kohlenhydrate')} · ${n(item.fat)} g ${tr('fat','Fett')}</p>`).join('')}`).join('')}</details>`).join('')}`;
+            ${meal.items.map(item=>`<p>${esc(item.name)} · ${esc(item.qty)}<br>${vaultAmount(item.kcal)} kcal · ${vaultAmount(item.protein)} g ${tr('protein','Eiweiß')} · ${vaultAmount(item.carbs)} g ${tr('carbs','Kohlenhydrate')} · ${vaultAmount(item.fat)} g ${tr('fat','Fett')}</p>`).join('')}`).join('')}</details>`).join('')}`;
       if(data.generation&&navigator.locks)mountVaultEditor(editor,data,password,record,online,active);
       else editor.textContent=tr('Read only. Save a new copy online in a browser with Web Locks to edit.',
         'Nur Lesen. Zum Bearbeiten online eine neue Kopie in einem Browser mit Web Locks speichern.');

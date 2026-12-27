@@ -88,7 +88,7 @@ function vaultEntrySummary(entry){
       field:'meal',value:{time:'',name:part.name||'—',items:[part]}
     }))].join('\n');
   }
-  const amount=value=>Number.isFinite(value)?Number(value.toFixed(2)):'—';
+  const amount=vaultAmount;
   const identity=[meal.name,item.brand,item.code,item.source==='My foods'?vaultText('My foods','Meine Lebensmittel'):item.source].filter(Boolean).join(' · ');
   return (meal.time?meal.time+' · ':'')+identity+' · '+(item.qty||'—')+' · '+amount(item.kcal)+' kcal · '+
     amount(item.protein)+' g '+vaultText('protein','Eiweiß')+' · '+amount(item.carbs)+' g '+vaultText('carbs','Kohlenhydrate')+
