@@ -350,6 +350,13 @@ round the others. Known macros cannot be cleared to imply zero: enter
 0 explicitly. Changing grams recalculates the portion and resets edits.
 Earlier diary records are not recalculated.
 
+From shell v89 the portion picker checks edited total carbs against
+the portion's sugars and edited total fat against its saturated fat.
+This applies before adding to a plate, logging directly, saving to My foods
+or adding an ingredient. If the printed component itself was misread,
+return to the label form to correct it. Unknown components do not count
+as zeros. This does not validate unchanged catalog totals or older meals.
+
 1. Separately provision a trusted, local-only Ollama service on the Fuel host at `127.0.0.1:11434` with an installed vision model supporting images and JSON Schema structured output via `/api/generate`. Do not expose this port. Disable cloud use, restrict outbound networking for that service and verify its logging, retention and model provenance. A loopback URL and a model name alone do not prove local execution. Fuel cannot enforce how a separate service handles images. Do not enable this integration if unsure.
 2. Set `FUEL_VISION_MODEL` (NixOS: `services.fuel.visionModel`) to the installed model name, optionally with a tag. Use a simple name, not a URL, registry path or cloud model. No model is downloaded or started by Fuel. Remove this setting to disable the feature. Run behind trusted HTTPS except for localhost testing. All signed-in users share access. Restrict upstream access and request rates, disable body logging and allow time for inference. Fuel allows one model call at a time per process (HTTP 429 while busy); model socket timeout 60 seconds. The slot is released before returning a result or HTTP 502. A timeout does not guarantee that the model service stopped its work. Slow or incompatible models may fail.
 3. In Diary → Use a meal or label photo → Optional server analysis, choose the task. Review the **entire** preview. Crop out identifying details, apply the crop and verify the resulting preview before confirming. Confirming sends a re-encoded JPEG of the preview (not the original filename or EXIF), task, language and model selection to Fuel. Fuel passes the image and a fixed prompt/schema to the model. Cancelling before confirmation sends no image. Closing the photo or analysis panel, hiding the page or switching tabs during the model check or local encoding cancels the unsent request. Reopen and confirm again to send. Once upload starts, closing the panel or removing the photo cannot recall the request.

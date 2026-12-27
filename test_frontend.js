@@ -241,6 +241,33 @@ test('full picker keeps scaled nutrients across display rounding and individual 
   assert.equal(ctx.pickerAmount(precise,'protein',100,'1.23456789'),precise.protein);
 });
 
+test('portion overrides respect scaled sugars and saturates, including decimal boundaries',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    const values=ctx.reviewedLabel({kcal:208,protein:12,carbs:22,fat:8,sugars:6,sat_fat:3});
+    const fields=['carbs','fat'].map(macro=>({dataset:{macro},value:'1',
+      setCustomValidity(message){this.message=message},reportValidity(){return !this.message}}));
+    const check=()=>ctx.pickerValues(values,50,fields);
+    assert.equal(check(),null);
+    assert.match(fields[0].message,language==='de'?/Zucker: 3 g/:/Sugars: 3 g/);
+    fields[0].value='3';
+    assert.equal(check(),null);
+    assert.match(fields[1].message,language==='de'?/Gesättigte Fettsäuren: 1,5 g/:/Saturated fat: 1\.5 g/);
+    fields[1].value='1.5';
+    assert.deepEqual({...check()},{carbs:3,fat:1.5});
+    assert.equal(values.carbs,22);
+    fields[0].value='0.3';
+    assert.equal(ctx.pickerValues({carbs:1,sugars:0.1},300,fields).carbs,0.1*3);
+    fields[0].value='0';
+    assert.equal(ctx.pickerValues({sugars:0.00000001},10,fields),null);
+    assert.equal(ctx.pickerValues({sugars:0},10,fields).carbs,0);
+    assert.equal(ctx.pickerValues({},10,fields).carbs,0);
+    // Unedited legacy source values are not rewritten or blocked by an unrelated edit.
+    fields[0].value='2';
+    assert.deepEqual({...ctx.pickerValues({carbs:2,sugars:3},100,fields)},{carbs:2,fat:1.5});
+  }
+});
+
 test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
   const {ctx,run}=app('en');
   const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);

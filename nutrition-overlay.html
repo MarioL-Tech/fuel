@@ -1215,11 +1215,13 @@ function wireFoodActions(selected,host){
     const portion=host.querySelector('#portionGrams');
     if(!portion.reportValidity())return;
     const grams=Number(portion.value),per100={...selected.per100};
-    for(const input of host.querySelectorAll('[data-macro]')){
-      if(!input.reportValidity())return;
+    const inputs=host.querySelectorAll('[data-macro]');
+    const values=pickerValues(per100,grams,inputs);
+    if(!values)return;
+    for(const input of inputs){
       const key=input.dataset.macro;
-      const amount=pickerAmount(per100,key,grams,input.value);
-      if(amount===null){
+      const amount=values[key];
+      if(amount==null){
         input.focus();
         showToast(copy('Fill in missing calories and macros before saving a food or recipe.',
           'Vor dem Speichern als Lebensmittel oder Rezept fehlende Kalorien und Makros ergänzen.'));
@@ -1227,6 +1229,9 @@ function wireFoodActions(selected,host){
       }
       if(amount!==portionAmount(per100,key,grams)){
         Object.assign(per100,perHundred({[key]:amount},grams));
+        // Six-place conversion must not round a valid total below its part.
+        const part=pickerSubtotal(per100,key);
+        if(part!==null&&per100[key]<part)per100[key]=part;
       }
     }
     return {foodId:key,name:selected.name,brand:selected.brand||'',code:selected.code||'',serving:{g:grams},per100};
@@ -1276,6 +1281,38 @@ function pickerAmount(per100,key,grams,text){
   if(text==='')return null;
   return amount!=null&&Number(text)===Number(portionDisplay(amount))?amount:Number(text);
 }
+function pickerSubtotal(per100,key){
+  return key==='carbs'?nutrientAmount(per100.sugars):key==='fat'?nutrientAmount(per100.sat_fat):null;
+}
+function pickerValues(per100,grams,inputs){
+  const values={};
+  for(const input of inputs){
+    input.setCustomValidity('');
+    if(!input.reportValidity())return null;
+    const key=input.dataset.macro;
+    let amount=pickerAmount(per100,key,grams,input.value);
+    if(amount===null)continue;
+    const part=pickerSubtotal(per100,key);
+    // Validate edited totals, not unchanged historical or catalog data.
+    if(part!==null&&amount!==portionAmount(per100,key,grams)){
+      const minimum=part*(grams/100);
+      if(amount<minimum){
+        // A decimal boundary such as 0.1 * 3 can be one ULP higher.
+        if(!Number.isFinite(minimum)||minimum-amount>Number.EPSILON*minimum){
+          const label=key==='carbs'?copy('Sugars','Zucker'):copy('Saturated fat','Gesättigte Fettsäuren');
+          const hint=key==='carbs'?copy('Check total carbs.','Gesamtkohlenhydrate prüfen.'):
+            copy('Check total fat.','Gesamtfett prüfen.');
+          input.setCustomValidity(label+': '+minimum.toLocaleString(lang(),{maximumSignificantDigits:16})+' g. '+hint);
+          input.reportValidity();
+          return null;
+        }
+        amount=minimum;
+      }
+    }
+    values[key]=amount;
+  }
+  return values;
+}
 function showFoodPicker(food){if(!food)return;document.getElementById('drawer').classList.remove('settings-drawer');SELECTED_FOOD=mine().find(f=>f.foodId===food.foodId||(f.code&&f.code===food.code))||foodAsProduct(food);FOOD_OVERRIDE=false;OPEN_MEAL=null;const serving=n(SELECTED_FOOD.serving?.g),grams=serving||100,host=document.getElementById('drawerContent');host.innerHTML=`<div class="eyebrow">Food portion</div><div class="picker"><h3>${esc(SELECTED_FOOD.name)}</h3><div class="picker-sub">${esc(SELECTED_FOOD.brand||'')} ${SELECTED_FOOD.code?'· ${i18n("barcode")} '+esc(SELECTED_FOOD.code):''}</div><div class="portion-line"><label class="logger-field">Portion (g)<input id="portionGrams" required type="number" min="0.1" step="0.1" value="${grams}"></label><div class="portion-quick">${[50,100,150,200].map(g=>`<button class="portion-btn" type="button" data-portion="${g}">${g}g</button>`).join('')}${serving?`<button class="portion-btn" type="button" data-portion="${serving}">${i18n("useServing")} (${fmt(serving,1)}g)</button>`:''}</div></div><div class="macro-fields">${[['kcal','kcal'],['protein','Protein (g)'],['carbs','Carbs (g)'],['fat','Fat (g)']].map(([key,label])=>`<label class="logger-field">${label}<input class="picker-macro" data-macro="${key}" type="number" min="0" step="any" ${portionAmount(SELECTED_FOOD.per100,key,grams)!=null?'required':''}></label>`).join('')}</div><div class="picker-preview" id="pickerPreview"></div><button class="logger-add" id="addFoodButton" type="button">${i18n("addDiary")} · ${esc(current)}</button></div>`;
   const recalc=()=>{
     const g=Math.max(.1,n(document.getElementById('portionGrams').value));
@@ -1295,6 +1332,7 @@ function showFoodPicker(food){if(!food)return;document.getElementById('drawer').
 function updateFoodPreview(){
   const values={};
   document.querySelectorAll('#drawerContent [data-macro]').forEach(input=>{
+    input.setCustomValidity('');
     const value=input.valueAsNumber;
     values[input.dataset.macro]=Number.isFinite(value)?value.toLocaleString(lang(),{maximumSignificantDigits:6}):'—';
   });
@@ -1314,12 +1352,9 @@ async function addSelectedFood(plate=null,stage=null){
   if(!selected||button.disabled)return;
   const portion=document.getElementById('portionGrams');
   if(!portion.reportValidity())return;
-  const grams=n(portion.value),values={};
-  for(const input of document.querySelectorAll('#drawerContent [data-macro]')){
-    if(!input.reportValidity())return;
-    const key=input.dataset.macro,amount=pickerAmount(selected.per100,key,grams,input.value);
-    if(amount!=null)values[key]=amount;
-  }
+  const grams=n(portion.value);
+  const values=pickerValues(selected.per100,grams,document.querySelectorAll('#drawerContent [data-macro]'));
+  if(!values)return;
   for(const [key] of MICRO){
     const amount=portionAmount(selected.per100,key,grams);
     if(amount!=null)values[key]=amount;
