@@ -322,6 +322,17 @@ preview unchanged. Only one JPEG is sent. If none fits, no image is sent.
 Small text may lose detail when reduced: crop the label first, retaining
 the column headings and units. Reframing while encoding cancels the send.
 
+### Saving a photo-assisted plate
+
+From shell v84, direct **Log plate** uses the generation header from the
+loaded diary and a start-only check before each online meal submission to
+`/api/diary/sync`. Preserve the header and support sync even without tab
+logging. The operation contains the reviewed foods, not the photo. The
+server commits its receipt with the meal. Replaying a receipt returns the
+current diary, not proof the meal still exists. Do not retry on a different
+database or fall back to an unchecked append. The recovery controls last
+only in that preview. Opted-in tab logging still uses the normal outbox.
+
 ### Optional server vision
 
 Disabled by default, independent of stored tokens and integration preferences. Manual logging, photo preview and barcode reading do not require a model.

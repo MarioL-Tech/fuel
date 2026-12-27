@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Retry a plate without logging it twice
+
+- Online **Log plate** now keeps the same meal, date, time and receipt ID for an explicit retry after a lost response. Leaving the preview loses that retry option.
+
 ## [Unreleased] - Check diary time when saving weekly schedules
 
 - Signed-in recurring meal and medication schedule forms now check the diary time zone shown on opening. A changed zone blocks creation, edits and deletion until reviewed again.

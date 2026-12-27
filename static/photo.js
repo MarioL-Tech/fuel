@@ -5,6 +5,10 @@ function photoPanel(){
       'Vorschau und Barcode bleiben auf diesem Gerät. Serveranalyse nur nach separater Bestätigung.')}</p>
     <label>${copy('Choose photo','Foto wählen')}<input type="file" accept="image/jpeg,image/png,image/webp" id="mealImage"></label>
     <div role="status" id="photoStatus"></div>
+    <div id="plateRecovery" hidden>
+      <button class="small-btn" type="button" data-retry>${copy('Retry same save','Speichern erneut versuchen')}</button>
+      <button class="small-btn" type="button" data-dismiss>${copy('Discard local preview','Lokale Vorschau verwerfen')}</button>
+    </div>
     <div hidden id="photoTools">
       <div class="photo-frame">
         <canvas role="img" aria-label="${copy('Photo preview','Fotovorschau')}"></canvas>
@@ -69,6 +73,29 @@ function offerPlate(host){
   button.onclick=()=>addSelectedFood(tools);
   host.querySelector('#addFoodButton').before(button);
 }
+// Online plates use the same atomic receipt as the outbox, but stay in
+// memory only. Never hand a partially delivered save to a new queue.
+function submitPlate(attempt,active){
+  const {op,epoch}=attempt;
+  const ready=()=>epoch===authEpoch&&csrfToken&&active()&&op.generation&&op.generation===loadedGeneration;
+  const work=writeQueue.then(async()=>{
+    if(!ready())throw Error();
+    if(!attempt.sent&&generation===op.generation&&!syncIssue){
+      return queueDiary('/api/meals',{date:op.date,meal:op.value},null,true);
+    }
+    if(outbox.length)throw Error();
+    const check=await syncPost({start:true},epoch);
+    if(!ready()||outbox.length||!check.res.ok||!matchesLoadedDiary(check.body))throw Error();
+    attempt.sent=true;
+    const {res,body}=await syncPost(op,epoch);
+    if(epoch!==authEpoch||!res.ok||body?.id!==op.id||!body.data?.days)throw Error();
+    DATA=body.data;
+    refreshSelect();
+    render();
+  });
+  writeQueue=work.catch(()=>{});
+  return work;
+}
 function wirePhoto(host){
   const panel=host.querySelector('.meal-photo');
   if(!panel||panel.dataset.ready)return;
@@ -98,23 +125,46 @@ function wirePhoto(host){
     drawPlate();
     return true;
   };
-  save.onclick=async()=>{
-    if(save.disabled||!items.length||current!==date)return;
-    const meal={name:copy('Plate','Teller'),time:mealTime(),source:'manual entry',items:items.slice()};
-    const epoch=authEpoch;
+  const recovery=panel.querySelector('#plateRecovery'),retry=recovery.querySelector('[data-retry]');
+  let attempt=null,busy=false;
+  recovery.querySelector('[data-dismiss]').onclick=()=>{
+    if(!busy&&confirm(copy('Discard the preview and retry option? This cannot undo a save.',
+      'Vorschau und Wiederholungsmöglichkeit verwerfen? Das macht keine Speicherung rückgängig.')))clear();
+  };
+  save.onclick=retry.onclick=async()=>{
+    if(busy||!items.length||current!==date||!panel.isConnected)return;
+    const epoch=authEpoch,repeating=!!attempt;
+    busy=true;
+    recovery.hidden=true;
+    status.textContent='';
     file.disabled=true;
     tools.inert=true;
     save.disabled=true;
     try{
-      const result=await apiPost('/api/meals',{date,action:'append',meal});
+      if(!attempt){
+        const meal={name:copy('Plate','Teller'),time:mealTime(),source:'manual entry',items:items.slice()};
+        attempt={epoch,op:{id:diaryOperationId(),generation:loadedGeneration,
+          field:'meal',date,expected:null,value:structuredClone(meal)}};
+      }
+      const result=await submitPlate(attempt,()=>panel.isConnected&&current===date);
       clear();
-      if(epoch===authEpoch)showToast(result.queued?queuedMessage():copy('Plate logged','Teller eingetragen'));
+      if(epoch===authEpoch)showToast(result?.queued?queuedMessage():repeating?
+        copy('Save processed. Check the diary.','Speicherung verarbeitet. Tagebuch prüfen.'):copy('Plate logged','Teller eingetragen'));
     }catch{
-      status.textContent=copy('Save not confirmed. Check the diary before retrying.','Nicht bestätigt. Vor erneutem Speichern Tagebuch prüfen.');
+      if(epoch!==authEpoch||!panel.isConnected)return;
+      if(attempt?.sent){
+        status.textContent=copy('Save uncertain. Retry only here with the same portions. If you leave, check the diary before logging again.',
+          'Speicherung unklar. Nur hier mit denselben Portionen erneut versuchen. Nach dem Verlassen vor erneutem Eintragen das Tagebuch prüfen.');
+        recovery.hidden=false;
+        retry.focus();
+      }else{
+        attempt=null;
+        status.textContent=copy('Check connection, pending edits and diary before retrying.',
+          'Vor erneutem Versuch Verbindung, offene Änderungen und Tagebuch prüfen.');
+      }
     }finally{
-      file.disabled=false;
-      tools.inert=false;
-      save.disabled=false;
+      busy=false;
+      if(!attempt)file.disabled=tools.inert=save.disabled=false;
     }
   };
   const actions=tools.querySelector('#frameActions'),controls=tools.querySelector('#cropControls');
@@ -219,6 +269,9 @@ function wirePhoto(host){
   tools.querySelector('#turnPhoto').onclick=()=>preview(region,(turns+1)%4);
   original.onclick=()=>preview(null,0);
   function clear(){
+    attempt=null;
+    recovery.hidden=true;
+    file.disabled=save.disabled=false;
     version++;
     source=region=null;
     turns=0;
