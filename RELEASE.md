@@ -219,6 +219,11 @@ inventory, not an installed browser or the behavior of your proxy.
   Secure/HttpOnly/SameSite=Strict cookie attributes without copying values.
   Verify the signed-out API no longer returns the diary. Review access controls
   and rate limits: the shared login throttle can deny access to all users.
+- In separate scratch databases with no logged days, seed only a personal
+  food, a meal schedule or a medication schedule. Start Fuel with scheduled
+  backups enabled. Check for verified status, restore the daily snapshot
+  to a new path and compare the entire collection. An empty database
+  should report waiting, with no scheduled file.
 - Rehearse a checked manual backup, restore to a fresh scratch database and
   compare the synthetic record. Rehearse reverting to the previous package
   with a compatible scratch DB. Recheck that the service worker updates and

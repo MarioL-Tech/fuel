@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Back up diaries before the first logged day
+
+- Scheduled backups no longer skip valid imports containing only personal foods, recurring meals or medication schedules.
+
 ## [Unreleased] - Preserve server records on tab conflicts
 
 - **Keep server** now asks before discarding all pending edits to the conflicting record, including later deletions. Unrelated edits remain pending for review. Shell v67.

@@ -1890,6 +1890,38 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(db.read_data(self.path), before)
         self.assertEqual(list(self.folder.iterdir()), [source])
 
+    def test_daily_snapshot_restores_standalone_imported_collections(self):
+        key = "a" * 32
+        records = {
+            "myFoods": [dict(foodId="custom:example", name="Sample", brand="", code="",
+                             serving={"g": 100}, per100=dict(kcal=100, protein=10, fat=0, carbs=15))],
+            "routines": {key: dict(name="Breakfast", weekdays=[1], time="08:30",
+                                   items=[{"name": "Sample", "qty": "100 g"}])},
+            "medicationPlans": {key: dict(name="Sample", dose="one", time="12:30", weekdays=[2],
+                                          start="2026-03-01", end=None)},
+        }
+        for field, collection in records.items():
+            with self.subTest(field=field):
+                source = self.root / (field + ".json")
+                path = source.with_suffix(".db")
+                source.write_text(json.dumps({"days": {}, field: collection}), encoding="utf-8")
+                self.assertEqual(migrate.migrate(source, path)["status"], "migrated")
+                snapshot = backups.daily(path, self.validate, 7)
+                self.assertIsNotNone(snapshot)
+                self.assertEqual(backups.daily(path, self.validate, 7), snapshot)
+                restored = source.with_suffix(".restored.db")
+                backups.restore(restored, snapshot, self.validate)
+                self.assertEqual(db.read_data(restored), db.read_data(path))
+                self.assertEqual(db.read_data(restored)[field], collection)
+
+    def test_daily_waits_for_records_not_empty_collections_or_sync_state(self):
+        path = self.root / "empty.db"
+        db.sync_state(path)
+        db.write_data(path, {"days": {}, "updated": "2026-03-01", "myFoods": [],
+                             "routines": {}, "medicationPlans": {}})
+        self.assertIsNone(backups.daily(path, self.validate, 7))
+        self.assertEqual(list(backups.directory(path).iterdir()), [])
+
     def test_retention_only_rotates_checked_daily_snapshots(self):
         self.assertIsNone(backups.daily(self.path, self.validate, 0))
         self.assertFalse(self.folder.exists())

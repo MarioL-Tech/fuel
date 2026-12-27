@@ -126,7 +126,9 @@ def daily(database, validate, keep):
         read(target, validate, snapshot=True)
     else:
         data = read(database, validate)
-        if not any(data[key] for key in ("profile", "days", "targets", "settings", "favorites", "recent")):
+        # read_document supplies today's date even for a brand new store.
+        # Optional collections can be the only records in an imported diary.
+        if not any(value for key, value in data.items() if key != "updated"):
             return None
         publish(data, target, validate)
     older = sorted(p for p in folder.iterdir() if AUTO.fullmatch(p.name) and p.name < target.name)
