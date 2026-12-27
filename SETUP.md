@@ -526,6 +526,16 @@ the current diary instead of forcing the update. A correction does not
 change the weekly schedule or create a new meal. Resolve pending drafts
 before rollback: `pending:v11.` requires v70 or newer. Never clear storage.
 
+From shell v86, **Correct a logged meal** also offers gram fields for
+retained portions whose saved per-100 g values exactly reproduce their
+logged nutrients. Change the quantity (0.1–100000 g in 0.1 g steps)
+and check the before/after details. Fuel scales all recorded nutrients
+from the original reference, not today's catalog. Unknowns stay unknown,
+and package serving sizes stay unchanged. For hand-adjusted portions,
+missing references or inconsistent totals, move a replacement instead.
+Review and send while signed in. Resolve resized portions before rollback:
+`pending:v15.` requires v86 or newer. Never clear storage to force an update.
+
 From shell v79, to add or replace portions, first save a manual or catalog
 meal draft for the **same date**. Under **Correct a logged meal**, choose
 the saved meal, uncheck any portions to replace, then select drafts under

@@ -49,8 +49,31 @@ function vaultRatings(){
 function vaultPem(){
   return {yes:vaultText('Yes','Ja'),no:vaultText('No','Nein'),unsure:vaultText('Unsure','Unsicher')};
 }
-function correctedMeal({expected,value:{name,time,keep,add=[]}}){
-  return {...expected,name,time,items:[...keep.map(i=>expected.items[i]),...add]};
+// Mirror server.resized_portion. Never use a current catalog, serving size
+// or rounded display value as the source for an earlier intake.
+function savedGrams(item){
+  if(typeof item.qty!=='string'||!/^\d{1,6}(?:\.\d)? g$/.test(item.qty))return null;
+  const g=parseFloat(item.qty);
+  return g>=0.1&&g<=100000?g:null;
+}
+function scaledSavedPortion(item,grams){
+  const old=savedGrams(item),ref=item.per100;
+  if(!old||!ref||item.override!==undefined&&item.override!==false||
+     !Number.isFinite(grams)||grams<0.1||grams>100000||!Number.isInteger(grams*10))return null;
+  const amounts={};
+  for(const key of ['kcal','protein','carbs','fat',...MICRO.map(([k])=>k)]){
+    const base=ref[key],amount=item[key];
+    if(base==null&&amount==null)continue;
+    const limit=key==='kcal'?1000:['protein','carbs','fat','sugars','fiber','sat_fat'].includes(key)?100:100000;
+    if(!Number.isFinite(base)||base<0||base>limit||amount!==base*(old/100))return null;
+    amounts[key]=base*(grams/100);
+    if(base&&(!amount||!amounts[key]))return null;
+  }
+  return Object.keys(amounts).length?{...item,...amounts,qty:grams.toFixed(1)+' g'}:null;
+}
+function correctedMeal({expected,value:{name,time,keep,add=[],resize={}}}){
+  const items=keep.map(i=>Object.hasOwn(resize,i)?scaledSavedPortion(expected.items[i],resize[i]):expected.items[i]);
+  return {...expected,name,time,items:[...items,...add]};
 }
 function sameSavedMeal(a,b){
   if(a===b)return true;
@@ -78,20 +101,24 @@ function mealRemovalDraft(data,{date,index,meal}){
 function movableMeals(data,date){
   return data.pending.filter(row=>row.date===date&&privatePlanEligible(row));
 }
-function mealCorrectionDraft(data,choice,name,time,keep,move=[]){
+function mealCorrectionDraft(data,choice,name,time,keep,move=[],resize={}){
   const {date,index,meal}=choice;
   const eligible=movableMeals(data,date);
   if(new Set(move).size!==move.length||move.some(row=>!eligible.includes(row)))throw Error();
   const add=move.flatMap(row=>row.value.items.map(privateRoutinePortion));
   const count=keep.length+add.length;
+  const changes=Object.keys(resize),retained=new Set(keep.map(String));
   name=name.trim();
   if(!mealCorrectionChoices(data).some(c=>c.date===date&&c.index===index&&c.meal===meal)||
      !name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||count<1||count>100||
      keep.some((i,j)=>!Number.isInteger(i)||!meal.items[i]||(j&&keep[j-1]>=i))||
-     (!add.length&&name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
+     changes.some(k=>!retained.has(k)||savedGrams(meal.items[k])===resize[k]||
+       !scaledSavedPortion(meal.items[k],resize[k]))||
+     (!changes.length&&!add.length&&name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
   const row={field:'mealCorrection',date,id:crypto.randomUUID().replaceAll('-',''),
     expected:structuredClone(meal),value:{index,name,time,keep}};
   if(add.length)row.value.add=add;
+  if(changes.length)row.value.resize={...resize};
   if(new TextEncoder().encode(JSON.stringify(vaultOperation(data,row))).length>1000000)throw Error();
   return row;
 }
@@ -110,6 +137,8 @@ function mealCorrectionForm(choices){
         <label>${tr('Meal name','Name der Mahlzeit')}<input name="titleText" maxlength="120" required></label>
         <label>${tr('Time','Uhrzeit')}<input name="clock" type="time" required></label>
         <fieldset class="private-keep"></fieldset>
+        <small>${tr('Edit grams only where saved per-100 g values match the original portion. For other changes, move a replacement below.',
+          'Gramm nur ändern, wenn gespeicherte Werte pro 100 g zur Originalportion passen. Sonst unten eine Ersatzportion verschieben.')}</small>
         <small>${tr('Unchecked portions will be removed. Schedules stay unchanged.',
           'Nicht ausgewählte Portionen werden entfernt. Zeitpläne bleiben unverändert.')}</small>
         <fieldset class="private-add"></fieldset>
@@ -142,7 +171,13 @@ function wireMealCorrection(form,data,choices,save){
     f.clock.value=choice.meal.time||'';
     form.querySelector('fieldset').innerHTML=`<legend>${tr('Keep portions','Portionen behalten')}</legend>`+
       choice.meal.items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
-        ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>`).join('');
+        ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>
+        ${scaledSavedPortion(item,savedGrams(item))?`<label>Portion ${i+1} (g)
+          <input type="number" data-resize="${i}" value="${savedGrams(item)}" min="0.1" max="100000" step="0.1" required></label>`:''}`).join('');
+    for(const input of form.querySelectorAll('[data-resize]')){
+      const box=form.querySelector('[name=keep][value="'+input.dataset.resize+'"]');
+      box.onchange=()=>input.disabled=!box.checked;
+    }
     form.querySelector('.private-add').innerHTML=`<legend>${tr('Move portions here','Portionen hierher verschieben')}</legend>
       <small>${tr('Save a meal draft for this date first. Selected drafts become part of this correction instead of separate meals.',
         'Zuerst einen Mahlzeitenentwurf für diesen Tag speichern. Ausgewählte Entwürfe werden Teil der Korrektur statt eigener Mahlzeiten.')}</small>`+
@@ -156,10 +191,15 @@ function wireMealCorrection(form,data,choices,save){
     const sources=movableMeals(data,choice.date);
     const move=Array.from(form.querySelectorAll('[name=move]:checked'),box=>sources[Number(box.value)]);
     const keep=Array.from(form.querySelectorAll('[name=keep]:checked'),box=>Number(box.value));
+    const resize={};
+    for(const input of form.querySelectorAll('[data-resize]:enabled')){
+      const i=input.dataset.resize;
+      if(input.valueAsNumber!==savedGrams(choice.meal.items[i]))resize[i]=input.valueAsNumber;
+    }
     let row;
-    try{row=mealCorrectionDraft(data,choice,f.titleText.value,f.clock.value,keep,move)}
-    catch{error.textContent=tr('Check changes, size and 1–100 portions in total.',
-      'Änderungen, Größe und insgesamt 1–100 Portionen prüfen.');return}
+    try{row=mealCorrectionDraft(data,choice,f.titleText.value,f.clock.value,keep,move,resize)}
+    catch{error.textContent=tr('Check changes, grams, size and 1–100 portions in total.',
+      'Änderungen, Gramm, Größe und insgesamt 1–100 Portionen prüfen.');return}
     if(confirm(row.date+' · '+vaultEntrySummary(row)+'\n'+tr('Save locally? Unsaved fields reset.',
       'Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row,move);
   };

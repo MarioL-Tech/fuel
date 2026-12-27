@@ -2195,6 +2195,32 @@ test('meal correction opt-in freezes full original, selected portions and versio
   assert.ok(!ctx.sameSavedMeal(undefined,ctx.correctedMeal(saved)));
 });
 
+test('resize saved grams without replacing unknown nutrients, overrides or metadata',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const item={name:'Rice',qty:'50 g',per100:{iron_mg:0.02,fat:0},iron_mg:0.01,fat:0,
+    extra:true,serving:{g:180}};
+  const date='2026-03-29',meal={name:'Lunch',time:'12:00',items:[{...item,override:true},item]};
+  const data={editMeals:true,days:[{date,originalMeals:[meal]}],pending:[]};
+  const [choice]=ctx.mealCorrectionChoices(data);
+  const draft=(resize,keep=[0,1])=>ctx.mealCorrectionDraft(data,choice,'Lunch','12:00',keep,[],resize);
+  for(const grams of [0,-5,50,100001,0.01,1.25,true,'75',NaN])assert.throws(()=>draft({1:grams}));
+  assert.throws(()=>draft({0:200}));
+  assert.throws(()=>draft({1:200},[0]));
+  for(const bad of [{qty:'1 bowl'},{iron_mg:0},{protein:4},{per100:null},{override:true}]){
+    assert.equal(ctx.scaledSavedPortion({...item,...bad},75),null);
+  }
+  const row=draft({1:75.5}),pass='synthetic meal test';
+  assert.match(ctx.vaultEntrySummary(row),/Before:.*\n[\s\S]*50 g[\s\S]*After:[\s\S]*75.5 g · — kcal/);
+  const sealed=await ctx.sealVaultDrafts({pending:[row,{field:'mealCorrection',value:{add:[item]}}]},pass);
+  assert.match(sealed,/^pending:v15\./);
+  const [saved]=(await ctx.readDiary(sealed,pass)).pending;
+  const [manual,result]=ctx.correctedMeal(saved).items;
+  assert.equal(manual.qty,'50 g');
+  assert.deepEqual(structuredClone(result),{...item,qty:'75.5 g',iron_mg:0.02*0.755});
+  assert.equal(item.qty,'50 g');
+});
+
 test('meal corrections move only fresh same-day drafts and freeze their portions',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

@@ -886,6 +886,38 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(saved, dict(meal, name="Brunch", time="09:30", items=items[:1]))
             self.assertIs(type(saved["items"][0]["kcal"]), float)
 
+    def test_resize_retained_meal_portions_from_saved_reference(self):
+        date = "2026-03-29"
+        item = dict(name="Rice", qty="50 g", kcal=70, iron_mg=0.01, fat=0, extra=True,
+                    serving={"g": 180}, per100=dict(kcal=140, iron_mg=0.02, fat=0))
+        manual = dict(item, override=True)
+        meal = dict(name="Lunch", time="12:00", routineId="a"*32, notes="private", items=[manual, item])
+        self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=meal))[0], 200)
+        path = "/api/diary/sync"
+        start = self.request("POST", path, {"start": True})[2]
+        value = dict(index=0, name="Lunch", time="12:00", keep=[1], add=[dict(name="Pear")])
+        op = dict(start, id="f"*32, date=date, field="mealCorrection", expected=meal)
+
+        def send(resize, **changes):
+            return self.request("POST", path, dict(op, value=dict(value, resize=resize), **changes))
+
+        for bad in [None, [], {"0": 100}, {"01": 100}, {"2": 1}, *(
+                {"1": n} for n in [True, "75", 50, 0, -1, 0.01, 1.25, 100000.1, None])]:
+            self.assertEqual(send(bad)[0], 400)
+        for invalid in [manual, dict(item, qty="1 bowl"), dict(item, kcal=0), dict(item, protein=5),
+                        dict(item, per100={}), dict(item, per100={"kcal": True}), dict(name="A", qty="50 g")]:
+            with self.assertRaises(ValueError):
+                server.resized_portion(invalid, 75)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        resized = dict(item, qty="75.5 g", kcal=105.7, iron_mg=0.02*0.755)
+        for _ in range(2):
+            status, _, reply = send({"1": 75.5})
+            self.assertEqual(status, 200)
+            self.assertEqual(reply["data"]["days"][date]["meals"],
+                             [dict(meal, items=[resized, dict(name="Pear")])])
+        self.assertEqual(send({"1": 80})[0], 409)
+        self.assertEqual(send({"1": 80}, id="b"*32)[0], 409)
+
     def test_move_portions_into_saved_meal_and_replace_all(self):
         date = "2026-03-29"
         original = dict(name="Lunch", time="12:00", notes="private", routineId="e"*32,

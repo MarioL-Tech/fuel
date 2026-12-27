@@ -159,8 +159,13 @@ v79 optional `add` contains portions moved from same-day unsent meal
 drafts, using the same food fields as recurring schedule additions.
 Keep and add 1–100 portions in total; an empty `keep` replaces all items.
 Old servers reject additions; never retry as a separate meal.
-This form compares JSON numbers by value (1.0 equals 1, not true) and
-retains original server items. Review after login. The weekly schedule
+From shell v86, optional `resize` maps retained original index strings
+to new gram amounts, e.g. `{"1":75.5}` for the second original portion.
+Only unadjusted gram portions with matching saved per-100 g nutrients
+can be resized. The server recalculates those amounts, not the serving
+reference or metadata. Older servers reject this operation.
+This form compares JSON numbers by value (1.0 equals 1, not true).
+Review after login. The weekly schedule
 and other days are unchanged.
 
 With the same opt-in, **Draft removal of entire meal** removes a single

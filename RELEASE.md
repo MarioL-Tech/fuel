@@ -505,6 +505,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    on another meal. Check v78 refuses v14 and v79 recovers both drafts.
    Verify after login and a lost response that the additions occur once,
    with retained item metadata and the original schedule unchanged.
+   Resize a saved 50 g portion to 75.5 g. Check a tiny micronutrient,
+   recorded zero, unknown calories, unchanged serving and no gram field
+   for overrides. Confirm v85 refuses pending v15 and v86 recovers it.
+   Repeat with a stale original, lost reply and a later competing edit.
    Draft removal of a whole recurring meal. Cancel and reconfirm, then
    simulate a lost response and recreate the entry. Retry must preserve
    the recreated entry and schedule. Test shifted positions and identical

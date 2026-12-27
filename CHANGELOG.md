@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Correct saved portions offline
+
+- Change grams directly in encrypted logged-meal corrections when the saved per-100 g values match the original portion. Review before sending. Schedules are unchanged. Pending resizes require shell v86 or newer.
+
 ## [Unreleased] - Preserve ambiguous stored records
 
 - Diary reads, saves and snapshots reject invalid stored JSON rather than silently dropping a duplicate measurement or turning an underflowing value into zero. No automatic repair.
