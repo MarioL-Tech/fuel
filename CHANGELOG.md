@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Accept decimal label totals at the macro limit
+
+- Fixed valid per-100 g labels rejected during transcription or review when decimal protein, carbohydrate and fat readings added up to 102 g but rounded slightly higher in binary arithmetic.
+
 ## [Unreleased] - Preserve recovery files at startup
 
 - Server startup now refuses a missing or empty diary with leftover SQLite sidecars before opening SQLite. Existing diaries can still recover normal committed WAL changes.

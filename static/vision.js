@@ -17,7 +17,8 @@ function reviewedLabel(values){
     const maximum=key==='kcal'?1000:key==='sodium_mg'?100000:100;
     if(!Number.isFinite(value)||value<0||value>maximum)throw Error();
   }
-  if(!(per100.protein+per100.carbs+per100.fat<=102)||!Number.isFinite(per100.kcal))throw Error();
+  const total=per100.protein+per100.carbs+per100.fat;
+  if(!Number.isFinite(total)||exceedsPortion(total,102)||!Number.isFinite(per100.kcal))throw Error();
   if(per100.sugars>per100.carbs||per100.sat_fat>per100.fat)throw Error();
   if(salt_g!=null){
     if(per100.sodium_mg!=null)throw Error();

@@ -1533,6 +1533,20 @@ test('encrypted removal requires a saved scoped check-in, preserves zeros and bl
   assert.equal(ctx.vaultRemoval(data,date,'sleep'),null);
 });
 
+test('label review accepts a decimal total of exactly 102 g in either order',()=>{
+  const {ctx}=app();
+  for(const [carbs,fat] of [[39.7,37.7],[37.7,39.7]]){
+    const label={kcal:600,protein:24.6,carbs,fat};
+    assert.deepEqual({...ctx.reviewedLabel(label)},label);
+    assert.throws(()=>ctx.reviewedLabel({...label,protein:24.600001}));
+    for(const key of Object.keys(label)){
+      const partial={...label};
+      delete partial[key];
+      assert.throws(()=>ctx.reviewedLabel(partial));
+    }
+  }
+});
+
 test('step history uses only the last 30 calendar dates, including recorded zeros',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language);
