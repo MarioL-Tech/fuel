@@ -540,6 +540,15 @@ credential and issue a new one; adding grants does not restrict access.
 
 For a saved combination, grant `routines:read`, `routines:write` **and** `nutrition:write` to the same client. This also permits proposing water, but not reading the diary. Only after someone reports eating it, use `get_routines` for the date and send `propose_routine` with that `date`, a fresh `requestId` and the selected `routineId` from `day.routines`. Do not send replacement portions or infer intake from a schedule. Fuel copies the scheduled time and portions, not a new catalog lookup. Check the portions before confirming. A changed or deleted schedule or an existing occurrence blocks approval. This does not create or edit schedules.
 
+For both meal tools, the server freezes the diary time zone with the
+portions. Shell v100 shows it beside the time in Settings and the final
+confirmation. If the zone differs at approval, the request closes without
+logging a meal. Check the date, time and diary before requesting a fresh
+review. An older server may show **Time zone not checked**; decline and
+upgrade before relying on this check. Times are not converted. The saved
+meal format is unchanged. This check starts at proposal creation, not at
+an earlier schedule lookup.
+
 For daily records, use the same `date` and fresh `requestId` convention. Supply all listed fields, using null for each unreported optional answer. Do not infer measurements. Approval only fills an **empty** record of the selected type. A proposal does not tell a write-only client whether a record exists. If another device fills it, approval fails instead of overwriting.
 
 | Grant | Proposal | Additional fields |
