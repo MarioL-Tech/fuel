@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - JSON export cleanup
+
+- Revoke every outstanding temporary diary download link in a tab when its session clears, not only the most recent one. Stop retaining the last export on the window. Already downloaded files are unaffected.
+
 ## [Unreleased] - Micronutrient coverage
 
 - Label partial daily micronutrient sums, show how many portions reported a value when known, and compare only complete totals with targets. Keep small positive amounts visible.
