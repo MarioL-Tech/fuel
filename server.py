@@ -867,13 +867,22 @@ class FuelHandler(BaseHTTPRequestHandler):
         content_type = self.headers.get_content_type()
         if content_type != "application/json":
             raise ValueError("Content-Type must be application/json")
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError as exc:
-            raise ValueError("invalid Content-Length") from exc
-        if length <= 0 or length > MAX_BODY:
+        lengths = self.headers.get_all("Content-Length", [])
+        if "Transfer-Encoding" in self.headers or len(lengths) != 1:
+            raise ValueError("expected one Content-Length and no Transfer-Encoding")
+        digits = lengths[0].strip(" \t")
+        if not re.fullmatch(r"[0-9]+", digits):
+            raise ValueError("invalid Content-Length")
+        digits = digits.lstrip("0")
+        if not digits or len(digits) > len(str(MAX_BODY)):
             raise ValueError("request body is empty or too large")
-        return fuel_json.decode(self.rfile.read(length))
+        length = int(digits)
+        if length > MAX_BODY:
+            raise ValueError("request body is empty or too large")
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError("incomplete request body")
+        return fuel_json.decode(raw)
 
     def _serve_static(self, relative_path: str) -> None:
         try:
