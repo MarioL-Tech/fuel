@@ -2671,6 +2671,48 @@ test('vision JPEG fitting keeps the reviewed frame and bounds local work',async(
   assert.equal(await ctx.visionJpeg({toBlob:cb=>cb({type:'image/png',size:10})},()=>true),null);
 });
 
+test('a cancelled, failed or empty analysis preserves edits on the same photo only',async()=>{
+  const {ctx}=app();
+  ctx.window.isSecureContext=true;
+  ctx.window.removeEventListener=ctx.document.removeEventListener=()=>{};
+  ctx.MutationObserver=class{observe(){} disconnect(){} takeRecords(){return []}};
+  ctx.AbortController=AbortController;
+  ctx.document.createElement=()=>({});
+  const status={},button={dataset:{analyze:'label'},textContent:'Review'};
+  const original={edited:true};
+  const review={firstElementChild:original,replaceChildren(child){this.firstElementChild=child}};
+  const section={open:true,querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:review};
+  const tools={isConnected:true,querySelector:()=>section,closest:()=>({open:true})};
+  const reset=ctx.wireVision(tools,{});
+  ctx.apiGet=async()=>({model:'fixture'});
+  ctx.visionJpeg=async()=>'abc';
+  let calls=0,mode='decline';
+  ctx.confirm=message=>{assert.match(message,/replace the review/);return mode!=='decline'};
+  ctx.fetch=async()=>{
+    calls++;
+    return {ok:mode!=='failure',json:async()=>({label:mode==='empty'?null:{kcal:100}})};
+  };
+  ctx.visionLabel=(host,label)=>{
+    if(label)host.firstElementChild=label;
+    else host.textContent='No label';
+  };
+  for(mode of ['decline','failure','empty']){
+    await button.onclick();
+    assert.equal(review.firstElementChild,original);
+    assert.equal(review.inert,false);
+    assert.equal(button.disabled,false);
+    if(mode!=='decline')assert.match(status.textContent,/Previous review kept/);
+  }
+  assert.equal(calls,2);
+  mode='success';
+  await button.onclick();
+  assert.equal(review.firstElementChild.firstElementChild.kcal,100);
+  assert.equal(calls,3);
+  reset();
+  assert.equal(review.firstElementChild,undefined);
+  assert.equal(status.textContent,'');
+});
+
 test('vision is opt-in per photo, skips disabled models and drops late results',async()=>{
   const {ctx,run}=app();
   ctx.window.isSecureContext=true;
@@ -2686,7 +2728,7 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
     takeRecords(){return changed?[{}]:[]}
   };
   const status={},button={dataset:{analyze:'plate'},textContent:'Review'};
-  const result={replaceChildren(){}};
+  const result={replaceChildren(child){this.firstElementChild=child}};
   const panel={open:true};
   const section={open:true,querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:result};
   const tools={isConnected:true,hidden:false,querySelector:()=>section,closest:()=>panel};
@@ -2724,6 +2766,8 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   assert.equal(sent,0);
   assert.equal(listeners.size,0);
   for(const interrupt of ['visibilitychange','pagehide','reopen',panel,section]){
+    const edited={grams:70};
+    result.firstElementChild=edited;
     encoded=0;
     const pending=button.onclick();
     await new Promise(resolve=>setImmediate(resolve));
@@ -2737,6 +2781,8 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
     assert.equal(button.disabled,false);
     assert.equal(listeners.size,0);
     assert.match(status.textContent,/Cancelled before sending/);
+    assert.equal(result.firstElementChild,edited);
+    assert.equal(result.inert,false);
   }
   ctx.fetch=(path,options)=>{
     sent++;
