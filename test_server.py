@@ -2911,6 +2911,27 @@ class SQLiteStorageTests(unittest.TestCase):
                     migrate.migrate(source, destination, force=True)
                 self.assertEqual((db.read_data(destination), backup.read_bytes()), before)
 
+    def test_bad_server_configuration_leaves_new_diary_directory_absent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "new"
+            for args, env in [
+                ([], {"FUEL_VISION_MODEL": "fixture:CloUD"}),
+                (["--host", "0.0.0.0"], {}),
+                (["--port", "65536"], {}),
+                (["--origin", "https://example.test/private"], {}),
+            ]:
+                with self.subTest(args=args), patch.dict(os.environ, env, clear=True), \
+                        patch("sys.argv", ["server.py", "--db", str(root / "fuel.db"), *args]), \
+                        patch("sys.stderr", io.StringIO()) as stderr, patch("server.make_server") as make:
+                    with self.assertRaises(SystemExit) as failure:
+                        server.main()
+                    self.assertEqual(failure.exception.code, 2)
+                    self.assertIn("invalid server configuration", stderr.getvalue())
+                    self.assertNotIn("private", stderr.getvalue())
+                    self.assertNotIn("fixture", stderr.getvalue())
+                    make.assert_not_called()
+                    self.assertFalse(root.exists())
+
     def test_main_defaults_to_loopback_and_preserves_existing_files(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fuel.db"

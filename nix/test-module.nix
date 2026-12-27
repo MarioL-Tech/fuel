@@ -13,6 +13,7 @@ let
   proxied = (evaluate { services.fuel = { enable = true; origin = "https://fuel.example.com:8443"; }; }).config;
   valid = origin: (builtins.tryEval ((evaluate { services.fuel.origin = origin; }).config.services.fuel.origin)).success;
   validHost = host: (builtins.tryEval ((evaluate { services.fuel.host = host; }).config.services.fuel.host)).success;
+  validModel = model: (builtins.tryEval ((evaluate { services.fuel.visionModel = model; }).config.services.fuel.visionModel)).success;
   service = enabled.systemd.services.fuel;
   repeat = count: text: lib.concatStrings (lib.replicate count text);
   label63 = repeat 63 "a";
@@ -31,6 +32,11 @@ assert service.environment.FUEL_PORT == "8123";
 assert service.environment.FUEL_BACKUP_KEEP == "7";
 assert !(service.environment ? FUEL_VISION_MODEL);
 assert vision.systemd.services.fuel.environment.FUEL_VISION_MODEL == "fixture:1";
+assert builtins.all validModel [ null "Model_1.2-a" "0" "${repeat 81 "a"}:${repeat 60 "b"}" ];
+assert builtins.all (model: !(validModel model)) [
+  "" "fixture:CloUD" "cloud-model" "a/b" "https://example.test" "bad name" "-bad"
+  "model:" "model:a:b" (repeat 82 "a") "model:${repeat 61 "b"}"
+];
 assert !(enabled.systemd.timers ? fuel-catalog);
 assert !(service.environment ? FUEL_CATALOG_DIR);
 assert custom.systemd.services.fuel.environment.FUEL_CATALOG_DIR == "/var/lib/fuel-catalog";

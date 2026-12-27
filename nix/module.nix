@@ -1,6 +1,10 @@
 self: { config, lib, pkgs, ... }:
 let
   cfg = config.services.fuel;
+  # Keep in sync with vision.check_model. This checks syntax, not locality.
+  validModel = model:
+    builtins.match "[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}(:[a-zA-Z0-9._-]{1,60})?" model != null &&
+    !(lib.hasInfix "cloud" (lib.toLower model));
   validLoopback = host:
     host == "localhost" || host == "::1" ||
     (let octets = lib.splitString "." host; in
@@ -29,9 +33,9 @@ in {
   options.services.fuel = {
     enable = lib.mkEnableOption "Fuel nutrition tracker";
     visionModel = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
+      type = lib.types.nullOr (lib.types.addCheck lib.types.str validModel);
       default = null;
-      description = "Optional installed local Ollama vision model on 127.0.0.1:11434. Requires a separate offline-only service.";
+      description = "Installed local Ollama model name with optional tag (no URL, path or cloud designation). Use null to disable. Requires a separate offline-only service on 127.0.0.1:11434.";
     };
     catalogUpdates = lib.mkEnableOption "monthly Austrian product refresh from the worldwide Open Food Facts export";
     package = lib.mkOption {

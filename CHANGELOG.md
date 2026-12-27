@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Validate deployment settings before opening the diary
+
+- The NixOS module now rejects invalid vision model names during evaluation. Server startup checks the listener, HTTPS origin and vision name before creating the diary or its writer lock.
+
 ## [Unreleased] - Check manual portions before saving
 
 - Manual diary entries, My foods and encrypted manual drafts now check calories, individual macros and combined macros against the entered portion weight. An invalid edit leaves the previous encrypted draft intact.
