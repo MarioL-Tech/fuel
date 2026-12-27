@@ -1,8 +1,11 @@
 """Only simulated replies; these tests never run OCR or require ImageMagick."""
+import hashlib
 import http.client
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,6 +15,59 @@ import vision
 
 
 class LabelChecks(unittest.TestCase):
+    def test_package_reference_and_each_printed_field(self):
+        fields = (*vision.MACROS, *vision.LABEL_EXTRA)
+        for case, (_, _, values) in check_labels.CASES.items():
+            ref = {"label": None if values is None else {key: values.get(key) for key in fields}}
+            self.assertTrue(check_labels.score(ref, {"label": values})["match"])
+            if values is None:
+                self.assertFalse(check_labels.score(ref, {"label": check_labels.CASES["de-salt"][2]})["match"])
+                continue
+            self.assertFalse(check_labels.score(ref, {"label": None})["match"])
+            for key in fields:
+                changed = dict(values, **{key: None if key in values else 0})
+                result = check_labels.score(ref, {"label": changed})
+                self.assertFalse(result["match"], (case, key))
+                self.assertEqual(len(result["differences"]), 1)
+                self.assertTrue(result["differences"][0].startswith(key + ":"))
+        salt = dict.fromkeys(fields) | check_labels.CASES["de-salt"][2]
+        for bad in [dict(salt, sodium_mg=500), dict(salt, sugars=23), dict(salt, sat_fat=9),
+                    dict(salt, kcal=True), dict(salt, basis="unknown"), dict.fromkeys(fields),
+                    check_labels.CASES["de-salt"][2]]:
+            with self.assertRaises(ValueError):
+                check_labels.score({"label": bad}, {"label": None})
+        converted = dict(salt, salt_g=None, sodium_mg=500)
+        self.assertEqual(len(check_labels.score({"label": salt}, {"label": converted})["differences"]), 2)
+
+    def test_offline_command_hashes_and_rejects_invalid_controls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "expected.json"
+            command = [sys.executable, "-B", check_labels.__file__, "--score", str(path)]
+            reference = b'{"label":null}\n'
+            path.write_bytes(reference)
+            good = b'{"label": null}\r\n'
+            reading = json.dumps({"label": check_labels.CASES["en-sodium"][2]}).encode()
+            for raw, status in [(good, 0), (reading, 1), (b'{"label":{} }', 2),
+                                (br'{"label":null,"l\u0061bel":null}', 2), (b'{"foods":[]}', 2),
+                                (good + b" " * vision.MAX_RESPONSE, 2), (b'{"error":"private"}', 2)]:
+                result = subprocess.run(command, input=raw, capture_output=True)
+                self.assertEqual(result.returncode, status)
+                if status == 2:
+                    self.assertFalse(result.stdout)
+                    self.assertIn(b"not scored", result.stderr)
+                    self.assertNotIn(b"private", result.stderr)
+                else:
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report["reference_sha256"], hashlib.sha256(reference).hexdigest())
+                    self.assertEqual(report["response_sha256"], hashlib.sha256(raw).hexdigest())
+                    self.assertEqual(report["match"], status == 0)
+            with patch("sys.argv", [*command[2:], "--model", "fixture"]), patch("sys.stderr", io.StringIO()), \
+                    patch("vision.analyze") as analyze, patch("check_labels.render") as render:
+                with self.assertRaises(SystemExit):
+                    check_labels.main()
+                analyze.assert_not_called()
+                render.assert_not_called()
+
     def test_scoring_before_correction(self):
         salt = dict(kcal=208, protein=12, carbs=22, fat=8, sat_fat=3, sugars=0, salt_g=1.25)
         sodium = dict(kcal=178, protein=10, carbs=20, fat=6, sat_fat=1.5, fiber=2, sodium_mg=500)

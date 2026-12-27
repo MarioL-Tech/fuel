@@ -64,6 +64,51 @@ controls do not prove the model explained its abstention correctly.
 Keep simulated results separate. Clean renderings do not measure camera
 quality, real packaging accuracy, food identification or portion error.
 
+## Photographed label check
+
+Before any approved inference, independently transcribe a nonpersonal
+package's **per 100 g** column into a private reference file outside the
+repository. Record its SHA-256 before seeing suggestions. Include all nine
+fields below. Use numbers with decimal points, not strings. Use kcal, not
+kJ; sodium is in mg and other nutrients are in g. Record salt or sodium
+as printed, never convert one to the other. Write `null` for missing,
+ambiguous or less-than readings, not zero. For a negative control with no
+usable per-100 g table use exactly `{"label":null}`.
+
+Try this synthetic example without a photo, ImageMagick or model:
+
+```sh
+(
+  set -eu
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  cat > "$scratch/expected.json" <<'EOF'
+{"label":{"kcal":208,"protein":12,"carbs":22,"fat":8,"sugars":0,
+          "sat_fat":3,"fiber":null,"salt_g":1.25,"sodium_mg":null}}
+EOF
+  printf '%s\n' '{"label":{"kcal":208,"protein":12,"carbs":22,"fat":8,"sugars":0,"sat_fat":3,"salt_g":1.25}}' |
+    python3 -B check_labels.py --score "$scratch/expected.json"
+)
+```
+
+For an approved trial, pipe the **unedited successful label response body**
+from `POST /api/vision` into that command instead. No headers, cookies,
+request body, image or corrected diary values. Scoring is offline and
+cannot be combined with `--send`. Record revision, model digest, language,
+lighting, framing, sent JPEG dimensions and hash, both reported input
+hashes and all differences. Test small print, glare, competing columns,
+decimal commas, salt versus sodium, and serving-only and liquid controls.
+Keep original and cropped attempts separate. Report failures, not just
+successful retries.
+
+Exit 0 means matching numeric readings (no tolerance; omitted optional
+response fields equal null) or a matching negative control. Exit 1 means
+a difference, including a missing or unexpected suggestion. Exit 2 means
+not scored, including malformed inputs. Record unavailable requests
+separately, never as null labels. Hashes identify input bytes, not whether
+the transcription was correct or the response genuine. A simulated match
+does not validate a model.
+
 ## Weighed plate check
 
 Before any approved model run, weigh each distinct edible portion after
