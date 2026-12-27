@@ -292,6 +292,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    weight key with conflicting values. Verify no suggestion, automatic
    retry or diary change, then explicitly retry a valid response.
    Revoke permission afterwards.
+   In Analysis → Energy & PEM, preview and print a 90-day report with
+   synthetic sleep-only dates, zero sleep, fatigue and imported duration.
+   Verify sleep is absent until selected, then inspect wake dates and
+   quality in the PDF, including page breaks. Reopen to check consent
+   resets. With Sleep hidden, check the option is absent.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
    leaving the app. Add a synthetic meal and water offline, edit the meal,
