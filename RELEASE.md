@@ -453,6 +453,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify other records, symptoms and plans remain intact. Check cancellation,
    changed notes, disabled tracking and retry after identical recreation.
    Keep v51 available for pending v7 copies.
+   Record a skipped dose at 12:00 in Europe/Vienna. Switch the diary to
+   UTC. Check the original zone and planned time in history, an offline
+   review and the opt-in PDF, without an actual intake time or effect.
+   The default report must still omit the dose.
    Under Analysis → Medication, compare two synthetic dose labels for
    the same name. Check all four effects plus a blank and a skipped entry.
    Only taken entries count. Edit a blank in Review history, check the

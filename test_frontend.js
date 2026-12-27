@@ -1329,6 +1329,27 @@ test('quality comparisons count rated wake dates only and display 1–5 on eithe
   for(const quality of [0,6,true,2.5,null])assert.equal(ctx.loggedAmount({sleep:{minutes:60,quality}},'sleepQuality'),null);
 });
 
+test('skipped dose history and reviews keep the recorded zone without implying intake',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),day='2026-03-29';
+    const entry={name:'Trial',dose:'A',scheduled:'12:00',time:null,status:'skipped',
+      effect:null,note:'private note',timezone:'Europe/Vienna'};
+    run("DATA.settings.timezone='UTC';DATA.profile={chronic_illness:true};DATA.days="+
+      JSON.stringify({[day]:{doses:{a:entry}}}));
+    for(const text of [ctx.medicationPanel(day),ctx.medicationPanel(day,true),
+        ctx.reportContent(day,30,false,false,true),ctx.vaultEntrySummary({field:'dose',value:{entry}})]){
+      assert.match(text,language==='de'?/Ausgelassen · Geplant 12:00 \(Europe\/Vienna\)/:
+        /Skipped · Planned 12:00 \(Europe\/Vienna\)/);
+      assert.doesNotMatch(text,/Effect not recorded|Wirkung nicht erfasst|null \(/);
+    }
+    assert.doesNotMatch(ctx.reportContent(day,30),/Vienna|Trial/);
+    assert.doesNotMatch(ctx.reportContent(day,30,false,false,true),/private note/);
+    assert.notEqual(ctx.doseText(entry),ctx.doseText({...entry,timezone:'UTC'}));
+    assert.match(ctx.doseText({...entry,scheduled:null}),/\(Europe\/Vienna\)$/);
+    assert.equal(ctx.doseText({...entry,status:'taken',time:'12:15'}).split('Europe/Vienna').length,2);
+  }
+});
+
 test('reported effects count taken records by exact name and dose, including unknowns',()=>{
   const {ctx}=app();
   const row=(effect,name='Demo',dose='A',status='taken')=>({entry:{name,dose,status,effect}});

@@ -375,6 +375,10 @@ dose has its own counts: helped, some relief, no relief, unsure and effect
 not recorded. A skipped dose is not an outcome. These are counts of diary
 entries, not days, treatment comparisons or evidence of effectiveness.
 
+History, offline dose reviews and opt-in dose reports use the time zone
+saved with each record, even if the diary zone has changed. For skipped
+doses a displayed time is the planned time only, never an intake time.
+
 ## Diary patterns
 
 With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration or quality can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.
