@@ -14,10 +14,21 @@ Run `bash android/build.sh` from the repository. This runs the synthetic Day tes
 sleep-stage calculation used by Bridge and permission loss before and
 during a simulated provider open),
 compiles and aligns an unsigned APK in a new private temporary directory and prints
-its path. Inspect the package: exactly READ_WEIGHT, READ_STEPS and READ_SLEEP.
+its path only after checking the compiled manifest. The build also needs
+`diff` and `sed`. Run `bash android/test/check-apk.sh` to exercise the check
+with a control and seven deliberately changed, manifest-only test packages.
+
+`android/check-apk.sh` checks AAPT2's permission summary (exactly READ_WEIGHT,
+READ_STEPS and READ_SLEEP) and compares the entire compiled manifest dump to
+`android/test/manifest.aapt2`, ignoring source line numbers alone. This includes
+the SDK levels, backup and cleartext flags, launcher and permission-protected
+privacy alias. Changes to tool output or app version can also fail the check.
+Review differences against the intended manifest and SDK before updating the
+fixture; do not auto-refresh it. This checks neither app code nor signatures.
 For owner testing sign a copy locally using Android SDK apksigner and a private
 test key outside the repository. Verify the signed copy with
-`apksigner verify --verbose /path/to/signed.apk`. Never commit signing material,
+`apksigner verify --verbose /path/to/signed.apk` and rerun
+`bash android/check-apk.sh /path/to/signed.apk`. Never commit signing material,
 health files or APKs. No signing or installation occurs in the script.
 
 ## Use and privacy
