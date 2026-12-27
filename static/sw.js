@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuel-v103';
+const CACHE_NAME = 'fuel-v104';
 const APP_SHELL = [
   '/nutrition-overlay.html',
   '/manifest.webmanifest',
@@ -67,11 +67,27 @@ self.addEventListener('activate', event => {
   );
 });
 
+// Only fetch-time reads are optional. Installation still requires the
+// entire verified shell, and the private offline editor stays cache-only.
+async function publicAsset(path) {
+  let cache;
+  try {
+    cache = await caches.open(CACHE_NAME);
+    return {cache, saved: await cache.match(path)};
+  } catch {
+    return {cache};
+  }
+}
+
+async function remember(cache, path, response) {
+  // Storage failure must not discard an already validated online response.
+  try { await cache?.put(path, response.clone()); } catch {}
+}
+
 // Revalidate the public market once per page load, without caching an API
 // response or throwing away a working offline catalog on a proxy error.
 async function market(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const saved = await cache.match(request);
+  const {cache, saved} = await publicAsset(request);
   const tag = saved?.headers.get('ETag');
   try {
     const response = await fetch(request, {
@@ -82,7 +98,7 @@ async function market(request) {
     if (response.status !== 200 || response.redirected || !response.headers.get('ETag')) throw Error();
     const data = await response.clone().json();
     if (data.license !== 'ODbL-1.0' || !Object.keys(data.products).length) throw Error();
-    await cache.put(request, response.clone());
+    await remember(cache, request, response);
     return response;
   } catch (error) {
     if (saved) return saved;
@@ -91,8 +107,7 @@ async function market(request) {
 }
 
 async function shellFile(path) {
-  const cache = await caches.open(CACHE_NAME);
-  const saved = await cache.match(path);
+  const {cache, saved} = await publicAsset(path);
   if (matchesShell(path, saved)) return saved;
   // Storage eviction is not a reason to run another release's scripts.
   const response = await fetch(path, {cache:'no-store', credentials:'omit', redirect:'error'});
@@ -100,9 +115,7 @@ async function shellFile(path) {
     return new Response('Close all Fuel tabs and reopen online. / Alle Fuel-Tabs schließen und online neu öffnen.',
       {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}});
   }
-  // Restore an evicted public asset for the next cold start. A storage
-  // failure must not block this online load of the matching release.
-  try { await cache.put(path, response.clone()); } catch {}
+  await remember(cache, path, response);
   return response;
 }
 

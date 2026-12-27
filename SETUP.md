@@ -196,6 +196,13 @@ both catalogs. Rerun Device check and test an offline restart. If a
 different release is serving files, follow the update steps below instead.
 This does not restore lost encrypted entries.
 
+From shell v104, if the active worker cannot open or read its cache, it
+can still fetch public files online. App files must match the worker's
+release. Austrian search can use a fresh catalog even if saving it fails,
+so offline results may be older or unavailable. Installation still
+requires the complete shell. An online load does not prove offline
+readiness. Do not clear site data to troubleshoot storage failures.
+
 Starting with v30, controlled tabs load the dashboard and scripts from their
 active cache. The Austrian catalog still revalidates independently. A new
 worker waits until all previous Fuel tabs and app windows close. Resolve

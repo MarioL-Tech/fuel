@@ -3174,6 +3174,42 @@ test('shell upgrade retires the old cache, supports offline navigation and ignor
   assert.equal(request('POST','/api/meals'), undefined);
 });
 
+test('public cache failures do not hide a valid online shell or refreshed market',async()=>{
+  const page='/nutrition-overlay.html',product='/static/austria.json';
+  const fresh=JSON.stringify({license:'ODbL-1.0',products:{fresh:{}}});
+  for(const failure of ['open','match','put','replace']){
+    const saved=new Response('old',{headers:{ETag:'"old"'}});
+    const cache={
+      async match(path){
+        if(failure==='match')throw Error('read unavailable');
+        if(failure==='replace'&&path===product)return saved;
+      },
+      async put(){throw Error('quota')}
+    };
+    let shell=shellName,offline=false;
+    const worker=vm.runInNewContext(workerSource+';({market,shellFile})',{
+      self:{addEventListener(){}},Response,AbortSignal,
+      caches:{async open(){if(failure==='open')throw Error('storage unavailable');return cache}},
+      fetch:async(path,options)=>{
+        if(offline)throw Error('offline');
+        if(path===product){
+          assert.equal(options.headers['If-None-Match'],failure==='replace'?'"old"':undefined);
+          return new Response(fresh,{headers:{ETag:'"fresh"'}});
+        }
+        return new Response('dashboard',{headers:{'X-Fuel-Shell':shell,'Content-Security-Policy':"default-src 'self'"}});
+      }
+    });
+    assert.equal(await (await worker.market(product)).text(),fresh);
+    assert.equal(await (await worker.shellFile(page)).text(),'dashboard');
+    shell='fuel-v1';
+    assert.equal((await worker.shellFile(page)).status,503);
+    offline=true;
+    if(failure==='replace')assert.equal(await worker.market(product),saved);
+    else await assert.rejects(worker.market(product),/offline/);
+    await assert.rejects(worker.shellFile(page),/offline/);
+  }
+});
+
 test('evicted shell files recover only from the same release, even across a later outage',async()=>{
   const stored=new Map(), headers={'X-Fuel-Shell':shellName};
   const cache={match:async path=>stored.get(path)?.clone(),put:async(path,response)=>stored.set(path,response)};
