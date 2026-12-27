@@ -247,6 +247,33 @@ for(const language of ['en','de']){
     run("outbox=[{}]");
     assert.equal(ctx.patternPairs(end,30,'water','pem',1).length,0);
   });
+  test(language+': sleep in reports needs independent consent and uses the selected wake-date window',()=>{
+    const {ctx,run}=app(language);
+    const preview=(days=30)=>ctx.reportContent('2026-03-31',days,false,false,false,true);
+    run(`DATA.days={
+      '2026-03-01':{sleep:{minutes:1440,quality:1}},
+      '2026-03-02':{sleep:{minutes:421,quality:null},note:'private'},
+      '2026-03-28':{wellbeing:{fatigue:0}},
+      '2026-03-29':{sleep:{minutes:0,quality:null}},
+      '2026-03-31':{sleep:{minutes:480,quality:5},wellbeing:{fatigue:7}},
+      '2026-04-01':{sleep:{minutes:55,quality:2}}
+    }`);
+    assert.equal(preview(),'');
+    run('DATA.profile={chronic_illness:true}');
+    const omitted=/Sleep|Schlaf|<b>2026-03-02|<b>2026-03-29|8 h 00/;
+    assert.doesNotMatch(ctx.reportContent('2026-03-31',30),omitted);
+    assert.doesNotMatch(ctx.reportContent('2026-03-31',30,true,true,true),omitted);
+    const html=preview();
+    assert.doesNotMatch(html,/private|2026-03-01|2026-04-01/);
+    assert.match(html,/2026-03-02.*7 h 01 min · (Quality|Qualität): —/);
+    assert.match(html,/2026-03-28.*(Sleep|Schlaf): —/);
+    assert.match(html,/2026-03-29.*0 h 00 min · (Quality|Qualität): —/);
+    assert.match(html,/2026-03-31.*8 h 00 min · (Quality|Qualität): 5\/5/);
+    assert.doesNotMatch(preview(7),/7 h 01 min/);
+    assert.match(preview(90),/24 h 00 min/);
+    ctx.localStorage={getItem:key=>key==='fuel.hide.sleep'?'1':null};
+    assert.doesNotMatch(preview(),omitted);
+  });
   test(language+': report counts only supplied ratings and omits notes by default',()=>{
     const {ctx,run}=app(language);
     const end='2026-03-31';

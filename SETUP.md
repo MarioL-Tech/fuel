@@ -561,7 +561,7 @@ before sending. Check actual records before logging again. An unrecorded
 prompt does not imply a missed dose. Older drafts without the original
 plan cannot perform this comparison.
 
-The report preview uses this tab’s loaded diary, not a fresh download. Wait for saves and sync, then reload if another device made edits. Check the preview and printer destination before sharing. Browser headers may include your server address; turn them off in print settings. Keep PDF files private.
+The report preview uses this tab’s loaded diary, not a fresh download. Wait for saves and sync, then reload if another device made edits. With Sleep visible, you can separately include sleep duration and quality for this preview. This includes imported sleep and days with only sleep data. Zero minutes is a record; a dash means unknown. Check the preview and printer destination before sharing. Browser headers may include your server address; turn them off in print settings. Keep PDF files private.
 
 This is **off by default**. On a private device, sign in while online and select **Settings → Backup & export → Offline logging → Enable for tab**. Use Manual, the cached Core reference, already loaded personal foods or favorites to add meals. You can also adjust hydration and log weight, notes, symptoms, daily check-ins, sleep, medication entries and migraine attacks where enabled. External search, server-side product lookup, meal and weight deletion, undo, profile and settings changes still need the server. Wait for sync before other diary changes. Targets and recent foods refresh from the server after sync.
 

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Optional sleep in health reports
+
+- Include wake-date sleep duration and quality alongside daily ratings by separate choice for each preview. Requires a visible Sleep tracker.
+
 ## [Unreleased] - Protect snapshots from SQLite sidecar collisions
 
 - Reject reserved restore filenames before opening SQLite, check for orphan files before publishing, and refuse linked sidecars during backup and restore.
