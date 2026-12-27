@@ -262,6 +262,14 @@ Earlier diary records are not recalculated.
 
 Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use. Label results are null if no usable per-100 g table was reported, otherwise `label` includes `kcal`, `protein`, `carbs`, `fat` and optionally `sugars`, `sat_fat`, `fiber`, `salt_g`, `sodium_mg`. Missing readings may be null. All quantities except kcal and sodium are grams. The API returns printed amounts, not converted sodium.
 
+Both tasks require a complete model reply of at most 64,000 bytes.
+Fuel accepts one valid Content-Length, chunked transfer or a body
+delimited by connection close. It rejects conflicting framing or a
+shorter body than declared even when the received JSON looks complete.
+With no declared length or chunking, an early close after valid JSON
+cannot be distinguished from a normal end. HTTP 502 does not trigger
+another image upload.
+
 The [synthetic label check](RELEASE.md#optional-synthetic-label-check)
 generates fictional German and English test images without a model.
 ImageMagick is only needed for that source-tree check, not by Fuel.

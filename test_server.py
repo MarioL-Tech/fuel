@@ -11,7 +11,7 @@ import threading
 import unittest
 import urllib.error
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import server
 import backups
@@ -735,6 +735,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             conn = transport.client.HTTPConnection.return_value
             response = conn.getresponse.return_value
             response.status = 200
+            response.headers = http.client.HTTPMessage()
             for task, raw in invalid:
                 with self.subTest(task=task, raw=raw):
                     response.read.return_value = raw
@@ -749,6 +750,36 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(conn.request.call_count, len(invalid)+2)
             self.assertEqual(conn.close.call_count, len(invalid)+2)
         self.assertEqual(self.request("GET", "/api/data")[2], before)
+
+    def test_vision_requires_complete_http_response_even_for_valid_json(self):
+        payload = dict(task="plate", image="example", language="en")
+        raw = json.dumps(dict(done=True, response='{"foods":[]}')).encode()
+        length = f"Content-Length: {len(raw)}\r\n"
+        chunked = "Transfer-Encoding: chunked\r\n"
+        chunk = f"{len(raw):x}\r\n".encode() + raw + b"\r\n"
+        with patch("vision.http.client.HTTPConnection") as connection:
+            conn = connection.return_value
+            def analyze(headers, body):
+                wire = b"HTTP/1.1 200 OK\r\n" + headers.encode() + b"\r\n" + body
+                sock = Mock()
+                sock.makefile.return_value = io.BytesIO(wire)
+                with http.client.HTTPResponse(sock) as response:
+                    response.begin()
+                    conn.getresponse.return_value = response
+                    return vision.analyze("fixture", payload)
+
+            for headers, body in [(f"Content-Length: {len(raw)+1}\r\n", raw),
+                                  (length + length, raw), ("Content-Length: invalid\r\n", raw),
+                                  (chunked, chunk), (chunked + length, chunk + b"0\r\n\r\n"),
+                                  ("Transfer-Encoding: unsupported\r\n", raw)]:
+                with self.subTest(headers=headers), self.assertRaises(vision.Unavailable):
+                    analyze(headers, body)
+            for headers, body in [(length, raw), ("", raw), (chunked, chunk + b"0\r\n\r\n")]:
+                self.assertEqual(analyze(headers, body), {"foods": []})
+            limit = vision.MAX_RESPONSE
+            self.assertEqual(analyze(f"Content-Length: {limit}\r\n", raw.ljust(limit)), {"foods": []})
+            with self.assertRaises(vision.Unavailable):
+                analyze(f"Content-Length: {limit+1}\r\n", raw.ljust(limit+1))
 
     def test_vision_response_constraints_and_local_transport(self):
         for invalid in ("m:cloud", "name-cloud", "https://example.test", "", "a/b"):
@@ -769,6 +800,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             conn = connection.return_value
             response = conn.getresponse.return_value
             response.status = 200
+            response.headers = http.client.HTTPMessage()
             response.read.return_value = json.dumps({"done": True, "response": json.dumps(label)}).encode()
             payload = dict(task="label", image="example", language="de")
             self.assertEqual(vision.analyze("fixture", payload)["label"]["protein"], 4.2)

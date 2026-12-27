@@ -1,4 +1,5 @@
 """Only simulated replies; these tests never run OCR or require ImageMagick."""
+import http.client
 import io
 import json
 from pathlib import Path
@@ -45,6 +46,7 @@ class LabelChecks(unittest.TestCase):
         connection.assert_not_called()
         response = connection.return_value.getresponse.return_value
         response.status = 200
+        response.headers = http.client.HTTPMessage()
         for basis, status in (("unknown", 0), ("100g", 1), ("invalid", 2)):
             render.reset_mock()
             connection.reset_mock()
