@@ -1774,14 +1774,15 @@ test('offline schedule creation is opt-in and separates the plan from its intake
   data.pending.push(plan);
   assert.match(ctx.vaultEntrySummary(plan),/Europe\/Vienna\nNur Wochenplan · So\n08:00 · Sunday\nOats/);
   assert.match(ctx.privatePlanForm(row,0,data.zone),/Europe\/Vienna/);
-  const saved={routines:{[plan.id]:plan.value}};
-  assert.ok(ctx.samePrivateRoutine(saved,plan,data.zone));
-  assert.ok(!ctx.samePrivateRoutine(saved,plan,'UTC'));
+  const saved={routines:{[plan.id]:plan.value},zone:data.zone};
+  assert.ok(ctx.samePrivateRoutine(saved,plan));
+  assert.ok(!ctx.samePrivateRoutine({...saved,zone:'UTC'},plan));
   const pass='offline routine test';
   const sealed=await ctx.sealVaultDrafts(data,pass);
   assert.match(sealed,/^pending:v13\./);
   const legacy={...plan};
   delete legacy.expected;
+  assert.ok(ctx.samePrivateRoutine({...saved,zone:'UTC'},legacy));
   assert.match(ctx.vaultEntrySummary(legacy),/Zeitzone wird nicht geprüft/);
   const previous=await ctx.sealVaultDrafts({...data,pending:[legacy]},pass);
   assert.match(previous,/^pending:v5\./);
@@ -1842,6 +1843,32 @@ test('offline schedule additions freeze only selected eligible portions and neve
   assert.ok(!ctx.samePrivateRoutine(copy,edit));
   copy.routines[key]=result;
   assert.ok(ctx.samePrivateRoutine(copy,edit));
+});
+
+test('a receipt refresh updates future offline schedules, never the reviewed zone of pending edits',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',key='c'.repeat(32);
+  const routine={time:'08:15',name:'Oats',weekdays:[7],items:[{name:'Oats',kcal:311}]};
+  const source={settings:{timezone:'Europe/Vienna'},days:{},routines:{[key]:routine}};
+  const data={...ctx.vaultSnapshot(source,date,['routine']),pending:[]};
+  const plan={name:'Brunch',time:'10:30',weekdays:[7],keep:[0]};
+  const edit=ctx.privateRoutineChange(data,key,plan),remove=ctx.privateRoutineChange(data,key,null);
+  data.pending.push(edit);
+  source.settings.timezone='UTC';
+  source.routines[key]=ctx.privateRoutineResult(edit);
+  assert.equal(data.zone,'Europe/Vienna');
+  const fresh={...data,...ctx.vaultSnapshot(source,date,data.scope)};
+  const pass='routine zone fixture';
+  const copy=await ctx.readDiary(await ctx.sealVaultDrafts(fresh,pass),pass);
+  assert.equal(copy.zone,'UTC');
+  assert.equal(copy.pending[0].value.timezone,'Europe/Vienna');
+  assert.ok(!ctx.samePrivateRoutine(copy,copy.pending[0]));
+  assert.ok(ctx.samePrivateRoutine({...copy,zone:data.zone},edit));
+  assert.ok(!ctx.samePrivateRoutine({...copy,routines:{}},remove));
+  assert.ok(ctx.samePrivateRoutine({...copy,routines:{},zone:data.zone},remove));
+  copy.pending=[];
+  assert.equal(ctx.privateRoutineChange(copy,key,plan).value.timezone,'UTC');
 });
 
 test('offline routine changes keep original portions, block stale prompts and leave intake intact',async()=>{
@@ -1971,9 +1998,12 @@ test('offline medication schedule changes are separate from dose history and kee
   assert.equal(ctx.vaultOperation(copy,copy.pending[0]).expected.dose,'1 unit');
   const server={settings:{timezone:zone},medicationPlans:{[key]:plan}};
   assert.ok(ctx.sameVaultPlan(server,edit));
+  assert.ok(!ctx.sameVaultPlan({...server,settings:{timezone:'UTC'}},edit));
+  assert.ok(ctx.scheduleZoneChanged(edit,'UTC'));
   assert.ok(!ctx.sameVaultPlan(server,remove));
   delete server.medicationPlans[key];
   assert.ok(ctx.sameVaultPlan(server,remove));
+  assert.ok(!ctx.sameVaultPlan({...server,settings:{timezone:'UTC'}},remove));
   data.pending=[{field:'dose',value:{key,plan:old}}];
   assert.throws(()=>ctx.vaultPlanEntry(data,key,plan));
 });

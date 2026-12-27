@@ -481,9 +481,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       correction?DATA.days[op.date]?.water!==op.value:
       removal?vaultRemovalSurvives(DATA.days[op.date],op):
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
-      plan?!samePrivateRoutine(snapshot,entry,DATA.settings.timezone):
+      plan?!samePrivateRoutine(snapshot,entry):
       op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
-    const zoneChanged=op.field==='routinePlan'&&op.expected&&op.expected.timezone!==DATA.settings.timezone;
+    const zoneChanged=scheduleZoneChanged(entry,snapshot.zone);
     const conflict=zoneChanged?'zone':correction?'waterChanged':removal?'recreated':plan?'plan':'routine';
     const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict}:row):
       data.pending.filter(row=>row.id!==op.id);

@@ -27,7 +27,7 @@ function vaultPlanEntry(data,key,plan){
 }
 function sameVaultPlan(data,row){
   const current=data.medicationPlans?.[row.value.key]??null,plan=row.value.plan;
-  return data.settings.timezone===row.value.timezone&&(plan===null?current===null:
+  return !scheduleZoneChanged(row,data.settings.timezone)&&(plan===null?current===null:
     !!current&&['name','dose','time','start','end'].every(k=>plan[k]===current[k])&&
     plan.weekdays.join()===current.weekdays.join());
 }

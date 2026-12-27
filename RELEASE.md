@@ -438,6 +438,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Change the diary time zone before delivery. Only the intake should
    sync. Repeat with a zone change after a lost creation reply; verify
    one schedule and a processed warning. Test v71 refusal and v72 recovery.
+   Repeat with an edit to an existing weekly meal and a medication plan.
+   With a second removal pending, lose the edit response, change Vienna
+   to UTC, then retry. Check the processed warning, no further Send for
+   that edit and no dose or meal logged. First delivery of the removal
+   should be refused. Restart offline: new drafts should use UTC while
+   both earlier drafts still show Vienna.
    In v59, let a second session log different portions for the same
    schedule and day. Verify the signed-in diary flags the difference.
    Repeat with a queued confirmation followed by water. Compare both

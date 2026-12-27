@@ -102,8 +102,13 @@ function privateRoutineReview(row){
     plan&&tr('New: ','Neu: ')+privatePlanSummary(plan),
     tr('Logged and pending meals stay unchanged.','Erfasste und ausstehende Mahlzeiten bleiben unverändert.')].filter(Boolean).join('\n');
 }
-function samePrivateRoutine(snapshot,row,zone){
-  if(row.field==='routinePlan'&&row.expected&&row.expected.timezone!==zone)return false;
+function scheduleZoneChanged(row,zone){
+  // Older routine creations did not capture a zone.
+  if(row.field==='routinePlan')return !!row.expected&&row.expected.timezone!==zone;
+  return (row.field==='routineChange'||row.field==='medicationPlan')&&row.value.timezone!==zone;
+}
+function samePrivateRoutine(snapshot,row){
+  if(scheduleZoneChanged(row,snapshot.zone))return false;
   const change=row.field==='routineChange',key=change?row.value.key:row.id;
   const wanted=change?privateRoutineResult(row):row.value;
   const saved=snapshot.routines?.[key];
