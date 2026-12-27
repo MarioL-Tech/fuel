@@ -183,6 +183,14 @@ After login, onboarding collects profile and activity details, goal, weekly weig
 
 ## Data, backups, and migration
 
+The browser's JSON export is an unencrypted diary download, not a complete
+backup. It includes saved health notes even if hidden, but not the full
+profile, settings or personal food library. Use a private download location.
+From shell v77, this tab revokes all its outstanding export links on sign-out
+or when it detects session expiry. Each link also has a one-minute cleanup
+timer, which browsers may delay. Another tab may not notice sign-out until
+its next request. Already started downloads and saved files cannot be recalled.
+
 The default runtime directory contains `fuel.db` (plus possible SQLite WAL and SHM files), `auth/auth.sqlite3` (password verifier and sessions), and, when created, `auth/providers/` (plaintext provider tokens). Protect all backups as sensitive secrets. For a file-level backup, stop Fuel so SQLite can checkpoint, then copy the database and, if preserving credentials and sessions, the auth database and provider files. A live backup requires a SQLite-aware tool or consistent filesystem snapshot. Restore only to verified paths with restrictive ownership and permissions. Restoring an auth backup can restore previously valid sessions; reset the password afterward if they must be revoked.
 
 ### Food databases

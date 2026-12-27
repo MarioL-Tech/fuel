@@ -7,6 +7,49 @@ const html = fs.readFileSync(__dirname + '/nutrition-overlay.html', 'utf8');
 const script = html.split('<script>').at(-1).split('</script>')[0];
 assert.match(script, /\nboot\(\);\s*$/);
 
+test('session cleanup revokes every export link, even when downloads overlap',async()=>{
+  const {resolveObjectURL}=require('node:buffer');
+  const {ctx,run,timers,element}=app();
+  const links=[];
+  Object.assign(ctx,{URL,Blob,applyTheme(){},closeDrawer(){}});
+  ctx.document.body={appendChild(){}};
+  ctx.document.createElement=()=>({style:{},click(){links.push(this.href)},remove(){}});
+  element('onboarding').remove=()=>{};
+  element('toast').classList.remove=()=>{};
+  run("DATA.days[current]={note:'Synthetic Äpfel',water:0};csrfToken='fixture'");
+  ctx.exportData();
+  ctx.exportData();
+  assert.equal(links.length,2);
+  assert.notEqual(links[0],links[1]);
+  assert.equal(ctx.window.__fuelLastExport,undefined);
+  const read=async url=>JSON.parse(await resolveObjectURL(url).text());
+  assert.equal((await read(links[0])).days['2026-01-01'].note,'Synthetic Äpfel');
+  assert.equal((await read(links[1])).days['2026-01-01'].water,0);
+  const [expire]=timers;
+  expire();
+  assert.equal(resolveObjectURL(links[0]),undefined);
+  assert.ok(resolveObjectURL(links[1]));
+  ctx.exportData();
+  ctx.clearUserData();
+  for(const url of links)assert.equal(resolveObjectURL(url),undefined);
+  assert.equal(timers.size,0);
+  ctx.exportData();
+  assert.equal(links.length,3);
+});
+
+test('a failed download never leaves a live diary link or anchor',()=>{
+  const {resolveObjectURL}=require('node:buffer');
+  const {ctx,timers}=app();
+  Object.assign(ctx,{URL,Blob});
+  let link,removed=false;
+  ctx.document.body={appendChild(){}};
+  ctx.document.createElement=()=>({style:{},click(){link=this.href;throw Error('blocked')},remove(){removed=true}});
+  assert.throws(()=>ctx.exportData(),/blocked/);
+  assert.ok(link&&removed);
+  assert.equal(resolveObjectURL(link),undefined);
+  assert.equal(timers.size,0);
+});
+
 test('partial search hits distinguish missing, zero and small positive nutrients',()=>{
   for(const language of ['en','de']){
     const {ctx,run,element}=app(language);

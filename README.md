@@ -331,6 +331,10 @@ the selected day's steps; hide them via Tracking modules. Steps persist in daily
 JSON and backups without changing activity level or calorie targets. Imported
 weight uses normal target recalculation.
 
+**JSON exports are sensitive.** Save only on a private device. Signing
+out clears temporary export links in that tab, not files already saved.
+Use verified SQLite snapshots for restoration, not the browser export.
+
 ## Incomplete portions
 
 When a logged portion lacks calories, Fuel withholds the plate, meal and
