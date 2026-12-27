@@ -1142,6 +1142,50 @@ test('medication schedule is not an intake; history and report are independently
   assert.doesNotMatch(printed,/private|&lt;Plan&gt;/);
 });
 
+test('rolling windows count complete nutrients separately, never meals after the selected date',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    run(`current='2026-03-29'; DATA.targets={kcal:2000,protein:100};
+      DATA.days={
+        '2026-03-30':{meals:[{items:[{kcal:9000,protein:999}]}]},
+        '2026-03-29':{meals:[{items:[{kcal:2000,fat:0}]}],water:0},
+        '2026-03-28':{meals:[{items:[{kcal:500,protein:40},{protein:60}]}]},
+        '2026-03-27':{meals:[{items:[]},{items:[{kcal:1200,protein:500}]}]},
+        '2026-03-26':{water:250},
+        '2026-03-22':{meals:[{items:[{kcal:0,protein:0}]}],water:750}
+      }`);
+    const stats=ctx.windowStats(7);
+    assert.deepEqual({...stats.counts},{kcal:1,protein:1,carbs:0,fat:1,water:1});
+    assert.deepEqual([stats.kcal,stats.protein,stats.carbs,stats.fat,stats.water],[2000,100,null,0,250]);
+    const month=ctx.windowStats(30);
+    assert.deepEqual([month.kcal,month.protein,month.water],[1000,50,500]);
+    const week=ctx.weekSummary();
+    assert.doesNotMatch(week,/999|9000/);
+    assert.match(week,/2\/4/);
+    assert.equal(week.match(/50%/g).length,2);
+    assert.match(ctx.statsPanel(),/data-stat="7-carbs">—/);
+  }
+});
+
+test('trend omits incomplete bars and breaks the protein line without dropping measured zeros',()=>{
+  const {ctx,run}=app();
+  run(`for(const [i,item] of [{kcal:0,protein:0},{protein:2},{kcal:5},{protein:3},{}].entries())
+    DATA.days['2026-03-'+(25+i)]={meals:[{items:[item]}]}`);
+  const chart=()=>ctx.trendSvg(ctx.trendData('2026-03-29'),{kcal:100,protein:10});
+  const svg=chart();
+  assert.equal(svg.match(/class="kcal-bar"/g).length,2);
+  assert.equal(svg.match(/class="line-dot"/g).length,3);
+  assert.equal(svg.match(/class="protein-line"/g).length,1);
+  assert.equal(svg.match(/tabindex="0"/g).length,5);
+  assert.match(svg,/data-tip="2026-03-25\|0\|0"/);
+  assert.match(svg,/data-tip="2026-03-26\|—\|2"/);
+  assert.match(svg,/data-tip="2026-03-27\|5\|—"/);
+  assert.doesNotMatch(svg,/NaN|undefined/);
+  run("current='2026-03-29';DATA.days={'2026-03-29':{meals:[{items:[{}]}]}}");
+  assert.doesNotMatch(chart(),/kcal-bar|line-dot/);
+  assert.doesNotMatch(ctx.weekSummary(),/NaN|>0%|undefined/);
+});
+
 test('plate and recurring meal review withhold only incomplete totals',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language);

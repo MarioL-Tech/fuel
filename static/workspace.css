@@ -196,8 +196,10 @@ html .app .timeline-card {padding-block:10px}
 .analysis-flow .weight-trend,.analysis-flow .stats {grid-column:1/-1}
 .analysis-flow .weekly {grid-row:1;grid-column:7/-1}
 .analysis-flow .axis-label,.analysis-flow .target-label {font-size:15px}
+.trend-svg [data-tip]:is(:focus-visible,:hover) {fill:var(--text);fill-opacity:.07;stroke:var(--text);stroke-width:2}
+.analysis-flow .trend-honesty {font-size:13px;line-height:1.45}
 .analysis-flow .week-cell :is(span,small),.analysis-flow .insight-banner {font-size:12px;line-height:1.45}
-.analysis-flow .week-cell {min-height:112px}
+.analysis-flow .week-cell {min-height:112px;overflow-wrap:anywhere}
 .analysis-flow .weight-stat span {letter-spacing:.03em}
 .settings-page>.settings-tools {margin-top:var(--gap)}
 .settings-stack .settings-menu-row {min-height:86px}
