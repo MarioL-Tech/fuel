@@ -395,6 +395,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    missing fibre, zero sugars, serving-only and per-100 ml controls. Check
    that 1.25 g salt or 500 mg sodium produces 250 mg sodium at 50 g, never
    both together. Record model and errors separately from simulated results.
+   Review a label with 6 g sugars and 3 g saturated fat per 100 g.
+   At 50 g, edit total carbs to 2 g and total fat to 1 g. Both are too
+   low. Verify the picker blocks Log, Add to plate, Save to My foods and
+   Add to recipe until corrected. Exactly 3 g and 1.5 g should work.
    With a disposable simulated endpoint, repeat a label basis or portion
    weight key with conflicting values. Verify no suggestion, automatic
    retry or diary change, then explicitly retry a valid response.
