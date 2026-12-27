@@ -24,7 +24,7 @@ function doseText(entry,tr=copy){
   const facts=[entry.name,entry.dose,taken?tr('Taken','Eingenommen'):tr('Skipped','Ausgelassen')];
   if(taken)facts.push(entry.time+' ('+entry.timezone+')',doseEffects(tr)[entry.effect]||tr('Effect not recorded','Wirkung nicht erfasst'));
   if(entry.scheduled)facts.push(tr('Planned ','Geplant ')+entry.scheduled);
-  return facts.join(' · ');
+  return facts.join(' · ')+(taken?'':' ('+entry.timezone+')');
 }
 function doseRow({date,key,entry}){
   return `<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">

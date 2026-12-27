@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Show the recorded zone for skipped doses
+
+- Medication history, offline reviews and opt-in dose reports now distinguish skipped records from different time zones without adding an intake time or effect.
+
 ## [Unreleased] - Retry a plate without logging it twice
 
 - Online **Log plate** now keeps the same meal, date, time and receipt ID for an explicit retry after a lost response. Leaving the preview loses that retry option.
