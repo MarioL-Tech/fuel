@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Correct saved meals offline
+
+- Opt in to complete meal records to draft name, time and portion removals offline. Review before sending. Retained portions keep their metadata and recurring schedules stay unchanged.
+
 ## [Unreleased] - Checked meal corrections via the sync API
 
 - Add `mealCorrection` to replace only a matching logged meal. Preserve recurring meal identity and use the original receipt on retry, even after a later deletion. No offline editor change yet.

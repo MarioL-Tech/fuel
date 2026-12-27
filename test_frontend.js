@@ -1700,6 +1700,34 @@ test('offline copy retains only meal display fields and water within 30 calendar
   assert.equal(snapshot.days[0].meals[0].items[0].kcal,42);
 });
 
+test('meal correction opt-in freezes full original, selected portions and version guard',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',meal={name:'Rice <test>',time:'12:00',notes:'private',routineId:'d'.repeat(32),
+    items:[{name:'Rice',kcal:130},{name:'Pear',kcal:70,extra:{flag:true}}]};
+  const source={days:{[date]:{meals:[meal]}}};
+  assert.doesNotMatch(JSON.stringify(ctx.vaultSnapshot(source,date)),/private|extra|routineId/);
+  const data={...ctx.vaultSnapshot(source,date,[],false,true),generation:'g',pending:[]};
+  const [choice]=ctx.mealCorrectionChoices(data);
+  const draft=keep=>ctx.mealCorrectionDraft(data,choice,'Lunch','12:15',keep);
+  for(const keep of [[],[1,1],[1,0],[2],[-1]])assert.throws(()=>draft(keep));
+  const row=draft([1]);
+  data.pending.push(row);
+  assert.throws(()=>draft([0]));
+  choice.meal.notes='changed';
+  const pass='synthetic meal test';
+  const sealed=await ctx.sealVaultDrafts(data,pass);
+  assert.match(sealed,/^pending:v11\./);
+  const [saved]=(await ctx.readDiary(sealed,pass)).pending;
+  assert.equal(saved.expected.notes,'private');
+  assert.match(ctx.vaultEntrySummary(saved),/Before: 12:00.*Rice/);
+  assert.doesNotMatch(ctx.vaultEntrySummary(saved),/private/);
+  const corrected={...meal,time:'12:15',name:'Lunch',items:[meal.items[1]]};
+  assert.ok(ctx.sameSavedMeal(corrected,ctx.correctedMeal(saved)));
+  assert.ok(!ctx.sameSavedMeal(meal,ctx.correctedMeal(saved)));
+  assert.ok(!ctx.sameSavedMeal(undefined,ctx.correctedMeal(saved)));
+});
+
 test('encrypted meal history preserves unknowns, real zeros and small portions',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

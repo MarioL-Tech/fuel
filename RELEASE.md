@@ -381,6 +381,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Check that unselected fields remain absent from a new
    copy. Delete the copy and repeat the offline launch to
    confirm it is unavailable.
+   Opt into logged meal corrections with synthetic meal notes. Remove an
+   extra portion and adjust the time. Restart offline, review after login
+   and verify retained item metadata and unchanged schedules. Repeat with
+   changed notes before delivery and after a lost response. Check v69
+   refuses pending v11 and v70 reopens it without losing drafts.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,
    confirm exactly one entry and check conflict handling with a second
    synthetic session. Verify no unreviewed delivery after reauthentication.
