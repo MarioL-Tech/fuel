@@ -48,6 +48,28 @@ def private_directory(database):
 
 
 @contextmanager
+def writer_lock(path):
+    """One cooperating server per diary. Manual backups still share database_lock."""
+    database = path.resolve()
+    if database.exists() and (not database.is_file() or database.stat().st_nlink != 1):
+        raise ValueError("expected a regular, singly linked database")
+    database.parent.mkdir(parents=True, exist_ok=True)
+    lock = database.with_name(database.name + ".server.lock")
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(lock, flags, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size
+                or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600):
+            raise ValueError("expected a private, empty server lock")
+        # Never unlink the file: another starter must lock the same inode.
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+@contextmanager
 def database_lock(path, *, exclusive=False):
     """Running servers hold a shared advisory lock. Offline restore takes exclusive."""
     with path.open("rb") as handle:

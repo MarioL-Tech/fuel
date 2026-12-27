@@ -2427,6 +2427,56 @@ class FetchOffRetryTests(unittest.TestCase):
 
 
 class BackupTests(unittest.TestCase):
+    def test_writer_lock_blocks_second_server_but_not_manual_backup(self):
+        alias = self.root / "alias.db"
+        alias.symlink_to(self.path)
+        with backups.writer_lock(self.path), backups.database_lock(self.path):
+            lock = self.root / "sample.db.server.lock"
+            self.assertEqual(stat.S_IMODE(lock.stat().st_mode), 0o600)
+            inode = lock.stat().st_ino
+            for path in (self.path, alias):
+                with self.subTest(path=path), patch("sys.argv", ["server.py", "--db", str(path)]), \
+                        patch("sys.stderr", io.StringIO()) as stderr, patch("server.make_server") as make:
+                    with self.assertRaises(SystemExit) as failure:
+                        server.main()
+                    self.assertEqual(failure.exception.code, 2)
+                    self.assertIn("writer lock", stderr.getvalue())
+                    make.assert_not_called()
+            with backups.database_lock(self.path):
+                snapshot = backups.create(self.path, self.validate)
+            self.assertEqual(backups.read(snapshot, self.validate, snapshot=True), self.data)
+            with self.assertRaises(ValueError):
+                backups.restore(self.path, snapshot, self.validate)
+            with backups.writer_lock(self.root / "other.db"):
+                self.assertEqual(db.read_data(self.path), self.data)
+        with backups.writer_lock(alias):
+            self.assertEqual(lock.stat().st_ino, inode)
+
+    def test_writer_lock_refuses_unsafe_files_without_replacing_them(self):
+        lock = self.root / "sample.db.server.lock"
+        def refused():
+            with self.assertRaises((ValueError, OSError)), backups.writer_lock(self.path):
+                self.fail("unexpected writer")
+        lock.symlink_to(self.path)
+        refused()
+        self.assertTrue(lock.is_symlink())
+        lock.unlink()
+        lock.write_bytes(b"other file")
+        lock.chmod(0o600)
+        refused()
+        self.assertEqual(lock.read_bytes(), b"other file")
+        lock.write_bytes(b"")
+        lock.chmod(0o644)
+        refused()
+        lock.chmod(0o600)
+        alias = self.root / "second"
+        alias.hardlink_to(lock)
+        refused()
+        alias.unlink()
+        alias.hardlink_to(self.path)
+        refused()
+        self.assertEqual(db.read_data(self.path), self.data)
+
     def test_restore_invalidates_queues_and_excludes_receipts(self):
         generation, _ = db.sync_state(self.path)
         db.write_data(self.path, self.data, receipt=("id", "digest"))

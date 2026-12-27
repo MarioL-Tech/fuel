@@ -214,6 +214,23 @@ Enter and confirm the password at the prompts, not in the command line. The defa
 
 ## Service operation
 
+Run one Fuel server process per diary, even when using different ports.
+Fuel reads and rewrites a whole diary document. SQLite transactions
+alone do not prevent two servers from overwriting one another's changes.
+The server CLI takes an exclusive advisory writer lock before startup.
+Manual backups use a separate shared database lock and remain available.
+
+For `fuel.db`, reserve `fuel.db.server.lock` beside the resolved database
+on a local filesystem supporting `flock`. The file must be empty, regular,
+owned by the service user, mode 0600 and neither a symbolic nor a hard link.
+Fuel creates it if missing. It stays after exit; the OS releases the lock
+when the process exits. **Never unlink, replace or rename it to force a
+restart.** Check running services and ownership instead. Do not hard-link
+the database or mount it separately from its directory. Keep paths stable.
+This only coordinates cooperating server launches sharing the same lock
+file. Stop older versions and unrelated writers first; it is not a
+distributed lock or a substitute for backups.
+
 For a conventional service, run the server as a dedicated unprivileged user with a private writable data directory and loopback bind. Initialize the password interactively as that same service user, with the same `FUEL_DATA_DIR` or `--auth-dir` and a real terminal; do not put a password in a unit file, environment variable, or command argument. If using a proxy, pass the reviewed `--origin` to the server. Verify ownership and paths before enabling or restarting a service. See the NixOS module above for its specific defaults.
 
 ## Provider tokens and integration preferences

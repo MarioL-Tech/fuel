@@ -323,6 +323,11 @@ inventory, not an installed browser or the behavior of your proxy.
 - In a disposable directory, verify restore refuses a destination named
   after a snapshot plus `-wal`, `-shm` or `-journal` and the reverse.
   Confirm the source and any existing database remain byte-for-byte intact.
+- Start a disposable server, then try the same database on a different
+  port. Require a writer-lock refusal before listening. Check a manual
+  backup while the first server runs, stop it, and verify a new server
+  can start without deleting the lock file. Test a separate diary as a
+  control. Do not run older and newer writers together.
 - In a temporary directory, attempt a forced migration with explicit
   paths while the disposable server is running. Expect refusal and the
   same diary generation. Stop all writers, repeat with different synthetic
