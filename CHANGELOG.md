@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Move offline portions into logged meals
+
+- Add or replace portions in a logged meal by moving unsent same-day meal drafts into one encrypted correction. Confirm locally and review after login. The moved drafts no longer queue separate meals. Requires shell v79 for pending corrections with additions.
+
 ## [Unreleased] - Sign-out across open tabs
 
 - On confirmed sign-out or a logout response of HTTP 401, notify other listening Fuel tabs to clear the signed-in view and temporary downloads. Preserve their stored queues for review after login.

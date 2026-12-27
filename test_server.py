@@ -799,6 +799,34 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(saved, dict(meal, name="Brunch", time="09:30", items=items[:1]))
             self.assertIs(type(saved["items"][0]["kcal"]), float)
 
+    def test_move_portions_into_saved_meal_and_replace_all(self):
+        date = "2026-03-29"
+        original = dict(name="Lunch", time="12:00", notes="private", routineId="e"*32,
+                        items=[dict(name="Rice", extra=True)])
+        self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=original))[0], 200)
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        pear = dict(name="Pear", qty="75 g", fat=0, protein=0.01, per100=dict(fat=0))
+        value = dict(index=0, name="Lunch", time="12:00", keep=[0], add=[pear])
+        op = dict(start, id="f"*32, date=date, field="mealCorrection", value=value, expected=original)
+        for bad in [None, {}, [None], [dict(name=" ")], [dict(pear, extra=True)],
+                    [dict(pear, fat=False)], [dict(pear, per100={"secret": 1})], [pear]*100]:
+            self.assertEqual(self.request("POST", sync, dict(op, value=dict(value, add=bad)))[0], 400)
+        mixed = dict(value, meal=original)
+        self.assertEqual(self.request("POST", sync, dict(op, value=mixed))[0], 400)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        appended = dict(original, items=original["items"]+[pear])
+        for _ in range(2):
+            status, _, reply = self.request("POST", sync, op)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply["data"]["days"][date]["meals"], [appended])
+        replace = dict(op, id="b"*32, value=dict(value, keep=[], add=[pear]*100))
+        self.assertEqual(self.request("POST", sync, replace)[0], 409)
+        self.assertEqual(self.request("POST", sync, dict(replace, expected=appended))[0], 200)
+        # A late retry must not restore the earlier set of portions.
+        self.assertEqual(self.request("POST", sync, op)[2]["data"]["days"][date]["meals"],
+                         [dict(original, items=[pear]*100)])
+
     def test_checked_meal_correction_conflicts_and_replay(self):
         date, key = "2026-03-29", "d"*32
         original = dict(name="Breakfast", routineId=key, time="08:30",

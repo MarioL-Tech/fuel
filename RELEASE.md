@@ -416,6 +416,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    and verify retained item metadata and unchanged schedules. Repeat with
    changed notes before delivery and after a lost response. Check v69
    refuses pending v11 and v70 reopens it without losing drafts.
+   Move a same-day draft into a saved meal, first cancelling, then
+   confirming. Check no separate meal remains queued. Replace all items
+   on another meal. Check v78 refuses v14 and v79 recovers both drafts.
+   Verify after login and a lost response that the additions occur once,
+   with retained item metadata and the original schedule unchanged.
    Draft removal of a whole recurring meal. Cancel and reconfirm, then
    simulate a lost response and recreate the entry. Retry must preserve
    the recreated entry and schedule. Test shifted positions and identical

@@ -150,7 +150,11 @@ The encrypted editor uses a narrower `mealCorrection` form with
 `value: {index, name, time, keep}`. Opt into **Correct logged meals**
 when saving a copy to include complete meal records, including notes
 and metadata. Change the name or time, or uncheck extra portions.
-`keep` lists 1–100 distinct, ascending zero-based item positions.
+`keep` lists distinct, ascending zero-based item positions. From shell
+v79 optional `add` contains portions moved from same-day unsent meal
+drafts, using the same food fields as recurring schedule additions.
+Keep and add 1–100 portions in total; an empty `keep` replaces all items.
+Old servers reject additions; never retry as a separate meal.
 This form compares JSON numbers by value (1.0 equals 1, not true) and
 retains original server items. Review after login. The weekly schedule
 and other days are unchanged.
