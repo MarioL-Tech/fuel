@@ -91,7 +91,7 @@ public final class DayTest {
                 + ((mask & 2) != 0 ? ",\"steps\":0" : "")
                 + ((mask & 4) != 0 ? ",\"minutes\":398" : "") + "}";
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            assert day.export(expected, () -> true, () -> bytes);
+            assert day.save(expected, () -> true, () -> bytes) == Day.Save.SAVED;
             assert bytes.toString("UTF-8").equals(expected);
         }
         Day partial = new Day(date, zone, Set.of(permissions));
@@ -131,7 +131,7 @@ public final class DayTest {
                 assert day.preview(true).contains("ungültige Schrittzahl");
                 String expected = "{\"format\":\"fuel.day.1\",\"date\":\"2026-03-29\",\"minutes\":398}";
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                assert day.export(expected, () -> true, () -> bytes);
+                assert day.save(expected, () -> true, () -> bytes) == Day.Save.SAVED;
                 assert bytes.toString("UTF-8").equals(expected);
                 day.weigh(newest.plusSeconds(1), 1000);
                 day.weigh(day.end, bad);
@@ -142,8 +142,39 @@ public final class DayTest {
         }
     }
 
+    private static void storageFailures(ZoneId zone) throws IOException {
+        Day day = new Day(LocalDate.parse("2026-03-29"), zone, Set.of(READ_STEPS));
+        day.countSteps(0L);
+        String preview = day.json();
+        assert day.save(preview, () -> true, () -> null) == Day.Save.UNCERTAIN;
+        assert day.save(preview, () -> true, () -> { throw new SecurityException(); }) == Day.Save.UNCERTAIN;
+        for (int accepted : new int[]{0, 7, preview.length()}) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            class Provider extends java.io.OutputStream {
+                int closes;
+                public void write(int b) throws IOException {
+                    if (bytes.size() == accepted) throw new IOException();
+                    bytes.write(b);
+                }
+                public void close() throws IOException {
+                    closes++;
+                    if (accepted == preview.length()) throw new IOException();
+                }
+            }
+            Provider provider = new Provider();
+            assert day.save(preview, () -> true, () -> provider) == Day.Save.UNCERTAIN;
+            assert provider.closes == 1;
+            assert bytes.toString("UTF-8").equals(preview.substring(0, accepted));
+        }
+        assert Day.Save.UNCERTAIN.message(false).contains("Do not import");
+        assert Day.Save.UNCERTAIN.message(true).contains("Nicht importieren");
+        assert Day.Save.BLOCKED.message(false).contains("empty file");
+        assert Day.Save.BLOCKED.message(true).contains("leere Datei");
+    }
+
     public static void main(String[] args) throws IOException {
         ZoneId zone = ZoneId.of("Europe/Vienna");
+        storageFailures(zone);
         invalidSamples(zone);
         stageChecks(zone);
         previewChecks(zone);
@@ -188,26 +219,22 @@ public final class DayTest {
         String preview = day.json();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         fields.add(READ_SLEEP);
-        assert day.export(preview, () -> day.authorized(next, day.date, fields, fields::contains), () -> output);
+        assert day.save(preview, () -> day.authorized(next, day.date, fields, fields::contains), () -> output) == Day.Save.SAVED;
         assert output.toString("UTF-8").equals(preview);
         output.reset();
         // Revocation while the picker was open must not open the destination.
-        assert !day.export(preview, () -> day.authorized(next, day.date, fields, k -> !k.equals(READ_STEPS)),
-            () -> { throw new AssertionError("Opened after revocation"); });
+        assert day.save(preview, () -> day.authorized(next, day.date, fields, k -> !k.equals(READ_STEPS)),
+            () -> { throw new AssertionError("Opened after revocation"); }) == Day.Save.BLOCKED;
         // A permission can also disappear during the provider call.
         Set<String> granted = new HashSet<>(fields);
-        assert !day.export(preview, () -> day.authorized(next, day.date, fields, granted::contains),
-            () -> { granted.remove(READ_SLEEP); return output; });
+        assert day.save(preview, () -> day.authorized(next, day.date, fields, granted::contains),
+            () -> { granted.remove(READ_SLEEP); return output; }) == Day.Save.BLOCKED;
         assert output.size() == 0;
-        assert !day.export(preview, () -> day.authorized(next.withZone(ZoneOffset.UTC), day.date, fields, k -> true),
-            () -> { throw new AssertionError("Opened after time zone change"); });
+        assert day.save(preview, () -> day.authorized(next.withZone(ZoneOffset.UTC), day.date, fields, k -> true),
+            () -> { throw new AssertionError("Opened after time zone change"); }) == Day.Save.BLOCKED;
         day.countSteps(10L);
-        try {
-            day.export(preview, () -> true, () -> output);
-            throw new AssertionError("Stale preview accepted");
-        } catch (IOException expected) {
-            assert output.size() == 0;
-        }
+        assert day.save(preview, () -> true, () -> output) == Day.Save.UNCERTAIN;
+        assert output.size() == 0;
         day.countSteps(7354L);
         System.out.println(day.json());
     }

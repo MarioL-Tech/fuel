@@ -47,6 +47,12 @@ health files or APKs. No signing or installation occurs in the script.
 2. Save local JSON. Pick private **local** storage. The picker requests local-only
    destinations, but the selected provider controls storage. The file is plaintext;
    avoid cloud folders, shared devices and automatic backup. Cancel instead if unsure.
+   Bridge 0.6 reports **Save unconfirmed** if the provider fails, even while
+   closing a completed write. An empty, partial or complete plaintext file
+   may remain. Do not import it, even if it looks valid. Find and delete
+   that export before reading again. **No measurements written** means
+   the access check blocked the write; the picker may still have created
+   an empty document. Bridge does not retry or remove provider files.
 3. In the signed-in Fuel web app, use **Settings → Backup & export → Android ·
    Health Connect** and select that file. Check the date against the Fuel time zone.
    Shell v80 displays the diary zone and checks it again at import. Compare

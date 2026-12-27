@@ -166,6 +166,12 @@ Android 14+ profile, verify the reviewed transfer, cancellation and permission
 loss during the picker with synthetic records. For each nonempty selection
 compare preview, exported keys and import choices. Test zero steps alongside
 conflicting weights and unstaged sleep: only steps should transfer.
+Check the JVM provider fixtures in `android/test/DayTest.java`: failure before
+the first byte, after a prefix and on close after a complete write must all
+report an unconfirmed save. On an approved test profile with a controllable
+document provider, repeat those failures. Check both languages, no automatic
+retry and any leftover plaintext files. Do not import them. Record actual
+provider behavior separately from the JVM results.
 Check a valid weight followed by a zero reading and an excessive step
 total alongside valid staged sleep. Only sleep should be exported; no
 older weight should appear in the preview or import.

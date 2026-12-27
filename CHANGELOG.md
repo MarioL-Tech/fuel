@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Android Bridge 0.6
+
+- Warn in English and German that a failed save can leave a partial or complete plaintext export. Distinguish an access check that blocked the write from an unconfirmed save.
+
 ## [Unreleased] - Validate deployment settings before opening the diary
 
 - The NixOS module now rejects invalid vision model names during evaluation. Server startup checks the listener, HTTPS origin and vision name before creating the diary or its writer lock.
