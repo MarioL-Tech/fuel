@@ -62,6 +62,9 @@ minutes are rejected before review. Export a fresh file rather than editing
 an ambiguous one. Bridge 0.5 explains invalid latest weights and out-of-range
 step totals in the preview and leaves them out of the transfer. Review the
 remaining measurements before saving. Check missing values in Health Connect.
+If Bridge reports an unconfirmed save, do not import the file. Check for
+and delete the attempted export, which may contain plaintext measurements,
+before trying again. Even a failed close can leave a complete file.
 From web shell v80 compare the displayed diary time zone with the phone
 preview. The file contains a calendar date, not the phone's time zone.
 Fuel cannot verify that the two zones match or shift measurements to a

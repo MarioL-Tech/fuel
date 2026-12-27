@@ -8,7 +8,6 @@ import android.health.connect.datatypes.*;
 import android.os.*;
 import android.view.WindowManager;
 import android.widget.*;
-import java.io.*;
 import java.time.*;
 import java.util.*;
 import java.util.function.Consumer;
@@ -237,12 +236,9 @@ public final class Bridge extends Activity {
         picking = false;
         if (status != RESULT_OK || data == null || data.getData() == null
                 || !"content".equals(data.getData().getScheme())) { reset(); return; }
-        try {
-            if (!day.export(previewJson, this::checkAccess,
-                    () -> getContentResolver().openOutputStream(data.getData(), "wt"))) return;
-        } catch (IOException | RuntimeException e) { fail(); return; }
+        Day.Save outcome = day.save(previewJson, this::checkAccess,
+            () -> getContentResolver().openOutputStream(data.getData(), "wt"));
         reset();
-        result.setText(t("Saved. Review in Fuel → Settings → Health Connect.",
-            "Gespeichert. In Fuel → Einstellungen → Health Connect prüfen."));
+        result.setText(outcome.message(de));
     }
 }

@@ -44,8 +44,34 @@ final class Day {
         OutputStream open() throws IOException;
     }
 
+    enum Save {
+        SAVED, BLOCKED, UNCERTAIN;
+
+        String message(boolean de) {
+            if (this == SAVED) return de
+                ? "Gespeichert. In Fuel → Einstellungen → Health Connect prüfen."
+                : "Saved. Review in Fuel → Settings → Health Connect.";
+            if (this == BLOCKED) return de
+                ? "Keine Messwerte geschrieben. Ziel auf eine leere Datei prüfen. Zugriff, Datum und Zeitzone prüfen und erneut lesen."
+                : "No measurements written. Check for an empty file. Check access, date and time zone and read again.";
+            return de
+                ? "Speichern unbestätigt. Eine unverschlüsselte Datei kann vorhanden sein. Nicht importieren. Ziel prüfen und die Datei vor einem neuen Export löschen."
+                : "Save unconfirmed. A plaintext file may exist. Do not import it. Check the destination and delete that file before exporting again.";
+        }
+    }
+
+    Save save(String reviewed, BooleanSupplier allowed, Destination destination) {
+        try {
+            return export(reviewed, allowed, destination) ? Save.SAVED : Save.BLOCKED;
+        } catch (IOException | RuntimeException e) {
+            // Opening, writing or closing can fail even after the provider
+            // has created a document or received all of its contents.
+            return Save.UNCERTAIN;
+        }
+    }
+
     // The provider may block while opening. Check again before releasing bytes.
-    boolean export(String reviewed, BooleanSupplier allowed, Destination destination) throws IOException {
+    private boolean export(String reviewed, BooleanSupplier allowed, Destination destination) throws IOException {
         if (reviewed == null || !reviewed.equals(json())) throw new IOException("Preview changed");
         if (!allowed.getAsBoolean()) return false;
         try (OutputStream out = destination.open()) {

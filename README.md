@@ -387,6 +387,8 @@ Bridge skips sleep sessions with overlapping or out-of-session stages.
 Bridge 0.5 omits invalid or conflicting latest weights without substituting
 older readings. Invalid step totals no longer block other measurements.
 The preview distinguishes omitted steps from a recorded zero.
+If Bridge 0.6 reports **Save unconfirmed**, a plaintext file may remain.
+Delete that export instead of importing it.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
 entries. Only the latest file selection can update the review. Fuel
 rejects repeated file fields and requires whole decimal counts
