@@ -275,6 +275,7 @@ an actual health diary to validate a new client.
     test_mcp_auth.py test_mcp_local.py test_mcp_protocol.py test_mcp_changes.py \
     test_check_labels.py test_check_plate.py
   node --test test_frontend.js
+  python3 -B check_sleep.py -v
   nix flake check --offline --all-systems --no-build --no-write-lock-file
   nix build --offline --no-link --no-write-lock-file .#default \
     .#checks.x86_64-linux.package .#checks.x86_64-linux.module \
@@ -286,11 +287,19 @@ The example builds x86_64 Linux. Evaluate and build on the intended architecture
 An evaluation is not a booted service. The package check verifies the shell
 inventory. The separate `regressions` check runs Python discovery and the
 Node suite against the installed package's modules, dashboard and static
-files. Only tests and the source-only migration and vision scoring helpers
+files. It also runs the separate sleep comparison check. Only tests and
+the source-only migration and vision scoring helpers
 come from the checkout. Use `nix log .#checks.x86_64-linux.regressions`
 to check test counts and skips for a local build. Compare with checkout
 results; investigate every skip. This does not exercise a booted service,
 a real browser, an installed model, a phone or the deployment proxy.
+
+`check_sleep.py` checks 320 synthetic comparisons: sleep duration and quality
+against five health outcomes, and five intake measures against both sleep
+measures. It covers both windows, both lags, ties, gaps, zero sleep and the
+14-pair boundary. It checks the browser's exact date pairs in Node and both
+scores against a separate pairwise rank calculation. It does not exercise
+MCP permissions, a rendered chart or any real health records.
 
 On each supported Python version, check that an attack starting at
 23:59 and ending at 00:00 the following day stays on its start date.
