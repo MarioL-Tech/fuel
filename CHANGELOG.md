@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve server records on tab conflicts
+
+- **Keep server** now asks before discarding all pending edits to the conflicting record, including later deletions. Unrelated edits remain pending for review. Shell v67.
+
 ## [Unreleased] - Cancel unsent photo analysis when leaving review
 
 - Closing the photo or analysis panel or hiding the page during local preparation requires fresh confirmation. Already dispatched uploads cannot be recalled. Shell v66.

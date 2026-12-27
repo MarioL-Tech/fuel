@@ -362,6 +362,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,
    confirm exactly one entry and check conflict handling with a second
    synthetic session. Verify no unreviewed delivery after reauthentication.
+   Queue a sleep entry, a glass of water and deletion of that sleep entry.
+   Save an identical night in the second session. On reconnect cancel
+   **Keep server**, verify all three edits remain, then confirm. The other
+   session's sleep must survive. Only water should remain pending until
+   **Send all**. Check separate attacks and doses on the same date too.
 6. Delete disposable state and permissions. Record failures before proceeding.
 
 ## 4. Production decision
