@@ -1293,17 +1293,34 @@ function pickerAmount(per100,key,grams,text){
 function pickerSubtotal(per100,key){
   return key==='carbs'?nutrientAmount(per100.sugars):key==='fat'?nutrientAmount(per100.sat_fat):null;
 }
+function exceedsPortion(value,limit){
+  // Decimal grams and scaled label values can round in opposite directions.
+  return value>limit&&value-limit>4*Number.EPSILON*limit;
+}
 function pickerValues(per100,grams,inputs){
   const values={};
+  let editedMacro;
   for(const input of inputs){
     input.setCustomValidity('');
     if(!input.reportValidity())return null;
     const key=input.dataset.macro;
     let amount=pickerAmount(per100,key,grams,input.value);
     if(amount===null)continue;
+    const changed=amount!==portionAmount(per100,key,grams);
+    if(changed){
+      const energy=key==='kcal';
+      if(exceedsPortion(amount,energy?grams*10:grams)){
+        input.setCustomValidity(energy?
+          copy('Check calories: maximum 1,000 kcal per 100 g.','Kalorien prüfen: maximal 1.000 kcal pro 100 g.'):
+          copy('This amount exceeds the portion weight.','Diese Menge übersteigt das Portionsgewicht.'));
+        input.reportValidity();
+        return null;
+      }
+      if(!energy)editedMacro=input;
+    }
     const part=pickerSubtotal(per100,key);
     // Validate edited totals, not unchanged historical or catalog data.
-    if(part!==null&&amount!==portionAmount(per100,key,grams)){
+    if(part!==null&&changed){
       const minimum=part*(grams/100);
       if(amount<minimum){
         // A decimal boundary such as 0.1 * 3 can be one ULP higher.
@@ -1319,6 +1336,14 @@ function pickerValues(per100,grams,inputs){
       }
     }
     values[key]=amount;
+  }
+  // Match label review's rounding allowance, even for a partial reading
+  // whose known amounts alone already exceed the limit.
+  if(editedMacro&&exceedsPortion((values.protein??0)+(values.carbs??0)+(values.fat??0),grams*1.02)){
+    editedMacro.setCustomValidity(copy('Protein, carbs and fat together exceed 102 g per 100 g.',
+      'Eiweiß, Kohlenhydrate und Fett zusammen übersteigen 102 g pro 100 g.'));
+    editedMacro.reportValidity();
+    return null;
   }
   return values;
 }

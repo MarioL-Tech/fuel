@@ -327,6 +327,14 @@ Close all Fuel tabs and installed app windows, then reopen. Reloading one tab
 alone may keep the previous version. Never clear site data to force an update:
 that can erase the encrypted offline copy.
 
+## Checking photo portions
+
+The label form uses **per 100 g** values. The portion picker uses
+**the selected weight**. For example, 12 g protein per 100 g becomes
+6 g for a 50 g portion. If you edit a macro, the picker checks the
+portion weight and allows up to 2% for rounding in the combined protein,
+carbs and fat. Check the original label even if these checks pass.
+
 ## Daily pain and symptoms
 
 With chronic illness enabled, the diary keeps a separate pending pain
