@@ -2003,6 +2003,36 @@ test('meal correction opt-in freezes full original, selected portions and versio
   assert.ok(!ctx.sameSavedMeal(undefined,ctx.correctedMeal(saved)));
 });
 
+test('meal corrections move only fresh same-day drafts and freeze their portions',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',meal={name:'Lunch',time:'12:00',items:[{name:'Rice',extra:true}]};
+  const item={name:'Apple',qty:'75 g',fat:0,per100:{protein:0.01},private:'ignored'};
+  const source={date,field:'meal',value:{items:[item,{name:'Pear',kcal:30}]}};
+  const excluded=[{...source,sent:true},{...source,conflict:'routine'},{...source,date:'2026-03-28'},
+    {...source,value:{...source.value,routineId:'a'.repeat(32)}},{...source,field:'routinePlan'}];
+  const data={editMeals:true,days:[{date,originalMeals:[meal]}],pending:[source,...excluded]};
+  const [choice]=ctx.mealCorrectionChoices(data);
+  const draft=(keep,move)=>ctx.mealCorrectionDraft(data,choice,'Lunch','12:00',keep,move);
+  for(const other of excluded)assert.throws(()=>draft([],[other]));
+  assert.throws(()=>draft([],[source,source]));
+  assert.throws(()=>draft([],[]));
+  const row=draft([],[source]),append=draft([0],[source]);
+  item.per100.protein=100;
+  assert.equal(ctx.correctedMeal(append).items.length,3);
+  assert.equal(ctx.correctedMeal(append).items[0].extra,true);
+  const pass='synthetic meal test';
+  const sealed=await ctx.sealVaultDrafts({pending:[row,{field:'routinePlan',expected:{timezone:'UTC'}}]},pass);
+  assert.match(sealed,/^pending:v14\./);
+  const [saved]=(await ctx.readDiary(sealed,pass)).pending;
+  const items=ctx.correctedMeal(saved).items;
+  assert.equal(items.length,2);
+  assert.equal(items[0].per100.protein,0.01);
+  assert.equal(items[0].fat,0);
+  assert.ok(!('private' in items[0])&&!('kcal' in items[0]));
+  assert.match(ctx.vaultEntrySummary(saved),/Moved drafts/);
+});
+
 test('encrypted meal history preserves unknowns, real zeros and small portions',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

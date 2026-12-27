@@ -49,8 +49,8 @@ function vaultRatings(){
 function vaultPem(){
   return {yes:vaultText('Yes','Ja'),no:vaultText('No','Nein'),unsure:vaultText('Unsure','Unsicher')};
 }
-function correctedMeal({expected,value:{name,time,keep}}){
-  return {...expected,name,time,items:keep.map(i=>expected.items[i])};
+function correctedMeal({expected,value:{name,time,keep,add=[]}}){
+  return {...expected,name,time,items:[...keep.map(i=>expected.items[i]),...add]};
 }
 function sameSavedMeal(a,b){
   if(a===b)return true;
@@ -75,15 +75,23 @@ function mealRemovalDraft(data,{date,index,meal}){
     expected:structuredClone(meal),value:{index}};
   return new TextEncoder().encode(JSON.stringify(vaultOperation(data,row))).length<=1000000?row:null;
 }
-function mealCorrectionDraft(data,choice,name,time,keep){
+function movableMeals(data,date){
+  return data.pending.filter(row=>row.date===date&&privatePlanEligible(row));
+}
+function mealCorrectionDraft(data,choice,name,time,keep,move=[]){
   const {date,index,meal}=choice;
+  const eligible=movableMeals(data,date);
+  if(new Set(move).size!==move.length||move.some(row=>!eligible.includes(row)))throw Error();
+  const add=move.flatMap(row=>row.value.items.map(privateRoutinePortion));
+  const count=keep.length+add.length;
   name=name.trim();
   if(!mealCorrectionChoices(data).some(c=>c.date===date&&c.index===index&&c.meal===meal)||
-     !name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!keep.length||keep.length>100||
+     !name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||count<1||count>100||
      keep.some((i,j)=>!Number.isInteger(i)||!meal.items[i]||(j&&keep[j-1]>=i))||
-     (name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
+     (!add.length&&name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
   const row={field:'mealCorrection',date,id:crypto.randomUUID().replaceAll('-',''),
     expected:structuredClone(meal),value:{index,name,time,keep}};
+  if(add.length)row.value.add=add;
   if(new TextEncoder().encode(JSON.stringify(vaultOperation(data,row))).length>1000000)throw Error();
   return row;
 }
@@ -104,6 +112,7 @@ function mealCorrectionForm(choices){
         <fieldset class="private-keep"></fieldset>
         <small>${tr('Unchecked portions will be removed. Schedules stay unchanged.',
           'Nicht ausgewählte Portionen werden entfernt. Zeitpläne bleiben unverändert.')}</small>
+        <fieldset class="private-add"></fieldset>
         <button class="small-btn" type="submit">${tr('Draft correction','Korrektur vormerken')}</button>
         <button class="small-btn" type="button" data-remove-meal>${tr('Draft removal of entire meal','Gesamte Mahlzeit zum Löschen vormerken')}</button>
         <p role="alert"></p>
@@ -132,18 +141,27 @@ function wireMealCorrection(form,data,choices,save){
     f.titleText.value=choice.meal.name;
     f.clock.value=choice.meal.time||'';
     form.querySelector('fieldset').innerHTML=`<legend>${tr('Keep portions','Portionen behalten')}</legend>`+
-      choice.meal.items.map((item,i)=>`<label class="vault-join"><input type="checkbox" checked value="${i}">
+      choice.meal.items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
         ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>`).join('');
+    form.querySelector('.private-add').innerHTML=`<legend>${tr('Move portions here','Portionen hierher verschieben')}</legend>
+      <small>${tr('Save a meal draft for this date first. Selected drafts become part of this correction instead of separate meals.',
+        'Zuerst einen Mahlzeitenentwurf für diesen Tag speichern. Ausgewählte Entwürfe werden Teil der Korrektur statt eigener Mahlzeiten.')}</small>`+
+      movableMeals(data,choice.date).map((row,i)=>`<label class="vault-join">
+        <input name="move" type="checkbox" value="${i}">${esc(vaultEntrySummary(row))}</label>`).join('');
   };
   form.onsubmit=event=>{
     event.preventDefault();
-    const keep=Array.from(form.querySelectorAll('input:checked'),box=>Number(box.value));
+    const choice=choices[f.slot.value];
+    if(!choice)return;
+    const sources=movableMeals(data,choice.date);
+    const move=Array.from(form.querySelectorAll('[name=move]:checked'),box=>sources[Number(box.value)]);
+    const keep=Array.from(form.querySelectorAll('[name=keep]:checked'),box=>Number(box.value));
     let row;
-    try{row=mealCorrectionDraft(data,choices[f.slot.value],f.titleText.value,f.clock.value,keep)}
-    catch{error.textContent=tr('Check changes, size and 1–100 retained portions.',
-      'Änderungen, Größe und 1–100 verbleibende Portionen prüfen.');return}
+    try{row=mealCorrectionDraft(data,choice,f.titleText.value,f.clock.value,keep,move)}
+    catch{error.textContent=tr('Check changes, size and 1–100 portions in total.',
+      'Änderungen, Größe und insgesamt 1–100 Portionen prüfen.');return}
     if(confirm(row.date+' · '+vaultEntrySummary(row)+'\n'+tr('Save locally? Unsaved fields reset.',
-      'Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row);
+      'Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row,move);
   };
 }
 function vaultEntrySummary(entry){
@@ -154,6 +172,8 @@ function vaultEntrySummary(entry){
   if(entry.field==='mealCorrection')return vaultText('Correct meal','Mahlzeit korrigieren')+' #'+(entry.value.index+1)+
     '\n'+vaultText('Before: ','Bisher: ')+mealCorrectionText(entry.expected)+'\n'+
     vaultText('After: ','Danach: ')+mealCorrectionText(correctedMeal(entry))+'\n'+
+    (entry.value.add?vaultText('Moved drafts are not separate meals. Discarding this correction also discards them.',
+      'Verschobene Entwürfe sind keine eigenen Mahlzeiten. Beim Verwerfen der Korrektur gehen sie ebenfalls verloren.')+'\n':'')+
     vaultText('Sends the full original meal including notes. Schedule unchanged.',
       'Sendet die vollständige ursprüngliche Mahlzeit mit Notizen. Zeitplan unverändert.');
   if(entry.field==='routineChange')return privateRoutineReview(entry);
@@ -526,8 +546,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       change(()=>persist({...data,pending:rows.filter((_,i)=>i!==Number(button.dataset.discard))}));
     });
     if(online)return;
-    const saveDraft=row=>change(async()=>{
-      await persist({...data,pending:[...rows,row]});
+    const saveDraft=(row,move=[])=>change(async()=>{
+      await persist({...data,pending:[...rows.filter(source=>!move.includes(source)),row]});
       return tr('Draft saved locally. Review online before applying.','Entwurf lokal gespeichert. Vor Übernahme online prüfen.');
     });
     if(choices.length)wireMealCorrection(host.querySelector('#privateMealCorrection form'),data,choices,saveDraft);

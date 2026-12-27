@@ -461,7 +461,8 @@ store complete meal records locally, including meal notes, food IDs,
 recurring meal IDs and any imported metadata. This is independent of
 daily notes, food search and recurring schedule management. Offline,
 choose a saved meal by date and number, correct its name or time or
-uncheck unwanted portions. Keep at least one. Discard and draft again
+uncheck unwanted portions. Keep at least one unless adding replacements.
+Discard and draft again
 to revise a correction. Nothing changes on the server until signed-in
 review. The review shows portion details, not all metadata; the complete
 original is sent back for comparison. An identical replacement at the
@@ -469,6 +470,17 @@ same position cannot be detected. If a record moved or changed, check
 the current diary instead of forcing the update. A correction does not
 change the weekly schedule or create a new meal. Resolve pending drafts
 before rollback: `pending:v11.` requires v70 or newer. Never clear storage.
+
+From shell v79, to add or replace portions, first save a manual or catalog
+meal draft for the **same date**. Under **Correct a logged meal**, choose
+the saved meal, uncheck any portions to replace, then select drafts under
+**Move portions here**. Check the result (1–100 portions) and confirm.
+This moves every portion of each selected draft into the correction.
+The corrected meal uses the name and time in the form. Split grouped
+drafts first if needed. The originals will not be sent as separate meals
+or restored if you discard the correction. Scheduled confirmations,
+conflicts and attempted deliveries cannot be moved. Resolve corrections
+with moved portions before rollback: `pending:v14.` requires v79 or newer.
 
 From shell v69, new or refreshed copies show a dash for missing meal
 nutrients. A day with any missing portion calories has no calorie total.

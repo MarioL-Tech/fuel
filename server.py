@@ -611,6 +611,22 @@ def private_routine_portion(item):
     return portion
 
 
+def selected_portions(items, selection):
+    """Keep full original records and append only reviewed portion fields."""
+    keep, additions = selection["keep"], selection.get("add", [])
+    if (not isinstance(keep, list) or not isinstance(additions, list) or
+            not 1 <= len(keep) + len(additions) <= 100 or
+            any(type(i) is not int or not 0 <= i < len(items) for i in keep)
+            or sorted(set(keep)) != keep):
+        raise ValueError("invalid portion selection")
+    for item in additions:
+        validate_item(item)
+        if (not isinstance(item.get("name"), str) or not item["name"].strip()
+                or not same_json_record(item, private_routine_portion(item))):
+            raise ValueError("invalid additional portion")
+    return [items[i] for i in keep] + additions
+
+
 def validate_routine(key, value):
     if not isinstance(value, dict) or set(value) != {"name", "time", "weekdays", "items"}:
         raise ValueError("invalid routine")
@@ -1465,19 +1481,8 @@ class FuelHandler(BaseHTTPRequestHandler):
         if plan is not None:
             if not isinstance(plan, dict) or set(plan) - {"add"} != {"name", "time", "weekdays", "keep"}:
                 raise ValueError("invalid routine details")
-            keep, additions = plan["keep"], plan.get("add", [])
-            if (not isinstance(keep, list) or not isinstance(additions, list) or
-                    not 1 <= len(keep) + len(additions) <= 100 or
-                    any(type(i) is not int or not 0 <= i < len(current["items"]) for i in keep)
-                    or sorted(set(keep)) != keep):
-                raise ValueError("invalid portion selection")
-            for item in additions:
-                validate_item(item)
-                if not isinstance(item.get("name"), str) or not item["name"].strip() or item != private_routine_portion(item):
-                    raise ValueError("invalid additional portion")
-            # Take complete items from the server, including metadata absent from the private copy.
             plan = dict(name=plan["name"], time=plan["time"], weekdays=plan["weekdays"],
-                        items=[current["items"][i] for i in keep] + additions)
+                        items=selected_portions(current["items"], plan))
         return self._change_schedule(data, {"id": key, "expected": current, "value": plan}, medication=False)
 
     def _sync_diary(self, payload):
@@ -1516,7 +1521,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                         return
                     self._update_meals(data, {"date": date, "action": "delete", "index": index})
                 elif field == "mealCorrection":
-                    if (not isinstance(value, dict) or set(value) not in ({"index", "meal"}, {"index", "name", "time", "keep"})
+                    if (not isinstance(value, dict) or
+                            (set(value) != {"index", "meal"} and
+                             set(value) - {"add"} != {"index", "name", "time", "keep"})
                             or type(value["index"]) is not int or value["index"] < 0):
                         raise ValueError("invalid meal correction")
                     expected = validate_meal(payload["expected"])
@@ -1530,16 +1537,13 @@ class FuelHandler(BaseHTTPRequestHandler):
                         self._error(HTTPStatus.CONFLICT, "meal changed")
                         return
                     if "keep" in value:
-                        keep, name = value["keep"], value["name"]
+                        name = value["name"]
                         current = meals[index]
                         items = current.get("items", [])
                         validate_clock(value["time"])
-                        if (not isinstance(name, str) or not 1 <= len(name.strip()) <= 120
-                                or not isinstance(keep, list) or not 1 <= len(keep) <= 100
-                                or any(type(i) is not int or not 0 <= i < len(items) for i in keep)
-                                or sorted(set(keep)) != keep):
+                        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
                             raise ValueError("invalid meal correction")
-                        meal = dict(current, name=name.strip(), time=value["time"], items=[items[i] for i in keep])
+                        meal = dict(current, name=name.strip(), time=value["time"], items=selected_portions(items, value))
                     else:
                         meal = value["meal"]
                     self._update_meals(data, {"date": date, "action": "update", "index": index, "meal": meal})
