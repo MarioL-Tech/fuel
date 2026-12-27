@@ -83,13 +83,13 @@ function visionMatches(indexes,query){
   return top;
 }
 
-async function visionFoods(host,foods,tools){
+async function visionFoods(host,foods,tools,active){
   if(!foods.length){
     host.textContent=copy('No clear match. Use search or manual entry.','Kein eindeutiger Treffer. Suche oder manuelle Eingabe verwenden.');
     return;
   }
   const indexes=await Promise.all([loadCore().catch(()=>null),loadAustria().catch(()=>null)]);
-  if(!host.isConnected)return;
+  if(!active())return;
   host.textContent=copy('Choose each match and check the grams. Add portions here, then log the plate below.',
     'Treffer auswählen und Gramm prüfen. Portionen hier hinzufügen, dann unten den Teller eintragen.');
   for(const {name,grams} of foods){
@@ -215,11 +215,13 @@ function wireVision(tools,canvas){
   const panel=tools.closest('.meal-photo');
   const reviewing=()=>panel.open&&section.open&&!document.hidden;
   const buttons=section.querySelectorAll('[data-analyze]');
+  const review=section.querySelector('.vision-result');
   let controller;
-  function reset(){
+  function reset(clear=true){
     controller?.abort();
     controller=null;
-    section.querySelector('.vision-result').replaceChildren();
+    review.inert=false;
+    if(clear)review.replaceChildren();
     status.textContent='';
     buttons.forEach(b=>b.disabled=false);
   }
@@ -237,7 +239,7 @@ function wireVision(tools,canvas){
     let preparing=true;
     function cancel(){
       if(!preparing||controller!==request)return;
-      reset();
+      reset(false);
       status.textContent=copy('Cancelled before sending. Review again to send.',
         'Vor dem Senden abgebrochen. Zum Senden erneut prüfen.');
     }
@@ -258,19 +260,23 @@ function wireVision(tools,canvas){
       return active();
     }
     buttons.forEach(b=>b.disabled=true);
-    const result=document.createElement('div');
-    section.querySelector('.vision-result').replaceChildren(result);
+    // Keep the live form (including edits and staged portion callbacks)
+    // until another usable review for this frame is ready.
+    const replacing=!!review.firstElementChild;
+    review.inert=true;
     status.textContent=copy('Checking server…','Server wird geprüft…');
     try{
       const {model}=await apiGet('/api/vision');
       if(!ready())return;
       if(!model){
-        status.textContent=copy('No model configured. The image stayed on this device.','Kein Modell eingerichtet. Das Bild blieb auf diesem Gerät.');
+        status.textContent=copy('No model configured. No image sent this time.','Kein Modell eingerichtet. Diesmal kein Bild gesendet.');
         return;
       }
       status.textContent='';
       if(!confirm(copy('Send this entire preview once to Fuel and its server-side model for ',
-        'Diese ganze Vorschau einmal an Fuel und sein serverseitiges Modell senden für ')+button.textContent+'?\n'+model))return;
+        'Diese ganze Vorschau einmal an Fuel und sein serverseitiges Modell senden für ')+button.textContent+'?\n'+model+
+        (replacing?copy('\nNew suggestions will replace the review below, including edits. Staged portions stay.',
+          '\nNeue Vorschläge ersetzen die Prüfung unten samt Änderungen. Tellerportionen bleiben erhalten.') : '')))return;
       if(!ready())return;
       status.textContent=copy('Preparing image locally…','Bild wird lokal vorbereitet…');
       const image=await visionJpeg(canvas,ready);
@@ -289,15 +295,22 @@ function wireVision(tools,canvas){
       if(!response.ok)throw Error();
       const answer=await response.json();
       if(!active())return;
-      status.textContent='';
-      if(task==='plate')await visionFoods(result,answer.foods,tools);
+      const result=document.createElement('div');
+      if(task==='plate')await visionFoods(result,answer.foods,tools,active);
       else visionLabel(result,answer.label);
+      if(!active())return;
+      if(result.firstElementChild){
+        review.replaceChildren(result);
+        status.textContent='';
+      }else status.textContent=result.textContent;
     }catch{
       if(active())status.textContent=copy('Analysis unavailable. No automatic retry.','Analyse nicht verfügbar. Kein automatischer Neuversuch.');
     }finally{
       unwatch();
       if(controller===request){
         controller=null;
+        review.inert=false;
+        if(replacing&&status.textContent)status.textContent+=copy(' Previous review kept.','Bisherige Prüfung beibehalten.');
         buttons.forEach(b=>b.disabled=false);
       }
     }

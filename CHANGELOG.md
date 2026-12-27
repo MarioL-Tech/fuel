@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep photo review edits when another analysis fails
+
+- Cancelling or declining another analysis of the same preview no longer clears edited label fields or meal suggestions. Failed and empty results also keep the earlier review. New suggestions replace it, not portions already on the plate.
+
 ## [Unreleased] - Pause tab sync on a changed receipt
 
 - When a dose, attack or daily record no longer matches an acknowledged tab edit, Fuel pauses before sending later edits. Compare the returned record and discard only that record's local edits before resuming the rest.

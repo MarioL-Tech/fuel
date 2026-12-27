@@ -347,6 +347,14 @@ portion size. **Restore original** shows the full photo again. Reframing
 clears analysis results, not portions already added to the plate. It cannot
 recall an earlier upload. Remove the photo to discard the local draft.
 
+From shell v95, starting another analysis of the same preview temporarily
+disables the current review. Declining, cancelling local preparation,
+an unavailable model or no suggestions leaves the earlier review in
+place, including corrected label values, searches and gram estimates.
+These are not new readings. A new set of suggestions replaces that
+review, including unsaved edits. This applies to switching between label
+and plate analysis too. The review is not saved across page reloads.
+
 **Read barcode** checks horizontal lines locally; verify the digits before Lookup. Search and lookup still follow their normal network rules, including possible external barcode lookup. No provider credentials are needed.
 
 For server analysis, the browser first encodes the reviewed frame as a

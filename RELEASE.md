@@ -387,6 +387,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    reopen each panel, then test switching tabs. Release the encoder and
    verify zero image requests until a fresh confirmation. Separately test
    leaving the page after dispatch; never assume the upload was recalled.
+   Edit a label name and protein value, then decline a plate analysis.
+   Verify both fields remain editable. Simulate an unavailable model and
+   an empty reading; neither should replace the edits. Accept a successful
+   plate analysis, change grams and check that an empty reply preserves
+   the correction. Stage it. Reframe and verify that the review clears
+   while the staged portion remains, with no diary write.
    For a known two-food plate, record the suggested
    names and gram errors before correction. Check a saved correction, change
    a search, adjust grams, remove and re-add one portion. Verify no premature
