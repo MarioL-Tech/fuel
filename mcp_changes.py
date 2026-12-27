@@ -201,12 +201,18 @@ def _meal(args, data, targets):
             "source": "MCP", "items": items}
 
 
-def _matching_plan(data, day, entry):
+def medication_plans_on(data, day):
+    """Current schedules on this diary date, independent of recorded doses."""
     weekday = date.fromisoformat(day).isoweekday()
-    matches = [(key, plan) for key, plan in data.get("medicationPlans", {}).items()
+    for key, plan in data.get("medicationPlans", {}).items():
+        if weekday in plan["weekdays"] and plan["start"] <= day and (not plan["end"] or day <= plan["end"]):
+            yield key, plan
+
+
+def _matching_plan(data, day, entry):
+    matches = [(key, plan) for key, plan in medication_plans_on(data, day)
                if plan["name"] == entry["name"] and plan["dose"] == entry["dose"]
-               and plan["time"] == entry["scheduled"] and weekday in plan["weekdays"]
-               and plan["start"] <= day and (not plan["end"] or day <= plan["end"])]
+               and plan["time"] == entry["scheduled"]]
     return matches[0] if len(matches) == 1 else None
 
 

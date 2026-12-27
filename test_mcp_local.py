@@ -208,10 +208,46 @@ class LocalTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 tools.compare_patterns(args)
 
+    def test_schedule_read_excludes_history_and_unrelated_plan_details(self):
+        plan = dict(name='Example', dose='1 unit', time='09:00', start=DATE, end=DATE,
+                    weekdays=[7], note='PRIVATE')
+        self.data['medicationPlans'] = {
+            'PRIVATE': plan, 'second': dict(plan, time='08:30', end=None),
+            'weekday': dict(plan, name='PRIVATE', weekdays=[1]),
+            'future': dict(plan, name='PRIVATE', start='2026-04-05', end=None),
+            'past': dict(plan, name='PRIVATE', start='2026-01-01', end='2026-03-28'),
+        }
+        name = 'get_medication_plans'
+        client, token = self.store.issue('fixture', {'medication-plans:read'})
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        result = tools.call(name, DATE)
+        self.assertEqual(result['plans'], [dict(name='Example', dose='1 unit', time=time)
+                                           for time in ('08:30', '09:00')])
+        self.assertEqual(result['timezone'], 'Europe/Vienna')
+        self.assertNotIn('PRIVATE', json.dumps(result))
+        self.assertIsNone(tools.call(name, '2026-03-31')['timezone'])
+        self.assertEqual(tools.call(name, '2026-03-31')['plans'], [])
+        self.data['days'].clear()
+        self.assertEqual(tools.call(name, DATE), result)
+        self.data['settings']['timezone'] = {'extra': 'PRIVATE'}
+        with self.assertRaises(ValueError):
+            tools.call(name, DATE)
+        self.data['settings']['timezone'] = 'UTC'
+        self.assertEqual(tools.call(name, DATE)['timezone'], 'UTC')
+        self.store.revoke(client)
+        _, history = self.store.issue('history', {'medication:read', 'medication:write'})
+        for denied in (token, history):
+            with self.assertRaises(PermissionError):
+                DiaryTools(self.store, denied, lambda: self.fail('loaded without permission'),
+                           DEFAULT_TARGETS).call(name, DATE)
+        with self.assertRaises(ValueError):
+            self.store.issue('invalid', {'medication-plans:write'})
+
     def test_scopes_and_projections(self):
         expected = {'nutrition': {'water_ml', 'meals', 'current_targets'}, 'sleep': {'sleep'},
                     'hydration': {'water_ml'}, 'attacks': {'attacks'},
                     'weight': {'kg'}, 'symptoms': {'symptoms', 'attacks', 'wellbeing'},
+                    'medication-plans': {'plans', 'timezone', 'caution'},
                     'medication': {'doses'}, 'routines': {'routines'}}
         for tool, (area, _) in READS.items():
             _, token = self.store.issue('fixture', {area + ':read'})
@@ -224,7 +260,7 @@ class LocalTests(unittest.TestCase):
             self.assertEqual(set(result), expected[area])
             self.assertNotIn('PRIVATE', json.dumps(result))
             self.assertNotIn('weightGoal', json.dumps(result))
-            if area in ('sleep', 'symptoms', 'attacks', 'medication'):
+            if area in ('sleep', 'symptoms', 'attacks', 'medication', 'medication-plans'):
                 self.data['profile']['chronic_illness'] = False
                 with self.assertRaises(PermissionError):
                     tools.call(tool, DATE)

@@ -155,6 +155,11 @@ targets or meals. With only `hydration:write` check proposal review and
 revocation without reads. Add food search and verify meals remain denied.
 For water versus sleep, test the narrow source grant with analysis and
 sleep access, then try calories instead and verify denial.
+With only `medication-plans:read`, check matching weekdays and both date
+boundaries, identical rows, diary zone, and absence of IDs, notes, history
+and proposals. Record a synthetic dose separately: the schedule result
+must stay unchanged. Disable the chronic profile and verify denial. Check
+that combined dose read/write grants alone still cannot read schedules.
 With only `attacks:read`, verify start-date migraine records without
 trigger or medication notes, daily symptoms, wellbeing or proposals.
 Add `analysis:read` and `sleep:read`: compare sleep with migraine, then

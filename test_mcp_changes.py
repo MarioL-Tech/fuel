@@ -302,6 +302,34 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
                     time='09:12', status='taken', effect='partial')
         return plan, args
 
+    def test_plan_visibility_is_independent_of_dose_review_and_history(self):
+        plan, args = self.dose_plan()
+        tool = 'get_medication_plans'
+        def read():
+            return self.submit(dict(date=DATE), tool)['result']
+
+        self.assertEqual(self.client('medication-plans:read'), [tool])
+        self.assertTrue(self.submit(args, 'propose_dose')['result']['isError'])
+        self.assertTrue(self.submit(dict(date=DATE), 'get_medication')['result']['isError'])
+        self.assertEqual(self.pending(), [])
+        before = read()
+        self.assertEqual(json.loads(before['content'][0]['text'])['day']['plans'],
+                         [dict(name='Example', dose='1 unit', time='09:00')])
+        self.assertNotIn(tool, self.client('medication:read', 'medication:write'))
+        self.assertTrue(read()['isError'])
+        self.assertEqual(self.state(args, 'propose_dose'), 'pending')
+        row, = self.pending()
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 200)
+        self.client('medication-plans:read')
+        self.assertEqual(read(), before)
+        self.profile(False)
+        self.assertTrue(read()['isError'])
+        self.profile(True)
+        self.assertEqual(self.request('POST', '/api/medication-plans',
+                                      dict(id='b'*32, expected=plan, value=None))[0], 200)
+        self.assertEqual(json.loads(read()['content'][0]['text'])['day']['plans'], [])
+        self.assertEqual(len(db.read_data(self.db_path)['days'][DATE]['doses']), 1)
+
     def test_explicit_dose_without_read_access(self):
         _, args = self.dose_plan()
         self.assertNotIn('propose_dose', self.client('medication:read'))
