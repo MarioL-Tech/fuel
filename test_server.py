@@ -2094,6 +2094,17 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(body["error"], "product not found")
         self.assertEqual(fetch.call_count, 2)
 
+    def test_external_search_404_keeps_generic_foods_but_product_404_stays_missing(self):
+        for path, expected in [("/api/search?q=banana", 200), ("/api/product?code=999999990001", 404)]:
+            error = urllib.error.HTTPError("https://example.test", 404, "missing", {}, io.BytesIO())
+            with self.subTest(path=path), patch("server.urllib.request.urlopen", side_effect=error) as fetch:
+                status, _, body = self.request("GET", path)
+                self.assertEqual(status, expected)
+                if expected == 200:
+                    self.assertEqual(body[0]["name"], "Banana")
+                self.assertEqual(fetch.call_count, 1)
+                self.assertTrue(error.closed)
+
     def test_off_failure_gracefully_returns_generic_results(self):
         with patch("server.fetch_off", side_effect=server.OffUnavailable("down")):
             status, _, body = self.request("GET", "/api/search?q=banana")
@@ -2421,8 +2432,36 @@ class GenericFoodsUnitTests(unittest.TestCase):
 
 
 class FetchOffRetryTests(unittest.TestCase):
+    def test_live_response_is_bounded_complete_and_unambiguous(self):
+        valid = b'{"products":[]}'
+        def reply(raw, length=None):
+            stream = io.BytesIO(raw)
+            stream.headers = http.client.HTTPMessage()
+            if length is not None:
+                stream.headers["Content-Length"] = str(length)
+            return stream
+
+        for raw, length in [(b'{"product":{"fat":1,"fat":2}}', None), (valid, len(valid)+1),
+                            (b'{"name":"\\ud800"}', None), (b'{"name":"\xff"}', None),
+                            (valid.ljust(65), None), (valid, 65)]:
+            replies = [reply(raw, length) for _ in range(2)]
+            with self.subTest(length=length), patch("server.urllib.request.urlopen", side_effect=replies), \
+                    patch("server.OFF_MAX_RESPONSE", 64), patch("server.time.sleep"):
+                with self.assertRaises(server.OffUnavailable):
+                    server.fetch_off("/fixture")
+                self.assertTrue(all(r.closed for r in replies))
+
+    def test_error_responses_close_before_retry_and_after_failure(self):
+        errors = [urllib.error.HTTPError("https://example.test", 503, "busy", {}, io.BytesIO()) for _ in range(2)]
+        with patch("server.urllib.request.urlopen", side_effect=errors), \
+                patch("server.time.sleep", side_effect=lambda delay: self.assertTrue(errors[0].closed)):
+            with self.assertRaises(server.OffUnavailable):
+                server.fetch_off("/fixture")
+        self.assertTrue(all(e.closed for e in errors))
+
     def test_retries_once_after_transient_failure(self):
         responses = [urllib.error.URLError("down"), io.BytesIO(b'{"products": []}')]
+        responses[1].headers = http.client.HTTPMessage()
         with patch("server.urllib.request.urlopen", side_effect=responses) as urlopen, \
                 patch("server.time.sleep") as sleep:
             self.assertEqual(server.fetch_off("/cgi/search.pl"), {"products": []})
@@ -2437,6 +2476,7 @@ class FetchOffRetryTests(unittest.TestCase):
                 server.fetch_off("/missing")
         self.assertEqual(urlopen.call_count, 1)
         sleep.assert_not_called()
+        self.assertTrue(error.closed)
 
 
 class BackupTests(unittest.TestCase):

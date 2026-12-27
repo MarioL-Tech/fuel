@@ -85,26 +85,6 @@ def result(task, value):
     return {"label": label if any(number is not None for number in label.values()) else None}
 
 
-def _read_response(response):
-    # HTTPResponse.read(limit) can return a short body without raising
-    # IncompleteRead, even if the received prefix is valid JSON.
-    lengths = response.headers.get_all("Content-Length", [])
-    encodings = response.headers.get_all("Transfer-Encoding", [])
-    if encodings and (lengths or len(encodings) != 1 or encodings[0].lower() != "chunked"):
-        raise Unavailable
-    expected = None
-    if lengths:
-        if len(lengths) != 1 or not re.fullmatch(r"[0-9]+", lengths[0].strip()):
-            raise Unavailable
-        expected = int(lengths[0])
-        if expected > MAX_RESPONSE:
-            raise Unavailable
-    raw = response.read(MAX_RESPONSE + 1)
-    if len(raw) > MAX_RESPONSE or (expected is not None and len(raw) != expected):
-        raise Unavailable
-    return raw
-
-
 def analyze(model, payload):
     """Call only the operator's loopback Ollama listener, without proxy or redirect handling."""
     task = payload["task"]
@@ -132,8 +112,7 @@ def analyze(model, payload):
         response = conn.getresponse()
         if response.status != 200:
             raise Unavailable
-        raw = _read_response(response)
-        envelope = fuel_json.decode(raw.decode("utf-8"))
+        envelope = fuel_json.decode_http(response, MAX_RESPONSE)
         if (not isinstance(envelope, dict) or envelope.get("done") is not True
                 or envelope.get("done_reason", "stop") != "stop" or "error" in envelope
                 or not isinstance(envelope.get("response"), str)):

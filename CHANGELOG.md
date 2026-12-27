@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The NixOS module now rejects invalid vision model names during evaluation. Server startup checks the listener, HTTPS origin and vision name before creating the diary or its writer lock.
 
+## [Unreleased] - Handle unavailable live food results
+
+- External search now keeps generic matches on an upstream 404. Barcode lookup still reports a missing product. Fuel closes error responses before retrying and rejects ambiguous, incomplete or oversized live product JSON.
+
 ## [Unreleased] - Test the packaged application
 
 - Migraine attack start and end times now reject `24:00` on Python 3.14 as on 3.13. Use `00:00` on the next date. Check older imports and snapshots before upgrading; existing entries are not rewritten.
