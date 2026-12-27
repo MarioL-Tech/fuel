@@ -645,6 +645,48 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request('POST', sync, dict(op, id=other))[0], 409)
         self.assertIsNone(db.sync_state(self.db_path, other)[1])
 
+    def test_checked_meal_correction_conflicts_and_replay(self):
+        date, key = "2026-03-29", "d"*32
+        original = dict(name="Breakfast", routineId=key, time="08:30",
+                        items=[dict(name="Pear", kcal=70, override=True)])
+        other = dict(name="Lunch", items=[dict(name="Rice", kcal=200)])
+        replacement = dict(name="Adjusted", time="08:30", items=[dict(name="Pear", kcal=35)])
+        sync = "/api/diary/sync"
+        def send(op):
+            return self.request("POST", sync, op)
+
+        for meal in [original, other]:
+            self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=meal))[0], 200)
+        op = dict(send({"start": True})[2], id="a"*32, date=date, field="mealCorrection",
+                  expected=original, value=dict(index=0, meal=replacement))
+        before = self.request("GET", "/api/data")[2]
+        for value in [None, {}, dict(index=False, meal=replacement), dict(index=-1, meal=replacement),
+                      dict(index=0, meal=None), dict(index=0, meal=dict(replacement, routineId="e"*32)),
+                      dict(index=0, meal=replacement, action="delete")]:
+            self.assertEqual(send(dict(op, value=value))[0], 400)
+        self.assertEqual(send(dict(op, expected=None))[0], 400)
+        different = dict(original, items=[dict(original["items"][0], override=1)])
+        for stale in [dict(op, expected=different), dict(op, expected=other),
+                      dict(op, value=dict(op["value"], index=2))]:
+            status, _, reply = send(stale)
+            self.assertEqual((status, reply), (409, {"error": "meal changed"}))
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
+        saved = dict(replacement, routineId=key)
+        status, _, reply = send(op)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["data"]["days"][date]["meals"], [saved, other])
+        self.assertEqual(send(dict(op, expected=saved))[0], 409)
+        # A lost response followed by deletion shifts Lunch into slot zero.
+        delete = dict(date=date, kind="meal", index=0, expected=saved)
+        self.assertEqual(self.request("POST", "/api/diary/delete", delete)[0], 200)
+        self.assertEqual(send(dict(op, id="b"*32, expected=saved))[0], 409)
+        status, _, retry = send(op)
+        self.assertEqual(status, 200)
+        self.assertEqual(retry["data"]["days"][date]["meals"], [other])
+        self.assertEqual(retry["data"]["recent"], before["recent"])
+
     def test_meal_edits_preserve_occurrence_and_reject_invalid_positions(self):
         date, key = "2026-03-29", "a"*32
         original = dict(name="Breakfast", routineId=key, items=[dict(name="Pear", kcal=70)])

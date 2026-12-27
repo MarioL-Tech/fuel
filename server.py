@@ -1467,6 +1467,19 @@ class FuelHandler(BaseHTTPRequestHandler):
                 day = data["days"].get(date, {})
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
+                elif field == "mealCorrection":
+                    if (not isinstance(value, dict) or set(value) != {"index", "meal"}
+                            or type(value["index"]) is not int or value["index"] < 0):
+                        raise ValueError("invalid meal correction")
+                    expected = validate_meal(payload["expected"])
+                    index = value["index"]
+                    meals = day.get("meals", [])
+                    # Check the whole original, including arbitrary metadata.
+                    # Plain dict equality would treat JSON true as the number 1.
+                    if index >= len(meals) or backups.digest(meals[index]) != backups.digest(expected):
+                        self._error(HTTPStatus.CONFLICT, "meal changed")
+                        return
+                    self._update_meals(data, {"date": date, "action": "update", **value})
                 elif field == "medicationPlan":
                     if not isinstance(value, dict) or set(value) != {"key", "plan", "timezone"}:
                         raise ValueError("invalid medication schedule change")
