@@ -77,6 +77,12 @@ def lookup(database, *, query=None, code=None):
         return [json.loads(row[0]) for row in rows]
 
 
+def nutrient_limit(key):
+    if key in {"protein", "carbs", "fat", "sugars", "fiber", "sat_fat"}:
+        return 100
+    return 1000 if key == "kcal" else 100000
+
+
 def parse_product(row):
     from server import OFF_NUTRIENTS, finite_number, normalize_off_product
     code = (row.get("code") or "").strip()
@@ -88,12 +94,11 @@ def parse_product(row):
             return None
         if not {"energy-kcal_100g", "proteins_100g", "carbohydrates_100g", "fat_100g"} <= nut.keys():
             return None
-        item = normalize_off_product({**row, "nutriments": nut})
+        item = normalize_off_product({**row, "nutriments": nut}, catalog=True)
         if not item or len(item["name"]) > 300 or len(item["brand"]) > 300:
             return None
         for key, value in item["per100"].items():
-            limit = 100 if key in {"protein", "carbs", "fat", "sugars", "fiber", "sat_fat"} else 1000 if key == "kcal" else 100000
-            if finite_number(value) > limit:
+            if finite_number(value) > nutrient_limit(key):
                 return None
     except ValueError:
         return None

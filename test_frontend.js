@@ -7,6 +7,21 @@ const html = fs.readFileSync(__dirname + '/nutrition-overlay.html', 'utf8');
 const script = html.split('<script>').at(-1).split('</script>')[0];
 assert.match(script, /\nboot\(\);\s*$/);
 
+test('partial search hits distinguish missing, zero and small positive nutrients',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,element}=app(language);
+    run("FOOD_RESULTS=[{name:'Partial',per100:{fat:0,iron_mg:0.02}}];renderFoodResults()");
+    assert.match(element('foodResults').innerHTML,/— kcal<small>—g/);
+    assert.equal(ctx.searchNutrient(0,0),'0');
+    assert.equal(ctx.searchNutrient(0.04,1),language==='de'?'0,04':'0.04');
+    const item=run('localFoodPortion(FOOD_RESULTS[0],50)');
+    const day={meals:[{items:[item]}]};
+    assert.equal(ctx.loggedAmount(day,'protein'),null);
+    assert.equal(ctx.loggedAmount(day,'fat'),0);
+    assert.equal(item.iron_mg,0.01);
+  }
+});
+
 function app(language='en') {
   const timers = new Set();
   const elements = {};

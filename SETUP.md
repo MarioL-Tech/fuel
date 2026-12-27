@@ -191,6 +191,13 @@ The default runtime directory contains `fuel.db` (plus possible SQLite WAL and S
 
 Maintainers can reproduce `static/foods.json` with `python3 -B build_foods.py /path/to/inputs` using `waistline_bls_de.json` and `waistline_bls_en.json` from [the pinned conversion](https://github.com/mafeu/waistline-bls/tree/ca25a3056e4cb74db21e4da9e34e83171d024c50). This checks both hashes and matches IDs, portions and nutrients across languages. Review units, IDs, attribution and test results before changing versions. Rebuild the shell cache version when updating the file. See [attribution and transformations](static/food-sources.txt).
 
+From v73, live Open Food Facts results show a dash for missing calories
+or protein. Check the package. You can log a partial portion, but fill
+in all four main fields before saving a personal food or recipe ingredient.
+Diary patterns skip days with missing values for the selected nutrient.
+Live readings outside the catalog's individual nutrient limits are omitted.
+This does not revise old entries, existing corrections or bundled catalogs.
+
 **Austrian products** are bundled separately in [static/austria.json](static/austria.json). This derived database by Fuel is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and contains data from Open Food Facts contributors. The public file is cached with the shell, not personal data. Catalog → Austria and the store filters search only this snapshot, with your personal corrections by barcode. The all-foods search also includes Core, personal foods and optional indexed products. Names follow the source language. When disconnected, barcode lookup uses loaded personal foods and the cached Austrian snapshot. Reconnect for the operator index or live fallback. A connection is still required to open the diary from scratch.
 
 The 2026-12-25 export had 24,349 Austrian records. 7,270 distinct barcodes passed the import checks; 700 have at least one of the four selected retailer groups. SPAR (283) includes EUROSPAR, INTERSPAR and SPAR Gourmet, BILLA (182) includes BILLA Plus, Hofer (212) includes Hofer KG and Hofer Vertriebs KG, and Lidl has 35. Products can have multiple tags. These are contributor-reported associations on products tagged for Austria, not a guarantee of local availability, origin or current formulation. Store-specific codes may be reused. Verify names, quantities and nutrition against the label.

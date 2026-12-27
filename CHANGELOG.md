@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Partial product labels
+
+- Keep unknown live Open Food Facts nutrients out of logged portions and diary comparisons instead of recording zeros. Preserve small positive readings. Require complete calories and macros before saving a personal food or recipe ingredient.
+
 ## [Unreleased] - Typed diary comparisons
 
 - Reject changes when a reviewed number and a saved yes/no answer differ in type, including nested meal and schedule fields. Keep equivalent numeric values compatible with browser JSON.
