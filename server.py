@@ -519,6 +519,9 @@ def validate_attack(date, key, entry):
     for stamp in [start] if end is None else [start, end]:
         if not isinstance(stamp, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", stamp):
             raise ValueError("invalid attack timestamp")
+        # Python 3.14 normalizes 24:00 to the next date, but the diary
+        # indexes attacks and compares their times using the original text.
+        validate_clock(stamp[11:])
         local = datetime.fromisoformat(stamp).replace(tzinfo=zone)
         if datetime.fromtimestamp(local.timestamp(), zone) != local:
             raise ValueError("nonexistent local time")

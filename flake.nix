@@ -13,6 +13,10 @@
       });
       nixosModules.default = import ./nix/module.nix self;
       checks = forAllSystems (pkgs: {
+        regressions = import ./nix/test-package.nix {
+          inherit pkgs;
+          fuel = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+        };
         package = pkgs.runCommand "fuel-package-check" { } ''
           ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/fuel --help > /dev/null
           ${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/fuel-update-catalog --help > /dev/null

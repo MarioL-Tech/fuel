@@ -1400,16 +1400,22 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         original = {"start": "01:45", "end": None, "timezone": "Europe/Vienna", "pain": 2,
                     "aura": None, "triggers": "", "medication": ""}
         for changes in [{"pain": True}, {"pain": 11}, {"pain": 3.5}, {"aura": 0}, {"start": "24:00"},
-                        {"start": "02:30"}, {"end": date+"T02:30"}, {"end": date+"T01:40"},
+                        {"start": "02:30"}, {"end": date+"T24:00"}, {"end": date+"T02:30"}, {"end": date+"T01:40"},
                         {"end": "2026-02-31T12:00"}, {"timezone": "Missing/Place"}, {"triggers": "x"*1001},
                         {"medication": []}, {"extra": "field"}]:
             bad = {**original, **changes}
-            with self.subTest(fields=changes.keys()):
+            with self.subTest(fields=changes.keys(), start=bad["start"], end=bad["end"]):
                 with self.assertRaises(ValueError):
                     server.validate_import({"days": {date: {"attacks": {"1"*32: bad}}}})
                 payload = {"date": date, "expected": None, "value": {"key": "1"*32, "entry": bad}}
                 self.assertEqual(self.request("POST", "/api/diary/attack", payload)[0], 400)
         self.assertEqual(db.read_data(self.db_path), before)
+        overnight = dict(original, start="23:59", end="2026-03-30T00:00")
+        payload = {"date": date, "expected": None, "value": {"key": "1"*32, "entry": overnight}}
+        self.assertEqual(self.request("POST", "/api/diary/attack", payload)[0], 200)
+        saved = db.read_data(self.db_path)
+        self.assertEqual(saved["days"][date]["attacks"]["1"*32], overnight)
+        server.validate_snapshot(saved)
 
     def test_authenticated_diary_header_tracks_database_not_individual_edits(self):
         header = "X-Fuel-Generation"

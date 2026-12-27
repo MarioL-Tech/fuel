@@ -489,10 +489,13 @@ See [Release gates](RELEASE.md) for staging, physical phone checks and rollback 
 ## Tests
 
 ```bash
-python3 -m unittest -v test_server.py test_auth.py test_provider_credentials.py
+python3 -B -m unittest discover -v -p 'test_*.py'
 ```
 
 Optional frontend regression tests: `node --test test_frontend.js` (Node 22+ built-ins, no install or build step). These use a simulated DOM, network, timers and service worker, not a browser. Node is not required to run Fuel.
+
+For isolated release commands and the Nix check that reruns both suites
+against the packaged files, see [Review and build](RELEASE.md#1-review-and-build).
 
 ## License
 
