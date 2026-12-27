@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The NixOS module now rejects invalid vision model names during evaluation. Server startup checks the listener, HTTPS origin and vision name before creating the diary or its writer lock.
 
+## [Unreleased] - Preserve serving sizes in photo and offline meals
+
+- Adding a portion directly from a photo suggestion or encrypted food search no longer substitutes the eaten amount for the reference serving in Recent foods. Unknown serving sizes stay unknown.
+
 ## [Unreleased] - Check manual portions before saving
 
 - Manual diary entries, My foods and encrypted manual drafts now check calories, individual macros and combined macros against the entered portion weight. An invalid edit leaves the previous encrypted draft intact.

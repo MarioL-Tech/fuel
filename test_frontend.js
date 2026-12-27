@@ -325,6 +325,26 @@ test('portion edits keep the label mass and calorie bounds at the chosen weight'
   }
 });
 
+test('inline photo and encrypted portions preserve the reference serving across edits',()=>{
+  const {ctx}=app();
+  const market=ctx.indexAustria(austria);
+  const food=ctx.visionMatches([null,market],'0015840001643')[0];
+  assert.equal(food.serving.g,150);
+  const inline=ctx.localFoodPortion(food,75);
+  assert.equal(inline.qty,'75 g');
+  assert.equal(inline.serving.g,150);
+  assert.equal(inline.kcal,food.per100.kcal*0.75);
+  const edited=ctx.localFoodPortion(inline,30);
+  inline.serving.g=1;
+  assert.equal(food.serving.g,150);
+  assert.equal(edited.serving.g,150);
+  assert.equal(edited.qty,'30 g');
+  assert.equal(edited.kcal,food.per100.kcal*0.3);
+  const unknown=ctx.localFoodPortion({...food,serving:{g:null}},75);
+  assert.equal(unknown.serving.g,null);
+  assert.equal(ctx.localFoodPortion(unknown,30).serving.g,null);
+});
+
 test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
   const {ctx,run}=app('en');
   const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);

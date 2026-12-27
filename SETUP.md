@@ -868,6 +868,13 @@ and known nutrients for later portion edits; search text is not synced.
 Confirmed sync refreshes the opted-in food list without rewriting pending
 portions. If search is unavailable, manual entry still works.
 
+From shell v102, new offline food selections and inline photo suggestions
+keep the reference serving separate from the grams eaten. For example,
+logging 75 g from a product with a 150 g serving scales nutrients to
+75 g, but Recent foods can still offer 150 g. No serving is inferred
+from the amount eaten. Older drafts and diary entries may already have
+the portion stored as the serving. Check the original label before reuse.
+
 ### Offline logging
 
 From shell v62, online hydration buttons adjust the latest saved total

@@ -1014,7 +1014,10 @@ function localFoodMatches([core,market],foods,query,language){
 function localFoodPortion(food,grams){
   if(!food||!Number.isFinite(grams)||grams<0.1||grams>100000)throw Error();
   const {name,brand,code,foodId,source,per100}=food;
-  const item={name,brand,code,foodId,source,qty:grams+' g',per100:{...per100},serving:{g:grams}};
+  // Recent foods reuses the reference serving. The eaten amount belongs
+  // only in qty and the scaled nutrients, including after offline edits.
+  const item={name,brand,code,foodId,source,qty:grams+' g',per100:{...per100},
+    serving:{g:food.serving?.g??null}};
   for(const key of ['kcal','protein','carbs','fat',...MICRO.map(([k])=>k)]){
     if(Number.isFinite(per100[key]))item[key]=per100[key]*(grams/100);
   }
