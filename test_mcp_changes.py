@@ -1,6 +1,7 @@
 """Synthetic MCP client -> authenticated Fuel browser review -> real SQLite."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import socket
 import time
 import unittest
 from unittest.mock import patch
@@ -9,9 +10,10 @@ import db
 import server
 from mcp_auth import MCPAuthStore
 from mcp_changes import Reviews
+from mcp_local import listener
 from mcp_protocol import MCPSession
 from mcp_tools import DiaryTools
-from test_mcp_local import INIT, READY, LIST
+from test_mcp_local import INIT, READY, LIST, lines
 from test_server import AuthenticatedServerMixin
 
 QUEUE = '/api/mcp/reviews'
@@ -48,6 +50,33 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
 
     def pending(self):
         return self.request('GET', QUEUE)[2]['pending']
+
+    def test_invalid_unicode_does_not_queue_an_unanswerable_proposal(self):
+        _, token = self.store.issue('fixture', {'hydration:write'})
+        directory = self.db_path.parent
+        message = dict(jsonrpc='2.0', method='tools/call', id='Müsli 🥣',
+                       params=dict(name='propose_water', arguments=WATER))
+        with listener(directory, self.store, lambda: server.read_data(self.db_path),
+                      server.DEFAULT_TARGETS, self.httpd.mcp_reviews):
+            with socket.socket(socket.AF_UNIX) as conn:
+                conn.settimeout(4)
+                conn.connect(str(directory / 'fuel.sock'))
+                conn.sendall(token.encode() + b'\n' + lines(INIT, READY))
+                with conn.makefile('rb') as stream:
+                    self.assertIn('result', json.loads(stream.readline()))
+                    for invalid in [dict(message, id='\ud800'), dict(message, id='\udfff'),
+                                    dict(message, params=dict(message['params'], _meta=[{'\udfff': 1}]))]:
+                        conn.sendall(lines(invalid))
+                        reply = json.loads(stream.readline())
+                        self.assertEqual(reply['error'], {'code': -32700, 'message': 'Parse error'})
+                        self.assertIsNone(reply['id'])
+                        self.assertEqual(self.pending(), [])
+                    conn.sendall(lines(message))
+                    reply = json.loads(stream.readline())
+                    self.assertEqual(reply['id'], message['id'])
+                    self.assertEqual(json.loads(reply['result']['content'][0]['text'])['status'], 'pending')
+                    self.assertEqual(len(self.pending()), 1)
+                    self.assertNotIn(DATE, db.read_data(self.db_path)['days'])
 
     def test_only_authenticated_browser_can_accept_once(self):
         self.assertEqual(self.state(), 'pending')

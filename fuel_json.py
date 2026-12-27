@@ -19,10 +19,27 @@ def _number(text):
     return number
 
 
+def _check_unicode(value):
+    # json.loads accepts unpaired surrogate escapes. Check keys and values
+    # before dispatch: encoding a reply may otherwise fail after a mutation.
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            item.encode("utf-8")
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+
+
 def decode(text: str | bytes):
     try:
-        return json.loads(text, object_pairs_hook=_unique_fields,
-                          parse_float=_number, parse_constant=_number)
+        value = json.loads(text, object_pairs_hook=_unique_fields,
+                           parse_float=_number, parse_constant=_number)
+        _check_unicode(value)
+        return value
     except (ValueError, RecursionError):
         # Do not reflect field names, measurements or credential fragments.
         raise ValueError("invalid JSON") from None

@@ -81,6 +81,10 @@ Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules
 
 ## API
 
+Use valid Unicode in JSON keys and strings. Unpaired surrogate escapes
+are rejected before processing, including in nested metadata. Ordinary
+UTF-8 text and correctly paired escapes for emoji are supported.
+
 JSON endpoints use `Content-Type: application/json`. At the backend, JSON uploads require a single decimal `Content-Length` of 1–1,000,000 bytes and no `Transfer-Encoding`. API requests require an exact `Host` matching the configured origin. `POST /api/auth/login` takes `password` and optional boolean `remember`; it requires the exact `Origin` and returns a CSRF token and session cookie. Other API endpoints require the session cookie; `GET /api/auth/session` returns the CSRF token, and `POST /api/auth/logout` revokes the current session. Mutating API requests require the exact `Origin` and `X-CSRF-Token`. GET/HEAD requests with an Origin must match it too. Static assets are public.
 
 Five failed logins trigger a global 60-second lock; this can be abused to deny service, so restrict access upstream. Sessions expire after 12 hours, or 30 days with remember me; logout revokes the current session and resetting the password revokes all sessions. The cookie is HttpOnly and SameSite=Strict, with Secure set for HTTPS. This is a shared password, not per-user authorization.
