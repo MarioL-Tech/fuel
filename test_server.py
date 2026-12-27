@@ -646,6 +646,29 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(set(vision.LABEL["required"]), set(label))
         self.assertEqual(set(vision.LABEL["properties"]), set(label))
 
+    def test_vision_retry_does_not_wait_for_failed_response_cleanup(self):
+        self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture")
+        payload = dict(model="fixture", image="/9j/AP/Z", confirmed=True, language="en", task="plate")
+        finish = threading.Event()
+        original = server.FuelHandler._error
+
+        def delayed_cleanup(handler, status, message):
+            original(handler, status, message)
+            if status == 502:
+                # The client already has the complete error and can try again.
+                finish.wait(10)
+
+        with patch.object(server.FuelHandler, "_error", delayed_cleanup), \
+                patch.object(vision, "analyze", side_effect=[vision.Unavailable(), {"foods": []}]) as analyze:
+            try:
+                self.assertEqual(self.request("POST", "/api/vision", payload)[0], 502)
+                self.assertEqual(analyze.call_count, 1)
+                status, _, reply = self.request("POST", "/api/vision", payload)
+                self.assertEqual((status, reply), (200, {"foods": []}))
+                self.assertEqual(analyze.call_count, 2)
+            finally:
+                finish.set()
+
     def test_vision_ambiguous_outputs_never_become_suggestions(self):
         self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture")
         before = self.request("GET", "/api/data")[2]
