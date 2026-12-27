@@ -30,6 +30,36 @@ function doseRow({date,key,entry}){
   return `<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
     <span><b>${esc(date)}</b><small>${esc(doseText(entry))}</small></span><span>${copy('Edit','Ändern')}</span></button>`;
 }
+function reportedEffects(rows){
+  // Match recorded text exactly. Never merge by plan, normalize units or infer intake.
+  const groups=new Map();
+  for(const {entry} of rows){
+    if(entry.status!=='taken')continue;
+    const {name,dose,effect}=entry,key=JSON.stringify([name,dose]);
+    if(!groups.has(key))groups.set(key,{name,dose,taken:0,helped:0,partial:0,none:0,unsure:0,missing:0});
+    const group=groups.get(key);
+    group.taken++;
+    group[effect??'missing']++;
+  }
+  return [...groups.values()];
+}
+function effectHistory(rows){
+  const groups=reportedEffects(rows);
+  if(!groups.length)return '';
+  const labels=doseEffects();
+  const counts={helped:labels.helped,partial:labels.partial,none:labels.none,unsure:labels.unsure,
+    missing:copy('Effect not recorded','Wirkung nicht erfasst')};
+  return `<details class="effect-history">
+    <summary>${copy('Reported effects by dose','Wirkung nach Dosis')}</summary>
+    <small>${copy('Taken entries only, grouped by exact name and dose. Includes scheduled and as-needed doses. These counts do not establish effectiveness.',
+      'Nur als eingenommen erfasst, nach exaktem Namen und Dosis gruppiert. Mit planmäßigen und Bedarfseinnahmen. Die Zahlen belegen keine Wirksamkeit.')}</small>
+    ${groups.map(group=>`<section>
+      <h3><bdi>${esc(group.name)}</bdi><br>${copy('Dose','Dosis')}: <bdi>${esc(group.dose)}</bdi></h3>
+      <b>${copy('Taken','Eingenommen')}: ${group.taken}</b>
+      <dl>${Object.entries(counts).map(([key,label])=>`<dt>${label}</dt><dd>${group[key]}</dd>`).join('')}</dl>
+    </section>`).join('')}
+  </details>`;
+}
 function medicationPanel(date,history=false){
   if(DATA?.profile?.chronic_illness!==true)return '';
   const rows=medicationHistory(date,history?30:1);
@@ -38,6 +68,7 @@ function medicationPanel(date,history=false){
     return `<section class="glass section medication"><h2>${medicineLabel()} · ${copy('30 days','30 Tage')}</h2>
       <p>${copy('Taken','Eingenommen')}: ${taken} · ${copy('Skipped','Ausgelassen')}: ${rows.length-taken}</p>
       <small>${copy('Self-reported entries only. Missing dates are unknown.','Nur eigene Angaben. Tage ohne Eintrag sind unbekannt.')}</small>
+      ${effectHistory(rows)}
       ${rows.length?`<details><summary>${copy('Review history','Verlauf ansehen')}</summary>${rows.map(doseRow).join('')}</details>`:''}</section>`;
   }
   const plans=Object.entries(DATA.medicationPlans||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));

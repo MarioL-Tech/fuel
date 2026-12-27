@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reported medication effects
+
+- Analysis groups 30 days of reported effects by medication name and dose. Counts separate missing and unsure responses from no relief and exclude skipped entries.
+
 ## [Unreleased] - Health Connect diary time zone
 
 - Show the diary time zone when reviewing a Bridge file. Refuse the entire import if that setting has changed. The file does not specify the phone zone; the date stays as recorded.

@@ -362,6 +362,15 @@ portions, not the daily total. For example, “Partial · 1/2” means one of
 two portions has a value. Only complete amounts get a target bar. A dash
 means no usable amount; a reported zero is still a value.
 
+## Reported medication effects
+
+With chronic illness and Medication enabled, open **Analysis → Medication
+→ Reported effects by dose**. The 30 days ending on the selected date
+include scheduled and as-needed entries marked taken. Each exact name and
+dose has its own counts: helped, some relief, no relief, unsure and effect
+not recorded. A skipped dose is not an outcome. These are counts of diary
+entries, not days, treatment comparisons or evidence of effectiveness.
+
 ## Diary patterns
 
 With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration or quality can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.

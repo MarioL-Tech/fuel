@@ -390,6 +390,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify other records, symptoms and plans remain intact. Check cancellation,
    changed notes, disabled tracking and retry after identical recreation.
    Keep v51 available for pending v7 copies.
+   Under Analysis → Medication, compare two synthetic dose labels for
+   the same name. Check all four effects plus a blank and a skipped entry.
+   Only taken entries count. Edit a blank in Review history, check the
+   changed counts and confirm the default report still omits medication.
    Draft a medication schedule addition, change and removal. Verify the
    signed-in prompt against another session changing the dose while the
    form is open. Repeat in the tab queue with a later edit to that dose
