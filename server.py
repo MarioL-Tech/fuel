@@ -1103,11 +1103,15 @@ class FuelHandler(BaseHTTPRequestHandler):
                 try:
                     answer = vision.analyze(model, payload)
                 except vision.Unavailable:
-                    self._error(HTTPStatus.BAD_GATEWAY, "photo analysis unavailable")
-                    return
+                    answer = None
                 finally:
+                    # A client can retry as soon as it receives the response.
+                    # Serialize model work, not delivery of either HTTP outcome.
                     vision.SLOT.release()
-                self._json(HTTPStatus.OK, answer)
+                if answer is None:
+                    self._error(HTTPStatus.BAD_GATEWAY, "photo analysis unavailable")
+                else:
+                    self._json(HTTPStatus.OK, answer)
                 return
             if path in ("/api/diary/delete", "/api/diary/undo"):
                 self._diary_change(payload, undo=path.endswith("/undo"))
