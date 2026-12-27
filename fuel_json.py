@@ -34,6 +34,27 @@ def _check_unicode(value):
             pending.extend(item)
 
 
+def decode_http(response, limit):
+    """Read one bounded, complete UTF-8 JSON response from an upstream service."""
+    # HTTPResponse.read(limit) can return a short body without raising
+    # IncompleteRead, even if the received prefix is valid JSON.
+    lengths = response.headers.get_all("Content-Length", [])
+    encodings = response.headers.get_all("Transfer-Encoding", [])
+    if encodings and (lengths or len(encodings) != 1 or encodings[0].lower() != "chunked"):
+        raise ValueError("invalid response framing")
+    expected = None
+    if lengths:
+        if len(lengths) != 1 or not re.fullmatch(r"[0-9]+", lengths[0].strip()):
+            raise ValueError("invalid response length")
+        expected = int(lengths[0])
+        if expected > limit:
+            raise ValueError("response too large")
+    raw = response.read(limit + 1)
+    if len(raw) > limit or (expected is not None and len(raw) != expected):
+        raise ValueError("unexpected response size")
+    return decode(raw.decode("utf-8"))
+
+
 def decode(text: str | bytes):
     try:
         value = json.loads(text, object_pairs_hook=_unique_fields,

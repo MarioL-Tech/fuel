@@ -363,6 +363,12 @@ Diary patterns skip days with missing values for the selected nutrient.
 Live readings outside the catalog's individual nutrient limits are omitted.
 This does not revise old entries, existing corrections or bundled catalogs.
 
+Live Open Food Facts search and barcode responses must be complete UTF-8
+JSON objects up to 4 MiB, without duplicate keys. If search is unavailable,
+including an upstream 404, generic matches remain available. A missing
+barcode still returns 404; an unreadable live response returns 502 after
+the retry. This limit does not apply to the separate catalog updater.
+
 **Austrian products** are bundled separately in [static/austria.json](static/austria.json). This derived database by Fuel is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and contains data from Open Food Facts contributors. The public file is cached with the shell, not personal data. Catalog → Austria and the store filters search only this snapshot, with your personal corrections by barcode. The all-foods search also includes Core, personal foods and optional indexed products. Names follow the source language. When disconnected, barcode lookup uses loaded personal foods and the cached Austrian snapshot. Reconnect for the operator index or live fallback. A connection is still required to open the diary from scratch.
 
 The 2026-12-25 export had 24,349 Austrian records. 7,270 distinct barcodes passed the import checks; 700 have at least one of the four selected retailer groups. SPAR (283) includes EUROSPAR, INTERSPAR and SPAR Gourmet, BILLA (182) includes BILLA Plus, Hofer (212) includes Hofer KG and Hofer Vertriebs KG, and Lidl has 35. Products can have multiple tags. These are contributor-reported associations on products tagged for Austria, not a guarantee of local availability, origin or current formulation. Store-specific codes may be reused. Verify names, quantities and nutrition against the label.

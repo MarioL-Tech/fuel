@@ -26,6 +26,7 @@ from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from http import HTTPStatus
+from http.client import HTTPException
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -64,6 +65,7 @@ PROVIDERS = ("openai", "anthropic", "google", "other")
 OFF_CACHE_LOCK = threading.Lock()
 OFF_CACHE: dict[tuple[str, str], tuple[float, Any]] = {}
 OFF_CACHE_SECONDS = 15 * 60
+OFF_MAX_RESPONSE = 4 * 1024 * 1024
 OFF_BASE_URL = "https://world.openfoodfacts.org"
 OFF_USER_AGENT = "Fuel/0.2 (self-hosted nutrition tracker; +https://github.com/MarioL-Tech/fuel)"
 
@@ -168,15 +170,16 @@ def fetch_off(path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
     for attempt in range(2):
         try:
             with urllib.request.urlopen(request, timeout=5) as response:
-                value = json.load(response)
+                value = fuel_json.decode_http(response, OFF_MAX_RESPONSE)
             if not isinstance(value, dict):
                 raise OffUnavailable
             return value
         except urllib.error.HTTPError as exc:
+            exc.close()
             if exc.code == HTTPStatus.NOT_FOUND:
                 raise OffNotFound from exc
             last_error = exc
-        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, OffUnavailable) as exc:
+        except (OSError, HTTPException, ValueError, OffUnavailable) as exc:
             last_error = exc
         if attempt == 0:
             time.sleep(1.5)
@@ -1067,7 +1070,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                         if not isinstance(raw_products, list):
                             raise OffUnavailable
                         items = [item for product in raw_products if (item := normalize_off_product(product))]
-                    except (OffUnavailable, TimeoutError, OSError, urllib.error.URLError):
+                    except (OffNotFound, OffUnavailable, TimeoutError, OSError, urllib.error.URLError):
                         items = []
                     ranked = rank_search_results(query, items)
                     ranked_names = {
