@@ -331,6 +331,10 @@ the selected day's steps; hide them via Tracking modules. Steps persist in daily
 JSON and backups without changing activity level or calorie targets. Imported
 weight uses normal target recalculation.
 
+Finish edits in all tabs before signing out. Fuel also asks other open
+tabs to clear their signed-in view, but local notification is best effort.
+Other tabs retain stored pending edits for review after signing back in.
+
 **JSON exports are sensitive.** Save only on a private device. Signing
 out clears temporary export links in that tab, not files already saved.
 Use verified SQLite snapshots for restoration, not the browser export.

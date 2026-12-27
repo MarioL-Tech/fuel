@@ -7,6 +7,65 @@ const html = fs.readFileSync(__dirname + '/nutrition-overlay.html', 'utf8');
 const script = html.split('<script>').at(-1).split('</script>')[0];
 assert.match(script, /\nboot\(\);\s*$/);
 
+test('only the current authenticated tab listener accepts a peer sign-out',async()=>{
+  const {ctx,run}=app();
+  const opened=[];
+  ctx.BroadcastChannel=class {
+    constructor(name){this.name=name;opened.push(this)}
+    close(){this.closed=true}
+    postMessage(){assert.fail('never echo received sign-out')}
+  };
+  let expired=0;
+  ctx.expireSession=()=>{expired++;ctx.stopSignoutListener()};
+  ctx.loadData=async()=>{};
+  const login=()=>ctx.acceptSession({authenticated:true,csrf_token:'fixture'},run('authEpoch'));
+  await login();
+  const old=opened[0];
+  for(const data of [null,{type:'signed-out'},'login',''])old.onmessage({data});
+  run('authEpoch++');
+  old.onmessage({data:'signed-out'});
+  await login();
+  assert.ok(old.closed);
+  const current=opened[1];
+  old.onmessage({data:'signed-out'});
+  assert.equal(expired,0);
+  current.onmessage({data:'signed-out'});
+  current.onmessage({data:'signed-out'});
+  assert.equal(expired,1);
+  assert.ok(current.closed);
+});
+
+test('confirmed logout sends only a fixed notice; failed or stale logout does not notify',async()=>{
+  for(const mode of ['success','unauthorized','cancel','error','invalid','stale','blocked']){
+    const {ctx,run}=app();
+    const notices=[],messages=[];
+    ctx.BroadcastChannel=class {
+      constructor(name){
+        if(mode==='blocked')throw Error('disabled');
+        assert.equal(name,'fuel.signout.v1');
+      }
+      postMessage(value){notices.push(value)}
+      close(){}
+    };
+    ctx.showAuth=(_,message)=>messages.push(message);
+    ctx.clearUserData=()=>run('authEpoch++;csrfToken=null;DATA=null');
+    let sent=0;
+    ctx.fetch=async path=>{
+      assert.equal(path,'/api/auth/logout');
+      sent++;
+      return {ok:mode!=='error',status:mode==='unauthorized'?401:200,json:async()=>{
+        if(mode==='stale')run('authEpoch++');
+        return mode==='invalid'?{}:{authenticated:false};
+      }};
+    };
+    if(mode==='cancel'){run('outbox=[{}]');ctx.confirm=()=>false}
+    await ctx.logout();
+    assert.equal(sent,mode==='cancel'?0:1);
+    assert.deepEqual(notices,['success','unauthorized'].includes(mode)?['signed-out']:[]);
+    assert.equal(messages.includes('logoutFailed'),['error','invalid'].includes(mode));
+  }
+});
+
 test('session cleanup revokes every export link, even when downloads overlap',async()=>{
   const {resolveObjectURL}=require('node:buffer');
   const {ctx,run,timers,element}=app();

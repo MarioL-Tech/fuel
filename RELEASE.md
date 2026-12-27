@@ -233,6 +233,12 @@ inventory, not an installed browser or the behavior of your proxy.
   Secure/HttpOnly/SameSite=Strict cookie attributes without copying values.
   Verify the signed-out API no longer returns the diary. Review access controls
   and rate limits: the shared login throttle can deny access to all users.
+  Open two signed-in tabs. In one, start an export and queue an offline
+  note. Sign out in the other. Check the first shows login without a request,
+  the old link is revoked and reauthentication restores the queue paused.
+  Verify only an explicit Send all applies the note. With cross-tab messaging
+  blocked, require local cleanup and server revocation, then a 401 on the
+  other tab's next authenticated read.
   Export twice in one tab using synthetic notes. Verify both JSON files
   before sign-out. After sign-out neither old download link should work.
   Repeat with a server-side sign-out followed by a 401 in the exporting tab.
