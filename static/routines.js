@@ -257,6 +257,13 @@ function scheduleConflict(error){
       'Tagebuch-Zeitzone geändert. Zeitplan nicht gespeichert. Neu laden und Uhrzeit prüfen.'):
     copy('Schedule changed. Reload first.','Zeitplan geändert. Bitte neu laden.');
 }
+// Reuse the encrypted editor's reference checks, but retain the full
+// signed-in item (including serving information and imported metadata).
+function routinePortions(items,resize){
+  if(!Object.keys(resize).length)return items;
+  const keep=items.map((_,i)=>i);
+  return validResizes(items,keep,resize)?selectedPortions(items,{keep,resize}):null;
+}
 function routineEditor(date,key){
   const timezone=DATA.settings.timezone;
   const previous=key?DATA.routines?.[key]:null;
@@ -264,12 +271,22 @@ function routineEditor(date,key){
   const id=key||crypto.randomUUID().replaceAll('-','');
   const title=copy('Recurring meal','Regelmäßige Mahlzeit');
   const host=document.getElementById('drawerContent'),choices=[];
+  let canResize=false;
   function group(label,meals,checked=false){
     const lines=meals.filter(m=>m.items?.length).map(meal=>{
       const index=choices.push(meal)-1;
-      return `<label><input type="checkbox" name="part" value="${index}" ${checked?'checked':''}>
-        <span>${esc(meal.name)} · ${reviewEnergy(meal.items)}
-        <small>${meal.items.map(item=>esc(item.name)+' '+esc(item.qty)).join(' · ')}</small></span></label>`;
+      const grams=meal.items.map((item,i)=>{
+        const g=savedGrams(item);
+        if(!scaledSavedPortion(item,g))return '';
+        canResize=true;
+        return `<label>${i+1}. ${esc(item.name)} (g)
+          <input class="logger-input" type="number" min="0.1" max="100000" step="0.1"
+            data-resize="${i}" value="${g}" required ${checked?'':'disabled'}></label>`;
+      }).join('');
+      return `<div class="routine-choice"><label><input type="checkbox" name="part" value="${index}" ${checked?'checked':''}>
+        <span>${esc(meal.name)} · <b data-energy></b>
+        <small data-amounts></small></span></label>
+        ${grams?`<div class="routine-grams" ${checked?'':'hidden'}>${grams}</div>`:''}</div>`;
     });
     return lines.length?`<fieldset><legend>${esc(label)}</legend>${lines.join('')}</fieldset>`:'';
   }
@@ -285,6 +302,8 @@ function routineEditor(date,key){
     </fieldset>
     <p>${copy('Combine one or more entries. Portions are copied, not added automatically.',
       'Einen oder mehrere Einträge kombinieren. Portionen werden kopiert, nicht automatisch eingetragen.')}</p>
+    ${canResize?`<small>${copy('Select a meal to adjust grams where available. Only the schedule changes.',
+      'Mahlzeit auswählen und Gramm anpassen, falls verfügbar. Nur der Zeitplan ändert sich.')}</small>`:''}
     ${parts||copy('Log a meal first or choose a day with meals.','Zuerst eine Mahlzeit eintragen oder einen Tag mit Mahlzeiten wählen.')}
     <output></output><div role="alert"></div>
     <button class="logger-add" type="submit" ${parts?'':'disabled'}>${copy('Save routine','Zeitplan speichern')}</button>
@@ -292,12 +311,39 @@ function routineEditor(date,key){
   </form>`;
   const form=host.querySelector('form'),error=form.querySelector('[role=alert]');
   const selected=name=>Array.from(form.querySelectorAll('input[name="'+name+'"]:checked'),box=>Number(box.value));
-  const portions=()=>selected('part').flatMap(index=>choices[index].items);
-  form.onchange=()=>{
+  const groups=form.querySelectorAll('.routine-choice');
+  function portions(){
+    const result=[];
+    for(const index of selected('part')){
+      const items=choices[index].items;
+      const adjusted=routinePortions(items,portionChanges(groups[index],items));
+      if(!adjusted)return null;
+      result.push(...adjusted);
+    }
+    return result;
+  }
+  const checkGrams=copy('Check the portion weights.','Portionsgewichte prüfen.');
+  function preview(group){
+    const box=group.querySelector('[name=part]'),original=choices[box.value].items;
+    const controls=group.querySelector('.routine-grams');
+    if(controls){
+      controls.hidden=!box.checked;
+      for(const input of controls.querySelectorAll('input'))input.disabled=!box.checked;
+    }
+    const adjusted=box.checked?routinePortions(original,portionChanges(group,original)):original;
+    group.querySelector('[data-energy]').textContent=adjusted?reviewEnergy(adjusted):'—';
+    group.querySelector('[data-amounts]').textContent=adjusted?
+      adjusted.map(item=>[item.name,item.qty].filter(Boolean).join(' ')).join(' · '):checkGrams;
+  }
+  function total(){
     const items=portions();
-    form.querySelector('output').textContent=items.length?items.length+' · '+reviewEnergy(items):'0';
-  };
-  form.onchange();
+    form.querySelector('output').textContent=!items?checkGrams:items.length?items.length+' · '+reviewEnergy(items):'0';
+  }
+  for(const group of groups){
+    group.oninput=()=>{preview(group);total()};
+    preview(group);
+  }
+  total();
   let busy=false;
   async function save(value){
     if(busy)return;
@@ -317,6 +363,7 @@ function routineEditor(date,key){
     event.preventDefault();
     const name=form.elements.title.value.trim(),time=form.elements.clock.value;
     const weekdays=selected('weekday'),items=portions();
+    if(!items){error.textContent=checkGrams;return}
     if(!name||!weekdays.length||!items.length||items.length>100){
       error.textContent=copy('Choose a name, weekdays and 1–100 items.','Name, Wochentage und 1–100 Lebensmittel auswählen.');
       return;

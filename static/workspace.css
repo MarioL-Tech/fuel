@@ -401,6 +401,9 @@ html[data-theme="light"] .stars {display:none}
 #routineForm fieldset input {width:20px;height:20px;flex-shrink:0}
 #routineForm small {display:block;color:var(--muted)}
 #routineForm input.logger-input {width:100%;min-width:0}
+#routineForm .routine-choice {min-width:0}
+#routineForm .routine-grams label {display:grid;grid-template-columns:minmax(0,1fr) 7em;cursor:auto}
+#routineForm .routine-grams input {height:44px;font-size:16px}
 #mcpReviews {overflow-wrap:anywhere}
 #mcpReviews button {min-height:44px}
 #mcpReviews .mcp-summary {white-space:pre-wrap}
