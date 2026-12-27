@@ -724,6 +724,52 @@ test('lost acknowledgement retries identical edits; new input persists while sen
 });
 
 for(const field of ['sleep','wellbeing','weight','note','symptoms','dose','attack']){
+  test('processed tab edit pauses before dependent edits: '+field,async()=>{
+    const {ctx,run,pending,element}=offlineApp();
+    const date='2026-01-01',key='a'.repeat(32),other='b'.repeat(32);
+    const keyed=['attack','dose'].includes(field);
+    const value={sleep:{minutes:421,quality:null},wellbeing:{energy:0},weight:70,note:'<test>',
+      symptoms:{pain:0},dose:{dose:'1 unit'},attack:{pain:1}}[field];
+    const op=entry=>({date,field,value:keyed?{key,entry}:entry});
+    const day=entry=>keyed?{[field+'s']:{[key]:entry,[other]:value}}:{[field]:entry};
+    assert.equal(ctx.receiptMismatch(undefined,op(null)),null);
+    assert.equal(ctx.receiptMismatch(day(value),op(value)),null);
+    assert.deepEqual(structuredClone(ctx.receiptMismatch(day(value),op(null))),{error:'processed',current:value});
+    const edit=(entry,id=key)=>['weight','note','symptoms'].includes(field)?
+      ctx.apiPost('/api/data',{day:date,set:{[field]:entry}}):
+      ctx.apiPost('/api/diary/'+field,{date,expected:entry===null?value:null,value:keyed?{key:id,entry}:entry});
+    await edit(value);
+    await ctx.adjustWater(date,250);
+    await edit(null);
+    if(keyed)await edit(value,other);
+    const queued=pending(),sent=[];
+    ctx.navigator.onLine=true;
+    ctx.fetch=async(_,options)=>{
+      const request=JSON.parse(options.body);
+      if(request.start)return generationReply();
+      sent.push(request);
+      if(sent.length===1)throw Error('lost');
+      return {ok:true,json:async()=>({id:request.id,data:{days:{[date]:day(null)}}})};
+    };
+    await ctx.requestSync();
+    await ctx.requestSync();
+    assert.equal(run('syncIssue.error'),'processed');
+    const bar=element('syncBar').innerHTML;
+    assert.match(bar,/First edit processed/);
+    assert.doesNotMatch(bar,/retrySync|<test>|Water: /);
+    await ctx.requestSync('retry');
+    ctx.confirm=()=>false;
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),queued);
+    ctx.confirm=()=>true;
+    ctx.apiGet=async()=>({days:{},settings:{language:'en'}});
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),queued.filter((_,i)=>i!==0&&i!==2));
+    assert.equal(run('syncIssue'),'resume');
+    await ctx.requestSync();
+    assert.deepEqual(sent,[queued[0],queued[0]]);
+  });
+
   test('Keep server drops dependent edits only: '+field,async()=>{
     const {ctx,run,pending,element}=offlineApp();
     const date='2026-01-01',other='2026-01-02',key='a'.repeat(32);
@@ -2541,6 +2587,7 @@ test('MCP request review shows the date-independent portion description and fail
 
 test('encrypted retries compare exact daily answers and individual health records',()=>{
   const {ctx}=app();
+  const differs=(day,op)=>!!ctx.receiptMismatch(day,op);
   for(const [field,value,changed] of [
     ['weight',72.25,72.2],['note','Original','Original '],
     ['sleep',{minutes:421,quality:null},{minutes:421,quality:4}],
@@ -2549,25 +2596,25 @@ test('encrypted retries compare exact daily answers and individual health record
     ['dailySymptoms',{nausea:false},{nausea:0}]
   ]){
     const op={field,value},key=field==='dailySymptoms'?'symptoms':field;
-    assert.equal(ctx.vaultRecordChanged(undefined,op),true);
-    assert.equal(ctx.vaultRecordChanged({[key]:changed},op),true);
+    assert.equal(differs(undefined,op),true);
+    assert.equal(differs({[key]:changed},op),true);
     const same=typeof value==='object'?Object.fromEntries(Object.entries(value).reverse()):value;
-    assert.equal(ctx.vaultRecordChanged({[key]:same,meals:[]},op),false);
+    assert.equal(differs({[key]:same,meals:[]},op),false);
   }
   for(const field of ['dose','attack']){
     const entry=field==='dose'?{status:'taken',note:'original'}:{pain:0,end:null};
     const value={key:'a',entry};
     if(field==='dose')value.plan={time:'12:00'};
     const op={field,value},day={[field+'s']:{b:entry}};
-    assert.equal(ctx.vaultRecordChanged(day,op),true);
+    assert.equal(differs(day,op),true);
     day[field+'s'].a=structuredClone(entry);
-    assert.equal(ctx.vaultRecordChanged(day,op),false);
+    assert.equal(differs(day,op),false);
     Object.assign(day[field+'s'].a,field==='dose'?{note:'revised'}:{end:'2026-03-29T13:00'});
-    assert.equal(ctx.vaultRecordChanged(day,op),true);
-    assert.equal(ctx.vaultRecordChanged(undefined,op),true);
+    assert.equal(differs(day,op),true);
+    assert.equal(differs(undefined,op),true);
   }
-  assert.equal(ctx.vaultRecordChanged({water:500},{field:'water',value:250}),false);
-  assert.equal(ctx.vaultRecordChanged(undefined,{field:'meal',value:{items:[]}}),false);
+  assert.equal(differs({water:500},{field:'water',value:250}),false);
+  assert.equal(differs(undefined,{field:'meal',value:{items:[]}}),false);
 });
 
 test('label review checks printed sub-totals and converts salt exactly once',()=>{

@@ -345,6 +345,12 @@ carbs and fat. Check the original label even if these checks pass.
 
 ## Reviewing an offline retry
 
+For **Offline logging** in a tab, **First edit processed** means the
+server confirmed that edit but returned a different or missing record.
+Check the queued changes against the server value. **Discard these
+local edits** removes the listed edits for that record only, not the
+server entry. Review the remaining queue before choosing **Send all**.
+
 If a dose, attack or daily record changed or disappeared after an
 encrypted edit was processed, Fuel keeps the original draft for review.
 Check the diary before discarding it. A receipt confirms processing,

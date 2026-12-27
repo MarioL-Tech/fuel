@@ -312,12 +312,12 @@ function vaultRemovalSurvives(day,op){
 // Check the returned diary, not the refreshed 30-day projection. A receipt
 // can outlive a record. Relative glasses and ordinary meal appends have no
 // stable destination value to compare.
-function vaultRecordChanged(day,{field,value}){
-  if(field==='dose'||field==='attack')
-    return !sameSavedRecord(day?.[field+'s']?.[value.key],value.entry);
+function receiptMismatch(day,{field,value}){
+  const keyed=field==='dose'||field==='attack';
   if(field==='dailySymptoms')field='symptoms';
-  return ['sleep','wellbeing','weight','note','symptoms'].includes(field)&&
-    !sameSavedRecord(day?.[field],value);
+  if(!keyed&&!['sleep','wellbeing','weight','note','symptoms'].includes(field))return null;
+  const current=(keyed?day?.[field+'s']?.[value.key]:day?.[field])??null;
+  return sameSavedRecord(current,keyed?value.entry:value)?null:{error:'processed',current};
 }
 // Never use loadCore/loadAustria here: the signed-in loaders can go online.
 async function vaultCatalogs(){
@@ -506,7 +506,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
       plan?!samePrivateRoutine(snapshot,entry):
       op.field==='meal'?op.value.routineId&&!sameRoutineOccurrence(day,op.value):
-      vaultRecordChanged(day,op);
+      receiptMismatch(day,op);
     const zoneChanged=scheduleZoneChanged(entry,snapshot.zone);
     // Older readers understand 'routine' as a different or missing entry
     // after processing, unlike the unapplied 'changed' conflict.

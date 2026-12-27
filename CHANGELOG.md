@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Pause tab sync on a changed receipt
+
+- When a dose, attack or daily record no longer matches an acknowledged tab edit, Fuel pauses before sending later edits. Compare the returned record and discard only that record's local edits before resuming the rest.
+
 ## [Unreleased] - Check encrypted health entries after delivery
 
 - When a retry confirms a processed dose, attack, sleep, wellbeing, symptom, weight or note change but the diary no longer matches, the draft stays available for comparison without another send option.
