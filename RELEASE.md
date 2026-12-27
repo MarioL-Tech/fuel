@@ -369,6 +369,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    names and gram errors before correction. Check a saved correction, change
    a search, adjust grams, remove and re-add one portion. Verify no premature
    diary entry and exactly two portions in one saved meal.
+   With tab logging off, drop the response after the plate commits.
+   Check for no automatic retry. Tap Retry twice: expect a single new
+   preflight and an identical meal operation, no photo upload and no
+   duplicate. Repeat after deleting that meal elsewhere before retry:
+   confirm no resurrection. With tab logging on, save offline and verify
+   one queued meal instead.
    Add a portion without calories next to one with known calories.
    Verify the plate and weekly schedule show incomplete calories. Check
    the diary hides calories left and still shows complete macro totals.

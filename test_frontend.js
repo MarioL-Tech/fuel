@@ -526,6 +526,56 @@ function offlineApp(language='en') {
   return {...instance, store, pending:()=>JSON.parse(store.get('fuel.pending.v1')||'[]')};
 }
 
+test('a direct plate retries one frozen operation, never as an outbox addition',async()=>{
+  const {ctx,run,pending}=offlineApp();
+  run('generation=null');
+  const value={name:'Plate',time:'09:15',items:[{name:'Rice',qty:'75 g'}]};
+  const op={generation:'fixture-generation',id:'a'.repeat(32),date:'2026-01-01',field:'meal',expected:null,value};
+  const attempt={epoch:run('authEpoch'),op};
+  const calls=[];
+  ctx.syncPost=async payload=>{
+    calls.push(structuredClone(payload));
+    if(payload.start)return {res:{ok:true},body:{generation:op.generation}};
+    if(calls.length===2)throw Error('lost');
+    return {res:{ok:true},body:{id:op.id,data:{days:{}}}};
+  };
+  await assert.rejects(ctx.submitPlate(attempt,()=>true),/lost/);
+  assert.equal(attempt.sent,true);
+  run("generation=loadedGeneration;current='2026-01-02'");
+  await ctx.submitPlate(attempt,()=>true);
+  assert.deepEqual(calls,[{start:true},op,{start:true},op]);
+  assert.deepEqual(pending(),[]);
+  assert.deepEqual(run('DATA.days'),{});
+  const fresh={epoch:run('authEpoch'),op:{...op,id:'b'.repeat(32)}};
+  assert.equal((await ctx.submitPlate(fresh,()=>true)).queued,true);
+  assert.equal(calls.length,4);
+  assert.equal(pending().length,1);
+  assert.deepEqual(pending()[0].value,value);
+});
+
+test('plate preflight blocks unverified destinations, detached previews and changed sessions',async()=>{
+  for(const mode of ['unverified','changed','detached','expired','wrong receipt']){
+    const {ctx,run}=offlineApp();
+    run('generation=null');
+    if(mode==='unverified')run('loadedGeneration=null');
+    const attempt={epoch:run('authEpoch'),op:{id:'a'.repeat(32),generation:run('loadedGeneration')}};
+    let active=true;
+    const calls=[];
+    ctx.syncPost=async payload=>{
+      calls.push(structuredClone(payload));
+      if(mode==='detached')active=false;
+      if(mode==='expired')run('authEpoch++');
+      return {res:{ok:true},body:{generation:mode==='changed'?'other':attempt.op.generation,
+        id:'b'.repeat(32),data:{days:{unexpected:{}}}}};
+    };
+    await assert.rejects(ctx.submitPlate(attempt,()=>active));
+    assert.equal(calls.length,mode==='unverified'?0:mode==='wrong receipt'?2:1);
+    if(calls.length)assert.deepEqual(calls[0],{start:true});
+    assert.equal(!!attempt.sent,mode==='wrong receipt');
+    assert.equal(run('DATA.days.unexpected'),undefined);
+  }
+});
+
 test('offline outbox records only selected edits and waits for review after reload', async()=>{
   const {ctx,run,pending,element}=offlineApp('de');
   run("DATA.profile={private:'not in queue'}");
