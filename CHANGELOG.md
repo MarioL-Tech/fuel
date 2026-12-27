@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check the Health Connect destination
+
+- Health Connect imports and step removals now check the diary generation before sending and again before writing. A restore during review requires reloading and checking the destination.
+
 ## [Unreleased] - Check portion edits against sugars and saturated fat
 
 - The portion picker rejects edited carbohydrate and fat totals below their recorded components before logging, staging, saving a personal food or adding a recipe ingredient.

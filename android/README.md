@@ -54,7 +54,10 @@ health files or APKs. No signing or installation occurs in the script.
    day boundaries differ, do not assume the measurements cover the same day.
    Only tick measurements you want to send to this Fuel instance. The file is not
    authenticated. Never trust values merely because the file was accepted.
-4. Import selected with a connection and no pending edits. Verify the date in
+4. Import selected with a connection and no pending edits. From web shell
+   v90, if the diary changed or cannot be verified, reload Fuel and check
+   that it is the intended diary before selecting the file again. This
+   check does not change the file or pair the phone. Verify the date in
    Analysis. Delete the file and any copies. Revoke permissions in Health Connect
    when no longer needed. Revocation does not delete exports or imported entries.
 

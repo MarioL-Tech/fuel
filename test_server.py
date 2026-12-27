@@ -272,6 +272,33 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(reply['days']['2026-03-29']['meals'], [meal])
 
+    def test_connect_after_restore_refuses_old_generation_even_in_same_zone(self):
+        path, date = "/api/diary/connect", "2026-03-29"
+        data = server.default_data()
+        data["profile"] = server.validate_profile(dict(age=31, sex="other", height_cm=175,
+            activity=1.55, goal="maintain", chronic_illness=True))
+        data["days"][date] = {"steps": 0, "meals": []}
+        db.write_data(self.db_path, data)
+        old = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        # Simulate the generation reset of an offline restore.
+        db.write_data(self.db_path, data, reset_sync=True)
+        _, headers, before = self.request("GET", "/api/data")
+        new = headers["X-Fuel-Generation"]
+        self.assertNotEqual(old, new)
+        values = dict(weight=71.5, steps=7354, sleep=dict(minutes=421, quality=None))
+        for action in (dict(date=date, removeSteps=0),
+                       dict(date="2026-03-30", timezone="Europe/Vienna", values=values)):
+            for bad in (None, True, 1, "", "g"*32, old+"0"):
+                self.assertEqual(self.request("POST", path, dict(action, generation=bad))[0], 400)
+            status, _, reply = self.request("POST", path, dict(action, generation=old))
+            self.assertEqual((status, reply), (409, {"error": "diary changed"}))
+            self.assertEqual(self.request("GET", "/api/data")[2], before)
+            status, _, reply = self.request("POST", path, dict(action, generation=new))
+            self.assertEqual(status, 200)
+            before = reply["data"]
+        self.assertNotIn("steps", before["days"][date])
+        self.assertEqual(before["days"]["2026-03-30"], dict(values, meals=[]))
+
     def test_connect_checks_reviewed_diary_zone_before_any_import(self):
         path, date = "/api/diary/connect", "2026-03-29"
         profile = dict(age=31, sex="other", height_cm=175, activity=1.55,

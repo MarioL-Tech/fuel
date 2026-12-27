@@ -1393,11 +1393,15 @@ class FuelHandler(BaseHTTPRequestHandler):
         """One reviewed day. Never replace a measurement, even on a delayed retry."""
         date = validate_date(payload.get("date"))
         values = payload.get("values")
-        remove = set(payload) == {"date", "removeSteps"}
+        fields = set(payload) - {"generation"}
+        if "generation" in payload and (not isinstance(payload["generation"], str)
+                                        or not re.fullmatch("[0-9a-f]{32}", payload["generation"])):
+            raise ValueError("invalid diary generation")
+        remove = fields == {"date", "removeSteps"}
         if remove:
             validate_steps(payload["removeSteps"])
         else:
-            if (set(payload) - {"timezone"} != {"date", "values"} or not isinstance(values, dict) or not values
+            if (fields - {"timezone"} != {"date", "values"} or not isinstance(values, dict) or not values
                     or not set(values) <= {"weight", "steps", "sleep"}):
                 raise ValueError("invalid measurements")
             if "timezone" in payload:
@@ -1412,6 +1416,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                 if values["sleep"]["quality"] is not None or not values["sleep"]["minutes"]:
                     raise ValueError("expected recorded sleep minutes only")
         with DATA_LOCK:
+            if "generation" in payload and payload["generation"] != db.sync_state(self.config.db_path)[0]:
+                self._error(HTTPStatus.CONFLICT, "diary changed")
+                return
             data = read_data(self.config.db_path)
             if "timezone" in payload and payload["timezone"] != data["settings"]["timezone"]:
                 self._error(HTTPStatus.CONFLICT, "diary time zone changed")
