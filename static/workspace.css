@@ -106,6 +106,9 @@ html .app :is(.glass,.summary-card,.drink-card,.quick-log) {
 .journal summary::after {content:'+';font-size:20px}
 .journal details[open] summary::after {content:'−'}
 .journal details[open] .micro-grid {margin:12px 0}
+.journal .micro-value {grid-column:-2/-1;min-width:0;overflow-wrap:anywhere}
+.journal .micro-value small {display:block;font-size:12px;color:var(--text)}
+.journal .micro-name {overflow-wrap:anywhere}
 html .app :is(.drink-card,.summary-card) {padding-bottom:10px}
 .drink-card {position:relative;overflow:hidden}
 .water-art {position:absolute;top:0;right:0;width:40%;color:var(--wave);pointer-events:none;mask-image:linear-gradient(to left,#000,transparent)}

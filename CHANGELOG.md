@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Micronutrient coverage
+
+- Label partial daily micronutrient sums, show how many portions reported a value when known, and compare only complete totals with targets. Keep small positive amounts visible.
+
 ## [Unreleased] - Complete nutrients in Analysis
 
 - Count calories and each macro independently in rolling averages and goal rates. Break the protein line at missing values and keep complete calories visible. End the weekly summary at the selected date.
