@@ -2,6 +2,16 @@
 
 Fuel uses Python 3.13+ and its standard library; there are no pip packages, external database server, or frontend build step. The current authentication implementation requires Linux facilities including `/proc/self/fd`.
 
+## Review medication effects
+
+From shell v81, **Analysis → Medication → Reported effects by dose**
+uses the loaded diary. Sync pending work and reload to include changes
+from other devices. The section appears only with taken entries in the
+30-day window. Differences in names, capitalization or dose units create
+separate groups. Editing a schedule does not relabel past entries. Use
+**Review history** to check individual records. This summary excludes
+notes and does not change the report or assistant permissions.
+
 ## Optional Android transfer
 
 The [Android 14+ companion](android/README.md) is built separately and is not

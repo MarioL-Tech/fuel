@@ -1253,6 +1253,42 @@ test('quality comparisons count rated wake dates only and display 1–5 on eithe
   for(const quality of [0,6,true,2.5,null])assert.equal(ctx.loggedAmount({sleep:{minutes:60,quality}},'sleepQuality'),null);
 });
 
+test('reported effects count taken records by exact name and dose, including unknowns',()=>{
+  const {ctx}=app();
+  const row=(effect,name='Demo',dose='A',status='taken')=>({entry:{name,dose,status,effect}});
+  const rows=[row('helped'),row('none'),row('partial'),row('unsure'),row(null),row(null,'Demo','A','skipped'),
+    row('helped','Demo','B'),row('none','demo'),row(null,'Demo · A','B'),row(null,'Demo','A · B')];
+  const groups=ctx.reportedEffects(rows);
+  assert.equal(groups.length,5);
+  assert.deepEqual({...groups[0]},{name:'Demo',dose:'A',taken:5,helped:1,none:1,partial:1,unsure:1,missing:1});
+  assert.equal(groups[1].helped,1);
+  assert.equal(groups[2].none,1);
+  assert.equal(ctx.effectHistory([rows[5]]),'');
+});
+
+test('medication effects respect the selected 30 days and stay out of default reports',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    const day='2026-03-29';
+    const record={name:'Trial <tag>',dose:'A <unit>',status:'taken',time:'12:00',timezone:'UTC',
+      scheduled:null,effect:'none',note:'private note'};
+    const days=Object.fromEntries(['2026-02-27','2026-02-28',day,'2026-03-30'].map(date=>
+      [date,{doses:{a:record}}]));
+    days[day].doses.b={...record,scheduled:'11:50',effect:null};
+    run('DATA.days='+JSON.stringify(days));
+    assert.equal(ctx.medicationPanel(day,true),'');
+    run('DATA.profile={chronic_illness:true}');
+    const panel=ctx.medicationPanel(day,true);
+    assert.match(panel,/class="effect-history"/);
+    assert.match(panel,language==='de'?/Keine Besserung<\/dt><dd>2/:/No relief<\/dt><dd>2/);
+    assert.match(panel,language==='de'?/Wirkung nicht erfasst<\/dt><dd>1/:/Effect not recorded<\/dt><dd>1/);
+    assert.match(panel,/Trial &lt;tag&gt;/);
+    assert.doesNotMatch(panel,/private note|<tag>|<unit>/);
+    assert.doesNotMatch(ctx.medicationPanel(day),/effect-history/);
+    assert.doesNotMatch(ctx.reportContent(day,30),/Trial|private note|effect-history/);
+  }
+});
+
 test('medication schedule is not an intake; history and report are independently gated',()=>{
   const {ctx,run}=app();
   const date='2026-03-29';
