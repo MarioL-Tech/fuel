@@ -2686,6 +2686,79 @@ class BackupTests(unittest.TestCase):
 
 
 class SQLiteStorageTests(unittest.TestCase):
+    def test_force_migration_requires_explicit_paths_and_full_option(self):
+        for args in (["--force"], ["--data", "source", "--force"], ["--db", "destination", "--force"],
+                     ["--data", "source", "--db", "destination", "--for"]):
+            with self.subTest(args=args), patch("sys.argv", ["migrate.py", *args]), \
+                    patch("sys.stderr", io.StringIO()), patch("migrate.migrate") as migrate_call:
+                with self.assertRaises(SystemExit) as error:
+                    migrate.main()
+                self.assertEqual(error.exception.code, 2)
+                migrate_call.assert_not_called()
+
+    def test_migration_lock_and_checked_recovery_of_previous_diary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "log.json", root / "fuel.db"
+            source.write_text('{"days":{"2026-03-30":{"water":50}}}')
+            db.write_data(target, {"days": {"2026-03-29": {"water": 400}}})
+            previous = db.sync_state(target)[0]
+            with backups.database_lock(target):
+                for force in (False, True):
+                    with self.assertRaisesRegex(ValueError, "database in use"):
+                        migrate.migrate(source, target, force)
+            self.assertEqual(db.sync_state(target)[0], previous)
+            self.assertFalse(backups.directory(target).exists())
+            with db.database(target) as conn:
+                conn.execute("PRAGMA wal_autocheckpoint=0")
+                conn.execute("UPDATE days SET value_json=?", ('{"water":650}',))
+                conn.commit()
+                before = db.read_data(target)
+                self.assertEqual(before["days"]["2026-03-29"]["water"], 650)
+                result = migrate.migrate(source, target, force=True)
+            self.assertNotEqual(db.sync_state(target)[0], previous)
+            self.assertEqual(db.read_data(target)["days"], json.loads(source.read_text())["days"])
+            safety = Path(result["safety"])
+            self.assertTrue(safety.name.startswith("before-migration-"))
+            self.assertEqual(safety.parent, backups.directory(target))
+            self.assertEqual(backups.read(safety, server.validate_snapshot, snapshot=True), before)
+            recovered = root / "recovered.db"
+            backups.restore(recovered, safety, server.validate_snapshot)
+            self.assertEqual(db.read_data(recovered), before)
+
+    def test_force_migration_requires_both_diaries_to_pass_snapshot_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "log.json", root / "fuel.db"
+            good = {"days": {"2026-03-29": {"water": 400}}}
+            bad = {"days": {"2026-03-30": {"symptoms": {"pain": 11}}}}
+            for old, new in ((good, bad), (bad, good), (good, good)):
+                source.write_text(json.dumps(new))
+                db.write_data(target, old)
+                state = db.read_data(target), db.sync_state(target)
+                with patch("backups.publish", side_effect=OSError("disk full")) as publish:
+                    with self.assertRaises(OSError if old == new else ValueError):
+                        migrate.migrate(source, target, force=True)
+                    self.assertEqual(publish.called, old == new)
+                self.assertEqual((db.read_data(target), db.sync_state(target)), state)
+
+    def test_migration_rejects_reserved_targets_and_orphan_sidecars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, target = root / "log.json", root / "fuel.db"
+            source.write_text('{"days":{}}')
+            for suffix in backups.SIDECARS:
+                sidecar = root / ("fuel.db" + suffix)
+                with self.assertRaises(ValueError):
+                    migrate.migrate(source, sidecar, force=True)
+                self.assertFalse(sidecar.exists())
+                sidecar.write_bytes(b"preserve")
+                with self.assertRaises(ValueError):
+                    migrate.migrate(source, target)
+                self.assertFalse(target.exists())
+                self.assertEqual(sidecar.read_bytes(), b"preserve")
+                sidecar.unlink()
+
     def test_strict_text_rows_check_literal_and_escaped_unicode(self):
         for invalid in ("\ud800", "\udfff", r"\ud800", r"\udfff"):
             for text in ['{"k":["' + invalid + '"]}', '{"' + invalid + '":1}']:
