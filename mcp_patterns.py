@@ -11,13 +11,15 @@ def required(source, outcome, grants=()):
     source_scope = "sleep:read" if source in SLEEP else "nutrition:read"
     if source == "water" and "hydration:read" in grants:
         source_scope = "hydration:read"
-    return {"analysis:read", source_scope,
-            "sleep:read" if outcome in SLEEP else "symptoms:read"}
+    outcome_scope = "sleep:read" if outcome in SLEEP else "symptoms:read"
+    if outcome == "migraine" and "attacks:read" in grants:
+        outcome_scope = "attacks:read"
+    return {"analysis:read", source_scope, outcome_scope}
 
 
 def available(grants):
-    return any(grants >= required(x, y, grants) for x, y in (
-        ("sleep", "fatigue"), ("water", "sleep"), ("water", "fatigue")))
+    return any(grants >= required(x, y, grants) for x in INPUTS for y in OUTCOMES
+               if not (x in SLEEP and y in SLEEP))
 
 
 def valid(args):

@@ -155,6 +155,10 @@ targets or meals. With only `hydration:write` check proposal review and
 revocation without reads. Add food search and verify meals remain denied.
 For water versus sleep, test the narrow source grant with analysis and
 sleep access, then try calories instead and verify denial.
+With only `attacks:read`, verify start-date migraine records without
+trigger or medication notes, daily symptoms, wellbeing or proposals.
+Add `analysis:read` and `sleep:read`: compare sleep with migraine, then
+verify that fatigue and daily pain comparisons are still denied.
 For pattern comparisons remove each required grant in turn and disable the
 chronic profile. Compare counts and scores against the browser on the same
 saved records, including missing dates, prior-day inputs, ties and PEM limits.

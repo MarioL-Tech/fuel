@@ -14,14 +14,16 @@ READS = {
     "get_weight": ("weight", "Recorded weight in kg, or null if absent."),
     "get_sleep": ("sleep", "Reported sleep on the wake date, minutes and optional quality."),
     "get_symptoms": ("symptoms", "Daily symptoms, wellbeing and migraine starts. No notes."),
+    "get_attacks": ("attacks", "Migraine attacks starting on this date only. No notes. Empty does not mean symptom-free."),
     "get_medication": ("medication", "Recorded doses and effects, not medication advice. No notes."),
     "get_routines": ("routines", "Current meal schedules matching this weekday, not recorded intake."),
 }
-HEALTH = {"sleep", "symptoms", "medication"}
+HEALTH = {"sleep", "symptoms", "attacks", "medication"}
 TOOLS = {**READS, "compare_patterns": ("analysis", "Spearman association for matched calendar days. "
          "Requires analysis:read plus sleep:read for sleep (minutes) or sleepQuality (1 poor to 5 excellent, "
          "unrated nights excluded), nutrition:read for other sources (or hydration:read for water) and "
-         "symptoms:read for other outcomes. Sleep uses wake date; migraine uses highest peak on start days, "
+         "symptoms:read for other outcomes (or attacks:read for migraine). "
+         "Sleep uses wake date; migraine uses highest peak on start days, "
          "not attack risk. Never infer causation or diagnose."),
          "search_foods": ("foods", "Search local Core, Austrian and saved foods. "
          "Check preparation and match before using per-100 g nutrients. Missing values are unknown.")}
@@ -54,7 +56,11 @@ def project(area, data, day_key, targets):
     if area == "sleep":
         return {"sleep": _fields(day["sleep"], ("minutes", "quality"), (int, type(None)))
                 if day.get("sleep") is not None else None}
-    if area == "symptoms":
+    if area in ("attacks", "symptoms"):
+        attacks = [_fields(entry, ("start", "end", "timezone", "pain", "aura"),
+                           (str, int, bool, type(None))) for entry in day.get("attacks", {}).values()]
+        if area == "attacks":
+            return {"attacks": attacks}
         return {
             "symptoms": _fields(day.get("symptoms", {}), (
                 "fatigue", "tiredness", "nausea", "light_sensitivity", "dizziness", "pain"
@@ -62,8 +68,7 @@ def project(area, data, day_key, targets):
             "wellbeing": _fields(day.get("wellbeing", {}), (
                 "energy", "fatigue", "exertion", "pem"
             ), (int, str, type(None))),
-            "attacks": [_fields(entry, ("start", "end", "timezone", "pain", "aura"),
-                                (str, int, bool, type(None))) for entry in day.get("attacks", {}).values()],
+            "attacks": attacks,
         }
     if area == "medication":
         return {"doses": [_fields(entry, ("name", "dose", "time", "timezone", "scheduled", "status", "effect"),
