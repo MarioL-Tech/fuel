@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep offline schedule reviews in the right time zone
+
+- Encrypted sync refreshes the diary zone for future drafts. If the zone changed after a schedule edit or removal was processed, a retry keeps the original review and warns against resending it.
+
 ## [Unreleased] - Correct saved portions offline
 
 - Change grams directly in encrypted logged-meal corrections when the saved per-100 g values match the original portion. Review before sending. Schedules are unchanged. Pending resizes require shell v86 or newer.

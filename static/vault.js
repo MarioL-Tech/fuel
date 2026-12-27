@@ -60,7 +60,9 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false,editMeals=fa
     }
     if(meals.length||Number.isFinite(day.water)||Object.keys(daily).length)days.push({date,meals,water:day.water??null,...daily});
   }
-  const snapshot={saved:new Date().toISOString(),through,days,scope,nullableMealAmounts:true};
+  // Capture the zone together with the schedules, both at setup and on
+  // receipt refresh. Pending edits retain their own reviewed zones.
+  const snapshot={saved:new Date().toISOString(),through,days,scope,zone:data.settings?.timezone,nullableMealAmounts:true};
   if(editMeals)snapshot.editMeals=true;
   if(scope.includes('routine'))snapshot.routines=privateRoutines(data.routines);
   if(scope.includes('dose'))snapshot.plans=structuredClone(data.medicationPlans||{});
@@ -191,7 +193,6 @@ function wireVault(){
         return;
       }
       snapshot.generation=body.generation;
-      snapshot.zone=DATA.settings.timezone;
       snapshot.pending=[];
       if(!navigator.serviceWorker?.controller||!await caches.match('/nutrition-overlay.html'))throw Error();
       const sealed=await sealDiary(snapshot,password);

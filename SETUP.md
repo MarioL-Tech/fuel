@@ -640,6 +640,16 @@ Sync compares the timezone, schedule details and the saved portion fields
 the private copy isn't compared; retained items keep it. A conflict requires
 manual reconciliation. Discard and recreate unsent drafts to correct them.
 
+From shell v87, a successful encrypted sync refreshes the copy's diary
+time zone along with its records. New offline drafts use that refreshed
+zone. Already pending schedules keep their original comparison zone.
+If a meal or medication schedule edit or removal was processed but its
+reply was lost, retrying in a different zone keeps the draft for review.
+Check the server schedule before discarding the local copy of the edit;
+do not submit it again. A changed zone **before** first delivery instead
+blocks the change. Older copies can have an outdated zone: after resolving
+pending entries, replace the copy while signed in.
+
 **Remove a saved dose record or migraine attack.** In the unlocked copy,
 choose the date (start date for attacks), field and exact saved record.
 Check the saved details including notes, then use **Draft removal**.
