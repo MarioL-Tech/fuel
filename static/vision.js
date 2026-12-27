@@ -119,7 +119,7 @@ async function visionFoods(host,foods,tools){
       const item=portion();
       add.disabled=more.disabled=!item;
       preview.textContent=added?copy('Remove the portion from the plate to change it.','Zum Ändern die Portion vom Teller entfernen.'):
-        item?item.name+' · '+item.qty+' · '+fmt(item.kcal,1)+' kcal':
+        item?item.name+' · '+item.qty+' · '+searchNutrient(item.kcal,1)+' kcal':
         copy('Check the portion.','Portion prüfen.');
     }
     function suggest(){
@@ -129,7 +129,7 @@ async function visionFoods(host,foods,tools){
       list.innerHTML=matches.map((food,i)=>{
         const source=mine().includes(food)?personalLabel():foodSource(food);
         const label=[food.name,food.brand,source,food.code].filter(Boolean).join(' · ');
-        return `<button type="button" class="small-btn" data-choice="${i}" aria-pressed="false">${esc(label)} · ${fmt(food.per100.kcal)} kcal / 100 g</button>`;
+        return `<button type="button" class="small-btn" data-choice="${i}" aria-pressed="false">${esc(label)} · ${searchNutrient(food.per100.kcal,0)} kcal / 100 g</button>`;
       }).join('');
       if(!matches.length)list.textContent=copy('Try a different search.','Anderen Suchbegriff versuchen.');
       const buttons=list.querySelectorAll('button');

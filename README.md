@@ -331,6 +331,13 @@ the selected day's steps; hide them via Tracking modules. Steps persist in daily
 JSON and backups without changing activity level or calorie targets. Imported
 weight uses normal target recalculation.
 
+## Incomplete portions
+
+When a logged portion lacks calories, Fuel withholds the plate, meal and
+diary calorie totals and the remaining calorie estimate. A missing macro
+does not hide other complete values. Rolling summaries and charts can
+still include partial sums. Check the original portions before interpreting them.
+
 ## Diary patterns
 
 With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration or quality can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.

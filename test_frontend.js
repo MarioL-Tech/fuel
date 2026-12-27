@@ -1142,6 +1142,40 @@ test('medication schedule is not an intake; history and report are independently
   assert.doesNotMatch(printed,/private|&lt;Plan&gt;/);
 });
 
+test('plate and recurring meal review withhold only incomplete totals',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    const items=[{name:'One',kcal:210,protein:0.03,carbs:15,fat:0},{name:'Two',carbs:12,fat:0}];
+    const incomplete=language==='en'?'Calories incomplete':'Kalorien unvollständig';
+    assert.equal(ctx.reviewEnergy(items),incomplete);
+    assert.deepEqual({...ctx.reviewMacros(items)},{kcal:'—',protein:'—',carbs:'27',fat:'0'});
+    const day={meals:[{name:'Lunch',items}]};
+    const goals={kcal:2000,protein:100,carbs:250,fat:70};
+    const summary=()=>ctx.dailySummary(day,ctx.dayTotals(day),goals);
+    assert.match(summary(),/class="energy-amount">—/);
+    assert.doesNotMatch(summary(),/kcal (left|übrig)|1[.,]790|210 kcal/);
+    assert.match(summary(),/27 <small>/);
+    assert.match(summary(),/0 <small>\/ 70 g/);
+    assert.match(summary(),/Missing values|Fehlende Angaben/);
+    assert.match(ctx.foodDetail(day),/class="daytotal".*?class="num">—<\/td>/);
+    run('DATA.routines={first:{name:"Lunch",weekdays:[7],time:"12:00",items:'+JSON.stringify(items)+'}}');
+    assert.ok(ctx.routinePanel('2026-03-29').includes(incomplete));
+    for(const kcal of [null,'',NaN,Infinity,-1]){
+      items[1].kcal=kcal;
+      assert.equal(ctx.reviewEnergy(items),incomplete);
+    }
+    items[1].kcal=0;
+    assert.match(summary(),/kcal (left|übrig)/);
+    assert.match(summary(),/class="energy-amount">210 /);
+    day.meals.push({items:[]});
+    assert.match(summary(),/class="energy-amount">—/);
+    assert.equal(ctx.reviewEnergy(items),'210 kcal');
+    assert.equal(ctx.reviewEnergy([items[1]]),'0 kcal');
+    assert.equal(ctx.reviewMacros([items[0]]).protein,language==='de'?'0,03':'0.03');
+    assert.equal(ctx.reviewEnergy([{kcal:'12.5'},{kcal:0.5}]),'13 kcal');
+  }
+});
+
 test('weekly schedules use the selected calendar date and clone exact portions',()=>{
   const {ctx,run}=app('de');
   run("DATA.routines={first:{name:'<Brot>',time:'08:15',weekdays:[7],items:[{name:'Brot',qty:'100 g',per100:{kcal:200}}]}}");

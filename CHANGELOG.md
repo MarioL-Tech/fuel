@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Incomplete meal previews
+
+- Withhold incomplete plate and weekly meal calories, diary balances and affected macros instead of showing missing readings as zeros or partial totals. Logged values are unchanged.
+
 ## [Unreleased] - Separate MCP medication schedule access
 
 - Add `get_medication_plans` under the new read-only `medication-plans:read` grant. Existing clients gain no access. Matching current plans are independent of dose history.

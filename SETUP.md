@@ -191,6 +191,12 @@ The default runtime directory contains `fuel.db` (plus possible SQLite WAL and S
 
 Maintainers can reproduce `static/foods.json` with `python3 -B build_foods.py /path/to/inputs` using `waistline_bls_de.json` and `waistline_bls_en.json` from [the pinned conversion](https://github.com/mafeu/waistline-bls/tree/ca25a3056e4cb74db21e4da9e34e83171d024c50). This checks both hashes and matches IDs, portions and nutrients across languages. Review units, IDs, attribution and test results before changing versions. Rebuild the shell cache version when updating the file. See [attribution and transformations](static/food-sources.txt).
 
+From v74, a plate or recurring meal with unknown calories shows
+**Calories incomplete**. The diary hides the calorie balance for that
+day and shows a dash for each incomplete macro. This applies to the
+diary summary and meal breakdown, not rolling charts or micronutrient
+estimates. Enter zero only when it is a known value.
+
 From v73, live Open Food Facts results show a dash for missing calories
 or protein. Check the package. You can log a partial portion, but fill
 in all four main fields before saving a personal food or recipe ingredient.
