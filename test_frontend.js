@@ -444,6 +444,50 @@ test('lost acknowledgement retries identical edits; new input persists while sen
   assert.equal(run('getWater()'),500);
 });
 
+for(const field of ['sleep','wellbeing','weight','note','symptoms','dose','attack']){
+  test('Keep server drops dependent edits only: '+field,async()=>{
+    const {ctx,run,pending,element}=offlineApp();
+    const date='2026-01-01',other='2026-01-02',key='a'.repeat(32);
+    const keyed=['dose','attack'].includes(field);
+    const value={sleep:{minutes:420,quality:4},wellbeing:{energy:0},weight:70,note:'<local>',
+      symptoms:{pain:0},dose:{dose:'1 unit'},attack:{pain:1}}[field];
+    const edit=(day,next,id=key)=>['weight','note','symptoms'].includes(field)?
+      ctx.apiPost('/api/data',{day,set:{[field]:next}}):
+      ctx.apiPost('/api/diary/'+field,{date:day,expected:next===null?value:null,value:keyed?{key:id,entry:next}:next});
+    await edit(date,value);
+    await ctx.adjustWater(date,250);
+    await edit(date,null);
+    await edit(other,value);
+    if(keyed)await edit(date,value,'b'.repeat(32));
+    const queued=pending(),sent=[];
+    ctx.navigator.onLine=true;
+    ctx.fetch=async(_,options)=>{
+      const op=JSON.parse(options.body);
+      if(op.start)return generationReply();
+      sent.push(op);
+      return {ok:false,status:409,json:async()=>({error:'changed',current:value})};
+    };
+    await ctx.requestSync();
+    const bar=element('syncBar').innerHTML;
+    assert.match(bar,/Keep server discards all edits shown/);
+    assert.doesNotMatch(bar,/2026-01-02|<local>|Water: /);
+    assert.match(bar,/null/);
+    ctx.confirm=()=>false;
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),queued);
+    ctx.confirm=()=>true;
+    ctx.apiGet=async()=>{throw Error('offline')};
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),queued);
+    ctx.apiGet=async()=>({days:{},settings:{language:'en'}});
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),queued.filter((_,i)=>i!==0&&i!==2));
+    assert.equal(run('syncIssue'),'resume');
+    await ctx.requestSync();
+    assert.deepEqual(sent,[queued[0]]);
+  });
+}
+
 test('use mine compares the reviewed value again; session changes stop retries',async()=>{
   const {ctx,run,pending}=offlineApp();
   await ctx.setWeight(70);

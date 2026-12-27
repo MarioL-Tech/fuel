@@ -252,8 +252,10 @@ async function toggleOffline(event){
     if(epoch===authEpoch)showToast(copy('Connect and allow tab storage to enable offline logging.','Zum Aktivieren verbinden und Tab-Speicher erlauben.'));
   }finally{button.disabled=false}
 }
-function sameDoseSlot(a,b){
-  return a.field==='dose'&&b.field==='dose'&&a.date===b.date&&a.value.key===b.value.key;
+function sameQueuedRecord(a,b){
+  if(a.field!==b.field||a.date!==b.date)return false;
+  if(a.field==='dose'||a.field==='attack')return a.value.key===b.value.key;
+  return ['sleep','wellbeing','weight','note','symptoms'].includes(a.field)||a===b;
 }
 function showSync(){
   const bar=document.getElementById('syncBar'),op=outbox[0];
@@ -278,7 +280,10 @@ function showSync(){
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=dose?outbox.filter(item=>sameDoseSlot(op,item)):conflict?[op]:outbox;
+  const details=dose||conflict?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
+  if(conflict&&details.length>1)message=copy(
+    'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
+    'Konflikt – Serverversion verwirft alle angezeigten Änderungen. Meine Version setzt die Liste der Reihe nach fort.');
   const discard=routine?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
     conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
@@ -302,28 +307,29 @@ async function requestSync(action='',op=outbox[0]){
   syncBusy=true;
   try{
     if(action==='skip'){
-      if(syncIssue==='doseConflict'||routine){
-        // Later edits may depend on the optimistic creation. Never replay
-        // them against someone else's record, even if its values match.
-        if(!confirm(routine?copy('Discard this local meal only? The diary will not change.',
-          'Nur diese lokale Mahlzeit verwerfen? Das Tagebuch bleibt unverändert.'):
-          copy('Discard all queued edits for this dose on this date? Other edits stay pending.',
-          'Alle Änderungen für diese Einnahme an diesem Tag verwerfen? Andere Änderungen bleiben ausstehend.')))return;
-        const latest=await apiGet('/api/data');
-        if(epoch!==authEpoch)return;
-        saveOutbox(routine?outbox.slice(1):outbox.filter(item=>!sameDoseSlot(op,item)));
-        DATA=latest;
-        syncIssue=outbox.length?'resume':null;
-        render();
-        return;
-      }
       const conflict=syncIssue?.error==='changed';
-      if(!conflict&&!confirm(copy('Discard all pending edits?','Alle ausstehenden Änderungen verwerfen?')))return;
+      const dose=syncIssue==='doseConflict';
+      // Discard dependent edits too: a queued deletion could otherwise
+      // match another device's identical record and delete it on resume.
+      const remaining=routine?outbox.slice(1):dose||conflict?
+        outbox.filter(item=>!sameQueuedRecord(op,item)):[];
+      const count=outbox.length-remaining.length;
+      const question=routine?copy('Discard this local meal only? The diary will not change.',
+        'Nur diese lokale Mahlzeit verwerfen? Das Tagebuch bleibt unverändert.'):
+        dose?copy('Discard all queued edits for this dose on this date? Other edits stay pending.',
+          'Alle Änderungen für diese Einnahme an diesem Tag verwerfen? Andere Änderungen bleiben ausstehend.'):
+        conflict?copy('Keep server and discard local edits to this record ('+count+')? Other edits stay pending.',
+          'Serverversion behalten und lokale Änderungen an diesem Eintrag verwerfen ('+count+')? Andere Änderungen bleiben ausstehend.'):
+        copy('Discard all pending edits?','Alle ausstehenden Änderungen verwerfen?');
+      if(!confirm(question))return;
       const latest=await apiGet('/api/data');
       if(epoch!==authEpoch)return;
-      saveOutbox(conflict?outbox.slice(1):[]);
-      if(!conflict)generation=null;
-      if(!outbox.length){DATA=latest;syncIssue=null;render();return}
+      saveOutbox(remaining);
+      if(!conflict&&!routine&&!dose)generation=null;
+      DATA=latest;
+      syncIssue=outbox.length?'resume':null;
+      render();
+      return;
     }else if(syncIssue?.error==='changed'){
       // Compare again against precisely the server value shown to the user.
       saveOutbox([{...op,expected:syncIssue.current},...outbox.slice(1)]);
