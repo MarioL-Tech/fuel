@@ -435,6 +435,10 @@ return to the label form to correct it. Unknown components do not count
 as zeros. From shell v92, editing protein, carbs or fat also checks the
 edited amount against the portion weight and the sum of known macros
 against the label allowance (102 g per 100 g, including rounding).
+From shell v99, the label form and matching server use the same
+floating-point margin as the picker at this boundary. For example,
+24.6 g protein, 39.7 g carbs and 37.7 g fat total exactly 102 g.
+Fuel does not round the readings to make an excess fit.
 Edited energy is limited to 1,000 kcal per 100 g. Check whether you
 entered a per-100 g reading instead of the amount in your portion.
 These checks do not validate unchanged catalog totals or older meals.

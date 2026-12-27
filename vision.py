@@ -77,7 +77,9 @@ def result(task, value):
         if number is not None and (type(number) not in (int, float) or not math.isfinite(number)
                                    or not 0 <= number <= limit):
             raise ValueError
-    if sum(value[k] or 0 for k in ("protein", "fat", "carbs")) > 102:
+    # Match the browser's exceedsPortion check, including addition order.
+    total = (value["protein"] or 0) + (value["carbs"] or 0) + (value["fat"] or 0)
+    if total - 102 > 4 * math.ulp(1.0) * 102:
         raise ValueError
     label = {key: value[key] for key in (*MACROS, *LABEL_EXTRA) if key in value}
     return {"label": label if any(number is not None for number in label.values()) else None}

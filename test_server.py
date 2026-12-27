@@ -1154,6 +1154,13 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertNotIn("private", str(body))
         self.assertEqual(self.request("GET", "/api/data")[2], before)
 
+    def test_label_macro_limit_accepts_decimal_equality_in_any_order(self):
+        for protein, carbs, fat in [(24.6, 39.7, 37.7), (24.6, 37.7, 39.7), (0.4, 69.4, 32.2)]:
+            label = dict(basis="100g", protein=protein, carbs=carbs, fat=fat, kcal=600)
+            self.assertEqual(vision.result("label", label)["label"]["fat"], fat)
+            with self.assertRaises(ValueError):
+                vision.result("label", dict(label, protein=protein + 0.000001))
+
     def test_label_extras_preserve_printed_units_and_missing_values(self):
         label = dict(basis="100g", protein=12, fat=8, carbs=22, kcal=208,
                      salt_g=1.25, sodium_mg=None, sat_fat=3, fiber=None, sugars=0)
