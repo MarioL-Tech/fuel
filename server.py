@@ -432,6 +432,19 @@ def validate_personal_food(food):
             raise ValueError("invalid value per 100 g")
 
 
+def same_json_record(a, b):
+    """Browser JSON round-trips 1.0 as 1, but never true as 1."""
+    if type(a) in (float, int):
+        return type(b) in (float, int) and a == b
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same_json_record(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(same_json_record(x, y) for x, y in zip(a, b))
+    return a == b
+
+
 def validate_meal(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict) or not isinstance(value.get("name"), str) or not value["name"].strip():
         raise ValueError("meal must be an object with a non-empty name")
@@ -1468,7 +1481,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 if field == "meal":
                     self._update_meals(data, {"date": date, "meal": value})
                 elif field == "mealCorrection":
-                    if (not isinstance(value, dict) or set(value) != {"index", "meal"}
+                    if (not isinstance(value, dict) or set(value) not in ({"index", "meal"}, {"index", "name", "time", "keep"})
                             or type(value["index"]) is not int or value["index"] < 0):
                         raise ValueError("invalid meal correction")
                     expected = validate_meal(payload["expected"])
@@ -1476,10 +1489,25 @@ class FuelHandler(BaseHTTPRequestHandler):
                     meals = day.get("meals", [])
                     # Check the whole original, including arbitrary metadata.
                     # Plain dict equality would treat JSON true as the number 1.
-                    if index >= len(meals) or backups.digest(meals[index]) != backups.digest(expected):
+                    if index >= len(meals) or not (
+                            same_json_record(meals[index], expected) if "keep" in value
+                            else backups.digest(meals[index]) == backups.digest(expected)):
                         self._error(HTTPStatus.CONFLICT, "meal changed")
                         return
-                    self._update_meals(data, {"date": date, "action": "update", **value})
+                    if "keep" in value:
+                        keep, name = value["keep"], value["name"]
+                        current = meals[index]
+                        items = current.get("items", [])
+                        validate_clock(value["time"])
+                        if (not isinstance(name, str) or not 1 <= len(name.strip()) <= 120
+                                or not isinstance(keep, list) or not 1 <= len(keep) <= 100
+                                or any(type(i) is not int or not 0 <= i < len(items) for i in keep)
+                                or sorted(set(keep)) != keep):
+                            raise ValueError("invalid meal correction")
+                        meal = dict(current, name=name.strip(), time=value["time"], items=[items[i] for i in keep])
+                    else:
+                        meal = value["meal"]
+                    self._update_meals(data, {"date": date, "action": "update", "index": index, "meal": meal})
                 elif field == "medicationPlan":
                     if not isinstance(value, dict) or set(value) != {"key", "plan", "timezone"}:
                         raise ValueError("invalid medication schedule change")

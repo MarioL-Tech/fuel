@@ -22,7 +22,7 @@ function vaultEnergy(day,tr){
   const kcal=loggedAmount(day,'kcal');
   return kcal===null?tr('Calories incomplete','Kalorien unvollständig'):vaultAmount(kcal)+' kcal';
 }
-function vaultSnapshot(data,through,requested=[],includeFoods=false){
+function vaultSnapshot(data,through,requested=[],includeFoods=false,editMeals=false){
   const scope=vaultScope(data,requested);
   const cursor=new Date(through+'T12:00Z'),days=[];
   for(let i=0;i<30;i++){
@@ -39,6 +39,7 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
       }))
     }));
     const daily={};
+    if(editMeals&&meals.length)daily.originalMeals=structuredClone(day.meals);
     if(scope.includes('dailySymptoms')&&day.symptoms){
       // Unknown legacy fields must neither leak into the copy nor be silently
       // replaced. The server compares the complete original record on sync.
@@ -60,6 +61,7 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false){
     if(meals.length||Number.isFinite(day.water)||Object.keys(daily).length)days.push({date,meals,water:day.water??null,...daily});
   }
   const snapshot={saved:new Date().toISOString(),through,days,scope,nullableMealAmounts:true};
+  if(editMeals)snapshot.editMeals=true;
   if(scope.includes('routine'))snapshot.routines=privateRoutines(data.routines);
   if(scope.includes('dose'))snapshot.plans=structuredClone(data.medicationPlans||{});
   if(includeFoods){
@@ -90,7 +92,8 @@ async function sealVaultDrafts(snapshot,password){
   // v44 and earlier edit only items[0]. Keep their overwrite guard but fail closed on unlock.
   // Earlier readers assume a non-null sleep or wellbeing value.
   // v51 and earlier would omit added portions from the schedule review.
-  const prefix=snapshot.pending.some(row=>row.field==='waterTotal')?'pending:v10.':
+  const prefix=snapshot.pending.some(row=>row.field==='mealCorrection')?'pending:v11.':
+    snapshot.pending.some(row=>row.field==='waterTotal')?'pending:v10.':
     snapshot.pending.some(isDailyRemoval)?'pending:v9.':
     snapshot.pending.some(row=>row.field==='routineChange'&&row.value.plan?.add)?'pending:v8.':
     snapshot.pending.some(isKeyedRemoval)?'pending:v7.':
@@ -100,7 +103,7 @@ async function sealVaultDrafts(snapshot,password){
   return prefix+await sealDiary(snapshot,password);
 }
 async function readDiary(record,password){
-  const parts=record.replace(/^pending:(?:v(?:[2-9]|10)\.)?/,'').split('.');
+  const parts=record.replace(/^pending:(?:v(?:[2-9]|10|11)\.)?/,'').split('.');
   if(parts.length!==3)throw Error();
   const [salt,iv,bytes]=parts.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
   if(salt.length!==16||iv.length!==12)throw Error();
@@ -118,6 +121,8 @@ function vaultSettings(){
     <button class="small-btn" id="reviewVault" type="button" ${savedDiary()?'':'hidden'}>${copy('Review offline entries','Offline-Einträge prüfen')}</button>
     <form id="vaultForm" autocomplete="off">
       <fieldset><legend>${copy('Also save and edit offline (optional)','Auch offline speichern und bearbeiten (optional)')}</legend>
+        <label class="vault-choice"><input type="checkbox" name="editMeals"> ${copy('Correct logged meals · include full meal records, notes and metadata',
+          'Mahlzeiten korrigieren · vollständige Mahlzeiten mit Notizen und Metadaten speichern')}</label>
         <label class="vault-choice"><input type="checkbox" name="includeFoods"> ${copy('Food search · include My foods and corrections',
           'Lebensmittelsuche · eigene Lebensmittel und Korrekturen einschließen')}</label>
         ${vaultScope(DATA,Object.keys(vaultLabels())).map(key=>`<label class="vault-choice"><input type="checkbox" name="scope" value="${key}"> ${vaultLabels()[key]}</label>`).join('')}
@@ -155,7 +160,7 @@ function wireVault(){
     event.preventDefault();
     const password=form.elements.phrase.value,epoch=authEpoch,prior=savedDiary();
     const scope=Array.from(form.querySelectorAll('[name=scope]:checked'),box=>box.value);
-    const includeFoods=form.elements.includeFoods.checked;
+    const includeFoods=form.elements.includeFoods.checked,editMeals=form.elements.editMeals.checked;
     if(password.trim().length<16||password!==form.elements.repeat.value){
       status.textContent=copy('Enter matching passphrases of at least 16 characters.','Identische Passphrasen mit mindestens 16 Zeichen eingeben.');
       return;
@@ -171,7 +176,7 @@ function wireVault(){
     try{
       await writeQueue;
       if(epoch!==authEpoch||!form.isConnected||outbox.length)return;
-      const snapshot=vaultSnapshot(DATA,todayKey(),scope,includeFoods);
+      const snapshot=vaultSnapshot(DATA,todayKey(),scope,includeFoods,editMeals);
       const {res,body}=await syncPost({start:true},epoch);
       if(!res.ok)throw Error();
       if(!matchesLoadedDiary(body)){

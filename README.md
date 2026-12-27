@@ -144,8 +144,16 @@ An identical replacement at the same index is indistinguishable.
 Retry an uncertain submission with the exact same operation and ID.
 A receipt confirms earlier processing, not that the corrected meal still
 exists. Inspect the returned diary. Never fall back to an unchecked update
-on older servers. This is an API operation; the encrypted editor does not
-yet offer corrections to previously logged meals.
+on older servers.
+
+The encrypted editor uses a narrower `mealCorrection` form with
+`value: {index, name, time, keep}`. Opt into **Correct logged meals**
+when saving a copy to include complete meal records, including notes
+and metadata. Change the name or time, or uncheck extra portions.
+`keep` lists 1–100 distinct, ascending zero-based item positions.
+This form compares JSON numbers by value (1.0 equals 1, not true) and
+retains original server items. Review after login. The weekly schedule
+and other days are unchanged.
 
 The delete and undo endpoints return HTTP 409 for stale deletions or unavailable undo. Changes to that day's meal list block meal undo; changes to weights, profile or targets block weight undo. Other edits, such as hydration, survive. At most 32 sessions have pending undo records in server memory; old records may be evicted. Existing `/api/data` and `/api/meals` deletes do not create undo records.
 

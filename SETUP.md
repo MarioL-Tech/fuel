@@ -382,6 +382,20 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+From shell v70, select **Correct logged meals** only if you want to
+store complete meal records locally, including meal notes, food IDs,
+recurring meal IDs and any imported metadata. This is independent of
+daily notes, food search and recurring schedule management. Offline,
+choose a saved meal by date and number, correct its name or time or
+uncheck unwanted portions. Keep at least one. Discard and draft again
+to revise a correction. Nothing changes on the server until signed-in
+review. The review shows portion details, not all metadata; the complete
+original is sent back for comparison. An identical replacement at the
+same position cannot be detected. If a record moved or changed, check
+the current diary instead of forcing the update. A correction does not
+change the weekly schedule or create a new meal. Resolve pending drafts
+before rollback: `pending:v11.` requires v70 or newer. Never clear storage.
+
 From shell v69, new or refreshed copies show a dash for missing meal
 nutrients. A day with any missing portion calories has no calorie total.
 Earlier copies may show zero for missing values; the original distinction

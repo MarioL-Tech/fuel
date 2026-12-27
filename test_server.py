@@ -645,6 +645,29 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request('POST', sync, dict(op, id=other))[0], 409)
         self.assertIsNone(db.sync_state(self.db_path, other)[1])
 
+    def test_offline_meal_selection_keeps_original_metadata(self):
+        date, key = "2026-03-29", "d"*32
+        items = [dict(name="Pear", kcal=70.0, extra={"rating": True}), dict(name="Rice")]
+        meal = dict(name="Breakfast", routineId=key, time="08:30", items=items, notes="saved")
+        self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=meal))[0], 200)
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        value = dict(index=0, name="Brunch", time="09:30", keep=[0])
+        expected = dict(meal, items=[dict(items[0], kcal=70), items[1]])
+        op = dict(start, id="c"*32, date=date, field="mealCorrection", value=value, expected=expected)
+        for bad in [dict(keep=k) for k in ([], [False], [-1], [2], [1, 0], [1, 1])] + [
+                dict(name=" "), dict(time="25:00"), dict(meal=meal)]:
+            self.assertEqual(self.request("POST", sync, dict(op, value=dict(value, **bad)))[0], 400)
+        stale = dict(op, expected=dict(expected, notes="different"))
+        self.assertEqual(self.request("POST", sync, stale)[0], 409)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        for _ in range(2):
+            status, _, reply = self.request("POST", sync, op)
+            self.assertEqual(status, 200)
+            saved, = reply["data"]["days"][date]["meals"]
+            self.assertEqual(saved, dict(meal, name="Brunch", time="09:30", items=items[:1]))
+            self.assertIs(type(saved["items"][0]["kcal"]), float)
+
     def test_checked_meal_correction_conflicts_and_replay(self):
         date, key = "2026-03-29", "d"*32
         original = dict(name="Breakfast", routineId=key, time="08:30",

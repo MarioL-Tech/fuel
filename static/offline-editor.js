@@ -49,7 +49,85 @@ function vaultRatings(){
 function vaultPem(){
   return {yes:vaultText('Yes','Ja'),no:vaultText('No','Nein'),unsure:vaultText('Unsure','Unsicher')};
 }
+function correctedMeal({expected,value:{name,time,keep}}){
+  return {...expected,name,time,items:keep.map(i=>expected.items[i])};
+}
+function sameSavedMeal(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameSavedMeal(a[k],b[k]));
+}
+function mealCorrectionChoices(data){
+  if(!data.editMeals)return [];
+  return data.days.flatMap(({date,originalMeals})=>(originalMeals||[]).flatMap((meal,index)=>
+    !meal.items?.length||data.pending.some(row=>row.field==='mealCorrection'&&row.date===date&&row.value.index===index)
+      ?[]:[{date,index,meal}]));
+}
+function mealCorrectionDraft(data,choice,name,time,keep){
+  const {date,index,meal}=choice;
+  name=name.trim();
+  if(!mealCorrectionChoices(data).some(c=>c.date===date&&c.index===index&&c.meal===meal)||
+     !name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!keep.length||keep.length>100||
+     keep.some((i,j)=>!Number.isInteger(i)||!meal.items[i]||(j&&keep[j-1]>=i))||
+     (name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
+  const row={field:'mealCorrection',date,id:crypto.randomUUID().replaceAll('-',''),
+    expected:structuredClone(meal),value:{index,name,time,keep}};
+  if(new TextEncoder().encode(JSON.stringify(vaultOperation(data,row))).length>1000000)throw Error();
+  return row;
+}
+function mealCorrectionText(meal){
+  return [String(meal.time||'—')+' · '+meal.name,...meal.items.map((item,i)=>
+    (i+1)+'. '+vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))].join('\n');
+}
+function mealCorrectionForm(choices){
+  const tr=vaultText;
+  return `<details class="private-plan" id="privateMealCorrection"><summary>${tr('Correct a logged meal','Mahlzeit korrigieren')}</summary>
+    <form autocomplete="off">
+      <label>${tr('Saved meal','Gespeicherte Mahlzeit')}<select name="slot" required><option value="">${tr('Choose','Auswählen')}</option>
+        ${choices.map(({date,index,meal},i)=>`<option value="${i}">${esc(date+' · #'+(index+1)+' · '+(meal.time||'—')+' · '+meal.name)}</option>`).join('')}
+      </select></label>
+      <div hidden>
+        <label>${tr('Meal name','Name der Mahlzeit')}<input name="titleText" maxlength="120" required></label>
+        <label>${tr('Time','Uhrzeit')}<input name="clock" type="time" required></label>
+        <fieldset class="private-keep"></fieldset>
+        <small>${tr('Unchecked portions will be removed. Schedules stay unchanged.',
+          'Nicht ausgewählte Portionen werden entfernt. Zeitpläne bleiben unverändert.')}</small>
+        <button class="small-btn" type="submit">${tr('Draft correction','Korrektur vormerken')}</button>
+        <p role="alert"></p>
+      </div>
+    </form></details>`;
+}
+function wireMealCorrection(form,data,choices,save){
+  const f=form.elements,tr=vaultText,error=form.querySelector('[role=alert]');
+  f.slot.onchange=()=>{
+    const choice=choices[f.slot.value];
+    form.querySelector('div').hidden=!choice;
+    error.textContent='';
+    if(!choice)return;
+    f.titleText.value=choice.meal.name;
+    f.clock.value=choice.meal.time||'';
+    form.querySelector('fieldset').innerHTML=`<legend>${tr('Keep portions','Portionen behalten')}</legend>`+
+      choice.meal.items.map((item,i)=>`<label class="vault-join"><input type="checkbox" checked value="${i}">
+        ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>`).join('');
+  };
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const keep=Array.from(form.querySelectorAll('input:checked'),box=>Number(box.value));
+    let row;
+    try{row=mealCorrectionDraft(data,choices[f.slot.value],f.titleText.value,f.clock.value,keep)}
+    catch{error.textContent=tr('Check changes, size and 1–100 retained portions.',
+      'Änderungen, Größe und 1–100 verbleibende Portionen prüfen.');return}
+    if(confirm(row.date+' · '+vaultEntrySummary(row)+'\n'+tr('Save locally? Unsaved fields reset.',
+      'Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row);
+  };
+}
 function vaultEntrySummary(entry){
+  if(entry.field==='mealCorrection')return vaultText('Correct meal','Mahlzeit korrigieren')+' #'+(entry.value.index+1)+
+    '\n'+vaultText('Before: ','Bisher: ')+mealCorrectionText(entry.expected)+'\n'+
+    vaultText('After: ','Danach: ')+mealCorrectionText(correctedMeal(entry))+'\n'+
+    vaultText('Sends the full original meal including notes. Schedule unchanged.',
+      'Sendet die vollständige ursprüngliche Mahlzeit mit Notizen. Zeitplan unverändert.');
   if(entry.field==='routineChange')return privateRoutineReview(entry);
   if(entry.field==='medicationPlan')return vaultPlanSummary(entry);
   if(entry.field==='routinePlan')return privatePlanSummary(entry.value);
@@ -292,7 +370,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     if(!currentCopy()||outbox.length)throw Error();
     const op=vaultOperation(data,entry);
     const {res,body}=await syncPost(op,epoch);
-    if(res.status===409&&['changed','schedule changed'].includes(body.error)){
+    if(res.status===409&&['changed','schedule changed','meal changed'].includes(body.error)){
       const pending=data.pending.map(row=>row.id===entry.id?{...row,conflict:body.error}:row);
       await persist({...data,pending});
       return tr('No overwrite. Check the current diary before reconciling manually.',
@@ -302,12 +380,13 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     DATA=body.data;
     render();
     if(!currentCopy())throw Error();
-    const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods));
+    const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods),data.editMeals);
     // A receipt acknowledges processing, not which device won this occurrence.
     const plan=['routinePlan','routineChange','medicationPlan'].includes(op.field);
     const removal=isVaultRemoval(entry);
     const correction=op.field==='waterTotal';
-    const differs=correction?DATA.days[op.date]?.water!==op.value:
+    const differs=op.field==='mealCorrection'?!sameSavedMeal(DATA.days[op.date]?.meals?.[op.value.index],correctedMeal(op)):
+      correction?DATA.days[op.date]?.water!==op.value:
       removal?vaultRemovalSurvives(DATA.days[op.date],op):
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
       plan?!samePrivateRoutine(snapshot,entry):
@@ -328,8 +407,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
   function draw(message=''){
     const rows=data.pending;
     const combine=!online&&rows.filter(vaultSingleMeal).length>=2;
-    host.innerHTML=`<p>${online?tr('Send one entry at a time. Meals and glasses are added. Water corrections replace a matching total.',
-      'Einzeln senden. Mahlzeiten und Gläser werden hinzugefügt. Wasserkorrekturen ersetzen nur die unveränderte Menge.'):
+    const choices=online?[]:mealCorrectionChoices(data);
+    host.innerHTML=`<p>${online?tr('Send one entry at a time. New meals and glasses are added. Corrections replace only matching records.',
+      'Einzeln senden. Neue Mahlzeiten und Gläser werden hinzugefügt. Korrekturen ersetzen nur unveränderte Einträge.'):
       tr('Saved locally. Sign in later and review these entries in Settings → Private offline startup.',
         'Lokal gespeichert. Später anmelden und unter Einstellungen → Privater Offline-Start prüfen.')}</p>
       <p role="status">${esc(message)}</p>
@@ -337,11 +417,12 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       <div id="privateQueue">${rows.map((entry,i)=>{
         const disabled=online&&['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
         const plan=['routinePlan','routineChange','medicationPlan'].includes(entry.field);
-        const editable=!plan&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
+        const correction=entry.field==='mealCorrection';
+        const editable=!plan&&!correction&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${plan?tr('Schedule','Zeitplan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
         ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i):''}
-        ${!plan&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
+        ${!plan&&!correction&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
         ${entry.conflict==='waterChanged'?`<p>${tr('Correction processed. Water total changed again. Check the diary; do not retry.',
           'Korrektur verarbeitet. Wassermenge erneut geändert. Tagebuch prüfen, nicht erneut senden.')}</p>`:
@@ -367,6 +448,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         <label>${tr('Meal time','Uhrzeit der Mahlzeit')}<input class="logger-input" name="mealTime" type="time" required></label>
         <button class="small-btn" type="submit">${tr('Combine into one meal','Zu einer Mahlzeit kombinieren')}</button>
       </form>`:''}
+      ${choices.length?mealCorrectionForm(choices):''}
       ${!online&&data.scope?.includes('routine')&&Object.keys(data.routines||{}).length?savedRoutineEditor(data):''}
       ${!online&&data.scope?.includes('dose')?vaultPlanForm(data):''}
       ${online?'':vaultFields(data.zone,data.scope,Array.isArray(data.foods))}`;
@@ -409,6 +491,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       await persist({...data,pending:[...rows,row]});
       return tr('Draft saved locally. Review online before applying.','Entwurf lokal gespeichert. Vor Übernahme online prüfen.');
     });
+    if(choices.length)wireMealCorrection(host.querySelector('#privateMealCorrection form'),data,choices,saveDraft);
     const medForm=host.querySelector('#privateMedPlan form'),mealForm=host.querySelector('#privateSavedRoutine form');
     if(medForm)wireVaultPlan(medForm,data,saveDraft);
     if(mealForm)wireSavedRoutine(mealForm,data,saveDraft);
