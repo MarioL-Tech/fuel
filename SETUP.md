@@ -15,6 +15,16 @@ This check does not pin schedules to a zone: their clock times continue
 to follow the diary setting. After changing that setting, review your
 schedules. Editing a schedule never changes past logs.
 
+From shell v96 the signed-in recurring meal form also lets you adjust
+individual portions in grams when creating or editing a schedule.
+Use 0.1–100,000 g in steps of 0.1 g. The editor uses the saved numeric
+per-100 g reference, never a new catalog lookup. Only portions with a
+gram quantity and reproducible nutrient values qualify. Hand overrides,
+missing references or inconsistent amounts stay fixed. Unchecking a
+meal excludes its portions from the schedule. Missing calories keep
+the total incomplete. If another session changes the schedule, reload
+and check the new portions before editing again.
+
 ## Review medication effects
 
 From shell v81, **Analysis → Medication → Reported effects by dose**

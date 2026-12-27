@@ -514,6 +514,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    zone to UTC in another session. Require 409 and no change. Repeat
    create, edit and delete for recurring meals and medication schedules;
    verify a fresh UTC review succeeds and no intake records change.
+   In the signed-in weekly meal form combine a multi-item diary meal with
+   a Favorite. Adjust grams independently, verify a hand override stays
+   fixed and uncheck an invalid portion group. Confirm the saved totals
+   and unchanged sources. Log once and resize the schedule again. Check
+   that the logged portions stay unchanged and a stale save cannot replace
+   a concurrent schedule edit.
    Draft a medication schedule addition, change and removal. Verify the
    signed-in prompt against another session changing the dose while the
    form is open. Repeat in the tab queue with a later edit to that dose

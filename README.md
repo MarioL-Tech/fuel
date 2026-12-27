@@ -347,6 +347,14 @@ The label form uses **per 100 g** values. The portion picker uses
 portion weight and allows up to 2% for rounding in the combined protein,
 carbs and fat. Check the original label even if these checks pass.
 
+## Adjusting a recurring meal
+
+In **Diary → Recurring meals**, choose **+ New** or expand a meal and
+select **Edit schedule & foods**. Select a diary meal or Favorite to copy
+it. Where a gram field appears, adjust the portion for this schedule.
+Check the updated total before saving. Changing a schedule never logs a
+meal or changes the original portions in your diary or Favorites.
+
 ## Reviewing an offline retry
 
 For **Offline logging** in a tab, **First edit processed** means the

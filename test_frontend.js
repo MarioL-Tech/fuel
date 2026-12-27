@@ -1861,6 +1861,25 @@ test('tab receipt only confirms matching routine portions; keep other edits on m
   }
 });
 
+test('signed-in routines resize copies using the original reference, not the current catalog',()=>{
+  const {ctx}=app();
+  const source={name:'Sample',qty:'50 g',per100:{kcal:200,protein:10,sugars:0},kcal:100,
+    protein:5,sugars:0,carbs:null,serving:{g:55},extra:'preserve'};
+  const fixed={...source,override:true},manual={name:'Manual',qty:'50 g',fat:2};
+  const items=[source,fixed,manual,{...source,name:'Another'}];
+  const before=structuredClone(items);
+  const resized=structuredClone(ctx.routinePortions(items,{0:75.5,3:25}));
+  assert.deepEqual(resized[0],{...source,qty:'75.5 g',kcal:151,protein:7.55});
+  assert.deepEqual(resized.slice(1,3),[fixed,manual]);
+  assert.equal(resized[3].kcal,50);
+  assert.deepEqual(items,before);
+  assert.equal(ctx.reviewEnergy(resized),'Calories incomplete');
+  for(const resize of [{0:0},{0:75.55},{0:NaN},{0:100001},{1:75},{2:75},{0:75,4:20}])
+    assert.equal(ctx.routinePortions(items,resize),null);
+  assert.equal(ctx.routinePortions([{...source,kcal:101}],{0:75}),null);
+  assert.deepEqual(ctx.routinePortions(items,{}),before);
+});
+
 test('encrypted routines require a scheduled day and explicit confirmation; freeze each portion',()=>{
   const {ctx}=app('de');
   ctx.crypto=require('node:crypto').webcrypto;
