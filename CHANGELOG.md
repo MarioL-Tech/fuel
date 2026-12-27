@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Typed diary comparisons
+
+- Reject changes when a reviewed number and a saved yes/no answer differ in type, including nested meal and schedule fields. Keep equivalent numeric values compatible with browser JSON.
+
 ## [Unreleased] - Weekly meal time zones
 
 - Show the original diary time zone on new offline meal schedules. Block creation if it changed and flag a changed zone on receipt replay without duplicating the plan.

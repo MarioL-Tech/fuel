@@ -382,6 +382,11 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+When reconciling a conflict, keep numeric zero and an explicit No distinct.
+Fuel will not accept a numeric 0 or 1 as the original boolean symptom answer,
+or a boolean as a saved measurement. Check the original diary rather than
+converting the values to force a match.
+
 From shell v71, **Draft removal of entire meal** refers to the original
 saved meal, regardless of unsaved checkboxes, name or time. Confirm
 locally, then review and confirm again after login. No undo. Resolve

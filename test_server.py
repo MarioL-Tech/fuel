@@ -284,6 +284,78 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         day = self.request("POST", path, note)[2]["data"]["days"][date]
         self.assertEqual((day["note"], day["water"]), ("prior", 250))
 
+    def test_deep_meal_metadata_compares_without_recursive_generators(self):
+        def metadata(value):
+            return json.loads('{"items":' + '['*550 + value + ']'*550 + '}')
+
+        self.assertTrue(server.same_json_record(metadata("0"), metadata("0.0")))
+        self.assertFalse(server.same_json_record(metadata("0"), metadata("false")))
+
+    def test_boolean_cannot_confirm_numeric_weight_or_food_portion(self):
+        date = "2026-03-29"
+        save = dict(day=date, set=dict(weight=1))
+        self.assertEqual(self.request("POST", "/api/data", save)[0], 200)
+        food = dict(foodId="custom:test", name="Pear", code="", brand="", serving={"g": 1},
+                    per100=dict(kcal=60, protein=0, carbs=15, fat=0))
+        create = dict(foodId=food["foodId"], expected=None, food=food)
+        self.assertEqual(self.request("POST", "/api/my-foods", create)[0], 200)
+        before = self.request("GET", "/api/data")[2]
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        op = dict(start, id="a"*32, date=date, field="weight", value=None, expected=True)
+        for path, body in [
+                ("/api/diary/delete", dict(date=date, kind="weight", expected=True)),
+                (sync, op),
+                ("/api/my-foods", dict(create, expected=dict(food, serving={"g": True}), food=None))]:
+            with self.subTest(path=path):
+                self.assertEqual(self.request("POST", path, body)[0], 409)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+
+    def test_numeric_flags_are_not_the_reviewed_meal_or_schedule(self):
+        date, key = "2026-03-29", "f"*32
+        item = dict(name="Pear", override=True, kcal=0)
+        meal = dict(name="Breakfast", time="08:30", items=[item])
+        stale = dict(meal, items=[dict(item, override=1)])
+        self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=meal))[0], 200)
+        plan = dict(meal, weekdays=[7])
+        change = dict(id=key, expected=None, value=plan)
+        self.assertEqual(self.request("POST", "/api/routines", change)[0], 200)
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        stale_plan = dict(stale, weekdays=[7])
+        op = dict(start, id="a"*32, date=date, field="routineChange", expected=stale_plan,
+                  value=dict(key=key, timezone="Europe/Vienna", plan=None))
+        before = self.request("GET", "/api/data")[2]
+        for path, body in [
+                ("/api/diary/delete", dict(date=date, kind="meal", index=0, expected=stale)),
+                (sync, op),
+                ("/api/routines", dict(change, expected=stale_plan, value=None))]:
+            with self.subTest(path=path):
+                self.assertEqual(self.request("POST", path, body)[0], 409)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        equivalent = dict(plan, items=[dict(item, kcal=0.0)])
+        self.assertEqual(self.request("POST", sync, dict(op, expected=equivalent))[0], 200)
+
+    def test_mismatched_symptom_types_never_clear_answers(self):
+        date, sync = "2026-03-29", "/api/diary/sync"
+        profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", weight_kg=70, chronic_illness=True)
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        answers = dict(pain=0, nausea=False, dizziness=True)
+        save = dict(day=date, set=dict(symptoms=answers))
+        self.assertEqual(self.request("POST", "/api/data", save)[0], 200)
+        start = self.request("POST", sync, {"start": True})[2]
+        op = dict(start, id="a"*32, date=date, field="dailySymptoms", value=None)
+        for wrong in [dict(pain=False), dict(nausea=0), dict(dizziness=1.0)]:
+            status, _, reply = self.request("POST", sync, dict(op, expected=dict(answers, **wrong)))
+            self.assertEqual(status, 409)
+            self.assertIs(reply["current"]["nausea"], False)
+            self.assertIs(reply["current"]["dizziness"], True)
+            self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        self.assertEqual(self.request("POST", sync, dict(op, expected=dict(answers, pain=0.0)))[0], 200)
+
     def test_private_symptoms_profile_conflicts_and_receipts(self):
         path, date = "/api/diary/sync", "2026-03-29"
         start = self.request("POST", path, {"start": True})[2]
