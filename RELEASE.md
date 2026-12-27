@@ -560,6 +560,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    **Keep server**, verify all three edits remain, then confirm. The other
    session's sleep must survive. Only water should remain pending until
    **Send all**. Check separate attacks and doses on the same date too.
+   In shell v94 drop the response after a queued taken dose commits.
+   Change it to skipped or delete it in another session. Retry with
+   water and a deletion of that dose still queued. Require **First edit
+   processed**, no override, and no water sent yet. Cancel local discard,
+   verify all three remain, then confirm. Only water should remain. Send
+   it explicitly and verify that the other session's change survives.
 6. Delete disposable state and permissions. Record failures before proceeding.
 
 ## 4. Production decision

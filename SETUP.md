@@ -840,6 +840,17 @@ This is **off by default**. On a private device, sign in while online and select
 - Keep the tab open. Fuel stores pending operations, including previous field values for conflict detection, **unencrypted** in this tab's `sessionStorage`, not a copy of the diary or login credentials. Other scripts from the same origin can read it. Do not use shared browsers. Closing the tab can lose unsent edits, and browsers may copy or restore tab storage. The queue is not a backup.
 - The pending count is not server confirmation. Fuel retries when connectivity returns and every 15 seconds while pending and unblocked; you can also retry manually. There is no background delivery after closing the app. A reload needs an online login/session check. After a reload or expired session, review remaining edits before selecting **Send all** or **Discard queue**. Re-enable offline logging for new entries. Explicit sign-out asks before discarding pending changes; already sent requests may still complete.
 - Meals append; water adjustments apply to the server's current total. If the note, weight, daily check-in, sleep, individual attack, dose entry or symptom group changed on the server, sync pauses. From shell v67 **Keep server** shows how many queued edits you will discard for this record and date. Check the list, including any later deletion (null). For attacks and doses only the same record ID is affected. After confirmation Fuel reloads the diary, removes those local edits and leaves unrelated edits for review before **Send all**. **Use mine** checks the displayed server value again before replacing it, then continues the queue in order. Later edits can conflict independently. Confirmed edits are removed in order. This does not add conflict checks to legacy API clients.
+- From shell v94, **First edit processed** means a receipt was confirmed
+  but the returned record differs from what that edit would have saved.
+  This includes a record present again after deletion. For sleep, daily
+  check-ins, symptoms, weight, notes, doses and attacks, the queue stops
+  before later edits. Compare the listed changes with **Server** (null
+  means absent). There is no **Use mine** for an already processed edit.
+  **Discard these local edits** asks before dropping the listed changes
+  for that record and date, including any later deletion. It cannot undo
+  delivery. Other entries wait for **Send all**. This compares values;
+  it cannot detect an identical replacement. Reloading loses this notice,
+  not the queued operation ID: **Send all** checks the receipt again.
 - Resolve queues before a restore or migration. A replacement database invalidates old queues; review and manually record missing entries instead of retrying against the wrong database. If sync is blocked, copy any needed values privately before discarding the queue. Check server entries first in case only the response was lost.
 
 ### Nutrition snapshots

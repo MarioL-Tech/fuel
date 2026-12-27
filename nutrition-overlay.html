@@ -268,10 +268,13 @@ function showSync(){
   if(!op){bar.replaceChildren();return}
   const labels={sleep:sleepLabel(),dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
   const dose=syncIssue==='doseConflict',routine=syncIssue?.error==='routineConflict';
-  const guarded=dose||routine,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
+  const processed=syncIssue?.error==='processed';
+  const guarded=dose||routine||processed,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
   if(routine)message=copy('Meal differs or is missing. Compare before discarding. Do not log twice.',
     'Mahlzeit weicht ab oder fehlt. Vor dem Verwerfen vergleichen. Nicht doppelt eintragen.');
+  else if(processed)message=copy('First edit processed. The diary now differs. Compare before discarding these local edits.',
+    'Erste Änderung verarbeitet. Das Tagebuch weicht jetzt ab. Vor dem Verwerfen der lokalen Änderungen vergleichen.');
   else if(dose)message=copy('Schedule changed or dose already recorded. Check your records. These edits were not applied.',
     'Zeitplan geändert oder Einnahme bereits erfasst. Einträge prüfen. Diese Änderungen wurden nicht übernommen.');
   else if(syncIssue==='generation')message=copy('Diary changed or not verified. Queue paused. Check the original diary.',
@@ -279,11 +282,12 @@ function showSync(){
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=dose||conflict?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
+  const details=dose||conflict||processed?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
   if(conflict&&details.length>1)message=copy(
     'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
     'Konflikt – Serverversion verwirft alle angezeigten Änderungen. Meine Version setzt die Liste der Reihe nach fort.');
   const discard=routine?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
+    processed?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
     conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
   const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
@@ -291,7 +295,7 @@ function showSync(){
     <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
     ${routine?`<div class="sync-details">${copy('Local','Lokal')}: ${esc(vaultEntrySummary(op))}<br>${copy('Diary','Tagebuch')}: ${esc(syncIssue.summary||'—')}</div>`:
       syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
-      ${conflict?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
+      ${conflict||processed?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
     <div class="sync-actions">${guarded?'':`<button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${retry}</button>`}
     ${syncIssue?'<button class="small-btn" id="skipSync">'+discard+'</button>':''}</div>`;
   if(!guarded)document.getElementById('retrySync').onclick=()=>requestSync('retry',op);
@@ -300,13 +304,14 @@ function showSync(){
 async function requestSync(action='',op=outbox[0]){
   if(!op||op!==outbox[0]||syncBusy||(!action&&syncIssue))return;
   const routine=syncIssue?.error==='routineConflict';
-  if((syncIssue==='doseConflict'||routine)&&action!=='skip')return;
+  const processed=syncIssue?.error==='processed';
+  if((syncIssue==='doseConflict'||routine||processed)&&action!=='skip')return;
   const epoch=authEpoch;
   clearTimeout(syncTimer);
   syncBusy=true;
   try{
     if(action==='skip'){
-      const conflict=syncIssue?.error==='changed';
+      const conflict=syncIssue?.error==='changed'||processed;
       const dose=syncIssue==='doseConflict';
       // Discard dependent edits too: a queued deletion could otherwise
       // match another device's identical record and delete it on resume.
@@ -365,6 +370,11 @@ async function requestSync(action='',op=outbox[0]){
         const matches=(body.data.days[op.date]?.meals||[]).filter(m=>m.routineId===op.value.routineId);
         const summary=matches.map(value=>value.items?.length?vaultEntrySummary({field:'meal',value}):value.name);
         syncIssue={error:'routineConflict',summary:summary.join('\n')};
+        break;
+      }
+      const mismatch=receiptMismatch(body.data.days[op.date],op);
+      if(mismatch){
+        syncIssue=mismatch;
         break;
       }
       saveOutbox(outbox.slice(1));
