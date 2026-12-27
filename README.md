@@ -155,6 +155,12 @@ This form compares JSON numbers by value (1.0 equals 1, not true) and
 retains original server items. Review after login. The weekly schedule
 and other days are unchanged.
 
+With the same opt-in, **Draft removal of entire meal** removes a single
+logged meal after separate signed-in approval. Sync uses `field: "mealRemoval"`,
+`value: {index}` and the complete original as `expected`. The meal must still
+match at that index and be unique on the date. This does not remove a
+recurring schedule. There is no undo for synced removals.
+
 The delete and undo endpoints return HTTP 409 for stale deletions or unavailable undo. Changes to that day's meal list block meal undo; changes to weights, profile or targets block weight undo. Other edits, such as hydration, survive. At most 32 sessions have pending undo records in server memory; old records may be evicted. Existing `/api/data` and `/api/meals` deletes do not create undo records.
 
 Fuel stores runtime data in SQLite (`~/fuel-data/fuel.db` by default). `db.py` enables WAL mode and a 5-second `busy_timeout`; it stores metadata, the singleton profile, and date-keyed days separately while preserving the JSON-compatible API document below. Override the path with `FUEL_DB_FILE` or `--db`.

@@ -386,6 +386,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    and verify retained item metadata and unchanged schedules. Repeat with
    changed notes before delivery and after a lost response. Check v69
    refuses pending v11 and v70 reopens it without losing drafts.
+   Draft removal of a whole recurring meal. Cancel and reconfirm, then
+   simulate a lost response and recreate the entry. Retry must preserve
+   the recreated entry and schedule. Test shifted positions and identical
+   duplicates separately. Check v70 refusal and v71 recovery of v12.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,
    confirm exactly one entry and check conflict handling with a second
    synthetic session. Verify no unreviewed delivery after reauthentication.

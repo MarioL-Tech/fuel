@@ -1700,6 +1700,40 @@ test('offline copy retains only meal display fields and water within 30 calendar
   assert.equal(snapshot.days[0].meals[0].items[0].kcal,42);
 });
 
+test('whole meal removal is distinct, scoped, exclusive per day and protects newer meals',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',meal={name:'Oats',routineId:'d'.repeat(32),notes:'private',items:[{name:'Oats'}]};
+  const other={name:'Rice',items:[{name:'Rice'}]};
+  const data={...ctx.vaultSnapshot({days:{[date]:{meals:[meal,other]}}},date,[],false,true),pending:[]};
+  const [first,second]=ctx.mealCorrectionChoices(data);
+  const remove=()=>ctx.mealRemovalDraft(data,first);
+  data.editMeals=false;
+  assert.equal(remove(),null);
+  data.editMeals=true;
+  data.days[0].originalMeals.push(structuredClone(meal));
+  assert.equal(remove(),null);
+  data.days[0].originalMeals.pop();
+  data.pending=[ctx.mealCorrectionDraft(data,second,'Lunch','12:00',[0])];
+  assert.equal(remove(),null);
+  data.pending=[];
+  const row=remove();
+  data.pending.push(row);
+  assert.equal(ctx.mealCorrectionChoices(data).length,0);
+  assert.equal(remove(),null);
+  assert.match(ctx.vaultEntrySummary(row),/Remove entire meal #1/);
+  assert.doesNotMatch(ctx.vaultEntrySummary(row),/private/);
+  assert.equal(ctx.vaultRemovalSurvives({meals:[other]},row),false);
+  assert.equal(ctx.vaultRemovalSurvives({meals:[other,meal]},row),true);
+  assert.equal(ctx.vaultRemovalSurvives({meals:[{...meal,name:'New'}]},row),true);
+  const pass='synthetic meal test';
+  const sealed=await ctx.sealVaultDrafts(data,pass);
+  assert.match(sealed,/^pending:v12\./);
+  const [saved]=(await ctx.readDiary(sealed,pass)).pending;
+  assert.equal(saved.expected.notes,'private');
+  assert.equal(saved.value.index,0);
+});
+
 test('meal correction opt-in freezes full original, selected portions and version guard',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

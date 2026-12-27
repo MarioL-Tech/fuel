@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Remove a logged meal offline
+
+- Draft removal of an entire saved meal with separate signed-in review. Refuse changed, moved or duplicate records, preserve weekly schedules and never repeat a processed removal on retry.
+
 ## [Unreleased] - Correct saved meals offline
 
 - Opt in to complete meal records to draft name, time and portion removals offline. Review before sending. Retained portions keep their metadata and recurring schedules stay unchanged.
