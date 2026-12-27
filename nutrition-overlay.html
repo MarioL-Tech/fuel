@@ -1667,7 +1667,15 @@ function wireSymptoms(){
         status(edit.error);
       }
     };
-    if(delay)edit.timer=setTimeout(save,350);
+    if(delay){
+      edit.flush=()=>{
+        if(!edit.flush)return;
+        delete edit.flush;
+        clearTimeout(edit.timer);
+        return save();
+      };
+      edit.timer=setTimeout(edit.flush,350);
+    }
     else save();
   };
   card.querySelectorAll('[data-symptom]').forEach(button=>button.addEventListener('click',()=>{

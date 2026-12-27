@@ -149,14 +149,20 @@ function reportContent(end,days,includeMedication=false,includeTriggers=false,in
     <ul>${rows}</ul>`;
 }
 async function openHealthReview(end,button,show){
-  if(DATA?.profile?.chronic_illness!==true)return;
+  if(DATA?.profile?.chronic_illness!==true||!button?.isConnected)return;
   const epoch=authEpoch;
-  // Don't snapshot the previous pain rating during the slider debounce.
-  if(symptomTimer!==null)await new Promise(resolve=>setTimeout(resolve,360));
+  // Enqueue every pending slider save before waiting. A fixed delay
+  // cannot guarantee that throttled timers ran, or that a save succeeded.
+  for(const draft of symptomDrafts.values())draft.flush?.();
   await writeQueue;
   if(epoch!==authEpoch||!button?.isConnected||DATA?.profile?.chronic_illness!==true)return;
   if(document.getElementById('drawerBackdrop').classList.contains('open'))return;
   if(outbox.length){showToast(copy('Sync pending edits first.','Zuerst offene Änderungen abgleichen.'));return}
+  if(symptomDrafts.size){
+    const date=symptomDrafts.keys().next().value;
+    showToast(copy('Check unsaved symptoms in Diary: ','Ungespeicherte Symptome im Tagebuch prüfen: ')+date);
+    return;
+  }
   show(end);
 }
 function showHealthReport(end){

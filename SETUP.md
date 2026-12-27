@@ -42,6 +42,12 @@ adjustment **on that date**. Changing dates does not cancel the save.
 Until saved or queued, changes exist only in this page, not in the
 encrypted copy. Check the day's save status before leaving or printing.
 
+From shell v98, opening a health report or comparison starts any pending
+pain saves immediately and waits for them. If a save failed, check the
+date shown in the notice. In Diary, verify the rating and adjust it to
+save again. Opening the preview does not retry failed saves. Sync any
+queued entries before reviewing.
+
 ## Optional Android transfer
 
 The [Android 14+ companion](android/README.md) is built separately and is not

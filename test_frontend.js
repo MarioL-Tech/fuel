@@ -933,6 +933,74 @@ function symptomCard({ctx,element}){
   return value=>element('painRange').input({currentTarget:{value}});
 }
 
+test('all Analysis health buttons wait for per-date pain saves, even with throttled timers',async()=>{
+  for(const id of ['reviewHealth','reviewPatterns','sleepCompare']){
+    const a=app(),{ctx,run,element,timers,days,writes}=a;
+    run('DATA.profile={chronic_illness:true}');
+    const fetch=ctx.fetch;
+    ctx.fetch=async(...args)=>{
+      const response=await fetch(...args);
+      return {...response,json:async()=>({...await response.json(),profile:{chronic_illness:true}})};
+    };
+    element('drawerBackdrop').classList.contains=()=>false;
+    const calls=[];
+    ctx.showHealthReport=end=>calls.push([end,'report']);
+    ctx.showPatterns=(end,sleep)=>calls.push([end,sleep?'sleep':'patterns']);
+    const first=symptomCard(a);
+    first(2);first(7);
+    run("current='2026-01-02'");
+    symptomCard(a)(0);
+    const callbacks=[...timers];
+    const host={querySelector:s=>element(s.slice(1)),querySelectorAll:()=>[]};
+    run('trackingModules').find(t=>t.id===(id==='sleepCompare'?'sleep':'energy')).mount(host,'2026-01-02');
+    const button=element(id);
+    button.isConnected=true;
+    await button.click({currentTarget:button});
+    assert.deepEqual(calls,[['2026-01-02',{reviewHealth:'report',reviewPatterns:'patterns',sleepCompare:'sleep'}[id]]]);
+    assert.equal(days['2026-01-01'].symptoms.pain,7);
+    assert.equal(days['2026-01-02'].symptoms.pain,0);
+    assert.equal(timers.size,0);
+    for(const stale of callbacks)await stale();
+    assert.equal(writes.length,2);
+  }
+});
+
+test('health review does not retry failed saves or show stale ratings',async()=>{
+  for(const language of ['en','de']){
+    const a=app(language),{ctx,run,element}=a;
+    run('DATA.profile={chronic_illness:true}');
+    element('drawerBackdrop').classList.contains=()=>false;
+    let saves=0;
+    const messages=[];
+    ctx.showToast=text=>messages.push(text);
+    ctx.fetch=async()=>{saves++;throw Error('offline')};
+    symptomCard(a)(9);
+    const open=()=>ctx.openHealthReview('2026-01-02',{isConnected:true},()=>assert.fail('stale preview'));
+    await open();
+    await open();
+    assert.equal(saves,1);
+    assert.equal(messages.length,2);
+    assert.ok(messages.every(text=>text.includes('2026-01-01')));
+    assert.equal(run("symptomDrafts.get('2026-01-01').value.pain"),9);
+  }
+});
+
+test('health review rechecks the session, profile, button, drawer and queue after waiting',async()=>{
+  for(const change of ['authEpoch++','DATA.profile.chronic_illness=false','trigger.isConnected=false',
+    'drawerOpen=true','outbox=[{}]']){
+    const {ctx,run,element}=app();
+    run('DATA.profile={chronic_illness:true};writeQueue=new Promise(done=>{globalThis.release=done})');
+    ctx.trigger={isConnected:true};
+    ctx.drawerOpen=false;
+    ctx.showToast=()=>{};
+    element('drawerBackdrop').classList.contains=()=>ctx.drawerOpen;
+    const work=ctx.openHealthReview('2026-01-01',ctx.trigger,()=>assert.fail(change));
+    run(change);
+    ctx.release();
+    await work;
+  }
+});
+
 test('pain edits keep independent dates and a flag saves the latest pending slider only once',async()=>{
   const app1=app(),{run,timers,days,writes,element}=app1;
   const change=symptomCard(app1);
