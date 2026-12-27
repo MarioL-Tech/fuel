@@ -180,9 +180,37 @@ class LocalTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 tools.call('get_hydration', DATE)
 
+    def test_attack_reads_and_comparisons_do_not_grant_daily_health_access(self):
+        attack = dict(start='23:20', end='2026-03-30T06:10', timezone='Europe/Vienna', pain=0, aura=False)
+        self.data['days'][DATE]['attacks']['a'].update(attack)
+        client, token = self.store.issue('limited', {'attacks:read', 'analysis:read', 'sleep:read'})
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        self.assertEqual(set(tools.available()), {'get_sleep', 'get_attacks', 'compare_patterns'})
+        self.assertEqual(tools.call('get_attacks', DATE), {'attacks': [attack]})
+        self.assertEqual(tools.call('get_attacks', '2026-03-30'), {'attacks': []})
+        args = dict(date=DATE, days=30, source='sleep', outcome='migraine', lag=0)
+        self.assertEqual(tools.compare_patterns(args)['matched'], 1)
+        self.data['profile']['chronic_illness'] = False
+        with self.assertRaises(PermissionError):
+            tools.compare_patterns(args)
+        self.data['profile']['chronic_illness'] = True
+        with patch.object(tools, 'load', side_effect=AssertionError):
+            with self.assertRaises(PermissionError):
+                tools.call('get_symptoms', DATE)
+            for outcome in ('fatigue', 'energy', 'pem', 'pain'):
+                with self.assertRaises(PermissionError):
+                    tools.compare_patterns(dict(args, outcome=outcome))
+            with self.assertRaises(PermissionError):
+                tools.compare_patterns(dict(args, source='water'))
+            self.store.revoke(client)
+            with self.assertRaises(PermissionError):
+                tools.call('get_attacks', DATE)
+            with self.assertRaises(PermissionError):
+                tools.compare_patterns(args)
+
     def test_scopes_and_projections(self):
         expected = {'nutrition': {'water_ml', 'meals', 'current_targets'}, 'sleep': {'sleep'},
-                    'hydration': {'water_ml'},
+                    'hydration': {'water_ml'}, 'attacks': {'attacks'},
                     'weight': {'kg'}, 'symptoms': {'symptoms', 'attacks', 'wellbeing'},
                     'medication': {'doses'}, 'routines': {'routines'}}
         for tool, (area, _) in READS.items():
@@ -196,7 +224,7 @@ class LocalTests(unittest.TestCase):
             self.assertEqual(set(result), expected[area])
             self.assertNotIn('PRIVATE', json.dumps(result))
             self.assertNotIn('weightGoal', json.dumps(result))
-            if area in ('sleep', 'symptoms', 'medication'):
+            if area in ('sleep', 'symptoms', 'attacks', 'medication'):
                 self.data['profile']['chronic_illness'] = False
                 with self.assertRaises(PermissionError):
                     tools.call(tool, DATE)
