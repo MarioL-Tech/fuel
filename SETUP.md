@@ -399,6 +399,12 @@ Example arguments: `{"date":"2026-03-29","days":30,"source":"sleep","outcome":"m
 
 Grant `foods:read` separately. It allows searching My foods, including recipe **names and totals**; repeated searches could reveal the library. It does not grant diary access, and `nutrition:read` does not grant search. Issue a new credential for additional access; revoke obsolete ones. Example `search_foods` arguments: `{"query":"Reis roh","language":"en"}` or `{"query":"04184188","language":"de"}`. Use a 2–80 character printable name or barcode string. Core names follow the requested language, saved and packaged product names stay as recorded. SPAR, Hofer, BILLA and Lidl as whole query words filter Austrian products by reported store tags, not live availability. A broad search reserves room for a packaged match when possible. Up to ten matches; check preparation, serving weight and units. Saved corrections replace matching catalog IDs. No network lookup or optional worldwide index. See [food sources and licensing](static/food-sources.txt).
 
+From shell v82 and the corresponding backend, browser and MCP pattern
+comparisons rank food and water totals rounded to ten significant digits
+after summation. Very small differences may now tie. If that leaves only
+one distinct value, the result is `constant`, not a correlation of zero.
+An older cached tab can show a different score until updated.
+
 #### Reviewed diary proposals
 
 Only issue write grants to a trusted client. Each permits **proposals**, not approval, browsing diary contents or editing existing records. No client receives these grants by default. Use a fresh credential. The browser's MCP preference is not an access switch.

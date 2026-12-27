@@ -1,5 +1,6 @@
 """Aggregate-only counterpart to static/patterns.js. No imputation or diagnosis."""
 from datetime import date, timedelta
+from decimal import Context, ROUND_HALF_UP
 import math
 
 SLEEP = ("sleep", "sleepQuality")
@@ -35,6 +36,14 @@ def _number(value, maximum=math.inf):
         return value
 
 
+def _intake(total):
+    """Match JS Number(total.toPrecision(10)) for nonnegative intake."""
+    if _number(total) is None:
+        return None
+    rounded = float(Context(prec=10, rounding=ROUND_HALF_UP).create_decimal_from_float(float(total)))
+    return rounded if math.isfinite(rounded) else total
+
+
 def _amount(day, source):
     if source == "sleepQuality":
         sleep = day.get("sleep", {})
@@ -45,7 +54,7 @@ def _amount(day, source):
     if source == "sleep":
         return _number(day.get("sleep", {}).get("minutes"), 1440)
     if source == "water":
-        return _number(day.get("water")) or None
+        return _intake(day.get("water")) or None
     if not day.get("meals"):
         return None
     total = 0.0
@@ -57,7 +66,7 @@ def _amount(day, source):
             if amount is None:
                 return None
             total += amount
-    return _number(total)
+    return _intake(total)
 
 
 def _rating(day, outcome):

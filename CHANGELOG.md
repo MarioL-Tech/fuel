@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Tied intake values in diary patterns
+
+- Avoid a spurious sleep association from ranking 0.1 g plus 0.2 g above 0.3 g. Browser and MCP comparisons round daily intake to ten significant digits before ranking. Matched days now show small amounts instead of rounding them to zero.
+
 ## [Unreleased] - Reject invalid Unicode before processing JSON
 
 - Reject unpaired surrogates in JSON keys and values before dispatch. An invalid MCP request ID can no longer leave a proposal pending while breaking the reply.
