@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Sleep comparison release check
+
+- Check calendar matches and sleep correlations against independent synthetic expectations in the packaged regression suite. No diary or scoring changes.
+
 ## [Unreleased] - Android Bridge 0.6
 
 - Warn in English and German that a failed save can leave a partial or complete plaintext export. Distinguish an access check that blocked the write from an unconfirmed save.

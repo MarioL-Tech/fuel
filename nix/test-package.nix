@@ -6,7 +6,7 @@ let
     root = ../.;
     fileset = pkgs.lib.fileset.unions [
       ../migrate.py ../check_vision.py ../check_labels.py ../check_plate.py
-      ../test_frontend.js
+      ../test_frontend.js ../check_sleep.py
       (pkgs.lib.fileset.fileFilter (file:
         pkgs.lib.hasPrefix "test_" file.name && file.hasExt "py"
       ) ../.)
@@ -24,5 +24,6 @@ pkgs.runCommand "fuel-packaged-regressions" {
   cp ${helpers}/* .
   python3 -B -m unittest discover -p 'test_*.py'
   node --test test_frontend.js
+  python3 -B check_sleep.py -v
   touch "$out"
 ''
