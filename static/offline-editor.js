@@ -387,6 +387,8 @@ function newVaultEntry(fields,data,selected,original){
   if(!name)throw Error();
   const item={name,qty:fields.grams.valueAsNumber+' g',override:true};
   for(const key of ['kcal','protein','carbs','fat'])item[key]=fields[key].valueAsNumber;
+  const error=manualPortionError(item,fields.grams.valueAsNumber,vaultText);
+  if(error)throw new RangeError(error);
   return {id,date,field:'meal',value:{name,time:fields.time.value,source:'manual entry',items:[item]}};
 }
 function vaultFields(zone,scope=[],search=false){
@@ -855,7 +857,12 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         else if(dose)entry=newVaultDose(fields,data,rows[editing]);
         else entry=newVaultEntry(fields,data,selected,rows[editing]);
       }
-      catch{
+      catch(error){
+        if(fields.kind.value==='meal'&&error instanceof RangeError){
+          status.textContent=error.message;
+          status.scrollIntoView({block:'nearest'});
+          return;
+        }
         if(fields.kind.value==='waterTotal'){
           status.textContent=tr('Choose a saved total and enter a different amount.',
             'Gespeicherte Menge auswählen und einen anderen Wert eingeben.');
