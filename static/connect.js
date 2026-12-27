@@ -115,18 +115,46 @@ function wireConnect(){
     }
   };
 }
+function stepHistory(end){
+  const cursor=new Date(end+'T12:00Z'),rows=[];
+  for(let i=0;i<30;i++){
+    const date=cursor.toISOString().slice(0,10),steps=DATA.days[date]?.steps;
+    if(Number.isInteger(steps)&&steps>=0&&steps<=1000000)rows.push({date,steps});
+    cursor.setUTCDate(cursor.getUTCDate()-1);
+  }
+  return rows;
+}
 function stepsPanel(date){
-  const count=DATA.days[date]?.steps;
-  if(!Number.isInteger(count))return '';
-  return `<section class="glass section checkin connect-tool"><div class="section-head">
-    <h2>${copy('Steps','Schritte')} · ${count}</h2>
-    <button class="small-btn" type="button" id="removeSteps">${copy('Delete','Löschen')}</button></div>
-    <small>Health Connect · ${esc(date)}</small></section>`;
+  const rows=stepHistory(date);
+  if(!rows.length)return '';
+  const selected=rows[0].date===date;
+  const mean=rows.reduce((total,row)=>total+row.steps,0)/rows.length;
+  const label=copy('Steps','Schritte');
+  return `<section class="glass section checkin connect-tool step-history"><div class="section-head">
+    <h2 id="stepsHeading" tabindex="-1">${label} · ${selected?fmt(rows[0].steps):'—'}</h2>
+    ${selected?`<button class="small-btn" type="button" id="removeSteps">${copy('Delete','Löschen')}</button>`:''}</div>
+    <small>Health Connect · ${esc(date)}</small>
+    <p><b>${fmt(mean,1)}</b> · ${copy('Average per recorded day','Durchschnitt pro erfasstem Tag')} (${rows.length}/30)</p>
+    <small>${copy('Missing days are excluded. Recorded zeros count.','Fehlende Tage zählen nicht. Erfasste Nullwerte zählen mit.')}</small>
+    <details><summary>${copy('Recorded days','Erfasste Tage')}</summary>
+      ${rows.map(row=>`<button class="attack-row" type="button" data-steps-date="${esc(row.date)}"
+        ${row.date===date?'disabled aria-current="date"':''}>
+        <span><b>${esc(row.date)}</b><small>${fmt(row.steps)} ${label}</small></span>
+        <span>${row.date===date?copy('Selected','Ausgewählt'):copy('View day','Tag ansehen')}</span></button>`).join('')}
+    </details></section>`;
 }
 function mountSteps(host,date){
   const count=DATA.days[date]?.steps,reviewedDiary=loadedGeneration;
+  host.querySelectorAll('[data-steps-date]').forEach(button=>button.onclick=()=>{
+    if(!button.isConnected||button.disabled)return;
+    current=button.dataset.stepsDate;
+    render();
+    const heading=document.getElementById('stepsHeading');
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:'center'});
+  });
   host.querySelector('#removeSteps')?.addEventListener('click',async()=>{
-    if(!confirm(copy('Remove steps from Fuel only?','Schritte nur aus Fuel löschen?')))return;
+    if(!confirm(date+' · '+fmt(count)+'\n'+copy('Remove steps from Fuel only?','Schritte nur aus Fuel löschen?')))return;
     try{await apiPost('/api/diary/connect',{date,removeSteps:count,generation:reviewedDiary})}
     catch{showToast(copy('Reload and verify steps','Neu laden und Schritte prüfen'))}
   });

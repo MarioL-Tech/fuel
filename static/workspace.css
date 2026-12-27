@@ -371,6 +371,10 @@ html[data-theme="light"] .stars {display:none}
 .connect-tool input[type=file] {min-width:0;max-width:100%;padding-block:10px}
 .connect-tool input[type=checkbox] {width:22px;height:22px}
 .connect-tool button:disabled {opacity:.55}
+.step-history .section-head {flex-wrap:wrap;gap:8px}
+.step-history summary {min-height:44px;padding:12px 0;cursor:pointer}
+.step-history .attack-row {flex-wrap:wrap;overflow-wrap:anywhere}
+.step-history .attack-row[aria-current] {opacity:1}
 .sleep-pairs {display:flex;flex-wrap:wrap;gap:6px}
 .sleep-pairs button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .sleep summary,.sleep button {min-height:44px;white-space:normal;overflow-wrap:anywhere}

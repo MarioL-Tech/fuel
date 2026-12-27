@@ -77,6 +77,14 @@ Selecting another file cancels the previous review, not an already submitted
 import. If a local file cannot be read, select it again. If an import is
 unconfirmed, reload and check the date before retrying.
 
+From shell v97, **Analysis → Steps** shows how many of the 30 calendar
+days through the selected date have a count. The average divides by
+that number, not by 30. Open **Recorded days → View day** to select a
+date without importing again. This also changes the date in Diary.
+**Delete** appears only for a recorded day. Confirm the date and count;
+this removes only that day's steps from Fuel, not from Health Connect.
+If the panel is missing, check the selected period and Tracking modules.
+
 ## Camera scan deadline
 
 From shell v65 the scanner counts 30 seconds from **Scan with camera**,

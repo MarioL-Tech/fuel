@@ -1465,6 +1465,33 @@ test('encrypted removal requires a saved scoped check-in, preserves zeros and bl
   assert.equal(ctx.vaultRemoval(data,date,'sleep'),null);
 });
 
+test('step history uses only the last 30 calendar dates, including recorded zeros',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    const end='2026-03-30';
+    assert.equal(ctx.stepsPanel(end),'');
+    run(`DATA.days={'2026-02-28':{steps:400},'2026-03-01':{steps:0},
+      '2026-03-05':{steps:null},'2026-03-06':{steps:'500'},'2026-03-07':{steps:-1},
+      '2026-03-08':{steps:1.5},'2026-03-09':{steps:1000001},'2026-03-29':{steps:7353},
+      '2026-03-30':{weight:70},'2026-03-31':{steps:1000000}}`);
+    const before=run('JSON.stringify(DATA)');
+    assert.deepEqual(structuredClone(ctx.stepHistory(end)),[
+      {date:'2026-03-29',steps:7353},{date:'2026-03-01',steps:0}]);
+    const html=ctx.stepsPanel(end);
+    assert.ok(html.includes(language==='de'?'3.676,5':'3,676.5'));
+    assert.match(html,/2\/30/);
+    assert.doesNotMatch(html,/removeSteps|2026-03-31|2026-02-28/);
+    assert.match(ctx.stepsPanel('2026-03-01'),/· 0<\/h2>/);
+    assert.match(ctx.stepsPanel('2026-03-01'),/removeSteps/);
+    assert.equal(ctx.stepHistory('2026-03-31')[0].steps,1000000);
+    assert.equal(ctx.stepsPanel('2026-04-30'),'');
+    assert.match(ctx.trackingSlot('analysis',end),/stepsHeading/);
+    ctx.localStorage={getItem:key=>key==='fuel.hide.steps'?'1':null};
+    assert.doesNotMatch(ctx.trackingSlot('analysis',end),/stepsHeading/);
+    assert.equal(run('JSON.stringify(DATA)'),before);
+  }
+});
+
 test('Fuel Bridge filters sleep locally and rejects malformed or extra data',()=>{
   const {ctx,run}=app();
   const sample={format:'fuel.day.1',date:'2026-03-29',weight:69.2,steps:0,minutes:440};
