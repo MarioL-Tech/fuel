@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect the previous diary during JSON migration
+
+- Migration takes an exclusive offline lock. Forced imports require explicit source and destination paths and a checked safety snapshot before replacing an existing SQLite diary. Keep the snapshot separate from the incoming JSON backup.
+
 ## [Unreleased] - Check edited macros against portion weight
 
 - The food picker checks edited energy and macro amounts against the selected grams before logging, staging, saving a personal food or adding a recipe ingredient. Existing entries are unchanged.

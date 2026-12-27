@@ -20,7 +20,7 @@ TABLES = {"meta", "profile", "days"}
 SIDECARS = ("-wal", "-shm", "-journal")
 
 
-def _check_sidecars(path, *, standalone):
+def check_sidecars(path, *, standalone):
     """Include dangling links. Never follow a sidecar to another file."""
     for suffix in SIDECARS:
         try:
@@ -54,7 +54,7 @@ def database_lock(path, *, exclusive=False):
         try:
             fcntl.flock(handle, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError("database in use; stop Fuel before restoring") from exc
+            raise ValueError("database in use; stop Fuel before restoring or migrating") from exc
         yield
 
 
@@ -71,7 +71,7 @@ def read(path, validate, *, snapshot=False):
     if snapshot and (info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600):
         raise ValueError("snapshot must be owned by this user and have mode 0600")
     uri = path.absolute().as_uri() + "?mode=ro"
-    _check_sidecars(path, standalone=snapshot)
+    check_sidecars(path, standalone=snapshot)
     if snapshot:
         uri += "&immutable=1"
     with closing(sqlite3.connect(uri, uri=True)) as conn:
@@ -96,7 +96,7 @@ def read(path, validate, *, snapshot=False):
 
 def publish(data, target, validate, *, snapshot=True):
     """Create a clean standalone database, check it, then publish without overwriting."""
-    _check_sidecars(target, standalone=True)
+    check_sidecars(target, standalone=True)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=".fuel-") as work:
         tmp = Path(work) / "copy.db"
         db.write_data(tmp, data)
@@ -123,9 +123,17 @@ def publish(data, target, validate, *, snapshot=True):
 
 
 def create(database, validate, *, safety=False):
+    return _create(database, validate, "before-restore" if safety else "manual")
+
+
+def migration_snapshot(database, validate):
+    return _create(database, validate, "before-migration")
+
+
+def _create(database, validate, prefix):
     folder = private_directory(database)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    name = ("before-restore-" if safety else "manual-") + stamp + ".sqlite3"
+    name = f"{prefix}-{stamp}.sqlite3"
     return publish(read(database, validate), folder / name, validate)
 
 

@@ -833,7 +833,7 @@ Snapshots live beside the configured database: for `fuel.db`, the directory is `
 - Scheduled files are named `daily-YYYY-MM-DD.sqlite3`. Only real calendar dates before today count toward rotation of older files. Setting retention to zero does not delete existing copies.
 - Before deleting any daily copies, Fuel verifies today's snapshot and **all** older daily snapshots, including those it would keep. If validation fails, no daily copies are removed in that attempt. Today's verified file may already have been created. Checks without rotation do not revalidate the whole archive. Allow time and disk space for verification, especially with long retention.
 - On a failed check, preserve the files, check disk space, ownership and permissions, and use `--check-backup` on individual snapshots. Do not remove sidecars or discard the only recoverable history. Resolve damage with a trusted independent copy before retrying. Repeated failures can leave more than the configured number of files. Rotation is not transactional: an I/O failure during deletion may leave a partially pruned set.
-- Manual copies (`manual-…`) and safety copies (`before-restore-…`) are never automatically removed. Monitor disk space and manage these separately.
+- Manual copies (`manual-…`) and safety copies (`before-restore-…`, `before-migration-…`) are never automatically removed. Monitor disk space and manage these separately.
 - Snapshots are sensitive and **not encrypted**. Use trusted storage and maintain separate protected off-device copies. A local copy cannot protect against disk loss. SQLite integrity, format, document validation and a checksum detect errors, not malicious replacements. Only restore trusted Fuel snapshots. Keep the owner and permissions intact; do not use symlinks or hard links.
 
 Run commands locally as the service user, using the same installed version of Fuel. Substitute the packaged `fuel` executable for `python3 server.py` on NixOS. The example uses explicit **test paths**, not a production destination. Start with an isolated, populated test database and an existing private parent directory.
@@ -875,7 +875,12 @@ For a non-production test copy of an older `food-log.json`, `migrate.py --data P
 python3 migrate.py --data /tmp/fuel-test/food-log.json --db /tmp/fuel-test/fuel.db
 ```
 
-Stop all writers first and use a trusted private directory. Keep the JSON
+Stop Fuel and all writers first, even for an import you expect to skip.
+Migration takes the same exclusive advisory lock as restore. This does
+not coordinate unrelated SQLite tools. Use a trusted private directory.
+Choose a regular, unlinked destination or a fresh path with no SQLite
+sidecars. Never name it with a `-wal`, `-shm` or `-journal` suffix.
+Keep the JSON
 and its backup separate from SQLite's `-wal`, `-shm` and `-journal` files.
 The backup must be absent or a regular file without links. Fuel stages
 the exact validated input bytes in a private file, then atomically replaces
@@ -883,6 +888,19 @@ the backup (mode 0600). It does not change the original file's permissions.
 This plaintext backup is of the JSON input, **not** of the previous SQLite
 database. Publication precedes opening SQLite, so even a skipped import or
 a later failure can leave a refreshed backup. Keep independent copies.
+
+For a separately authorized replacement, spell out `--force` and provide
+both `--data` and `--db` explicitly. Environment defaults are not accepted
+for replacement. Forced imports check the incoming diary against snapshot
+rules (including profile, settings and daily symptoms). For an existing
+nonempty database file, Fuel must also successfully create a verified
+`before-migration-…sqlite3` snapshot of the **previous** diary in its
+backup directory before writing. Protect this plaintext snapshot even
+if a later step fails. It excludes login state and sync receipts.
+Use the snapshot check and fresh-path restore procedure above to verify
+recovery. If a legacy profile or old database cannot pass snapshot checks,
+preserve both originals and investigate separate copies. Do not remove
+the current database to work around a refusal.
 
 The example assumes `/tmp/fuel-test` is an isolated directory prepared for testing; do not substitute production paths without the authorization and safeguards above.
 

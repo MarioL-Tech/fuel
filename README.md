@@ -198,6 +198,10 @@ precision. These checks do not repair previously saved data.
 
 Existing `food-log.json` installations can be imported with `python3 migrate.py`. The migration atomically refreshes a private plaintext `food-log.json.bak` from the validated input, skips a populated database unless `--force` is supplied, and leaves the source JSON intact. See [SETUP.md](SETUP.md#migrate-from-json) for the safe migration procedure.
 
+Stop Fuel before migration. Forced replacement requires explicit
+`--data` and `--db` paths and saves a verified `before-migration-…`
+snapshot of the existing diary, separate from the incoming JSON backup.
+
 ```json
 {
   "updated": "2026-08-11",
