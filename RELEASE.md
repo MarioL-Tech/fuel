@@ -382,6 +382,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    without a store filter and repeat. Stop the test server, cold-start,
    unlock the same synthetic copy and search both catalogs. Verify a
    different release cannot refill an evicted script.
+   In a disposable worker, simulate Cache Storage open, read and quota
+   failures after activation. Check online navigation and product search,
+   refusal of mismatched scripts and use of an older readable catalog
+   after a failed refresh. Restore cache access and verify offline startup
+   separately. Do not fill a real device's disk to simulate quota errors.
 2. Install and launch the PWA. Verify German and English, light and dark,
    portrait/landscape, keyboard visibility and large text. Confirm no clipped
    portion, save or cancel controls.
