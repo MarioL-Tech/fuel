@@ -623,6 +623,32 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(reply['data']['routines'], {})
             self.assertEqual(reply['data']['days'][date]['meals'], [meal])
 
+    def test_new_offline_routine_requires_reviewed_timezone_before_first_delivery(self):
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        plan = dict(time="08:30", name="Breakfast", weekdays=[7], items=[dict(name="Rice", kcal=120)])
+        op = dict(start, id="c"*32, field="routinePlan", date="2026-03-29",
+                  expected={"timezone": "Europe/Vienna"}, value=plan)
+        for expected in [{}, "UTC", {"timezone": None}, {"timezone": "UTC", "name": "other"}]:
+            self.assertEqual(self.request("POST", sync, dict(op, expected=expected))[0], 400)
+        def zone(name):
+            self.assertEqual(self.request("POST", "/api/settings", {"timezone": name})[0], 200)
+
+        zone("UTC")
+        before = self.request("GET", "/api/data")[2]
+        status, _, reply = self.request("POST", sync, op)
+        self.assertEqual((status, reply), (409, {"error": "schedule changed"}))
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        zone("Europe/Vienna")
+        self.assertEqual(self.request("POST", sync, op)[0], 200)
+        zone("UTC")
+        status, _, retry = self.request("POST", sync, op)
+        self.assertEqual(status, 200)
+        self.assertEqual(retry["data"]["routines"], {op["id"]: plan})
+        self.assertNotIn(op["date"], retry["data"]["days"])
+        self.assertEqual(self.request("POST", sync, dict(op, expected=None))[0], 409)
+
     def test_create_offline_routine_is_not_intake_and_receipt_never_resurrects_it(self):
         key = 'b'*32
         plan = dict(time='08:30', name='Breakfast', weekdays=[7], items=[dict(name='Rice', kcal=120)])

@@ -1348,18 +1348,34 @@ test('offline schedule creation is opt-in and separates the plan from its intake
   const create=(source=row,days=[7])=>ctx.privatePlanDraft(data,source,' Sunday ','08:00',days);
   assert.throws(()=>create());
   data.scope=['routine'];
+  assert.throws(()=>create());
+  data.zone='Europe/Vienna';
   for(const invalid of [{...row,sent:true},{...row,field:'water'},
     {...row,value:{...row.value,routineId:'id'}}])assert.throws(()=>create(invalid));
   for(const days of [[],[0],[1,1],[8]])assert.throws(()=>create(row,days));
   const plan=create();
   data.pending.push(plan);
-  assert.match(ctx.vaultEntrySummary(plan),/Nur Wochenplan · So\n08:00 · Sunday\nOats/);
+  assert.match(ctx.vaultEntrySummary(plan),/Europe\/Vienna\nNur Wochenplan · So\n08:00 · Sunday\nOats/);
+  assert.match(ctx.privatePlanForm(row,0,data.zone),/Europe\/Vienna/);
+  const saved={routines:{[plan.id]:plan.value}};
+  assert.ok(ctx.samePrivateRoutine(saved,plan,data.zone));
+  assert.ok(!ctx.samePrivateRoutine(saved,plan,'UTC'));
   const pass='offline routine test';
   const sealed=await ctx.sealVaultDrafts(data,pass);
-  assert.match(sealed,/^pending:v5\./);
-  for(const old of ['pending:v3.','pending:v4.'])
-    assert.equal((await ctx.readDiary(sealed.replace('pending:v5.',old),pass)).pending[0].field,'routinePlan');
+  assert.match(sealed,/^pending:v13\./);
+  const legacy={...plan};
+  delete legacy.expected;
+  assert.match(ctx.vaultEntrySummary(legacy),/Zeitzone wird nicht geprüft/);
+  const previous=await ctx.sealVaultDrafts({...data,pending:[legacy]},pass);
+  assert.match(previous,/^pending:v5\./);
+  for(const old of ['pending:v3.','pending:v4.']){
+    const [draft]=(await ctx.readDiary(previous.replace('pending:v5.',old),pass)).pending;
+    assert.equal(draft.field,'routinePlan');
+    assert.equal(ctx.vaultOperation(data,draft).expected,null);
+  }
   const copy=await ctx.readDiary(sealed,pass);
+  copy.zone='UTC';
+  assert.equal(ctx.vaultOperation(copy,copy.pending[0]).expected.timezone,'Europe/Vienna');
   assert.equal(copy.pending.length,1);
   assert.equal(copy.pending[0].field,'routinePlan');
   assert.equal(ctx.privateRoutineChoices(copy,'2026-03-30').length,0);

@@ -1536,8 +1536,14 @@ class FuelHandler(BaseHTTPRequestHandler):
                 elif field == "routinePlan":
                     # The operation ID is also the new schedule ID. Never edit
                     # an existing plan or infer intake from the draft date.
-                    if payload["expected"] is not None:
-                        raise ValueError("creation only")
+                    expected = payload["expected"]
+                    if expected is not None:  # Older drafts had no zone guard.
+                        if not isinstance(expected, dict) or set(expected) != {"timezone"}:
+                            raise ValueError("creation only")
+                        validate_settings(expected)
+                        if expected["timezone"] != data["settings"]["timezone"]:
+                            self._error(HTTPStatus.CONFLICT, "schedule changed")
+                            return
                     validate_routine(identifier, value)
                     routines = data.setdefault("routines", {})
                     if identifier in routines:

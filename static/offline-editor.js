@@ -158,7 +158,8 @@ function vaultEntrySummary(entry){
       'Sendet die vollständige ursprüngliche Mahlzeit mit Notizen. Zeitplan unverändert.');
   if(entry.field==='routineChange')return privateRoutineReview(entry);
   if(entry.field==='medicationPlan')return vaultPlanSummary(entry);
-  if(entry.field==='routinePlan')return privatePlanSummary(entry.value);
+  if(entry.field==='routinePlan')return (entry.expected?.timezone||
+    vaultText('Older draft: time zone not checked.','Älterer Entwurf: Zeitzone wird nicht geprüft.'))+'\n'+privatePlanSummary(entry.value);
   if(entry.field==='water')return '+'+entry.value+' ml';
   if(entry.field==='waterTotal')return vaultText('Water total','Wassermenge gesamt')+' · '+entry.value+' ml';
   const {field,value}=entry,label=vaultLabels()[field];
@@ -420,15 +421,18 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       correction?DATA.days[op.date]?.water!==op.value:
       removal?vaultRemovalSurvives(DATA.days[op.date],op):
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
-      plan?!samePrivateRoutine(snapshot,entry):
+      plan?!samePrivateRoutine(snapshot,entry,DATA.settings.timezone):
       op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
-    const conflict=correction?'waterChanged':removal?'recreated':plan?'plan':'routine';
+    const zoneChanged=op.field==='routinePlan'&&op.expected&&op.expected.timezone!==DATA.settings.timezone;
+    const conflict=zoneChanged?'zone':correction?'waterChanged':removal?'recreated':plan?'plan':'routine';
     const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict}:row):
       data.pending.filter(row=>row.id!==op.id);
     await persist({...data,...snapshot,plans:snapshot.plans,pending});
     if(differs&&correction)return tr('Review this date. The water total changed again.',
       'Datum prüfen. Die Wassermenge hat sich erneut geändert.');
     if(differs&&removal)return tr('Review this date. A record exists again.','Datum prüfen. Es gibt wieder einen Eintrag.');
+    if(zoneChanged)return tr('Check the schedule in the new diary time zone.',
+      'Zeitplan in der neuen Tagebuchzeitzone prüfen.');
     if(differs&&plan)return tr('Check the current schedule. It differs or was removed.',
       'Aktuellen Plan prüfen. Er wurde geändert oder entfernt.');
     if(differs)return tr('Review this date. The diary does not match your saved meal.',
@@ -452,19 +456,21 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         const editable=!plan&&!correction&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${plan?tr('Schedule','Zeitplan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
-        ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i):''}
+        ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i,data.zone):''}
         ${!plan&&!correction&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
         ${entry.conflict==='waterChanged'?`<p>${tr('Correction processed. Water total changed again. Check the diary; do not retry.',
           'Korrektur verarbeitet. Wassermenge erneut geändert. Tagebuch prüfen, nicht erneut senden.')}</p>`:
         entry.conflict==='recreated'?`<p>${tr('Removal processed. A record exists again. Check the diary; do not retry.',
           'Löschung verarbeitet. Es gibt wieder einen Eintrag. Tagebuch prüfen, nicht erneut senden.')}</p>`:
+        entry.conflict==='zone'?`<p>${tr('Schedule processed. Time zone changed. Check the diary; do not send again.',
+          'Zeitplan verarbeitet. Zeitzone geändert. Tagebuch prüfen; nicht erneut senden.')}</p>`:
         entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
           'Plan nach Übertragung geändert oder entfernt. Nicht erneut senden.')}</p>`:
         entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',
           'Abweichender oder fehlender Eintrag. Vor lokalem Verwerfen prüfen. Nicht doppelt eintragen.')}</p>`:
-        entry.conflict==='schedule changed'?`<p>${tr('Schedule changed. Check the current plan; this entry was not applied.',
-          'Zeitplan geändert. Aktuellen Plan prüfen; Eintrag nicht übernommen.')}</p>`:entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
+        entry.conflict==='schedule changed'?`<p>${tr('Check the current plan and time zone. This entry was not applied.',
+          'Aktuellen Plan und Zeitzone prüfen. Eintrag nicht übernommen.')}</p>`:entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
           'Konflikt: Serverwert geändert. Manuell vergleichen; Änderung nicht übernommen.')}</p>`:entry.sent?`<p>${tr('Delivery uncertain. Retry the same entry; do not re-enter it.',
           'Zustellung unklar. Diesen Eintrag erneut senden, nicht neu erfassen.')}</p>`:''}
         ${online&&!disabled&&!entry.conflict?`<button class="small-btn" data-send="${i}">${entry.sent?tr('Retry','Erneut senden'):tr('Send once','Einmal senden')}</button>`:''}

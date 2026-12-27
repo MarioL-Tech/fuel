@@ -472,6 +472,11 @@ Confirm any actual intake separately. Schedule and meal are independent:
 discarding the schedule does not remove a confirmed meal. After an uncertain
 send, check the server and retry only the same request. If the returned
 schedule is changed or missing, compare manually rather than recreating it.
+From shell v72 new schedule drafts show the offline copy's diary time
+zone. A different zone at first delivery blocks creation. After a lost
+reply, a receipt in a different zone means the request was processed:
+check the schedule, don't submit it again. These drafts require v72+
+(`pending:v13.`). Older drafts lack this check; verify the zone yourself.
 
 **Existing weekly meals:** under **Edit recurring meals**, select the saved
 schedule, change the name, time or weekdays and select 1–100 portions total.
