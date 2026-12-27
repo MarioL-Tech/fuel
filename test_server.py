@@ -2436,6 +2436,46 @@ class BackupTests(unittest.TestCase):
         self.assertIsNone(backups.daily(path, self.validate, 7))
         self.assertEqual(list(backups.directory(path).iterdir()), [])
 
+    def test_rotation_validates_retained_and_expiring_copies_before_any_deletion(self):
+        copies = []
+        with patch("backups.datetime") as clock:
+            for number in range(1, 4):
+                clock.now.return_value.date.return_value.isoformat.return_value = f"2026-03-0{number}"
+                self.data["days"]["2026-01-03"]["water"] = number * 100
+                db.write_data(self.path, self.data)
+                copies.append(backups.daily(self.path, self.validate, 3))
+            second = copies[1]
+            original = second.read_bytes()
+            with sqlite3.connect(second) as conn:
+                conn.execute("UPDATE fuel_snapshot SET checksum='damaged'")
+            conn.close()
+            before = {p: p.read_bytes() for p in copies}
+            clock.now.return_value.date.return_value.isoformat.return_value = "2026-03-04"
+            for keep in (3, 1):
+                with self.subTest(keep=keep), self.assertRaisesRegex(ValueError, "checksum"):
+                    backups.daily(self.path, self.validate, keep)
+                self.assertEqual({p: p.read_bytes() for p in copies}, before)
+            today = self.folder / "daily-2026-03-04.sqlite3"
+            self.assertEqual(backups.read(today, self.validate, snapshot=True), self.data)
+            restored = self.root / "recovery.db"
+            backups.restore(restored, copies[0], self.validate)
+            self.assertEqual(db.read_data(restored)["days"]["2026-01-03"]["water"], 100)
+            second.write_bytes(original)
+            self.assertEqual(backups.daily(self.path, self.validate, 3), today)
+            self.assertEqual(set(self.folder.iterdir()), {second, copies[2], today})
+
+    def test_impossible_date_neither_displaces_nor_becomes_a_rotation_candidate(self):
+        with patch("backups.datetime") as clock:
+            clock.now.return_value.date.return_value.isoformat.return_value = "2024-02-29"
+            leap = backups.daily(self.path, self.validate, 2)
+            invalid = self.folder / "daily-2025-02-29.sqlite3"
+            backups.publish(self.data, invalid, self.validate)
+            clock.now.return_value.date.return_value.isoformat.return_value = "2025-03-01"
+            today = backups.daily(self.path, self.validate, 2)
+            self.assertEqual(set(self.folder.iterdir()), {leap, invalid, today})
+            backups.daily(self.path, self.validate, 1)
+            self.assertEqual(set(self.folder.iterdir()), {invalid, today})
+
     def test_retention_only_rotates_checked_daily_snapshots(self):
         self.assertIsNone(backups.daily(self.path, self.validate, 0))
         self.assertFalse(self.folder.exists())
