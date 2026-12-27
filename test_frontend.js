@@ -1700,6 +1700,33 @@ test('offline copy retains only meal display fields and water within 30 calendar
   assert.equal(snapshot.days[0].meals[0].items[0].kcal,42);
 });
 
+test('encrypted meal history preserves unknowns, real zeros and small portions',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const date='2026-03-29',tr=en=>en;
+  const items=[{kcal:'100',protein:0},{carbs:null,fat:'',protein:0.001}];
+  const snapshot=ctx.vaultSnapshot({days:{[date]:{meals:[{items}]}}},date);
+  const phrase='synthetic only test';
+  const copy=await ctx.readDiary(await ctx.sealDiary(snapshot,phrase),phrase);
+  assert.equal(copy.nullableMealAmounts,true);
+  const day=copy.days[0],[known,partial]=day.meals[0].items;
+  assert.equal(known.kcal,100);
+  assert.equal(ctx.vaultAmount(known.protein),'0');
+  for(const field of ['kcal','fat','carbs']){
+    assert.equal(partial[field],null);
+    assert.equal(ctx.vaultAmount(partial[field]),'—');
+  }
+  assert.match(ctx.vaultEntrySummary({field:'meal',value:{name:'Sample',items:[partial]}}),/— kcal · 0\.001 g protein/);
+  assert.equal(ctx.vaultEnergy(day,tr),'Calories incomplete');
+  partial.kcal=known.kcal=0;
+  assert.equal(ctx.vaultEnergy(day,tr),'0 kcal');
+  partial.kcal=0.2;
+  assert.equal(ctx.vaultEnergy(day,tr),'0.2 kcal');
+  day.meals.push({items:[]});
+  assert.equal(ctx.vaultEnergy(day,tr),'Calories incomplete');
+  assert.equal(ctx.vaultEnergy({meals:[]},tr),'No meals');
+});
+
 test('offline diary Web Crypto round trip is separate from application login',async()=>{
   const {ctx,run}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

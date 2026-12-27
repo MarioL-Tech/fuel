@@ -365,6 +365,13 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+From shell v69, new or refreshed copies show a dash for missing meal
+nutrients. A day with any missing portion calories has no calorie total.
+Earlier copies may show zero for missing values; the original distinction
+cannot be recovered from the copy alone. After resolving pending drafts,
+save a fresh copy from the original diary. Older shells can still show
+unknowns as zero after a rollback. Do not clear private storage.
+
 From shell v60 the viewer checks both the device clock and elapsed browser
 time, including after confirmation dialogs, before local storage changes
 and before sending an edit. A detected backward clock adjustment also

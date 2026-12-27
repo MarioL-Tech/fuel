@@ -1125,10 +1125,12 @@ function foodAsProduct(item){
 }
 // Match the inline plate and offline editor. Never use rounded display
 // text as the nutrient source for an unchanged field.
+function nutrientAmount(value){
+  return value==null||value===''||!Number.isFinite(Number(value))?null:Number(value);
+}
 function portionAmount(per100,key,grams){
-  const value=per100?.[key];
-  if(value==null||value===''||!Number.isFinite(Number(value)))return null;
-  return Number(value)*(grams/100);
+  const value=nutrientAmount(per100?.[key]);
+  return value===null?null:value*(grams/100);
 }
 function portionDisplay(amount){
   return amount==null?'':String(Number(amount.toPrecision(10)));

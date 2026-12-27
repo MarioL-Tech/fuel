@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Missing values in encrypted meal history
+
+- Preserve unknown nutrients separately from zero in new copies, flag incomplete days, warn about older copies and keep small amounts visible in pending meal reviews.
+
 ## [Unreleased] - Scheduled dose time zones
 
 - Reject new scheduled dose confirmations from a different diary time zone, including offline drafts and skipped doses. Preserve historical edits and completed sync receipts.
