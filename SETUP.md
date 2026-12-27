@@ -372,7 +372,12 @@ the portion's sugars and edited total fat against its saturated fat.
 This applies before adding to a plate, logging directly, saving to My foods
 or adding an ingredient. If the printed component itself was misread,
 return to the label form to correct it. Unknown components do not count
-as zeros. This does not validate unchanged catalog totals or older meals.
+as zeros. From shell v92, editing protein, carbs or fat also checks the
+edited amount against the portion weight and the sum of known macros
+against the label allowance (102 g per 100 g, including rounding).
+Edited energy is limited to 1,000 kcal per 100 g. Check whether you
+entered a per-100 g reading instead of the amount in your portion.
+These checks do not validate unchanged catalog totals or older meals.
 
 1. Separately provision a trusted, local-only Ollama service on the Fuel host at `127.0.0.1:11434` with an installed vision model supporting images and JSON Schema structured output via `/api/generate`. Do not expose this port. Disable cloud use, restrict outbound networking for that service and verify its logging, retention and model provenance. A loopback URL and a model name alone do not prove local execution. Fuel cannot enforce how a separate service handles images. Do not enable this integration if unsure.
 2. Set `FUEL_VISION_MODEL` (NixOS: `services.fuel.visionModel`) to the installed model name, optionally with a tag. Use a simple name, not a URL, registry path or cloud model. No model is downloaded or started by Fuel. Remove this setting to disable the feature. Run behind trusted HTTPS except for localhost testing. All signed-in users share access. Restrict upstream access and request rates, disable body logging and allow time for inference. Fuel allows one model call at a time per process (HTTP 429 while busy); model socket timeout 60 seconds. The slot is released before returning a result or HTTP 502. A timeout does not guarantee that the model service stopped its work. Slow or incompatible models may fail.

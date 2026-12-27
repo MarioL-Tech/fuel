@@ -268,6 +268,38 @@ test('portion overrides respect scaled sugars and saturates, including decimal b
   }
 });
 
+test('portion edits keep the label mass and calorie bounds at the chosen weight',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    const label=ctx.reviewedLabel({kcal:208,protein:12,carbs:22,fat:8,sugars:6,sat_fat:3});
+    const inputs=['kcal','protein','carbs','fat'].map(macro=>({dataset:{macro},
+      setCustomValidity(message){this.message=message},reportValidity(){return !this.message}}));
+    const check=(grams,edits,ref=label)=>{
+      for(const field of inputs){
+        const key=field.dataset.macro;
+        field.value=String(edits[key]??ctx.portionDisplay(ctx.portionAmount(ref,key,grams)));
+      }
+      return ctx.pickerValues(ref,grams,inputs);
+    };
+    assert.equal(check(50,{protein:45}),null);
+    assert.match(inputs[1].message,/102 g/);
+    assert.equal(check(50,{protein:36}).protein,36);
+    assert.equal(check(50,{protein:36.00001}),null);
+    assert.equal(check(50,{protein:35,carbs:13}),null);
+    assert.equal(check(50,{protein:50.1},{}),null);
+    assert.match(inputs[1].message,language==='de'?/Portionsgewicht/:/portion weight/);
+    assert.equal(check(50,{kcal:501}),null);
+    assert.match(inputs[0].message,/kcal/);
+    assert.equal(check(50,{kcal:500}).kcal,500);
+    assert.equal(check(50,{carbs:48},{protein:7}),null);
+    assert.deepEqual({...check(50,{carbs:47},{protein:7})},{protein:3.5,carbs:47});
+    assert.equal(check(0.3,{protein:0.1,carbs:0.2,fat:0.006},{}).fat,0.006);
+    // Historical inconsistencies are not a reason to block unrelated changes.
+    const legacy={protein:80,carbs:60};
+    assert.deepEqual({...check(50,{kcal:120},legacy)},{kcal:120,protein:40,carbs:30});
+  }
+});
+
 test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
   const {ctx,run}=app('en');
   const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);
