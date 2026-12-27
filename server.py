@@ -22,7 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from http import HTTPStatus
@@ -1992,11 +1992,15 @@ def main() -> None:
         print("Password updated; all sessions revoked.")
         return
 
-    if not args.db.exists():
-        db.initialize_database(args.db)
-
     config = RuntimeConfig(args.db, args.auth_dir, args.origin, os.environ.get("FUEL_VISION_MODEL") or None)
-    with backups.database_lock(args.db):
+    with ExitStack() as locks:
+        try:
+            locks.enter_context(backups.writer_lock(args.db))
+        except (ValueError, OSError, RuntimeError):
+            parser.error("cannot acquire diary writer lock; check running servers, paths and permissions")
+        if not args.db.exists():
+            db.initialize_database(args.db)
+        locks.enter_context(backups.database_lock(args.db))
         httpd = make_server(args.host, args.port, config)
         stop = threading.Event()
         worker = threading.Thread(target=backup_worker, args=(httpd, args.db, args.backup_keep, stop), daemon=True)

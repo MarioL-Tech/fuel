@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Prevent two servers from writing the same diary
+
+- Server startup now takes a separate exclusive writer lock per diary. A second Fuel server on a different port cannot start against the same database. Manual backups remain available during service.
+
 ## [Unreleased] - Protect the previous diary during JSON migration
 
 - Migration takes an exclusive offline lock. Forced imports require explicit source and destination paths and a checked safety snapshot before replacing an existing SQLite diary. Keep the snapshot separate from the incoming JSON backup.
