@@ -25,6 +25,13 @@ separate groups. Editing a schedule does not relabel past entries. Use
 **Review history** to check individual records. This summary excludes
 notes and does not change the report or assistant permissions.
 
+## Daily pain
+
+From web shell v91, daily pain changes wait 350 ms after the last
+adjustment **on that date**. Changing dates does not cancel the save.
+Until saved or queued, changes exist only in this page, not in the
+encrypted copy. Check the day's save status before leaving or printing.
+
 ## Optional Android transfer
 
 The [Android 14+ companion](android/README.md) is built separately and is not

@@ -844,6 +844,63 @@ for (const language of ['en', 'de']) {
   });
 }
 
+function symptomCard({ctx,element}){
+  const card=element('symptomCard'),flag=element('flag');
+  flag.dataset={symptom:'nausea'};
+  flag.setAttribute=()=>{};
+  card.querySelectorAll=selector=>selector==='[data-symptom]'?[flag]:[];
+  card.querySelector=selector=>element(selector.slice(1));
+  ctx.document.querySelector=selector=>selector==='.symptoms-card'?card:null;
+  ctx.wireSymptoms();
+  return value=>element('painRange').input({currentTarget:{value}});
+}
+
+test('pain edits keep independent dates and a flag saves the latest pending slider only once',async()=>{
+  const app1=app(),{run,timers,days,writes,element}=app1;
+  const change=symptomCard(app1);
+  change(3);change(7);
+  run("current='2026-01-02'");
+  symptomCard(app1)(4);
+  assert.equal(timers.size,2);
+  run("current='2026-01-01'");
+  symptomCard(app1);
+  element('flag').click();
+  assert.equal(timers.size,1);
+  for(const save of timers)await save();
+  assert.equal(writes.length,2);
+  assert.deepEqual(days['2026-01-01'].symptoms,{pain:7,nausea:true});
+  assert.deepEqual(days['2026-01-02'].symptoms,{pain:4});
+});
+
+test('tab symptoms chain rapid changes from the original answer including explicit zero',async()=>{
+  const tab=offlineApp(),{element,run,pending}=tab;
+  run("DATA.days[current]={symptoms:{pain:6,nausea:false}}");
+  symptomCard(tab)(0);
+  element('flag').click();
+  symptomCard(tab);
+  element('flag').click();
+  await run('writeQueue');
+  const first={pain:6,nausea:false},second={pain:0,nausea:true};
+  assert.deepEqual(pending().map(x=>[x.expected,x.value]),[[first,second],[second,{pain:0,nausea:false}]]);
+});
+
+test('sign-out cancels all delayed pain writes even if an old callback wakes up',async()=>{
+  const a=app(),{ctx,run,element,timers,writes}=a;
+  Object.assign(ctx,{applyTheme(){},closeDrawer(){}});
+  element('onboarding').remove=()=>{};
+  element('toast').classList.remove=()=>{};
+  symptomCard(a)(0);
+  run("current='2026-01-02'");
+  symptomCard(a)(9);
+  const stale=[...timers];
+  ctx.clearUserData();
+  assert.equal(timers.size,0);
+  assert.equal(run('symptomDrafts.size'),0);
+  run("csrfToken='next';DATA={days:{}}");
+  for(const save of stale)await save();
+  assert.deepEqual(writes,[]);
+});
+
 test('rapid hydration writes accumulate and stay on the selected date', async () => {
   const {ctx, run, writes,days} = app();
   days['2026-01-01']={water:500};

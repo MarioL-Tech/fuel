@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Save daily pain independently by date
+
+- Changing pain on another day no longer cancels the first day's pending save. Returning to the day shows the pending value. Toggling a symptom saves it together with the latest pain value, without a second delayed write.
+
 ## [Unreleased] - Check the Health Connect destination
 
 - Health Connect imports and step removals now check the diary generation before sending and again before writing. A restore during review requires reloading and checking the destination.

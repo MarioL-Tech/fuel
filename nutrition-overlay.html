@@ -149,7 +149,7 @@ const ACTIVITY=[
   ['1.9','extraActive','Physical job or training twice a day','Körperliche Arbeit oder zweimal täglich Training']
 ];
 const root=document.getElementById('root');
-let DATA=null,current=null,OPEN_MEAL=null,symptomTimer=null,foodTimer=null,FOOD_RESULTS=[],SELECTED_FOOD=null,FOOD_OVERRIDE=false;
+let DATA=null,current=null,OPEN_MEAL=null,foodTimer=null,FOOD_RESULTS=[],SELECTED_FOOD=null,FOOD_OVERRIDE=false;
 const noteDrafts=new Map();
 let searchVersion=0,writeQueue=Promise.resolve();
 // Browser timers and performance.now() can pause during device sleep.
@@ -1597,7 +1597,62 @@ function syncNavigation(route){
   document.querySelector('#jumpLog span').textContent=copy('Log food','Eintrag');
   document.getElementById('jumpLog').setAttribute('aria-label',i18n('logFood'));
 }
-function wireSymptoms(){const card=document.querySelector('.symptoms-card');if(!card)return;const date=current,state=card.querySelector('#symptomState'),slider=card.querySelector('#painRange'),display=card.querySelector('#painValue');let values=symptomsFor(date),base=DATA.days[date]?.symptoms??null;const save=async()=>{state.textContent=i18n('saving');try{const saved={...values},result=await apiPost('/api/data',{day:date,set:{symptoms:saved}},false,base);base=saved;state.textContent=result.queued?queuedMessage():i18n('symptomsSaved')}catch(err){state.textContent=err.message}};card.querySelectorAll('[data-symptom]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.symptom;values[key]=!values[key];button.classList.toggle('active',values[key]);button.setAttribute('aria-pressed',String(values[key]));save()}));const setPain=value=>{const pain=Math.max(0,Math.min(10,Math.round(Number(value))));values.pain=pain;slider.value=String(pain);display.textContent=String(pain);clearTimeout(symptomTimer);state.textContent=i18n('saving');symptomTimer=setTimeout(()=>{symptomTimer=null;save()},350)};slider?.addEventListener('input',e=>setPain(e.currentTarget.value));card.querySelectorAll('[data-pain-step]').forEach(button=>button.addEventListener('click',()=>setPain((typeof values.pain==='number'?values.pain:0)+Number(button.dataset.painStep))))}
+const symptomDrafts=new Map();
+function wireSymptoms(){
+  const card=document.querySelector('.symptoms-card');
+  if(!card)return;
+  const date=current,slider=card.querySelector('#painRange'),display=card.querySelector('#painValue');
+  const status=message=>{
+    const state=document.getElementById('symptomState');
+    if(current===date&&state)state.textContent=message;
+  };
+  const draft=symptomDrafts.get(date);
+  if(draft)status(draft.error||i18n('saving'));
+  const values=draft?{...draft.value}:symptomsFor(date);
+  const change=delay=>{
+    const previous=symptomDrafts.get(date);
+    clearTimeout(previous?.timer);
+    const edit={value:{...values},base:previous?previous.base:DATA.days[date]?.symptoms??null};
+    symptomDrafts.set(date,edit);
+    status(i18n('saving'));
+    const save=async()=>{
+      if(symptomDrafts.get(date)!==edit)return;
+      const base=edit.base;
+      // A following edit in the serialized tab queue compares against this one.
+      edit.base=edit.value;
+      try{
+        const result=await apiPost('/api/data',{day:date,set:{symptoms:edit.value}},false,base);
+        if(symptomDrafts.get(date)!==edit)return;
+        symptomDrafts.delete(date);
+        status(result.queued?queuedMessage():i18n('symptomsSaved'));
+      }catch(error){
+        if(symptomDrafts.get(date)!==edit)return;
+        edit.base=base;
+        edit.error=error.message;
+        status(edit.error);
+      }
+    };
+    if(delay)edit.timer=setTimeout(save,350);
+    else save();
+  };
+  card.querySelectorAll('[data-symptom]').forEach(button=>button.addEventListener('click',()=>{
+    const key=button.dataset.symptom;
+    values[key]=!values[key];
+    button.classList.toggle('active',values[key]);
+    button.setAttribute('aria-pressed',String(values[key]));
+    change(false);
+  }));
+  const setPain=value=>{
+    const pain=Math.max(0,Math.min(10,Math.round(Number(value))));
+    values.pain=pain;
+    slider.value=String(pain);
+    display.textContent=String(pain);
+    change(true);
+  };
+  slider?.addEventListener('input',e=>setPain(e.currentTarget.value));
+  card.querySelectorAll('[data-pain-step]').forEach(button=>button.addEventListener('click',()=>
+    setPain((typeof values.pain==='number'?values.pain:0)+Number(button.dataset.painStep))));
+}
 function backupPanel(){
   return `<div class="settings-tool backup-info">
     <div><b>${copy('Daily snapshots','Tägliche Sicherungen')}</b>
@@ -1652,7 +1707,7 @@ function render(){
   }).join('')||`<div class="empty">${i18n('noMeals')}</div>`;
 const timeline=meals.length?meals.map(m=>{const mt=reviewMacros(m.items);return `<div class="timeline-item"><small>${esc(m.time||'—')}</small><div class="food-name">${esc(m.name||'Meal')}</div><span>${mt.kcal} kcal · ${(m.items||[]).length} ${copy("items","Einträge")}</span></div>`}).join(''):'<div class="empty" style="min-height:140px"><div>Your meal rhythm will appear here.</div></div>';
 const route=currentRoute(),dayNav=`<div class="day-nav" aria-label="Diary date navigation"><button class="today-btn" id="prevDayBtn" aria-label="Previous day">‹</button><div class="day-nav-main"><button class="today-btn" id="todayBtn">Today</button><label class="select-wrap"><select class="day-select" id="daySelect" aria-label="Choose date"></select></label></div><button class="today-btn" id="nextDayBtn" aria-label="Next day">›</button></div>`;
-const chronic=!!(DATA.profile&&DATA.profile.chronic_illness),symptoms=symptomsFor(current),painSet=typeof symptoms.pain==='number',symptomFlags=[['fatigue','fatigue'],['tiredness','tiredness'],['nausea','nausea'],['light_sensitivity','lightSensitivity'],['dizziness','dizziness']];
+const chronic=!!(DATA.profile&&DATA.profile.chronic_illness),symptoms=symptomDrafts.get(current)?.value??symptomsFor(current),painSet=typeof symptoms.pain==='number',symptomFlags=[['fatigue','fatigue'],['tiredness','tiredness'],['nausea','nausea'],['light_sensitivity','lightSensitivity'],['dizziness','dizziness']];
 const diary=`<div class="page diary-page" data-page="diary">
   <header class="day-heading">
     ${horizon()}
@@ -1851,7 +1906,7 @@ function notifySignout(){
 function clearUserData(){
   stopSignoutListener();
   for(const url of exportLinks.keys())revokeExport(url);
-  stopScanner();recipeDraft=emptyRecipe();resetSync();dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;clearTimeout(symptomTimer);symptomTimer=null;clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');}
+  stopScanner();recipeDraft=emptyRecipe();resetSync();dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;for(const edit of symptomDrafts.values())clearTimeout(edit.timer);symptomDrafts.clear();clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');}
 function showAuth(mode='login',message=''){const screen=document.getElementById('authScreen'),c=authCopy[authLanguage];screen.hidden=false;screen.innerHTML=`<section class="glass onboarding-shell auth-panel" aria-labelledby="authTitle"><div class="auth-landscape">${horizon()}<div class="auth-wordmark">fuel</div></div><label class="field" for="authLanguage">${c.language}</label><select id="authLanguage"><option value="en" ${authLanguage==='en'?'selected':''}>English</option><option value="de" ${authLanguage==='de'?'selected':''}>Deutsch</option></select><h1 id="authTitle" tabindex="-1">${c.title}</h1>${mode==='login'?`<form id="loginForm"><label class="field" for="authPassword">${c.password}</label><input class="logger-input" id="authPassword" type="password" autocomplete="current-password" required><label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input id="authRemember" type="checkbox"> ${c.remember}</label><div class="profile-actions"><button class="primary-btn" type="submit">${c.submit}</button></div></form>`:`<p>${mode==='setup'?c.setup:mode==='address'?c.address:c.offline}</p><button class="primary-btn" id="authRetry" type="button">${c.retry}</button>`}<p id="authMessage" class="form-message error" role="alert">${message?c[message]:''}</p></section>`;if(mode==='offline')offerVault(screen);document.documentElement.lang=authLanguage;document.getElementById('authLanguage').onchange=e=>{authLanguage=e.target.value;chosenAuthLanguage=authLanguage;showAuth(mode,message)};document.getElementById('authRetry')?.addEventListener('click',boot);document.getElementById('loginForm')?.addEventListener('submit',login);document.getElementById(mode==='login'?'authPassword':'authTitle').focus()}
 function expireSession(){clearUserData();showAuth('login','expired')}
 async function loadData(epoch,loginSelection=null){const data=await apiGet('/api/data',res=>{loadedGeneration=res.headers.get('X-Fuel-Generation')});if(epoch!==authEpoch)return;DATA=data;DATA.days=DATA.days&&typeof DATA.days==='object'?DATA.days:{};DATA.settings={timezone:'Europe/Vienna',language:'en',theme:'dark',...(DATA.settings||{})};applyTheme(DATA.settings.theme);let saveFailed=false;if(loginSelection){try{if(DATA.settings.language!==loginSelection)await apiPost('/api/settings',{language:loginSelection},false)}catch(err){if(epoch!==authEpoch)throw err;saveFailed=true}if(epoch!==authEpoch)return;DATA.settings={...DATA.settings,language:loginSelection}}authLanguage=DATA.settings.language==='de'?'de':'en';chosenAuthLanguage=null;document.documentElement.lang=authLanguage;current=todayKey();document.getElementById('authScreen').hidden=true;document.getElementById('authScreen').replaceChildren();document.getElementById('app').hidden=false;restoreOutbox();render();if(!DATA.profile||!Object.keys(DATA.profile).length)showOnboarding();if(saveFailed)showToast(authCopy[authLanguage].languageSaveFailed)}
