@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check the packaged Android manifest
+
+- Stop the optional Bridge build on unexpected permissions or compiled manifest changes. Provide the same check for an owner-signed test copy.
+
 ## [Unreleased] - Optional sleep in health reports
 
 - Include wake-date sleep duration and quality alongside daily ratings by separate choice for each preview. Requires a visible Sleep tracker.

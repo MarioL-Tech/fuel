@@ -17,5 +17,6 @@ jar uf "$out/base.apk" -C "$out/dex" classes.dex
 apk="$out/fuel-bridge-unsigned.apk"
 "$tools/zipalign" 4 "$out/base.apk" "$apk"
 "$tools/zipalign" -c 4 "$apk"
+bash check-apk.sh "$apk"
 "$tools/aapt2" dump badging "$apk"
 echo "Unsigned build: $apk"

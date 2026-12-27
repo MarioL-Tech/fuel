@@ -1,0 +1,41 @@
+N: android=http://schemas.android.com/apk/res/android
+  E: manifest
+    A: http://schemas.android.com/apk/res/android:versionCode(0x0101021b)=5
+    A: http://schemas.android.com/apk/res/android:versionName(0x0101021c)="0.5" (Raw: "0.5")
+    A: http://schemas.android.com/apk/res/android:compileSdkVersion(0x01010572)=35
+    A: http://schemas.android.com/apk/res/android:compileSdkVersionCodename(0x01010573)="15" (Raw: "15")
+    A: package="org.fueltracker.bridge" (Raw: "org.fueltracker.bridge")
+    A: platformBuildVersionCode=35
+    A: platformBuildVersionName=15
+      E: uses-sdk
+        A: http://schemas.android.com/apk/res/android:minSdkVersion(0x0101020c)=34
+        A: http://schemas.android.com/apk/res/android:targetSdkVersion(0x01010270)=35
+      E: uses-permission
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.health.READ_WEIGHT" (Raw: "android.permission.health.READ_WEIGHT")
+      E: uses-permission
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.health.READ_STEPS" (Raw: "android.permission.health.READ_STEPS")
+      E: uses-permission
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.permission.health.READ_SLEEP" (Raw: "android.permission.health.READ_SLEEP")
+      E: application
+        A: http://schemas.android.com/apk/res/android:theme(0x01010000)=@0x010302e3
+        A: http://schemas.android.com/apk/res/android:label(0x01010001)="Fuel Bridge" (Raw: "Fuel Bridge")
+        A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=false
+        A: http://schemas.android.com/apk/res/android:usesCleartextTraffic(0x010104ec)=false
+          E: activity
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)=".Bridge" (Raw: ".Bridge")
+            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+              E: intent-filter
+                  E: action
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.action.MAIN" (Raw: "android.intent.action.MAIN")
+                  E: category
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.category.LAUNCHER" (Raw: "android.intent.category.LAUNCHER")
+          E: activity-alias
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)=".Privacy" (Raw: ".Privacy")
+            A: http://schemas.android.com/apk/res/android:permission(0x01010006)="android.permission.START_VIEW_PERMISSION_USAGE" (Raw: "android.permission.START_VIEW_PERMISSION_USAGE")
+            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=true
+            A: http://schemas.android.com/apk/res/android:targetActivity(0x01010202)=".Bridge" (Raw: ".Bridge")
+              E: intent-filter
+                  E: action
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.action.VIEW_PERMISSION_USAGE" (Raw: "android.intent.action.VIEW_PERMISSION_USAGE")
+                  E: category
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.category.HEALTH_PERMISSIONS" (Raw: "android.intent.category.HEALTH_PERMISSIONS")

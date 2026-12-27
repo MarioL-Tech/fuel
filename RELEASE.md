@@ -114,7 +114,9 @@ food-database selection, nutrition accuracy or safety for medical decisions.
 ## Optional Android Bridge gate
 
 Follow [Bridge build and device checks](android/README.md) separately from the
-web release. Verify the actual APK permissions. On an approved disposable
+web release. Run `bash android/test/check-apk.sh` with the build SDK. After
+signature verification run `bash android/check-apk.sh /path/to/signed.apk`
+on the exact candidate and review its permissions. On an approved disposable
 Android 14+ profile, verify the reviewed transfer, cancellation and permission
 loss during the picker with synthetic records. For each nonempty selection
 compare preview, exported keys and import choices. Test zero steps alongside
