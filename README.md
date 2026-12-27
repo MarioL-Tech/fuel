@@ -93,13 +93,13 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | --- | --- | --- |
 | `GET` | `/api/data` | Returns the complete canonical data object, including `profile.weight_change_per_week` (default `0.0`). |
 | `POST` | `/api/data` | Update `day` fields (`water`, `weight`, `note`, `symptoms`), `targets`, or `favorites`; `symptoms` accepts a `pain` value from 0–10 plus the five boolean flags `fatigue`, `tiredness`, `nausea`, `light_sensitivity`, `dizziness`; returns the data object. |
-| `POST` | `/api/routines` | Send `{id,expected,value}` to create, edit or remove a meal schedule. Returns the updated diary, or 409 if that schedule changed. |
+| `POST` | `/api/routines` | Send `{id,expected,value,timezone}` to create, edit or remove a meal schedule. Returns the updated diary, or 409 for a changed schedule or diary zone. Legacy requests without `timezone` skip the zone check. |
 | `POST` | `/api/meals` | Append, update, or delete a meal for `date`; returns the data object. For `action` update or delete, supply an in-range zero-based integer `index` (decimal digit strings also accepted). An update preserves the existing `routineId` even if omitted; it cannot assign or change one. These index-only actions do not detect a reordered list. Prefer `/api/diary/delete` for checked deletion. |
 | `GET` | `/api/backups/status` | Scheduled backup state (`disabled`, `checking`, `waiting`, `verified`, `failed`), retention count `keep` and, when verified, UTC snapshot `date`. No paths or backup contents. |
 | `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Returns `{data, undo: {id, seconds}}`. |
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
 | `POST` | `/api/diary/attack` | Send `{date,expected,value:{key,entry}}` on a chronic-illness profile. Returns `{data}`, 409 if that attack changed or 403 if logging is disabled. |
-| `POST` | `/api/medication-plans` | Send `{id,expected,value}` for a weekly plan. Returns the updated diary. |
+| `POST` | `/api/medication-plans` | Send `{id,expected,value,timezone}` for a weekly plan. Returns the updated diary, or 409 for a changed plan or diary zone. Legacy requests without `timezone` skip the zone check. |
 | `POST` | `/api/diary/dose` | Send `{date,expected,value:{key,entry}}` to record or edit one dose. Returns `{data}`. For a new scheduled entry the optional `value.plan` compares the original schedule; a changed or removed plan returns 409. Both medication endpoints require chronic illness and reject stale edits with 409. |
 | `POST` | `/api/diary/sleep` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 if that sleep entry changed, 403 if disabled. |
 | `POST` | `/api/diary/wellbeing` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 on a changed check-in, 403 when disabled. |

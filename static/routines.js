@@ -238,7 +238,14 @@ function routinePanel(date){
       ${others.map(pair=>row(pair,false)).join('')}</details>`:''}
   </section>`;
 }
+function scheduleConflict(error){
+  return error.message==='diary time zone changed'?
+    copy('Diary time zone changed. Schedule not saved. Reload and check the time.',
+      'Tagebuch-Zeitzone geändert. Zeitplan nicht gespeichert. Neu laden und Uhrzeit prüfen.'):
+    copy('Schedule changed. Reload first.','Zeitplan geändert. Bitte neu laden.');
+}
 function routineEditor(date,key){
+  const timezone=DATA.settings.timezone;
   const previous=key?DATA.routines?.[key]:null;
   if(key&&!previous)return;
   const id=key||crypto.randomUUID().replaceAll('-','');
@@ -257,6 +264,7 @@ function routineEditor(date,key){
     +group(date,DATA.days[date]?.meals||[])+group(i18n('favorites'),favorites());
   host.innerHTML=`<form id="routineForm">
     <h2>${title}</h2>
+    <small>${copy('Diary time zone','Tagebuch-Zeitzone')}: ${esc(timezone)}</small>
     <label class="field">${copy('Name','Name')}<input class="logger-input" name="title" maxlength="120" required value="${esc(previous?.name||'')}"></label>
     <label class="field">${copy('Meal time','Uhrzeit')}<input class="logger-input" type="time" required name="clock" value="${esc(previous?.time||'08:00')}"></label>
     <fieldset class="routine-week"><legend>${copy('Repeat on','Wiederholen am')}</legend>
@@ -283,12 +291,12 @@ function routineEditor(date,key){
     busy=true;
     form.inert=true;
     try{
-      await apiPost('/api/routines',{id,expected:previous,value});
+      await apiPost('/api/routines',{id,expected:previous,value,timezone});
       if(!form.isConnected)return;
       closeDrawer();
       showToast(value?copy('Routine saved','Zeitplan gespeichert'):copy('Routine deleted','Zeitplan gelöscht'));
     }catch(err){
-      error.textContent=err.status===409?copy('Routine changed. Reload first.','Zeitplan geändert. Bitte neu laden.'):
+      error.textContent=err.status===409?scheduleConflict(err):
         copy('Not confirmed. Check connection, pending edits and portions.','Nicht bestätigt. Verbindung, offene Änderungen und Portionen prüfen.');
     }finally{busy=false;form.inert=false}
   }

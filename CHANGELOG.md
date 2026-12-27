@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check diary time when saving weekly schedules
+
+- Signed-in recurring meal and medication schedule forms now check the diary time zone shown on opening. A changed zone blocks creation, edits and deletion until reviewed again.
+
 ## [Unreleased] - Protect daily backup history
 
 - Validate the entire daily rotation set before deleting any old snapshots. Damaged newer copies can no longer displace a usable older copy. Ignore filenames with impossible calendar dates.

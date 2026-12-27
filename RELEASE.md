@@ -451,6 +451,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the same name. Check all four effects plus a blank and a skipped entry.
    Only taken entries count. Edit a blank in Review history, check the
    changed counts and confirm the default report still omits medication.
+   Open a signed-in schedule editor in Europe/Vienna and change the diary
+   zone to UTC in another session. Require 409 and no change. Repeat
+   create, edit and delete for recurring meals and medication schedules;
+   verify a fresh UTC review succeeds and no intake records change.
    Draft a medication schedule addition, change and removal. Verify the
    signed-in prompt against another session changing the dose while the
    form is open. Repeat in the tab queue with a later edit to that dose

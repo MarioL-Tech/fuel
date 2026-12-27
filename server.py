@@ -1325,7 +1325,7 @@ class FuelHandler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, data)
 
     def _change_schedule(self, data, payload, *, medication):
-        if set(payload) != {"id", "value", "expected"}:
+        if set(payload) - {"timezone"} != {"id", "value", "expected"}:
             raise ValueError("invalid schedule change")
         key, value, expected = payload["id"], payload["value"], payload["expected"]
         if expected is None and value is None:
@@ -1337,6 +1337,11 @@ class FuelHandler(BaseHTTPRequestHandler):
         if medication and data["profile"].get("chronic_illness") is not True:
             self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
             return False
+        if "timezone" in payload:
+            validate_settings({"timezone": payload["timezone"]})
+            if payload["timezone"] != data["settings"]["timezone"]:
+                self._error(HTTPStatus.CONFLICT, "diary time zone changed")
+                return False
         routines = data.setdefault("medicationPlans" if medication else "routines", {})
         if not same_json_record(routines.get(key), expected):
             self._error(HTTPStatus.CONFLICT, "schedule changed")

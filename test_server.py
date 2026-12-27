@@ -489,6 +489,30 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 server.validate_import({"days": {"2026-03-29": {"sleep": {"minutes": minutes, "quality": quality}}}})
         server.validate_sleep({"minutes": 1440, "quality": 5})
 
+    def test_signed_in_schedules_compare_the_reviewed_diary_zone(self):
+        profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", weight_kg=70, chronic_illness=True)
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        self.assertEqual(self.request("POST", "/api/settings", {"timezone": "UTC"})[0], 200)
+        base = dict(name="Trial", time="09:00", weekdays=[7])
+        for path, field, plan in [
+                ("/api/routines", "routines", dict(base, items=[dict(name="Pear", kcal=35)])),
+                ("/api/medication-plans", "medicationPlans", dict(base, dose="1 unit", start="2026-03-29", end=None))]:
+            revised = dict(plan, time="10:00")
+            for old, new in [(None, plan), (plan, revised), (revised, None)]:
+                change = dict(id="a"*32, expected=old, value=new)
+                before = self.request("GET", "/api/data")[2]
+                for zone in (None, False, "", "Invalid/Zone"):
+                    self.assertEqual(self.request("POST", path, dict(change, timezone=zone))[0], 400)
+                status, _, reply = self.request("POST", path, dict(change, timezone="Europe/Vienna"))
+                self.assertEqual((status, reply), (409, {"error": "diary time zone changed"}))
+                self.assertEqual(self.request("GET", "/api/data")[2], before)
+                status, _, reply = self.request("POST", path, dict(change, timezone="UTC"))
+                self.assertEqual(status, 200)
+                self.assertEqual(reply[field].get("a"*32), new)
+                self.assertEqual(reply["days"], before["days"])
+                self.assertEqual(self.request("POST", path, dict(change, timezone="UTC"))[0], 409)
+
     def test_medication_plan_and_history(self):
         schedules, doses = "/api/medication-plans", "/api/diary/dose"
         key, date = "a"*32, "2026-03-29"
