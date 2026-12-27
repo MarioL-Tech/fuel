@@ -2,6 +2,19 @@
 
 Fuel uses Python 3.13+ and its standard library; there are no pip packages, external database server, or frontend build step. The current authentication implementation requires Linux facilities including `/proc/self/fd`.
 
+## Weekly schedules and diary time
+
+From shell v83 the signed-in medication and recurring meal editors show
+the diary time zone used when opening the form. Creating, editing or
+removing a schedule checks that zone and the original schedule before
+saving. If another session changes the zone, reload and review the local
+time before making a fresh change. Older tabs omit the zone check and
+older servers reject the new field. Do not retry without it.
+
+This check does not pin schedules to a zone: their clock times continue
+to follow the diary setting. After changing that setting, review your
+schedules. Editing a schedule never changes past logs.
+
 ## Review medication effects
 
 From shell v81, **Analysis → Medication → Reported effects by dose**

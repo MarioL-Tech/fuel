@@ -183,7 +183,8 @@ html .app .timeline-card {padding-block:10px}
 .attack-metrics div {padding:12px 8px;border-radius:14px;background:var(--surface-2);font-size:13px;overflow-wrap:anywhere}
 .attack-metrics b {display:block;font-size:24px;color:var(--action)}
 #attackForm {display:grid;gap:12px;min-width:0}
-#attackForm .eyebrow {padding-right:44px;overflow-wrap:anywhere}
+#attackForm .eyebrow,#medForm .eyebrow {padding-right:44px;overflow-wrap:anywhere}
+#routineForm small {overflow-wrap:anywhere}
 #attackForm .field {min-width:0;margin:0}
 #attackForm :is(input,textarea,select) {min-width:0;width:100%;font-size:16px}
 #attackForm button {min-height:46px}

@@ -154,13 +154,14 @@ function editMedication(date,key,planMode){
     busy=true;
     form.inert=true;
     try{
-      const answer=planMode?await apiPost('/api/medication-plans',{id,expected:previous,value:entry}):
+      const answer=planMode?await apiPost('/api/medication-plans',{id,expected:previous,value:entry,timezone:zone}):
         await apiPost('/api/diary/dose',{date,expected:previous,value:doseChange(id,entry,previous,plan)});
       if(!form.isConnected)return;
       closeDrawer();
       showToast(answer.queued?queuedMessage():entry?copy('Saved','Gespeichert'):copy('Deleted','Gelöscht'));
     }catch(err){
-      error.textContent=err.status===409&&err.message==='schedule changed'?
+      error.textContent=planMode&&err.status===409?scheduleConflict(err):
+        err.status===409&&err.message==='schedule changed'?
         copy('Schedule changed. Not recorded. Reload and check your records.',
           'Zeitplan geändert. Nicht erfasst. Neu laden und Einträge prüfen.'):
         err.status===409?copy('Entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'):

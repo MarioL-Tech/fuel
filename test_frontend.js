@@ -1315,6 +1315,37 @@ test('medication effects respect the selected 30 days and stay out of default re
   }
 });
 
+test('signed-in schedule editors keep the time zone displayed on opening',async()=>{
+  for(const medication of [true,false]){
+    const {ctx,run,element}=app(medication?'de':'en');
+    const entry={name:'Trial',time:'09:00',weekdays:[4],...(medication?
+      {dose:'1 unit',start:'2026-01-01',end:null}:{items:[{name:'Pear',kcal:35}]})};
+    run("DATA.profile={chronic_illness:true};DATA.settings.timezone='Europe/Vienna';DATA."+
+      (medication?'medicationPlans':'routines')+'={a:'+JSON.stringify(entry)+'}');
+    const host=element('drawerContent'),remove={},alert={};
+    const form={elements:{},querySelectorAll:()=>[],querySelector:s=>
+      s.startsWith('#remove')?remove:s==='[role=alert]'?alert:{}};
+    host.querySelector=s=>s==='form'?form:form.querySelector(s);
+    element('drawerBackdrop').setAttribute=()=>{};
+    ctx.presentDrawer=()=>{};
+    ctx.confirm=()=>true;
+    const calls=[];
+    ctx.apiPost=async(path,payload)=>{
+      calls.push([path,payload.timezone,payload.value]);
+      throw Object.assign(Error('diary time zone changed'),{status:409});
+    };
+    if(medication)ctx.editMedication('2026-01-01','a',true);
+    else ctx.routineEditor('2026-01-01','a');
+    assert.match(host.innerHTML,/Europe\/Vienna/);
+    run("DATA.settings.timezone='UTC'");
+    remove.onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,[[medication?'/api/medication-plans':'/api/routines','Europe/Vienna',null]]);
+    assert.match(alert.textContent,medication?/Zeitzone geändert/:/time zone changed/);
+    assert.equal(form.inert,false);
+  }
+});
+
 test('medication schedule is not an intake; history and report are independently gated',()=>{
   const {ctx,run}=app();
   const date='2026-03-29';
