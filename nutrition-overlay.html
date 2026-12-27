@@ -1307,6 +1307,25 @@ function exceedsPortion(value,limit){
   // Decimal grams and scaled label values can round in opposite directions.
   return value>limit&&value-limit>4*Number.EPSILON*limit;
 }
+function portionLimitError(key,amount,grams,tr){
+  const energy=key==='kcal';
+  if(!exceedsPortion(amount,energy?grams*10:grams))return '';
+  return energy?
+    tr('Check calories: maximum 1,000 kcal per 100 g.','Kalorien prüfen: maximal 1.000 kcal pro 100 g.'):
+    tr('This amount exceeds the portion weight.','Diese Menge übersteigt das Portionsgewicht.');
+}
+function combinedMacroError(values,grams,tr){
+  return exceedsPortion((values.protein??0)+(values.carbs??0)+(values.fat??0),grams*1.02)?
+    tr('Protein, carbs and fat together exceed 102 g per 100 g.',
+       'Eiweiß, Kohlenhydrate und Fett zusammen übersteigen 102 g pro 100 g.'):'';
+}
+function manualPortionError(values,grams,tr){
+  for(const key of ['kcal','protein','carbs','fat']){
+    const error=portionLimitError(key,values[key],grams,tr);
+    if(error)return error;
+  }
+  return combinedMacroError(values,grams,tr);
+}
 function pickerValues(per100,grams,inputs){
   const values={};
   let editedMacro;
@@ -1318,15 +1337,13 @@ function pickerValues(per100,grams,inputs){
     if(amount===null)continue;
     const changed=amount!==portionAmount(per100,key,grams);
     if(changed){
-      const energy=key==='kcal';
-      if(exceedsPortion(amount,energy?grams*10:grams)){
-        input.setCustomValidity(energy?
-          copy('Check calories: maximum 1,000 kcal per 100 g.','Kalorien prüfen: maximal 1.000 kcal pro 100 g.'):
-          copy('This amount exceeds the portion weight.','Diese Menge übersteigt das Portionsgewicht.'));
+      const error=portionLimitError(key,amount,grams,copy);
+      if(error){
+        input.setCustomValidity(error);
         input.reportValidity();
         return null;
       }
-      if(!energy)editedMacro=input;
+      if(key!=='kcal')editedMacro=input;
     }
     const part=pickerSubtotal(per100,key);
     // Validate edited totals, not unchanged historical or catalog data.
@@ -1349,9 +1366,9 @@ function pickerValues(per100,grams,inputs){
   }
   // Match label review's rounding allowance, even for a partial reading
   // whose known amounts alone already exceed the limit.
-  if(editedMacro&&exceedsPortion((values.protein??0)+(values.carbs??0)+(values.fat??0),grams*1.02)){
-    editedMacro.setCustomValidity(copy('Protein, carbs and fat together exceed 102 g per 100 g.',
-      'Eiweiß, Kohlenhydrate und Fett zusammen übersteigen 102 g pro 100 g.'));
+  const error=editedMacro&&combinedMacroError(values,grams,copy);
+  if(error){
+    editedMacro.setCustomValidity(error);
     editedMacro.reportValidity();
     return null;
   }
@@ -1530,18 +1547,20 @@ function wireFoodLogger(){const search=document.getElementById('foodSearchInput'
     const target=event.currentTarget,button=event.submitter||target.querySelector('button');
     if(button.disabled)return;
     const form=new FormData(target),grams=Math.max(.1,n(form.get('grams')));
+    const macros=Object.fromEntries(['kcal','protein','carbs','fat'].map(k=>[k,n(form.get(k))]));
+    const error=manualPortionError(macros,grams,copy);
+    if(error){setFoodStatus(error,true);return}
     button.disabled=true;
     try{
       if(button.id==='saveManual'){
         const code=String(form.get('code')||'').trim(),foodId=code?'barcode:'+code:customId();
         const previous=mine().find(item=>item.foodId===foodId)||null;
         if(previous&&!confirm(copy('Replace your saved barcode entry?','Gespeicherten Barcode-Eintrag ersetzen?')))return;
-        const macros=Object.fromEntries(['kcal','protein','carbs','fat'].map(k=>[k,n(form.get(k))]));
         await savePersonal(foodId,{foodId,name:String(form.get('name')).trim(),code,brand:'',
           serving:{g:grams},per100:perHundred(macros,grams)},previous);
         return;
       }
-      await logFoodItem({name:String(form.get('name')).trim(),qty:`${grams.toFixed(1)} g`,kcal:n(form.get('kcal')),protein:n(form.get('protein')),carbs:n(form.get('carbs')),fat:n(form.get('fat')),override:true});
+      await logFoodItem({name:String(form.get('name')).trim(),qty:`${grams.toFixed(1)} g`,...macros,override:true});
     }catch(error){
       if(target.isConnected)setFoodStatus(error.message,true);
     }finally{button.disabled=false}

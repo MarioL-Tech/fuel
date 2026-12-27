@@ -268,6 +268,31 @@ test('portion overrides respect scaled sugars and saturates, including decimal b
   }
 });
 
+test('manual portion limits apply to encrypted drafts as well as signed-in totals',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    ctx.crypto=require('node:crypto').webcrypto;
+    const fields={date:{value:'2026-03-29'},time:{value:'20:05'},kind:{value:'meal'},food:{value:'Dish'}};
+    const read=(grams,totals)=>{
+      for(const [key,valueAsNumber] of Object.entries({grams,...totals}))fields[key]={valueAsNumber};
+      return ctx.newVaultEntry(fields).value.items[0];
+    };
+    const base={kcal:500,protein:11,carbs:20,fat:20};
+    const valid=read(50,base);
+    assert.equal(valid.protein,11);
+    assert.equal(valid.kcal,500);
+    assert.equal(read(100,{kcal:600,protein:24.6,carbs:39.7,fat:37.7}).fat,37.7);
+    assert.equal(read(0.1,{kcal:0,protein:0,carbs:0,fat:0}).kcal,0);
+    for(const [change,word] of [[{kcal:500.1},'kcal'],[{protein:11.1},'102 g'],
+      ...['protein','carbs','fat'].map(k=>[{[k]:50.1},language==='de'?'Portionsgewicht':'portion weight'])]){
+      const totals={...base,...change};
+      const message=ctx.manualPortionError(totals,50,ctx.copy);
+      assert.ok(message.includes(word));
+      assert.throws(()=>read(50,totals),error=>error.message===message);
+    }
+  }
+});
+
 test('portion edits keep the label mass and calorie bounds at the chosen weight',()=>{
   for(const language of ['en','de']){
     const {ctx}=app(language);

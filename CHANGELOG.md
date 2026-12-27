@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check manual portions before saving
+
+- Manual diary entries, My foods and encrypted manual drafts now check calories, individual macros and combined macros against the entered portion weight. An invalid edit leaves the previous encrypted draft intact.
+
 ## [Unreleased] - Check meal times during MCP review
 
 - Settings shows the diary time zone captured for a proposed meal or recurring meal. Approval now stops if the zone has changed, even when the schedule and portions still match.
