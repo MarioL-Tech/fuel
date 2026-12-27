@@ -213,6 +213,14 @@ behavior; rehearse the exact upgrade and rollback pair before deployment.
 Maintainers: use a new numbered `CACHE_NAME` in `static/sw.js` for every
 change to the worker or bundled shell. The marker is not a content signature.
 
+**Midnight compatibility:** For migraine starts and ends, use 00:00 on
+the new date, not 24:00 on the previous date. Earlier Python 3.14 builds
+could accept the latter through the API. Affected records can block
+snapshot validation, restore, import and checked edits. Before upgrading,
+verify a fresh backup with the candidate version. If validation fails,
+stop, preserve the original files and arrange a separately reviewed
+correction. Fuel never silently moves an attack to a different day.
+
 ## Optional NixOS flake
 
 The module validates the backend host at evaluation: use canonical IPv4
@@ -1045,8 +1053,11 @@ The example assumes `/tmp/fuel-test` is an isolated directory prepared for testi
 - If the data store is unavailable, check `--db`/`FUEL_DB_FILE` and service-user permissions on the database and parent directory; SQLite needs to create WAL/SHM files.
 - Open Food Facts outages leave local foods, indexed barcodes and manual entry available. Unindexed barcodes require the upstream service. Timezones must be valid IANA names backed by the host timezone database.
 
-Run isolated tests from the checkout:
+Run the checkout tests, including MCP and vision checks:
 
 ```bash
-python3 -m unittest -v test_server.py test_auth.py test_provider_credentials.py
+python3 -B -m unittest discover -v -p 'test_*.py'
 ```
+
+For the isolated environment and the separate installed-package regression
+check, follow [Review and build](RELEASE.md#1-review-and-build).

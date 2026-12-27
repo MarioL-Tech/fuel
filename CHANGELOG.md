@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The NixOS module now rejects invalid vision model names during evaluation. Server startup checks the listener, HTTPS origin and vision name before creating the diary or its writer lock.
 
+## [Unreleased] - Test the packaged application
+
+- Migraine attack start and end times now reject `24:00` on Python 3.14 as on 3.13. Use `00:00` on the next date. Check older imports and snapshots before upgrading; existing entries are not rewritten.
+- The Nix `regressions` check runs the Python and frontend suites against packaged runtime files, without checkout copies filling in missing modules or assets. Node remains test-only.
+
 ## [Unreleased] - Keep public files available online during cache errors
 
 - An active worker can load matching app files online when browser cache storage fails. Austrian product search can use a validated refresh even if the browser cannot store it. Offline availability still requires a readable cache.
