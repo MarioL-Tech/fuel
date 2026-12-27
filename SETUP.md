@@ -760,6 +760,16 @@ This is **off by default**. On a private device, sign in while online and select
 
 ### Nutrition snapshots
 
+Fuel checks JSON in SQLite metadata, profile and day rows as it reads them.
+Duplicate fields, nonfinite values, nonzero numbers underflowing to zero
+and unpaired Unicode escapes block loading, including snapshot creation
+and restore checks. A failed safety copy blocks in-place restoration.
+Stop writers, preserve the original database and sidecars together, and
+check an independent trusted snapshot by restoring to a **new** private
+path. Compare the recovered dates and measurements before deciding how
+to proceed. Do not edit rows in place. These checks cannot recover values
+already discarded by earlier versions.
+
 While Fuel is running, a background worker checks at startup and hourly. The first check with data creates one snapshot per **UTC date**. There is no catch-up for days the server was stopped. A new, empty store waits for data. A store with only personal foods, recurring meals or medication schedules qualifies even without logged days. Empty collections and the update date alone do not count. Later checks verify the existing file rather than replacing it. **Settings → Backup & export → Refresh** reads the latest scheduled check, not a fresh disk scan. A failed check also logs a warning and is retried at the next interval. On NixOS configure `services.fuel.backupKeep` (default 7).
 
 Snapshots live beside the configured database: for `fuel.db`, the directory is `fuel.db.backups/`. It must belong to the service user with mode `0700`. Keep that directory dedicated to Fuel. Each `0600` file contains a consistent SQLite copy of the application records, including profile, settings, days, favorites, recent foods, My foods and meal and medication schedules. It **does not** back up the separate authentication database or provider files. This is different from the partial diary JSON export.

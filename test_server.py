@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 import server
 import backups
 import fuel_auth
+import fuel_json
 import db
 import migrate
 import products
@@ -219,6 +220,30 @@ class JsonUploadTests(unittest.TestCase):
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_bad_stored_row_blocks_unrelated_saves_without_disclosing_data(self):
+        date = "2026-03-29"
+        generation, _ = db.sync_state(self.db_path)
+        op = dict(generation=generation, id="a"*32, date="2026-03-30",
+                  field="water", expected=None, value=250)
+        raw = r'{"weight":71.5,"we\u0069ght":715,"note":"private fixture"}'
+        with db.database(self.db_path) as conn:
+            conn.execute("INSERT INTO days VALUES (?,?)", (date, raw))
+        with patch("server.fetch_off", side_effect=AssertionError):
+            for path, body in (("/api/data", None), ("/api/search?q=rice", None),
+                               ("/api/diary/water", dict(date=op["date"], delta=250)),
+                               ("/api/diary/sync", op)):
+                status, _, reply = self.request("GET" if body is None else "POST", path, body)
+                self.assertEqual((status, reply), (500, {"error": "data store unavailable"}))
+        self.assertEqual(db.sync_state(self.db_path, op["id"]), (generation, None))
+        with db.database(self.db_path) as conn:
+            self.assertEqual(conn.execute("SELECT * FROM days").fetchall(), [(date, raw)])
+            conn.execute("UPDATE days SET value_json=?", (r'{"weight":71.5,"note":"Müsli \ud83e\udd63"}',))
+        for _ in range(2):
+            self.assertEqual(self.request("POST", "/api/diary/sync", op)[0], 200)
+        days = db.read_data(self.db_path)["days"]
+        self.assertEqual(days[date], {"weight": 71.5, "note": "Müsli 🥣"})
+        self.assertEqual(days[op["date"]]["water"], 250)
+
     def test_ambiguous_request_never_changes_diary(self):
         path = "/api/diary/connect"
         before = self.request("GET", "/api/data")[2]
@@ -2404,6 +2429,34 @@ class BackupTests(unittest.TestCase):
                     finally:
                         side.unlink()
 
+    def test_invalid_stored_json_blocks_backup_and_restore_in_both_directions(self):
+        source = backups.create(self.path, self.validate)
+        fresh = self.root / "fresh.db"
+        for table, raw in (("days", r'{"meals":[{"name":"A","n\u0061me":"B"}]}'),
+                           ("meta", '{"protein":1e-500}'), ("profile", '{"age":1e500}'),
+                           ("days", r'{"note":"\ud800"}'), ("days", '{"water":NaN}')):
+            with self.subTest(table=table, raw=raw):
+                db.write_data(self.path, self.data)
+                with db.database(self.path) as conn:
+                    conn.execute(f"UPDATE {table} SET value_json=?", (raw,))
+                for action in (lambda: backups.create(self.path, self.validate),
+                               lambda: backups.daily(self.path, self.validate, 1),
+                               lambda: backups.restore(self.path, source, self.validate)):
+                    with self.assertRaisesRegex(sqlite3.DataError, "invalid stored JSON"):
+                        action()
+                with db.database(self.path) as conn:
+                    self.assertEqual(set(conn.execute(f"SELECT value_json FROM {table}")), {(raw,)})
+                self.assertEqual(list(self.folder.iterdir()), [source])
+        conn = sqlite3.connect(source)
+        try:
+            with conn:
+                conn.execute("UPDATE days SET value_json=?", ('{"note":"A","note":"B"}',))
+        finally:
+            conn.close()
+        with self.assertRaises(sqlite3.DataError):
+            backups.restore(fresh, source, self.validate)
+        self.assertFalse(fresh.exists())
+
     def test_invalid_source_and_safety_failure_leave_live_data_intact(self):
         source = backups.create(self.path, self.validate)
         before = server.default_data()
@@ -2543,6 +2596,14 @@ class BackupTests(unittest.TestCase):
 
 
 class SQLiteStorageTests(unittest.TestCase):
+    def test_strict_text_rows_check_literal_and_escaped_unicode(self):
+        for invalid in ("\ud800", "\udfff", r"\ud800", r"\udfff"):
+            for text in ['{"k":["' + invalid + '"]}', '{"' + invalid + '":1}']:
+                with self.assertRaisesRegex(ValueError, "invalid JSON"):
+                    fuel_json.decode(text)
+        for text in ['{"k":"🥣"}', r'{"k":"\ud83e\udd63"}']:
+            self.assertEqual(fuel_json.decode(text), {"k": "🥣"})
+
     def test_ipv6_loopback_origin(self):
         if not socket.has_ipv6:
             self.skipTest("no IPv6 support")

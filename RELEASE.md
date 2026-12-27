@@ -305,6 +305,10 @@ inventory, not an installed browser or the behavior of your proxy.
   backups enabled. Check for verified status, restore the daily snapshot
   to a new path and compare the entire collection. An empty database
   should report waiting, with no scheduled file.
+- In a disposable SQLite fixture with two weight fields in one day row,
+  verify an unrelated water change fails without changing the original
+  row or committing a receipt. Manual backup and in-place restoration
+  must fail too. Restore a separate good snapshot to a fresh path.
 - In a separate scratch archive with two older daily snapshots, damage
   the newer checksum. Start with retention two and verify failed status,
   today's new snapshot and both older files unchanged. Restore the oldest
