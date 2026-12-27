@@ -1,11 +1,8 @@
 """Offline release check: weighed reference file + unedited Fuel plate JSON on stdin."""
 import argparse
-import hashlib
-import json
-import sys
 import unicodedata
 
-import fuel_json
+from check_vision import score_files
 import vision
 
 
@@ -56,29 +53,12 @@ def score(reference, response):
             "match": not extras and all(row["status"] == "within" for row in rows)}
 
 
-def read(stream):
-    raw = stream.read(vision.MAX_RESPONSE + 1)
-    if len(raw) > vision.MAX_RESPONSE:
-        raise ValueError
-    return fuel_json.decode(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference")
     args = parser.parse_args()
-    try:
-        with open(args.reference, "rb") as stream:
-            reference, reference_hash = read(stream)
-        response, response_hash = read(sys.stdin.buffer)
-        report = score(reference, response)
-    except (OSError, ValueError):
-        print("Invalid or unavailable reference or plate response; not scored.", file=sys.stderr)
-        return 2
-    report.update(reference_sha256=reference_hash, response_sha256=response_hash)
-    print(json.dumps(report, indent=2))
-    return 0 if report["match"] else 1
+    return score_files(args.reference, "plate", score)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

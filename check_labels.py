@@ -1,10 +1,11 @@
-"""Source-only synthetic OCR check. No diary, arbitrary images or automatic sends."""
+"""Generate synthetic OCR checks or score an unedited Fuel label response offline."""
 import argparse
 import base64
 import hashlib
 from pathlib import Path
 import subprocess
 
+from check_vision import score_files
 import vision
 
 
@@ -71,8 +72,7 @@ def render(case):
                           check=True, stdout=subprocess.PIPE, timeout=15).stdout
 
 
-def differences(case, actual):
-    expected = CASES[case][2]
+def compare(expected, actual):
     if expected is None:
         return [] if actual is None else ["unexpected per-100 g reading"]
     if actual is None:
@@ -80,6 +80,39 @@ def differences(case, actual):
     return [f"{key}: expected {expected.get(key)}, got {actual.get(key)}"
             for key in (*vision.MACROS, *vision.LABEL_EXTRA)
             if actual.get(key) != expected.get(key)]
+
+
+def differences(case, actual):
+    return compare(CASES[case][2], actual)
+
+
+def label(document, *, reference=False):
+    if not isinstance(document, dict) or set(document) != {"label"}:
+        raise ValueError
+    values = document["label"]
+    if values is None:
+        return None
+    if not isinstance(values, dict) or "basis" in values:
+        raise ValueError
+    # Only the API's null label is an abstention, never a malformed object.
+    if vision.result("label", dict(values, basis="100g"))["label"] is None:
+        raise ValueError
+    if reference:
+        # Require explicit unknowns. Keep contradictory model readings scoreable.
+        if set(values) != {*vision.MACROS, *vision.LABEL_EXTRA}:
+            raise ValueError
+        if values["salt_g"] is not None and values["sodium_mg"] is not None:
+            raise ValueError
+        for part, total in (("sugars", "carbs"), ("sat_fat", "fat")):
+            if values[part] is not None and values[total] is not None and values[part] > values[total]:
+                raise ValueError
+    return values
+
+
+def score(reference, response):
+    expected, actual = label(reference, reference=True), label(response)
+    errors = compare(expected, actual)
+    return {"match": not errors, "differences": errors}
 
 
 def check(case, model, image):
@@ -95,10 +128,13 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preview", type=Path, help="create a new folder with all test JPEGs; no model")
     mode.add_argument("--send", choices=CASES, help="send one generated label to local Ollama")
+    mode.add_argument("--score", type=Path, help="reference JSON; read a Fuel label response from stdin offline")
     parser.add_argument("--model", help="explicit local model for --send only")
     args = parser.parse_args()
     if bool(args.send) != (args.model is not None):
-        parser.error("--send requires --model; --preview takes no model")
+        parser.error("--model is required and allowed only with --send")
+    if args.score:
+        return score_files(args.score, "label", score)
     if args.send:
         vision.check_model(args.model)
     else:
