@@ -490,6 +490,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify other records, symptoms and plans remain intact. Check cancellation,
    changed notes, disabled tracking and retry after identical recreation.
    Keep v51 available for pending v7 copies.
+   In v93 simulate a lost response after saving an encrypted taken dose.
+   Change that record to skipped or delete it before retry. The exact
+   retry must preserve the newer state and keep the original encrypted
+   draft marked processed without another send option, even on reopening.
+   Repeat with a changed sleep rating outside the 30-day window and a
+   matching control. Only the matching control should clear automatically.
    Record a skipped dose at 12:00 in Europe/Vienna. Switch the diary to
    UTC. Check the original zone and planned time in history, an offline
    review and the opt-in PDF, without an actual intake time or effect.

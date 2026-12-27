@@ -343,6 +343,13 @@ The label form uses **per 100 g** values. The portion picker uses
 portion weight and allows up to 2% for rounding in the combined protein,
 carbs and fat. Check the original label even if these checks pass.
 
+## Reviewing an offline retry
+
+If a dose, attack or daily record changed or disappeared after an
+encrypted edit was processed, Fuel keeps the original draft for review.
+Check the diary before discarding it. A receipt confirms processing,
+not that the entry is still there or that a medication was taken.
+
 ## Daily pain and symptoms
 
 With chronic illness enabled, the diary keeps a separate pending pain
