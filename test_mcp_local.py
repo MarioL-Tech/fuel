@@ -100,6 +100,27 @@ class LocalTests(unittest.TestCase):
         del days['2026-03-07']
         self.assertEqual(result('kcal', 'sleep', 1)['matched'], 12)
 
+    def test_analysis_ties_equivalent_intakes_before_ranking(self):
+        grants = {'analysis:read', 'nutrition:read', 'sleep:read'}
+        _, token = self.store.issue('test', grants)
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        days = self.data['days'] = {}
+        for i in range(1, 31):
+            amounts = [0.1, 0.2] if i % 2 else [0.3]
+            days[f'2026-03-{i:02}'] = {
+                'sleep': {'minutes': 450 if i % 2 else 390},
+                'meals': [{'items': [{'protein': n} for n in amounts]}],
+                'water': sum(amounts)}
+        args = dict(date='2026-03-30', days=30, outcome='sleep', lag=0)
+        for source in ('water', 'protein'):
+            answer = tools.compare_patterns(dict(args, source=source))
+            self.assertEqual(answer['matched'], 30)
+            self.assertEqual(answer['reason'], 'constant')
+            self.assertIsNone(answer['rho'])
+        for day in days.values():
+            day['water'] = 0.00041 if day['sleep']['minutes'] == 450 else 0.00042
+        self.assertEqual(tools.compare_patterns(dict(args, source='water'))['rho'], -1)
+
     def test_quality_keeps_sleep_permissions_in_both_directions(self):
         args = dict(date=DATE, days=30, source='sleepQuality', outcome='fatigue', lag=0)
         prior = dict(args, source='kcal', outcome='sleepQuality', lag=1)

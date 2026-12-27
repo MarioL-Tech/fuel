@@ -445,6 +445,32 @@ test('patterns reject incomplete meals independently for each nutrient',()=>{
   assert.equal(ctx.loggedAmount(day,'protein'),null);
 });
 
+test('intake comparisons tie split portions without hiding small readings or rounding saved totals',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    const days={};
+    for(let i=1;i<=30;i++){
+      const amounts=i%2?[0.1,0.2]:[0.3];
+      days['2026-03-'+String(i).padStart(2,'0')]={
+        meals:[{items:amounts.map(protein=>({protein,fat:i%2?0.00041:0.00042}))}],
+        sleep:{minutes:i%2?450:390},water:amounts.reduce((a,b)=>a+b)
+      };
+    }
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    for(const field of ['protein','water']){
+      const pairs=ctx.patternPairs('2026-03-30',30,field,'sleep',0);
+      assert.equal(pairs.length,30);
+      assert.ok(pairs.every(p=>p.x===0.3));
+      assert.equal(ctx.rankCorrelation(pairs).reason,'constant');
+    }
+    const html=ctx.patternResult('2026-03-30',30,'fat','sleep',0);
+    assert.match(html,language==='de'?/0,00042 g/:/0\.00042 g/);
+    assert.match(html,/Spearman/);
+    assert.equal(ctx.loggedAmount(days['2026-03-01'],'protein'),0.1+0.2);
+    assert.equal(ctx.patternAmount({water:1234567890.5},'water'),1234567891);
+  }
+});
+
 test('Spearman uses tied mean ranks and suppresses thin or constant comparisons',()=>{
   const {ctx}=app();
   const rows=Array.from({length:14},(_,x)=>({x,y:Number(x>=7)}));

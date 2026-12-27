@@ -25,6 +25,13 @@ function loggedAmount(day,field){
   }
   return Number.isFinite(total)?total:null;
 }
+function patternAmount(day,field){
+  const amount=loggedAmount(day,field);
+  if(amount===null||sleepMeasure(field))return amount;
+  // Match mcp_patterns._intake. Don't rank 0.1 + 0.2 above 0.3.
+  const rounded=Number(amount.toPrecision(10));
+  return Number.isFinite(rounded)?rounded:amount;
+}
 function patternRating(day,field){
   if(sleepMeasure(field))return loggedAmount(day,field);
   if(field==='pem'){
@@ -47,7 +54,7 @@ function patternPairs(end,days,input,outcome,lag){
     const date=cursor.toISOString().slice(0,10);
     cursor.setUTCDate(cursor.getUTCDate()-1);
     const source=lag?cursor.toISOString().slice(0,10):date;
-    const x=loggedAmount(DATA.days[source],input),y=patternRating(DATA.days[date],outcome);
+    const x=patternAmount(DATA.days[source],input),y=patternRating(DATA.days[date],outcome);
     if(x!==null&&y!==null)pairs.push({date,source,x,y});
   }
   return pairs;
@@ -86,6 +93,7 @@ function patternResult(end,days,input,outcome,lag){
   const yes=pairs.filter(p=>p.y===1).length;
   const unit=input==='water'?'ml':input==='kcal'?'kcal':'g';
   const displaySleep=(field,n)=>field==='sleep'?sleepDuration(n):n+'/5';
+  const intake=new Intl.NumberFormat(lang(),{maximumSignificantDigits:10});
   const display=y=>sleepMeasure(outcome)?displaySleep(outcome,y):outcome==='pem'?(y?copy('Yes','Ja'):copy('No','Nein')):fmt(y,1)+'/10';
   const result=reason?messages[reason]:'Spearman ρ = '+fmt(Math.round(rho*100)/100||0,2);
   return `<div class="pattern-score" role="status"><strong>${result}</strong>
@@ -100,7 +108,7 @@ function patternResult(end,days,input,outcome,lag){
     ${!reason?`<p>${copy('From −1 to +1: positive means higher values tend to occur together, negative means higher values of one measure tend to accompany lower values of the other. Near zero: little consistent rank trend.',
       'Von −1 bis +1: Positiv bedeutet, dass höhere Werte eher gemeinsam auftreten, negativ, dass höhere Werte eher mit niedrigeren einhergehen. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
     ${pairs.length?`<details><summary>${copy('Inspect matched days','Passende Tage ansehen')}</summary>
-      <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${sleepMeasure(input)?displaySleep(input,p.x):fmt(p.x,1)+' '+unit}</span>
+      <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${sleepMeasure(input)?displaySleep(input,p.x):intake.format(p.x)+' '+unit}</span>
         <span>→ ${esc(p.date)} · ${display(p.y)}</span></li>`).join('')}</ol></details>`:''}`;
 }
 function showPatterns(end,startWithSleep=false){

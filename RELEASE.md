@@ -220,6 +220,10 @@ verify that fatigue and daily pain comparisons are still denied.
 For pattern comparisons remove each required grant in turn and disable the
 chronic profile. Compare counts and scores against the browser on the same
 saved records, including missing dates, prior-day inputs, ties and PEM limits.
+Alternate daily protein between two portions of 0.1 and 0.2 g and one
+of 0.3 g over 30 days with alternating sleep durations. Require 30 matches
+and no score (constant protein) in both clients. Repeat with distinct
+0.00041 and 0.00042 g totals and check both values remain visible.
 Check a corrected barcode and a recipe without exposing ingredient details.
 Test both directions of `sleepQuality` with and without `sleep:read`.
 Compare prior-day calories and wake-date quality, then quality and same-day

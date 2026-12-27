@@ -392,6 +392,13 @@ one sleep measure at a time.
 
 An operator can separately enable `compare_patterns` for a trusted local MCP client. It uses saved server records, not pending browser edits, and returns a matched count and score or reason, not the underlying pairs. It requires both source permissions as well as `analysis:read`; those permissions also allow individual diary reads. See [local MCP setup](SETUP.md#local-mcp).
 
+For comparisons only, Fuel rounds each daily food or water total to
+**ten significant digits** before ranking it. This reduces false differences
+from adding decimal portions (for example 0.1 g + 0.2 g versus 0.3 g).
+It also treats differences below that precision as ties when the rounded
+totals match. Inspect matched days shows those intake values. Stored
+measurements, sleep, health ratings and diary totals are unchanged.
+
 ## Extending the tracker
 
 `static/trackers.js` registers bundled UI modules by stable ID and localized label. A module provides render functions for the `diary`, `analysis` or `logger` slots and a `mount(host,date)` hook to bind controls after rendering. Use the supplied date for delayed edits. Logger DOM can survive a refresh, so binding must be idempotent. Set `chronic:true` for profile-only tools. Register new scripts in the HTML and service worker, and test both languages and the disabled state.
