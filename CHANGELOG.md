@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve ambiguous stored records
+
+- Diary reads, saves and snapshots reject invalid stored JSON rather than silently dropping a duplicate measurement or turning an underflowing value into zero. No automatic repair.
+
 ## [Unreleased] - Show the recorded zone for skipped doses
 
 - Medication history, offline reviews and opt-in dose reports now distinguish skipped records from different time zones without adding an intake time or effect.

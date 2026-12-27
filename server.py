@@ -1043,6 +1043,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                     return (generic + ranked)[:20]
 
                 self._json(HTTPStatus.OK, cached_off("search", f"{language}:{query.casefold()}", load_search))
+            except sqlite3.Error:
+                self._error(HTTPStatus.INTERNAL_SERVER_ERROR, "data store unavailable")
             except (OffUnavailable, OffNotFound, TimeoutError, OSError, urllib.error.URLError):
                 self._error(HTTPStatus.BAD_GATEWAY, "food database unavailable, try again later")
             return

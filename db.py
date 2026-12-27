@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import fuel_json
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -80,6 +82,15 @@ def read_data(path: Path) -> dict[str, Any]:
         return read_document(connection)
 
 
+def _decode_row(text: str) -> Any:
+    # A later write replaces the entire document. Never silently collapse
+    # duplicate fields or round a stored nonzero measurement down to zero.
+    try:
+        return fuel_json.decode(text)
+    except ValueError:
+        raise sqlite3.DataError("invalid stored JSON") from None
+
+
 def read_document(connection: sqlite3.Connection) -> dict[str, Any]:
     value: dict[str, Any] = {
         "updated": time.strftime("%Y-%m-%d"),
@@ -91,12 +102,12 @@ def read_document(connection: sqlite3.Connection) -> dict[str, Any]:
         "recent": [],
     }
     for key, value_json in connection.execute("SELECT key, value_json FROM meta"):
-        value[key] = json.loads(value_json)
+        value[key] = _decode_row(value_json)
     row = connection.execute("SELECT value_json FROM profile WHERE id = 1").fetchone()
     if row:
-        value["profile"] = json.loads(row[0])
+        value["profile"] = _decode_row(row[0])
     value["days"] = {
-        date: json.loads(value_json)
+        date: _decode_row(value_json)
         for date, value_json in connection.execute("SELECT date, value_json FROM days ORDER BY date")
     }
     return value

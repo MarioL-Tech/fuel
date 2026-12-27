@@ -38,7 +38,12 @@ def decode(text: str | bytes):
     try:
         value = json.loads(text, object_pairs_hook=_unique_fields,
                            parse_float=_number, parse_constant=_number)
-        _check_unicode(value)
+        # SQLite TEXT normally contains literal UTF-8 rather than escapes.
+        # Without a Unicode escape, decoding cannot introduce a surrogate.
+        if isinstance(text, str) and "\\u" not in text:
+            text.encode("utf-8")
+        else:
+            _check_unicode(value)
         return value
     except (ValueError, RecursionError):
         # Do not reflect field names, measurements or credential fragments.
