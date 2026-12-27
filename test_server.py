@@ -748,6 +748,37 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(reply["data"]["routines"][key]["items"], [pear])
         self.assertEqual(reply["data"]["days"], {})
 
+    def test_resize_recurring_portion_preserves_history_and_original_reference(self):
+        date, key, path = "2026-03-29", "c"*32, "/api/diary/sync"
+        ref = dict(kcal="62", iron_mg=0.02, fat=0, extra="retained")
+        pear = dict(name="Pear", qty="50 g", kcal="31", iron_mg=0.01, fat=0, per100=ref,
+                    serving={"g": 180, "other": 1}, extra=True)
+        manual = dict(pear, override=True)
+        original = dict(name="Breakfast", time="08:00", weekdays=[7], items=[manual, pear])
+        self.assertEqual(self.request("POST", "/api/routines", dict(id=key, expected=None, value=original))[0], 200)
+        meal = dict(name="Breakfast", time="08:00", routineId=key, items=original["items"])
+        self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=meal))[0], 200)
+        expected = dict(original, items=[server.private_routine_portion(i) for i in original["items"]])
+        start = self.request("POST", path, {"start": True})[2]
+        plan = dict(time="08:00", weekdays=[7], name="Breakfast", keep=[1], add=[dict(name="Rice")])
+        op = dict(start, id="a"*32, field="routineChange", date=date, expected=expected)
+
+        def send(resize, keep=None, **changes):
+            value = dict(key=key, timezone="Europe/Vienna", plan=dict(plan, resize=resize, keep=keep or [1]))
+            return self.request("POST", path, dict(op, value=value, **changes))
+
+        for bad in [None, [], {"0": 100}, {"01": 100}, {"2": 1}, {"1": True}, {"1": 1.01}]:
+            self.assertEqual(send(bad)[0], 400)
+        self.assertEqual(send({"0": 100}, [0, 1])[0], 400)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        revised = dict(pear, qty="75.5 g", kcal=62*0.755, iron_mg=0.02*0.755)
+        for _ in range(2):
+            status, _, reply = send({"1": 75.5})
+            self.assertEqual(status, 200)
+            self.assertEqual(reply["data"]["routines"][key], dict(original, items=[revised, dict(name="Rice")]))
+            self.assertEqual(reply["data"]["days"][date]["meals"], [meal])
+        self.assertEqual(send({"1": 80}, id="b"*32)[0], 409)
+
     def test_edit_and_remove_saved_routine_offline(self):
         key, date, sync = 'f'*32, '2026-03-29', '/api/diary/sync'
         start = self.request('POST', sync, {'start': True})[2]

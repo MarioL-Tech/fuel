@@ -619,6 +619,13 @@ check the schedule, don't submit it again. These drafts require v72+
 
 **Existing weekly meals:** under **Edit recurring meals**, select the saved
 schedule, change the name, time or weekdays and select 1–100 portions total.
+From shell v88, adjust grams in 0.1 g steps for retained portions with
+matching saved per-100 g values and no manual override. Check the original
+and revised quantities. The change applies to the schedule only, not to
+meals already logged or confirmed offline. For items without a gram field,
+copy a replacement instead. Pending weekly portion resizes require v88+
+(`pending:v16.`). Resolve them before rollback; never clear private storage.
+
 To add or replace portions, first save a manual or catalog meal draft.
 Under **Copy portions**, tick individual items from unsent meal drafts,
 including combined meals. Routine confirmations, conflicts and attempted

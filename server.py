@@ -611,10 +611,13 @@ def private_routine_portion(item):
     return portion
 
 
-def resized_portion(item, grams):
+def resized_portion(item, grams, *, routine=False):
     """Scale only an unadjusted, reproducible gram portion from its saved reference."""
     qty = item.get("qty")
-    ref = item.get("per100")
+    # Routine reviews normalize legacy numeric strings. Use the reviewed
+    # numbers for arithmetic, but keep the full stored reference and metadata.
+    values = private_routine_portion(item) if routine else item
+    ref = values.get("per100")
     if (item.get("override", False) is not False or not isinstance(ref, dict)
             or not isinstance(qty, str) or not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9])? g", qty)
             or type(grams) not in (int, float) or not 0.1 <= grams <= 100000
@@ -625,7 +628,7 @@ def resized_portion(item, grams):
         raise ValueError("invalid original quantity")
     amounts = {}
     for key in {"kcal", "protein", "carbs", "fat", *MICRONUTRIENT_FIELDS}:
-        base, amount = ref.get(key), item.get(key)
+        base, amount = ref.get(key), values.get(key)
         if base is None and amount is None:
             continue
         if (type(base) not in (int, float) or type(amount) not in (int, float)
@@ -639,7 +642,7 @@ def resized_portion(item, grams):
     return dict(item, qty=f"{grams:.1f} g", **amounts)
 
 
-def selected_portions(items, selection):
+def selected_portions(items, selection, *, routine=False):
     """Keep full original records and append only reviewed portion fields."""
     keep, additions = selection["keep"], selection.get("add", [])
     if (not isinstance(keep, list) or not isinstance(additions, list) or
@@ -655,7 +658,7 @@ def selected_portions(items, selection):
     resize = selection.get("resize", {})
     if not isinstance(resize, dict) or not resize.keys() <= {str(i) for i in keep}:
         raise ValueError("invalid portion correction")
-    return [resized_portion(items[i], resize[str(i)]) if str(i) in resize else items[i]
+    return [resized_portion(items[i], resize[str(i)], routine=routine) if str(i) in resize else items[i]
             for i in keep] + additions
 
 
@@ -1523,10 +1526,10 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._error(HTTPStatus.CONFLICT, "schedule changed")
             return False
         if plan is not None:
-            if not isinstance(plan, dict) or set(plan) - {"add"} != {"name", "time", "weekdays", "keep"}:
+            if not isinstance(plan, dict) or set(plan) - {"add", "resize"} != {"name", "time", "weekdays", "keep"}:
                 raise ValueError("invalid routine details")
             plan = dict(name=plan["name"], time=plan["time"], weekdays=plan["weekdays"],
-                        items=selected_portions(current["items"], plan))
+                        items=selected_portions(current["items"], plan, routine=True))
         return self._change_schedule(data, {"id": key, "expected": current, "value": plan}, medication=False)
 
     def _sync_diary(self, payload):

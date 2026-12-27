@@ -1871,6 +1871,39 @@ test('a receipt refresh updates future offline schedules, never the reviewed zon
   assert.equal(ctx.privateRoutineChange(copy,key,plan).value.timezone,'UTC');
 });
 
+test('resizing a weekly portion never changes an earlier confirmation or its receipt',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const key='c'.repeat(32),date='2026-03-29';
+  const pear={name:'Pear',qty:'50 g',per100:{iron_mg:0.02,fat:0},iron_mg:0.01,fat:0,extra:true};
+  const routine={time:'08:15',name:'Breakfast',weekdays:[7],items:[{...pear,override:true},pear]};
+  const source={days:{},settings:{timezone:'UTC'},routines:{[key]:routine}};
+  const data={...ctx.vaultSnapshot(source,date,['routine']),pending:[]};
+  const meal=ctx.privateRoutineEntry({date:{value:date},routine:{value:key},consumed:{checked:true}},data);
+  data.pending.push(meal);
+  const plan={name:'Breakfast',time:'08:15',weekdays:[7],keep:[1]};
+  const draft=(resize,p=plan)=>ctx.privateRoutineChange(data,key,p,[],resize);
+  for(const change of [{0:80},{1:1.01},{1:50},{1:false},{2:80}])assert.throws(()=>draft(change));
+  assert.throws(()=>draft({0:80},{...plan,keep:[0,1]}));
+  assert.throws(()=>draft({1:75},null));
+  const resize={1:75.5};
+  const edit=draft(resize);
+  resize[1]=100;
+  assert.match(ctx.privateRoutineReview(edit),/Before:[\s\S]*50 g[\s\S]*New:[\s\S]*75.5 g · — kcal/);
+  data.pending.push(edit,{field:'mealCorrection',value:{resize:{0:200}}});
+  const pass='routine resize fixture',record=await ctx.sealVaultDrafts(data,pass);
+  assert.match(record,/^pending:v16\./);
+  const copy=await ctx.readDiary(record,pass);
+  assert.equal(copy.pending[0].value.items[1].qty,'50 g');
+  assert.equal(copy.routines[key].items[1].qty,'50 g');
+  assert.ok(!ctx.samePrivateRoutine(copy,edit));
+  const result=ctx.privateRoutineResult(copy.pending[1]);
+  assert.deepEqual(structuredClone(result.items),[{name:'Pear',qty:'75.5 g',per100:pear.per100,fat:0,iron_mg:0.02*0.755}]);
+  copy.routines=ctx.privateRoutines({[key]:result});
+  assert.ok(ctx.samePrivateRoutine(copy,edit));
+  assert.equal(ctx.privateRoutineChoices(copy,date).length,0);
+});
+
 test('offline routine changes keep original portions, block stale prompts and leave intake intact',async()=>{
   const {ctx}=app('de');
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

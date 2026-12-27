@@ -74,10 +74,10 @@ function privateRoutineSources(data){
     date:row.date,time:row.value.time,item:privateRoutinePortion(item)
   })));
 }
-function privateRoutineChange(data,key,plan,indices=[]){
+function privateRoutineChange(data,key,plan,indices=[],resize={}){
   const expected=data.routines?.[key];
   if(!data.scope?.includes('routine')||!expected||!data.zone||privateRoutineBusy(data,key))throw Error();
-  if(plan&&'add' in plan)throw Error(); // Only copy from the reviewed local choices below.
+  if(plan&&('add' in plan||'resize' in plan))throw Error(); // Only use the reviewed choices below.
   if(indices.length){
     const sources=privateRoutineSources(data);
     if(!plan||indices.some((i,j)=>!Number.isInteger(i)||!sources[i]||(j>0&&i<=indices[j-1])))throw Error();
@@ -87,13 +87,17 @@ function privateRoutineChange(data,key,plan,indices=[]){
   if(plan&&(!plan.name.trim()||plan.name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
      !plan.weekdays.length||count<1||count>100||plan.keep.some((i,j)=>!Number.isInteger(i)||i<0||
        i>=expected.items.length||(j>0&&i<=plan.keep[j-1]))))throw Error();
+  if(Object.keys(resize).length){
+    if(!plan||!validResizes(expected.items,plan.keep,resize))throw Error();
+    plan={...plan,resize:{...resize}};
+  }
   return {id:crypto.randomUUID().replaceAll('-',''),date:data.through,field:'routineChange',
     expected,value:{key,plan,timezone:data.zone}};
 }
 function privateRoutineResult(row){
   const plan=row.value.plan;
   return plan&&{name:plan.name,time:plan.time,weekdays:plan.weekdays,
-    items:[...plan.keep.map(i=>row.expected.items[i]),...(plan.add||[])]};
+    items:selectedPortions(row.expected.items,plan)};
 }
 function privateRoutineReview(row){
   const tr=vaultText,plan=privateRoutineResult(row);
@@ -129,6 +133,8 @@ function savedRoutineEditor(data){
           ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
         </fieldset>
         <fieldset class="private-keep"></fieldset>
+        <small>${tr('Edit grams when saved per-100 g values match. This changes only the schedule.',
+          'Gramm ändern, wenn gespeicherte Werte pro 100 g passen. Nur der Zeitplan wird geändert.')}</small>
         <fieldset class="private-add"></fieldset>
         <button class="small-btn" type="submit">${tr('Draft changes','Änderungen vormerken')}</button>
         <button class="small-btn" type="button" data-remove-routine>${tr('Draft removal','Löschung vormerken')}</button>
@@ -146,9 +152,7 @@ function wireSavedRoutine(form,data,save){
     f.planName.value=plan.name;
     f.clock.value=plan.time;
     for(const box of f.weekday)box.checked=plan.weekdays.includes(Number(box.value));
-    form.querySelector('.private-keep').innerHTML=`<legend>${tr('Keep portions','Portionen behalten')}</legend>`+
-      plan.items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
-        ${esc(vaultEntrySummary({field:'meal',value:{name:item.name,items:[item]}}))}</label>`).join('');
+    showSavedPortions(form,plan.items);
     form.querySelector('.private-add').innerHTML=`<legend>${tr('Copy portions','Portionen kopieren')}</legend>
       <small>${tr('Save a meal draft first. Copying does not log it. The original draft stays pending.',
         'Zuerst einen Mahlzeitenentwurf speichern. Kopieren erfasst keinen Verzehr. Der Entwurf bleibt ausstehend.')}</small>`+
@@ -158,8 +162,12 @@ function wireSavedRoutine(form,data,save){
   };
   function draft(plan){
     let row;
-    try{row=privateRoutineChange(data,f.key.value,plan,plan?checked('add'):[])}
-    catch{error.textContent=tr('Check name, time, weekdays and 1–100 portions.','Name, Uhrzeit, Wochentage und 1–100 Portionen prüfen.');return}
+    try{
+      const key=f.key.value;
+      const resize=plan?portionChanges(form,data.routines[key].items):{};
+      row=privateRoutineChange(data,key,plan,plan?checked('add'):[],resize);
+    }catch{error.textContent=tr('Check name, time, weekdays, grams and 1–100 portions.',
+      'Name, Uhrzeit, Wochentage, Gramm und 1–100 Portionen prüfen.');return}
     if(confirm(privateRoutineReview(row)+'\n'+tr('Save locally? Unsaved fields reset.','Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row);
   }
   const checked=name=>Array.from(form.querySelectorAll('[name="'+name+'"]:checked'),box=>Number(box.value));
