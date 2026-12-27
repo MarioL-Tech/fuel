@@ -1382,7 +1382,10 @@ class FuelHandler(BaseHTTPRequestHandler):
                     or date < plan["start"] or (plan["end"] and date > plan["end"])
                     or datetime.fromisoformat(date).isoweekday() not in plan["weekdays"]):
                 raise ValueError("invalid dose schedule reference")
-            if data.get("medicationPlans", {}).get(key) != plan:
+            # Weekly times follow the diary zone, even when the stored
+            # plan itself has not changed. History keeps its own zone.
+            if (data.get("medicationPlans", {}).get(key) != plan
+                    or entry["timezone"] != data["settings"]["timezone"]):
                 self._error(HTTPStatus.CONFLICT, "schedule changed")
                 return False
         day = data["days"].get(date, {})

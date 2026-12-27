@@ -399,6 +399,43 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(reply['data']['medicationPlans'], {})
             self.assertEqual(reply['data']['days'][date]['doses'], {key: dose})
 
+    def test_scheduled_dose_uses_the_zone_of_the_reviewed_prompt(self):
+        profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", weight_kg=70, chronic_illness=True)
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        key, date = "d"*32, "2026-03-29"
+        plan = dict(name="Sample", dose="1 unit", time="09:00", weekdays=[7], start=date, end=None)
+        self.assertEqual(self.request("POST", "/api/medication-plans",
+                                      dict(id=key, expected=None, value=plan))[0], 200)
+        direct, sync = "/api/diary/dose", "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        dose = dict(name="Sample", dose="1 unit", scheduled="09:00", time="09:10",
+                    timezone="Europe/Vienna", status="taken", effect=None, note="")
+        def zone(name):
+            self.assertEqual(self.request("POST", "/api/settings", {"timezone": name})[0], 200)
+
+        zone("UTC")
+        for entry in (dict(dose, status="skipped", time=None), dose):
+            change = dict(date=date, expected=None, value=dict(key=key, entry=entry, plan=plan))
+            op = dict(start, id="a"*32, field="dose", **change)
+            for path, body in ((direct, change), (sync, op)):
+                status, _, reply = self.request("POST", path, body)
+                self.assertEqual((status, reply.get("error")), (409, "schedule changed"))
+            self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+            self.assertNotIn(date, self.request("GET", "/api/data")[2]["days"])
+
+        zone("Europe/Vienna")
+        op = dict(start, id="b"*32, field="dose", date=date, expected=None,
+                  value=dict(key=key, entry=dose, plan=plan))
+        self.assertEqual(self.request("POST", sync, op)[0], 200)
+        zone("UTC")
+        # A committed receipt and edits to history are not new prompts.
+        self.assertEqual(self.request("POST", sync, op)[0], 200)
+        revised = dict(dose, effect="partial")
+        edit = dict(date=date, expected=dose, value=dict(key=key, entry=revised))
+        self.assertEqual(self.request("POST", direct, edit)[0], 200)
+        self.assertEqual(self.request("GET", "/api/data")[2]["days"][date]["doses"], {key: revised})
+
     def test_encrypted_dose_schedule_guard_and_receipt(self):
         profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
                    "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
@@ -408,7 +445,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         plan = {"name": "Sample", "dose": "1 unit", "time": "09:00", "weekdays": [7],
                 "start": date, "end": None}
         dose = {"name": "Sample", "dose": "1 unit", "scheduled": "09:00", "time": "09:10",
-                "timezone": "UTC", "status": "taken", "effect": None, "note": ""}
+                "timezone": "Europe/Vienna", "status": "taken", "effect": None, "note": ""}
         start = self.request("POST", sync, {"start": True})[2]
         op = {**start, "id": "1"*32, "field": "dose", "date": date, "expected": None,
               "value": {"key": key, "entry": dose, "plan": plan}}
