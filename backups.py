@@ -64,6 +64,11 @@ def writer_lock(path):
             raise ValueError("expected a private, empty server lock")
         # Never unlink the file: another starter must lock the same inode.
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Opening a new SQLite database can discard files left by the old
+        # one. Check the actual target before the first SQLite connection.
+        if path.name.endswith(SIDECARS) or database.name.endswith(SIDECARS):
+            raise ValueError("do not serve an SQLite sidecar as a diary")
+        check_sidecars(database, standalone=not database.exists() or not database.stat().st_size)
         yield
     finally:
         os.close(fd)

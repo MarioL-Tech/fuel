@@ -51,6 +51,8 @@ No cloud account, ads, telemetry, package install, external database server, or 
 Run **one server per diary**. Fuel keeps an empty private
 `<database>.server.lock` file next to the database. Leave it in place,
 even after shutdown. See [service operation](SETUP.md#service-operation).
+If startup reports SQLite sidecars, preserve the database and companion
+files together. Never delete them to start a new diary.
 
 Requires Python 3.13 or newer.
 

@@ -333,6 +333,11 @@ inventory, not an installed browser or the behavior of your proxy.
   backup while the first server runs, stop it, and verify a new server
   can start without deleting the lock file. Test a separate diary as a
   control. Do not run older and newer writers together.
+- With a missing and then an empty disposable database, leave a synthetic
+  `-wal`, `-shm` or `-journal` beside it. For each, require startup refusal
+  without creating or populating the database or altering the companion.
+  Repeat through an alias to the diary. Separately restart with a valid
+  database and uncheckpointed committed WAL; verify the latest entry.
 - In a temporary directory, attempt a forced migration with explicit
   paths while the disposable server is running. Expect refusal and the
   same diary generation. Stop all writers, repeat with different synthetic
