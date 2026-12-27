@@ -2395,9 +2395,9 @@ test('meal correction opt-in freezes full original, selected portions and versio
   assert.match(ctx.vaultEntrySummary(saved),/Before: 12:00.*Rice/);
   assert.doesNotMatch(ctx.vaultEntrySummary(saved),/private/);
   const corrected={...meal,time:'12:15',name:'Lunch',items:[meal.items[1]]};
-  assert.ok(ctx.sameSavedMeal(corrected,ctx.correctedMeal(saved)));
-  assert.ok(!ctx.sameSavedMeal(meal,ctx.correctedMeal(saved)));
-  assert.ok(!ctx.sameSavedMeal(undefined,ctx.correctedMeal(saved)));
+  assert.ok(ctx.sameSavedRecord(corrected,ctx.correctedMeal(saved)));
+  assert.ok(!ctx.sameSavedRecord(meal,ctx.correctedMeal(saved)));
+  assert.ok(!ctx.sameSavedRecord(undefined,ctx.correctedMeal(saved)));
 });
 
 test('resize saved grams without replacing unknown nutrients, overrides or metadata',async()=>{
@@ -2537,6 +2537,37 @@ test('MCP request review shows the date-independent portion description and fail
   ]}}),/08:15.*Meal\nRice.*50 g.*175,5 kcal\nSauce.*75 g/);
   assert.throws(()=>ctx.mcpDescription({tool:'other'}));
   assert.match(ctx.mcpReviewMarkup(),/Anfragen prüfen/);
+});
+
+test('encrypted retries compare exact daily answers and individual health records',()=>{
+  const {ctx}=app();
+  for(const [field,value,changed] of [
+    ['weight',72.25,72.2],['note','Original','Original '],
+    ['sleep',{minutes:421,quality:null},{minutes:421,quality:4}],
+    ['wellbeing',{energy:0,fatigue:6,exertion:null,pem:'no'},{energy:null,fatigue:6,exertion:null,pem:'no'}],
+    ['dailySymptoms',{pain:0,nausea:false},{pain:0}],
+    ['dailySymptoms',{nausea:false},{nausea:0}]
+  ]){
+    const op={field,value},key=field==='dailySymptoms'?'symptoms':field;
+    assert.equal(ctx.vaultRecordChanged(undefined,op),true);
+    assert.equal(ctx.vaultRecordChanged({[key]:changed},op),true);
+    const same=typeof value==='object'?Object.fromEntries(Object.entries(value).reverse()):value;
+    assert.equal(ctx.vaultRecordChanged({[key]:same,meals:[]},op),false);
+  }
+  for(const field of ['dose','attack']){
+    const entry=field==='dose'?{status:'taken',note:'original'}:{pain:0,end:null};
+    const value={key:'a',entry};
+    if(field==='dose')value.plan={time:'12:00'};
+    const op={field,value},day={[field+'s']:{b:entry}};
+    assert.equal(ctx.vaultRecordChanged(day,op),true);
+    day[field+'s'].a=structuredClone(entry);
+    assert.equal(ctx.vaultRecordChanged(day,op),false);
+    Object.assign(day[field+'s'].a,field==='dose'?{note:'revised'}:{end:'2026-03-29T13:00'});
+    assert.equal(ctx.vaultRecordChanged(day,op),true);
+    assert.equal(ctx.vaultRecordChanged(undefined,op),true);
+  }
+  assert.equal(ctx.vaultRecordChanged({water:500},{field:'water',value:250}),false);
+  assert.equal(ctx.vaultRecordChanged(undefined,{field:'meal',value:{items:[]}}),false);
 });
 
 test('label review checks printed sub-totals and converts salt exactly once',()=>{

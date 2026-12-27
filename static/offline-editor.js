@@ -100,11 +100,11 @@ function portionChanges(form,items){
 function correctedMeal({expected,value}){
   return {...expected,name:value.name,time:value.time,items:selectedPortions(expected.items,value)};
 }
-function sameSavedMeal(a,b){
+function sameSavedRecord(a,b){
   if(a===b)return true;
   if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
   const keys=Object.keys(a);
-  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameSavedMeal(a[k],b[k]));
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameSavedRecord(a[k],b[k]));
 }
 function mealCorrectionChoices(data){
   if(!data.editMeals)return [];
@@ -117,7 +117,7 @@ function mealRemovalDraft(data,{date,index,meal}){
   // Removal shifts later indices. Resolve other corrections for this date first.
   const meals=vaultBase(data,date,'originalMeals');
   if(!data.editMeals||!meal?.items?.length||meals?.[index]!==meal||
-     meals.some((other,i)=>i!==index&&sameSavedMeal(other,meal))||
+     meals.some((other,i)=>i!==index&&sameSavedRecord(other,meal))||
      data.pending.some(row=>row.date===date&&['mealCorrection','mealRemoval'].includes(row.field)))return null;
   const row={field:'mealRemoval',date,id:crypto.randomUUID().replaceAll('-',''),
     expected:structuredClone(meal),value:{index}};
@@ -304,10 +304,20 @@ function vaultRemoval(data,date,field,key){
   return {date,field,value,expected};
 }
 function vaultRemovalSurvives(day,op){
-  if(op.field==='mealRemoval')return !!day?.meals?.some(meal=>sameSavedMeal(meal,op.expected)||
+  if(op.field==='mealRemoval')return !!day?.meals?.some(meal=>sameSavedRecord(meal,op.expected)||
     (op.expected.routineId&&op.expected.routineId===meal.routineId));
   if(op.field==='dailySymptoms')return day?.symptoms!=null;
   return isKeyedRemoval(op)?day?.[op.field+'s']?.[op.value.key]!=null:day?.[op.field]!=null;
+}
+// Check the returned diary, not the refreshed 30-day projection. A receipt
+// can outlive a record. Relative glasses and ordinary meal appends have no
+// stable destination value to compare.
+function vaultRecordChanged(day,{field,value}){
+  if(field==='dose'||field==='attack')
+    return !sameSavedRecord(day?.[field+'s']?.[value.key],value.entry);
+  if(field==='dailySymptoms')field='symptoms';
+  return ['sleep','wellbeing','weight','note','symptoms'].includes(field)&&
+    !sameSavedRecord(day?.[field],value);
 }
 // Never use loadCore/loadAustria here: the signed-in loaders can go online.
 async function vaultCatalogs(){
@@ -489,13 +499,17 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     const plan=['routinePlan','routineChange','medicationPlan'].includes(op.field);
     const removal=isVaultRemoval(entry);
     const correction=op.field==='waterTotal';
-    const differs=op.field==='mealCorrection'?!sameSavedMeal(DATA.days[op.date]?.meals?.[op.value.index],correctedMeal(op)):
-      correction?DATA.days[op.date]?.water!==op.value:
-      removal?vaultRemovalSurvives(DATA.days[op.date],op):
+    const day=DATA.days[op.date];
+    const differs=op.field==='mealCorrection'?!sameSavedRecord(day?.meals?.[op.value.index],correctedMeal(op)):
+      correction?day?.water!==op.value:
+      removal?vaultRemovalSurvives(day,op):
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
       plan?!samePrivateRoutine(snapshot,entry):
-      op.field==='meal'&&op.value.routineId&&!sameRoutineOccurrence(DATA.days[op.date],op.value);
+      op.field==='meal'?op.value.routineId&&!sameRoutineOccurrence(day,op.value):
+      vaultRecordChanged(day,op);
     const zoneChanged=scheduleZoneChanged(entry,snapshot.zone);
+    // Older readers understand 'routine' as a different or missing entry
+    // after processing, unlike the unapplied 'changed' conflict.
     const conflict=zoneChanged?'zone':correction?'waterChanged':removal?'recreated':plan?'plan':'routine';
     const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict}:row):
       data.pending.filter(row=>row.id!==op.id);
@@ -507,6 +521,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       'Zeitplan in der neuen Tagebuchzeitzone prüfen.');
     if(differs&&plan)return tr('Check the current schedule. It differs or was removed.',
       'Aktuellen Plan prüfen. Er wurde geändert oder entfernt.');
+    if(differs&&!['meal','mealCorrection'].includes(op.field))
+      return tr('Entry processed. Check this date before discarding the local copy.',
+        'Eintrag verarbeitet. Vor dem lokalen Verwerfen das Datum prüfen.');
     if(differs)return tr('Review this date. The diary does not match your saved meal.',
       'Datum prüfen. Der Eintrag entspricht nicht deiner gespeicherten Mahlzeit.');
     return tr('Synced. Reopen to view the updated copy.','Abgeglichen. Aktualisierte Kopie erneut öffnen.');
@@ -539,6 +556,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
           'Zeitplan verarbeitet. Zeitzone geändert. Tagebuch prüfen; nicht erneut senden.')}</p>`:
         entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
           'Plan nach Übertragung geändert oder entfernt. Nicht erneut senden.')}</p>`:
+        entry.conflict==='routine'&&!['meal','mealCorrection'].includes(entry.field)?
+          `<p>${tr('Entry processed, but changed or missing in the diary. Check the record. Do not send again.',
+            'Eintrag verarbeitet, aber im Tagebuch geändert oder nicht mehr vorhanden. Eintrag prüfen. Nicht erneut senden.')}</p>`:
         entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',
           'Abweichender oder fehlender Eintrag. Vor lokalem Verwerfen prüfen. Nicht doppelt eintragen.')}</p>`:
         entry.conflict==='schedule changed'?`<p>${tr('Check the current plan and time zone. This entry was not applied.',

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check encrypted health entries after delivery
+
+- When a retry confirms a processed dose, attack, sleep, wellbeing, symptom, weight or note change but the diary no longer matches, the draft stays available for comparison without another send option.
+
 ## [Unreleased] - Prevent two servers from writing the same diary
 
 - Server startup now takes a separate exclusive writer lock per diary. A second Fuel server on a different port cannot start against the same database. Manual backups remain available during service.
