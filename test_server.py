@@ -164,6 +164,60 @@ class AuthenticatedServerMixin:
         self.csrf = body["csrf_token"]
 
 
+class JsonUploadTests(unittest.TestCase):
+    def handler(self, raw, *lengths):
+        handler = object.__new__(server.FuelHandler)
+        handler.path = "/api/data"
+        handler.headers = http.client.HTTPMessage()
+        handler.headers["Content-Type"] = "application/json; charset=utf-8"
+        for value in lengths:
+            handler.headers["Content-Length"] = str(value)
+        handler.rfile = io.BytesIO(raw)
+        handler._save_diary = Mock()
+        handler._error = Mock()
+        return handler
+
+    def test_interrupted_upload_never_reaches_diary_save(self):
+        raw = '{"day":"2026-03-29","set":{"note":"Müsli"}}'.encode()
+        for missing in (1, 100):
+            handler = self.handler(raw, len(raw) + missing)
+            handler.do_POST()
+            handler._save_diary.assert_not_called()
+            handler._error.assert_called_once_with(400, "incomplete request body")
+        handler = self.handler(raw, len(raw))
+        handler.do_POST()
+        handler._save_diary.assert_called_once_with(json.loads(raw), meals=False)
+
+    def test_interrupted_login_and_provider_uploads_are_rejected(self):
+        for path, body in [("/api/auth/login", {"password": "synthetic"}),
+                           ("/api/provider-credentials", {"provider": "openai", "action": "delete"})]:
+            with self.subTest(path=path):
+                raw = json.dumps(body).encode()
+                handler = self.handler(raw, len(raw) + 1)
+                handler.path = path
+                handler.server = Mock()
+                with patch("server.provider_credentials.CredentialStore") as store:
+                    handler.do_POST()
+                    store.assert_not_called()
+                handler.server.auth.login.assert_not_called()
+                handler._error.assert_called_once_with(400, "invalid request")
+
+    def test_require_one_bounded_decimal_length_before_reading_json(self):
+        for lengths in [(), (2, 2), (2, 3), ("+2",), ("0_2",), (0,), (server.MAX_BODY + 1,)]:
+            with self.subTest(lengths=lengths):
+                handler = self.handler(b"{}", *lengths)
+                with self.assertRaises(ValueError):
+                    handler._read_json()
+                self.assertEqual(handler.rfile.tell(), 0)
+        handler = self.handler(b"{}", 2)
+        handler.headers["Transfer-Encoding"] = "chunked"
+        with self.assertRaises(ValueError):
+            handler._read_json()
+        self.assertEqual(handler.rfile.tell(), 0)
+        padded = b"{}".ljust(server.MAX_BODY)
+        self.assertEqual(self.handler(padded, len(padded))._read_json(), {})
+
+
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
     def test_ambiguous_request_never_changes_diary(self):
         path = "/api/diary/connect"

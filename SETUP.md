@@ -86,6 +86,14 @@ request. A readable index does not establish completeness or freshness.
 
 Remote access requires a separately designed HTTPS reverse proxy terminating TLS and forwarding to the loopback backend. Start Fuel with, for example, `--origin https://fuel.example.com` (illustrative only; not an existing deployment). Use a canonical lowercase hostname (or canonical IP literal); include a non-default public port when it appears in the browser's origin, for example `https://fuel.example.com:8443`. Omit port 443, paths, trailing slash, query, and fragment. The proxy must forward exactly one `Host` header equal to the origin's authority, including any port, and preserve the browser's `Origin` header. Do not use a proxy setting that strips a non-default port. Forward cookies and `X-CSRF-Token` unchanged. The backend does not infer its origin from forwarded headers.
 
+Forward JSON uploads with one decimal `Content-Length` matching the
+complete body (1–1,000,000 bytes) and no `Transfer-Encoding` on the
+backend connection. If needed, have the trusted proxy buffer and
+dechunk uploads privately; never forward a partial upload as complete.
+Verify proxy limits and timeouts with a large synthetic photo request.
+Fuel checks the byte count before decoding JSON. A lost response still
+does not establish whether a complete submission was saved.
+
 Fuel does not issue certificates or configure a proxy. Arrange certificate validation and renewal, review proxy and network access controls, and test the complete configuration before any authorized deployment. TLS protects transport; it is not itself access control. Loopback port 8123 needs no firewall opening; expose only an appropriately restricted proxy port, not the backend. No existing HTTPS proxy is asserted here.
 
 The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. The service worker never caches API responses or writes.

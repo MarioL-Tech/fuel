@@ -211,6 +211,9 @@ inventory, not an installed browser or the behavior of your proxy.
   The proxy must restrict clients upstream, terminate trusted HTTPS, reject
   unexpected hosts, preserve the exact Host (including nondefault port) and
   browser Origin, and pass cookies and CSRF headers. Never synthesize Origin.
+  Verify complete JSON uploads with a single byte count on the backend
+  connection, including a non-ASCII note and a large synthetic photo
+  request (model disabled). Do not log bodies or credentials.
   Preserve the response policies and `X-Fuel-Shell` on all shell responses.
   Preserve `X-Fuel-Generation` on signed-in diary reads. In v58 queue a
   synthetic note offline, then stop the disposable backend and restore a

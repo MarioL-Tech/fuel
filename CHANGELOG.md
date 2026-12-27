@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Complete JSON uploads
+
+- Require one bounded decimal Content-Length and no transfer encoding on JSON requests to the backend. Reject short reads before decoding or saving.
+
 ## [Unreleased] - Check photo analysis response lengths
 
 - Reject incomplete or ambiguously framed local model replies before showing food suggestions or nutrition labels, even if the received bytes form valid JSON.
