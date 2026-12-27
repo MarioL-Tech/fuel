@@ -316,7 +316,7 @@ Disabled by default, independent of stored tokens and integration preferences. M
 Fuel expects one complete UTF-8 JSON response from the model service, with
 `done: true`, no error field, and `done_reason` either absent or `"stop"`.
 The generated response must be a JSON string containing the requested object.
-Repeated keys at either level, non-finite numbers and values that underflow
+Repeated keys or unpaired Unicode surrogates at either level, non-finite numbers and values that underflow
 to zero fail the entire analysis. A failed request is not retried automatically.
 Check the image and model configuration before explicitly sending it again.
 
@@ -352,6 +352,11 @@ meal suggestions with predeclared names and weighed portions offline.
 It does not read photos, call a model or access the diary.
 
 ### Local MCP
+
+Use UTF-8 JSON with valid Unicode strings throughout, including request
+IDs and metadata. An unpaired surrogate escape fails the whole message
+with parse error `-32700` and null ID before any tool runs. The connection
+can continue. This does not resolve an earlier uncertain delivery.
 
 Experimental Linux stdio transport for a **trusted operator-controlled launcher** only. The client must not be able to choose server arguments or execute arbitrary code as the Fuel user. A process running as the same OS user can read the entire database and credentials directly; MCP scopes do **not** sandbox such a process. Do not launch an untrusted agent as the service user, forward the socket, expose a network listener or put credentials in prompts. A client can retain or forward every result, including to a cloud model. Review the destination first.
 

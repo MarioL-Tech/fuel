@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reject invalid Unicode before processing JSON
+
+- Reject unpaired surrogates in JSON keys and values before dispatch. An invalid MCP request ID can no longer leave a proposal pending while breaking the reply.
+
 ## [Unreleased] - Offline label scoring
 
 - Compare unedited photo-label responses with independent per-100 g references using `check_labels.py --score`. Share input validation and byte hashes with the weighed plate check. No app or model change.

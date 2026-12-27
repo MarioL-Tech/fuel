@@ -203,6 +203,9 @@ ungranted calls. Test nutrition-only and food-search-only clients separately.
 With only `hydration:read` check missing, zero and positive water, no
 targets or meals. With only `hydration:write` check proposal review and
 revocation without reads. Add food search and verify meals remain denied.
+Send an otherwise valid synthetic proposal with an unpaired JSON escape
+(`\ud800`) as its RPC ID. Require parse error -32700, no pending proposal,
+and a successful valid request on the same connection.
 For water versus sleep, test the narrow source grant with analysis and
 sleep access, then try calories instead and verify denial.
 With only `medication-plans:read`, check matching weekdays and both date

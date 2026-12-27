@@ -234,6 +234,19 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         valid = b'{"date":"2026-03-29","values":{"weight":7.15e1,"steps":0}}'
         self.assertEqual(self.request("POST", path, valid)[0], 200)
 
+    def test_unpaired_unicode_rejected_before_meal_save(self):
+        path = "/api/meals"
+        before = self.request("GET", "/api/data")[2]
+        for bad in ['\ud800', '\udfff', ['\udfff'], {'\ud800': 0}, '\ud800\ud801']:
+            meal = dict(name='Snack', items=[dict(name='Apple', extra=bad)])
+            status, _, reply = self.request("POST", path, dict(date='2026-03-29', meal=meal))
+            self.assertEqual((status, reply), (400, {"error": "invalid JSON"}))
+            self.assertEqual(self.request("GET", "/api/data")[2], before)
+        meal = dict(name='Müsli 🥣', items=[dict(name='Äpfel', extra=r'\ud800')])
+        status, _, reply = self.request("POST", path, dict(date='2026-03-29', meal=meal))
+        self.assertEqual(status, 200)
+        self.assertEqual(reply['days']['2026-03-29']['meals'], [meal])
+
     def test_connect_checks_reviewed_diary_zone_before_any_import(self):
         path, date = "/api/diary/connect", "2026-03-29"
         profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
@@ -1057,6 +1070,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             ("label", envelope(label.replace("0.0", "NaN"))),
             ("plate", envelope(plate.replace('"grams":', '"grams":800,"\\u0067rams":'))),
             ("plate", envelope(plate, done_reason="length")),
+            ("plate", envelope(plate, metadata={"ignored": ["\ud800"]})),
             ("plate", envelope(plate, done_reason="cancelled")),
             ("plate", envelope(plate, error="private diagnostic")),
             ("plate", b'{"done":false,' + envelope(plate)[1:]),
