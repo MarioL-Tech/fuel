@@ -191,6 +191,16 @@ or when it detects session expiry. Each link also has a one-minute cleanup
 timer, which browsers may delay. Another tab may not notice sign-out until
 its next request. Already started downloads and saved files cannot be recalled.
 
+From shell v78 a successful sign-out or a 401 on logout sends a fixed
+notice via BroadcastChannel. Other listening Fuel tabs in the same browser
+storage partition clear the signed-in view, including temporary export links.
+Finish edits in **all** tabs first: unsaved form input may be lost. Other
+tabs keep their unencrypted pending queues for review after login. The notice
+contains no session ID and can also clear a newly signed-in view during a
+concurrent login. It does not revoke another server session or erase a private
+offline copy. Older, suspended or isolated tabs may miss it; check each tab.
+If sign-out fails, reconnect and verify the session before leaving the device.
+
 The default runtime directory contains `fuel.db` (plus possible SQLite WAL and SHM files), `auth/auth.sqlite3` (password verifier and sessions), and, when created, `auth/providers/` (plaintext provider tokens). Protect all backups as sensitive secrets. For a file-level backup, stop Fuel so SQLite can checkpoint, then copy the database and, if preserving credentials and sessions, the auth database and provider files. A live backup requires a SQLite-aware tool or consistent filesystem snapshot. Restore only to verified paths with restrictive ownership and permissions. Restoring an auth backup can restore previously valid sessions; reset the password afterward if they must be revoked.
 
 ### Food databases

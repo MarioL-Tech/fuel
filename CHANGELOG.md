@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Sign-out across open tabs
+
+- On confirmed sign-out or a logout response of HTTP 401, notify other listening Fuel tabs to clear the signed-in view and temporary downloads. Preserve their stored queues for review after login.
+
 ## [Unreleased] - JSON export cleanup
 
 - Revoke every outstanding temporary diary download link in a tab when its session clears, not only the most recent one. Stop retaining the last export on the window. Already downloaded files are unaffected.
