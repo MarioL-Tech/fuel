@@ -342,7 +342,12 @@ rejects repeated file fields and requires whole decimal counts
 for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;
 delete it after use. This requires a separate Android build and device validation.
 
-From shell v80 the browser sends `{date,values,timezone}` to
+From shell v90 the browser sends `{date,values,timezone,generation}` to
+`POST /api/diary/connect` after checking the diary generation with a
+start-only sync request. Step removals also include `generation`.
+The server rejects a changed generation with 409 before writing.
+Earlier clients omit this check. From shell v80 the browser sends the
+reviewed time zone for imports to
 `POST /api/diary/connect`. The server compares the reviewed diary time zone
 with the current setting under the write lock. A mismatch returns 409
 without importing any measurement. Legacy `{date,values}` imports skip

@@ -49,7 +49,7 @@ function wireConnect(){
   let revision=0;
   file.onchange=async()=>{
     if(file.disabled)return;
-    const source=file.files[0],ticket=++revision,epoch=authEpoch;
+    const source=file.files[0],ticket=++revision,epoch=authEpoch,reviewedDiary=loadedGeneration;
     const currentReview=()=>ticket===revision&&epoch===authEpoch&&host.isConnected;
     file.value='';
     host.onchange=null;
@@ -97,10 +97,13 @@ function wireConnect(){
         const selected=Object.fromEntries(chosen().map(box=>[box.value,values[box.value]]));
         host.inert=file.disabled=true;
         try{
-          await apiPost('/api/diary/connect',{date,values:selected,timezone});
+          await apiPost('/api/diary/connect',{date,values:selected,timezone,generation:reviewedDiary});
           showToast(copy('Imported · ','Importiert · ')+date);
         }catch(error){
-          if(currentReview())host.textContent=error.status===409&&error.message==='diary time zone changed'
+          if(currentReview())host.textContent=error.status===409&&error.message==='diary changed'
+            ?copy('Diary changed or not verified. Nothing imported. Reload and check the diary.',
+              'Tagebuch geändert oder nicht bestätigt. Nichts importiert. Neu laden und Tagebuch prüfen.')
+            :error.status===409&&error.message==='diary time zone changed'
             ?copy('Diary time zone changed. Nothing imported. Reload Fuel and check the date.',
               'Tagebuch-Zeitzone geändert. Nichts importiert. Fuel neu laden und Datum prüfen.')
             :copy('Import not confirmed. Reload and check the date before retrying.',
@@ -121,10 +124,10 @@ function stepsPanel(date){
     <small>Health Connect · ${esc(date)}</small></section>`;
 }
 function mountSteps(host,date){
-  const count=DATA.days[date]?.steps;
+  const count=DATA.days[date]?.steps,reviewedDiary=loadedGeneration;
   host.querySelector('#removeSteps')?.addEventListener('click',async()=>{
     if(!confirm(copy('Remove steps from Fuel only?','Schritte nur aus Fuel löschen?')))return;
-    try{await apiPost('/api/diary/connect',{date,removeSteps:count})}
+    try{await apiPost('/api/diary/connect',{date,removeSteps:count,generation:reviewedDiary})}
     catch{showToast(copy('Reload and verify steps','Neu laden und Schritte prüfen'))}
   });
 }

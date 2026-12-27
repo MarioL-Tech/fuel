@@ -467,6 +467,15 @@ function apiPost(path,payload,rerender=true,base=undefined){
 async function sendPost(path,payload,rerender){
   const epoch=authEpoch,token=csrfToken;
   if(!token)throw new Error('Not authenticated');
+  if(path==='/api/diary/connect'){
+    // Inside the write queue: verify the reviewed destination before
+    // sending measurements. The server checks again under DATA_LOCK.
+    const changed=()=>Object.assign(new Error('diary changed'),{status:409});
+    if(!matchesLoadedDiary(payload))throw changed();
+    const check=await syncPost({start:true},epoch);
+    if(epoch!==authEpoch||!check.res.ok||!matchesLoadedDiary(check.body)||
+       !matchesLoadedDiary(payload)||outbox.length)throw changed();
+  }
   const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload),cache:'no-store'});
   if(epoch!==authEpoch)throw new Error('Session changed');
   if(res.status===401){expireSession();throw new Error('Session expired')}

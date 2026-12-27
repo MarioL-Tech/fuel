@@ -46,6 +46,16 @@ different date. If the diary zone changes during review, the server refuses
 the import. Reload Fuel and review the file again. Older browsers omit
 this check; older servers reject the new field. Do not remove the field
 to bypass a failed import.
+From shell v90 preserve `X-Fuel-Generation` on authenticated diary loads
+and allow `POST /api/diary/sync` even if offline logging is not used.
+Before importing or removing steps, Fuel sends only `{"start":true}` to
+verify the reviewed diary. A changed or missing generation blocks the
+measurement request. The backend checks the generation again under the
+write lock. This prevents a write after a restore between checks, not
+transmission in that interval or confusion with a clone retaining the
+same generation. Reload and verify the intended diary before reviewing
+again. Do not retry without the guard.
+
 Selecting another file cancels the previous review, not an already submitted
 import. If a local file cannot be read, select it again. If an import is
 unconfirmed, reload and check the date before retrying.

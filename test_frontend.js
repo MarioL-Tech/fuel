@@ -1107,6 +1107,32 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('Bridge imports and step removals check the loaded diary inside the write queue',async()=>{
+  const date='2026-03-29',generation='a'.repeat(32);
+  for(const payload of [{date,values:{weight:71.5},timezone:'UTC'},{date,removeSteps:0}]){
+    for(const mode of ['missing','queued','replaced','during','valid']){
+      const {ctx,run}=app();
+      ctx.AbortSignal=AbortSignal;
+      run("loadedGeneration='a'.repeat(32)");
+      const sent=[];
+      ctx.fetch=async(path,options)=>{
+        sent.push([path,JSON.parse(options.body)]);
+        if(mode==='during')run("loadedGeneration='b'.repeat(32)");
+        return {ok:true,json:async()=>path==='/api/diary/sync'?
+          {generation:mode==='replaced'?'b'.repeat(32):generation}:{data:{days:{}}}};
+      };
+      const body={...payload,generation:mode==='missing'?null:generation};
+      const work=ctx.apiPost('/api/diary/connect',body);
+      if(mode==='queued')run("loadedGeneration='b'.repeat(32)");
+      if(mode==='valid')await work;
+      else await assert.rejects(work,/diary changed/);
+      const expected=['missing','queued'].includes(mode)?[]:[['/api/diary/sync',{start:true}]];
+      if(mode==='valid')expected.push(['/api/diary/connect',body]);
+      assert.deepEqual(sent,expected);
+    }
+  }
+});
+
 test('Bridge import uses the diary zone displayed at review, never a later setting',async()=>{
   const {ctx,element,run}=app();
   const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};
@@ -1119,18 +1145,18 @@ test('Bridge import uses the diary zone displayed at review, never a later setti
   await file.onchange();
   assert.match(host.textContent,/time zone unavailable/);
   assert.equal(button.onclick,undefined);
-  run("DATA.settings.timezone='Europe/Vienna'");
+  run("DATA.settings.timezone='Europe/Vienna';loadedGeneration='first'");
   await file.onchange();
   assert.match(host.innerHTML,/Europe\/Vienna/);
   assert.match(host.innerHTML,/no time zone/);
-  run("DATA.settings.timezone='UTC'");
+  run("DATA.settings.timezone='UTC';loadedGeneration='next'");
   const calls=[];
   ctx.apiPost=async(path,payload)=>{
     calls.push([path,structuredClone(payload)]);
     throw Object.assign(Error('diary time zone changed'),{status:409});
   };
   await button.onclick();
-  assert.deepEqual(calls,[['/api/diary/connect',{date:'2026-03-29',values:{steps:0},timezone:'Europe/Vienna'}]]);
+  assert.deepEqual(calls,[['/api/diary/connect',{date:'2026-03-29',values:{steps:0},timezone:'Europe/Vienna',generation:'first'}]]);
   assert.match(host.textContent,/Nothing imported/);
 });
 

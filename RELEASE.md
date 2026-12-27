@@ -179,7 +179,13 @@ no entries are sent and selecting the original file works again.
 Delay reading a first file, then choose a second and check a measurement.
 Neither late success nor failure of the first read should replace the
 second review. A failed current read must clear all actions. Check that
-two quick presses during one import send only one request.
+two quick presses during one import send only one measurement request.
+In a disposable diary restore a snapshot in the same time zone while
+review is open (stop all writers first). In v90 only a start-only sync
+request should leave the tab. Repeat the restore after that check but
+before the import reaches Fuel: expect 409 and unchanged days and targets.
+Reload and repeat the review to import successfully. Check stale step
+removal with the same count in the replacement diary too.
 Review a synthetic file with all three measurements under Europe/Vienna.
 Change the diary zone to UTC in another session before submitting. Check
 409 and unchanged days and targets. Reload, review UTC and verify the
