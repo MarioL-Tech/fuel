@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect snapshots from SQLite sidecar collisions
+
+- Reject reserved restore filenames before opening SQLite, check for orphan files before publishing, and refuse linked sidecars during backup and restore.
+
 ## [Unreleased] - Release the vision slot before reporting failure
 
 - An immediate manual retry after failed photo analysis no longer competes with the previous error response. Overlapping model calls remain blocked.

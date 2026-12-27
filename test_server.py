@@ -1889,6 +1889,56 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(db.read_data(target), self.data)
         self.assertEqual(backups.read(safety, self.validate, snapshot=True), empty)
 
+    def test_restore_never_uses_a_sidecar_as_source_or_destination(self):
+        for suffix in ("-wal", "-shm", "-journal"):
+            for reverse in (False, True):
+                with self.subTest(suffix=suffix, reverse=reverse):
+                    folder = self.root / (str(reverse) + suffix)
+                    folder.mkdir()
+                    base = folder / "test.db"
+                    side = folder / ("test.db" + suffix)
+                    source, target = (base, side) if reverse else (side, base)
+                    if not reverse:
+                        db.write_data(target, server.default_data())
+                    backups.publish(self.data, source, self.validate)
+                    before = {p: p.read_bytes() for p in folder.iterdir()}
+                    with patch("backups.sqlite3.connect", side_effect=AssertionError), self.assertRaises(ValueError):
+                        backups.restore(target, source, self.validate)
+                    self.assertEqual({p: p.read_bytes() for p in folder.iterdir()}, before)
+                    self.assertEqual(backups.read(source, self.validate, snapshot=True), self.data)
+
+    def test_orphan_or_linked_sidecars_block_publication_and_restore(self):
+        source = backups.create(self.path, self.validate)
+        other = self.root / "other"
+        other.write_bytes(b"untouched")
+        for suffix in ("-wal", "-shm", "-journal"):
+            for kind in ("file", "dangling", "symlink", "hardlink"):
+                with self.subTest(suffix=suffix, kind=kind):
+                    target = self.root / "new.db"
+                    side = self.root / ("new.db" + suffix)
+                    if kind == "file":
+                        side.write_bytes(b"orphan")
+                    elif kind == "hardlink":
+                        side.hardlink_to(other)
+                    else:
+                        side.symlink_to(other if kind == "symlink" else self.root / "missing")
+                    try:
+                        with self.assertRaises(ValueError):
+                            backups.restore(target, source, self.validate)
+                        with self.assertRaises(ValueError):
+                            backups.publish(self.data, target, self.validate)
+                        self.assertFalse(target.exists())
+                        if kind != "file":
+                            raw = self.path.read_bytes()
+                            side = side.rename(self.root / (self.path.name + suffix))
+                            with self.assertRaises(ValueError):
+                                backups.restore(self.path, source, self.validate)
+                            self.assertEqual(self.path.read_bytes(), raw)
+                        self.assertEqual(other.read_bytes(), b"untouched")
+                        self.assertFalse((self.root / "missing").exists())
+                    finally:
+                        side.unlink()
+
     def test_invalid_source_and_safety_failure_leave_live_data_intact(self):
         source = backups.create(self.path, self.validate)
         before = server.default_data()

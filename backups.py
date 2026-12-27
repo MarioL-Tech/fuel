@@ -17,6 +17,20 @@ import db
 
 AUTO = re.compile(r"daily-\d{4}-\d\d-\d\d\.sqlite3")
 TABLES = {"meta", "profile", "days"}
+SIDECARS = ("-wal", "-shm", "-journal")
+
+
+def _check_sidecars(path, *, standalone):
+    """Include dangling links. Never follow a sidecar to another file."""
+    for suffix in SIDECARS:
+        try:
+            info = path.with_name(path.name + suffix).lstat()
+        except FileNotFoundError:
+            continue
+        if standalone:
+            raise ValueError("expected a standalone path without SQLite sidecars")
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("expected regular, singly linked SQLite sidecars")
 
 
 def directory(database):
@@ -57,9 +71,8 @@ def read(path, validate, *, snapshot=False):
     if snapshot and (info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600):
         raise ValueError("snapshot must be owned by this user and have mode 0600")
     uri = path.absolute().as_uri() + "?mode=ro"
+    _check_sidecars(path, standalone=snapshot)
     if snapshot:
-        if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
-            raise ValueError("snapshot must be a standalone file")
         uri += "&immutable=1"
     with closing(sqlite3.connect(uri, uri=True)) as conn:
         conn.execute("PRAGMA trusted_schema=OFF")
@@ -83,6 +96,7 @@ def read(path, validate, *, snapshot=False):
 
 def publish(data, target, validate, *, snapshot=True):
     """Create a clean standalone database, check it, then publish without overwriting."""
+    _check_sidecars(target, standalone=True)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=".fuel-") as work:
         tmp = Path(work) / "copy.db"
         db.write_data(tmp, data)
@@ -141,12 +155,15 @@ def daily(database, validate, keep):
 
 def restore(database, source, validate):
     """Restore only app records; never install a supplied SQL schema or sidecars."""
-    data = read(source, validate, snapshot=True)
+    # Opening the destination can change or unlink its sidecars, even
+    # during the pre-restore safety copy. Keep both main files out of
+    # SQLite's reserved names, including sidecars of unrelated databases.
+    if source.name.endswith(SIDECARS) or database.name.endswith(SIDECARS):
+        raise ValueError("do not restore from or to an SQLite sidecar path")
     if database.is_symlink() or source.resolve() == database.resolve():
         raise ValueError("choose a separate, non-symlink database")
+    data = read(source, validate, snapshot=True)
     if not database.exists():
-        if any(Path(str(database) + s).exists() for s in ("-wal", "-shm", "-journal")):
-            raise ValueError("destination has orphan SQLite files")
         publish(data, database, validate, snapshot=False)
         return None
     with database_lock(database, exclusive=True):

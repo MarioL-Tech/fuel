@@ -594,6 +594,16 @@ Manual backups can run while serving requests. **Stop Fuel and all other writers
 
 For an existing target, Fuel must successfully validate and save a separate pre-restore snapshot before transactionally replacing application rows. If the target is damaged or the safety copy fails, use a fresh path instead; never remove existing SQLite files to bypass a check. A new target has no prior records to save. To roll back, follow the same offline restore procedure with the printed pre-restore snapshot. Authentication remains unchanged. Reload clients after restart so they do not submit stale edits. Production recovery requires separate authorization, verified paths and independent backups.
 
+Restore refuses source and destination names ending in `-wal`, `-shm` or
+`-journal`. SQLite may rewrite or remove these files when opening a
+database, including during the pre-restore check. Use a standalone
+snapshot and a separate, ordinary database path. A fresh destination
+must have no sidecars, even dangling links. Existing databases can have
+their normal SQLite sidecars, but backups and restores reject linked or
+non-regular sidecars. Keep directories private and stable throughout;
+these checks do not protect against concurrent filesystem changes.
+Never delete or rename SQLite sidecars to make a check pass.
+
 ### Migrate from JSON
 
 Repeated keys (including duplicate dates and escaped spellings of the same

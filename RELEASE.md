@@ -224,6 +224,9 @@ inventory, not an installed browser or the behavior of your proxy.
   backups enabled. Check for verified status, restore the daily snapshot
   to a new path and compare the entire collection. An empty database
   should report waiting, with no scheduled file.
+- In a disposable directory, verify restore refuses a destination named
+  after a snapshot plus `-wal`, `-shm` or `-journal` and the reverse.
+  Confirm the source and any existing database remain byte-for-byte intact.
 - Rehearse a checked manual backup, restore to a fresh scratch database and
   compare the synthetic record. Rehearse reverting to the previous package
   with a compatible scratch DB. Recheck that the service worker updates and
