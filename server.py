@@ -1355,9 +1355,11 @@ class FuelHandler(BaseHTTPRequestHandler):
         if remove:
             validate_steps(payload["removeSteps"])
         else:
-            if (set(payload) != {"date", "values"} or not isinstance(values, dict) or not values
+            if (set(payload) - {"timezone"} != {"date", "values"} or not isinstance(values, dict) or not values
                     or not set(values) <= {"weight", "steps", "sleep"}):
                 raise ValueError("invalid measurements")
+            if "timezone" in payload:
+                validate_settings({"timezone": payload["timezone"]})
             if "weight" in values and (type(values["weight"]) not in (int, float)
                                        or not 0 < values["weight"] <= 1000):
                 raise ValueError("invalid weight")
@@ -1369,6 +1371,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                     raise ValueError("expected recorded sleep minutes only")
         with DATA_LOCK:
             data = read_data(self.config.db_path)
+            if "timezone" in payload and payload["timezone"] != data["settings"]["timezone"]:
+                self._error(HTTPStatus.CONFLICT, "diary time zone changed")
+                return
             day = data["days"].setdefault(date, {"meals": []})
             if remove:
                 if day.get("steps") != payload["removeSteps"]:

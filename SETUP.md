@@ -16,6 +16,13 @@ minutes are rejected before review. Export a fresh file rather than editing
 an ambiguous one. Bridge 0.5 explains invalid latest weights and out-of-range
 step totals in the preview and leaves them out of the transfer. Review the
 remaining measurements before saving. Check missing values in Health Connect.
+From web shell v80 compare the displayed diary time zone with the phone
+preview. The file contains a calendar date, not the phone's time zone.
+Fuel cannot verify that the two zones match or shift measurements to a
+different date. If the diary zone changes during review, the server refuses
+the import. Reload Fuel and review the file again. Older browsers omit
+this check; older servers reject the new field. Do not remove the field
+to bypass a failed import.
 Selecting another file cancels the previous review, not an already submitted
 import. If a local file cannot be read, select it again. If an import is
 unconfirmed, reload and check the date before retrying.

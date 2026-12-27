@@ -234,6 +234,31 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         valid = b'{"date":"2026-03-29","values":{"weight":7.15e1,"steps":0}}'
         self.assertEqual(self.request("POST", path, valid)[0], 200)
 
+    def test_connect_checks_reviewed_diary_zone_before_any_import(self):
+        path, date = "/api/diary/connect", "2026-03-29"
+        profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", weight_kg=65, chronic_illness=True)
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        values = dict(weight=71.5, steps=0, sleep=dict(minutes=421, quality=None))
+        payload = dict(date=date, values=values, timezone="Europe/Vienna")
+        self.assertEqual(self.request("POST", "/api/settings", {"timezone": "UTC"})[0], 200)
+        before = self.request("GET", "/api/data")[2]
+        for zone in (None, False, "", "Invalid/Zone"):
+            self.assertEqual(self.request("POST", path, dict(payload, timezone=zone))[0], 400)
+        for selected in [values]+[{key: value} for key, value in values.items()]:
+            status, _, reply = self.request("POST", path, dict(payload, values=selected))
+            self.assertEqual((status, reply), (409, {"error": "diary time zone changed"}))
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        fresh = dict(payload, timezone="UTC")
+        status, _, reply = self.request("POST", path, fresh)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["data"]["days"][date], dict(values, meals=[]))
+        self.assertEqual(self.request("POST", path, fresh)[0], 409)
+        # Older clients omit the guard; deletion retains its original strict shape.
+        self.assertEqual(self.request("POST", path, dict(date=date, removeSteps=0, timezone="UTC"))[0], 400)
+        self.assertEqual(self.request("POST", path, dict(date=date, removeSteps=0))[0], 200)
+        self.assertEqual(self.request("POST", path, dict(date=date, values={"steps": 0}))[0], 200)
+
     def test_connect_review_is_atomic_and_never_replaces(self):
         path, date = "/api/diary/connect", "2026-03-29"
         def send(**values):

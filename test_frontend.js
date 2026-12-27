@@ -1004,8 +1004,36 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('Bridge import uses the diary zone displayed at review, never a later setting',async()=>{
+  const {ctx,element,run}=app();
+  const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};
+  host.isConnected=true;
+  host.replaceChildren=()=>{host.textContent=host.innerHTML=''};
+  host.querySelector=()=>button;
+  host.querySelectorAll=()=>[{value:'steps'}];
+  file.files=[{size:70,text:async()=>'{"format":"fuel.day.1","date":"2026-03-29","steps":0,"weight":70}'}];
+  ctx.wireConnect();
+  await file.onchange();
+  assert.match(host.textContent,/time zone unavailable/);
+  assert.equal(button.onclick,undefined);
+  run("DATA.settings.timezone='Europe/Vienna'");
+  await file.onchange();
+  assert.match(host.innerHTML,/Europe\/Vienna/);
+  assert.match(host.innerHTML,/no time zone/);
+  run("DATA.settings.timezone='UTC'");
+  const calls=[];
+  ctx.apiPost=async(path,payload)=>{
+    calls.push([path,structuredClone(payload)]);
+    throw Object.assign(Error('diary time zone changed'),{status:409});
+  };
+  await button.onclick();
+  assert.deepEqual(calls,[['/api/diary/connect',{date:'2026-03-29',values:{steps:0},timezone:'Europe/Vienna'}]]);
+  assert.match(host.textContent,/Nothing imported/);
+});
+
 test('only the current Bridge file can change a review, even on a delayed read failure',async()=>{
   const {ctx,element,run}=app();
+  run("DATA.settings.timezone='Europe/Vienna'");
   const file=element('connectFile'),host=element('connectReview');
   host.isConnected=true;
   host.replaceChildren=()=>{host.textContent=host.innerHTML=''};

@@ -135,6 +135,11 @@ Delay reading a first file, then choose a second and check a measurement.
 Neither late success nor failure of the first read should replace the
 second review. A failed current read must clear all actions. Check that
 two quick presses during one import send only one request.
+Review a synthetic file with all three measurements under Europe/Vienna.
+Change the diary zone to UTC in another session before submitting. Check
+409 and unchanged days and targets. Reload, review UTC and verify the
+selected values import under the original calendar date. Compare the
+phone preview manually; the file does not encode the phone zone.
 A JVM test or unsigned APK is not device acceptance.
 
 ## Server deadlines

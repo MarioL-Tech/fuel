@@ -49,6 +49,9 @@ health files or APKs. No signing or installation occurs in the script.
    avoid cloud folders, shared devices and automatic backup. Cancel instead if unsure.
 3. In the signed-in Fuel web app, use **Settings → Backup & export → Android ·
    Health Connect** and select that file. Check the date against the Fuel time zone.
+   Shell v80 displays the diary zone and checks it again at import. Compare
+   it with the phone preview yourself: the file carries no time zone. If the
+   day boundaries differ, do not assume the measurements cover the same day.
    Only tick measurements you want to send to this Fuel instance. The file is not
    authenticated. Never trust values merely because the file was accepted.
 4. Import selected with a connection and no pending edits. Verify the date in
