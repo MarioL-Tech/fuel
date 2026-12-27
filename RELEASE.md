@@ -425,6 +425,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the original meal draft and restart offline. Confirm the revised schedule
    after login. Verify no intake, no duplicate portions on receipt replay,
    and v51 refusal followed by v52 recovery for pending v8 copies.
+   In v88 resize the second saved weekly portion from 50 g to 75.5 g
+   while removing the first and copying a third. Check v87 refuses v16,
+   reopen in v88 and retry after a lost response. Verify per-100 g values,
+   missing and zero nutrients, retained metadata and unchanged prior meals.
+   Confirm that pending confirmations still have their original quantities.
    In v63 correct a saved water total offline. Verify v62 refuses the
    pending v10 copy without replacing it. Reopen in v63, check old and
    new totals, and test zero, a competing glass and a lost response

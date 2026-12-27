@@ -71,9 +71,34 @@ function scaledSavedPortion(item,grams){
   }
   return Object.keys(amounts).length?{...item,...amounts,qty:grams.toFixed(1)+' g'}:null;
 }
-function correctedMeal({expected,value:{name,time,keep,add=[],resize={}}}){
-  const items=keep.map(i=>Object.hasOwn(resize,i)?scaledSavedPortion(expected.items[i],resize[i]):expected.items[i]);
-  return {...expected,name,time,items:[...items,...add]};
+function selectedPortions(items,{keep,add=[],resize={}}){
+  return [...keep.map(i=>Object.hasOwn(resize,i)?scaledSavedPortion(items[i],resize[i]):items[i]),...add];
+}
+function validResizes(items,keep,resize){
+  const retained=new Set(keep.map(String));
+  return Object.entries(resize).every(([k,g])=>retained.has(k)&&savedGrams(items[k])!==g&&scaledSavedPortion(items[k],g));
+}
+function showSavedPortions(form,items){
+  form.querySelector('.private-keep').innerHTML=`<legend>${vaultText('Keep portions','Portionen behalten')}</legend>`+
+    items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
+      ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>
+      ${scaledSavedPortion(item,savedGrams(item))?`<label>Portion ${i+1} (g)
+        <input type="number" data-resize="${i}" value="${savedGrams(item)}" min="0.1" max="100000" step="0.1" required></label>`:''}`).join('');
+  for(const input of form.querySelectorAll('[data-resize]')){
+    const box=form.querySelector('[name=keep][value="'+input.dataset.resize+'"]');
+    box.onchange=()=>input.disabled=!box.checked;
+  }
+}
+function portionChanges(form,items){
+  const resize={};
+  for(const input of form.querySelectorAll('[data-resize]:enabled')){
+    const i=input.dataset.resize;
+    if(input.valueAsNumber!==savedGrams(items[i]))resize[i]=input.valueAsNumber;
+  }
+  return resize;
+}
+function correctedMeal({expected,value}){
+  return {...expected,name:value.name,time:value.time,items:selectedPortions(expected.items,value)};
 }
 function sameSavedMeal(a,b){
   if(a===b)return true;
@@ -107,13 +132,12 @@ function mealCorrectionDraft(data,choice,name,time,keep,move=[],resize={}){
   if(new Set(move).size!==move.length||move.some(row=>!eligible.includes(row)))throw Error();
   const add=move.flatMap(row=>row.value.items.map(privateRoutinePortion));
   const count=keep.length+add.length;
-  const changes=Object.keys(resize),retained=new Set(keep.map(String));
+  const changes=Object.keys(resize);
   name=name.trim();
   if(!mealCorrectionChoices(data).some(c=>c.date===date&&c.index===index&&c.meal===meal)||
      !name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||count<1||count>100||
      keep.some((i,j)=>!Number.isInteger(i)||!meal.items[i]||(j&&keep[j-1]>=i))||
-     changes.some(k=>!retained.has(k)||savedGrams(meal.items[k])===resize[k]||
-       !scaledSavedPortion(meal.items[k],resize[k]))||
+     !validResizes(meal.items,keep,resize)||
      (!changes.length&&!add.length&&name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
   const row={field:'mealCorrection',date,id:crypto.randomUUID().replaceAll('-',''),
     expected:structuredClone(meal),value:{index,name,time,keep}};
@@ -169,15 +193,7 @@ function wireMealCorrection(form,data,choices,save){
     if(!choice)return;
     f.titleText.value=choice.meal.name;
     f.clock.value=choice.meal.time||'';
-    form.querySelector('fieldset').innerHTML=`<legend>${tr('Keep portions','Portionen behalten')}</legend>`+
-      choice.meal.items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
-        ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>
-        ${scaledSavedPortion(item,savedGrams(item))?`<label>Portion ${i+1} (g)
-          <input type="number" data-resize="${i}" value="${savedGrams(item)}" min="0.1" max="100000" step="0.1" required></label>`:''}`).join('');
-    for(const input of form.querySelectorAll('[data-resize]')){
-      const box=form.querySelector('[name=keep][value="'+input.dataset.resize+'"]');
-      box.onchange=()=>input.disabled=!box.checked;
-    }
+    showSavedPortions(form,choice.meal.items);
     form.querySelector('.private-add').innerHTML=`<legend>${tr('Move portions here','Portionen hierher verschieben')}</legend>
       <small>${tr('Save a meal draft for this date first. Selected drafts become part of this correction instead of separate meals.',
         'Zuerst einen Mahlzeitenentwurf für diesen Tag speichern. Ausgewählte Entwürfe werden Teil der Korrektur statt eigener Mahlzeiten.')}</small>`+
@@ -191,11 +207,7 @@ function wireMealCorrection(form,data,choices,save){
     const sources=movableMeals(data,choice.date);
     const move=Array.from(form.querySelectorAll('[name=move]:checked'),box=>sources[Number(box.value)]);
     const keep=Array.from(form.querySelectorAll('[name=keep]:checked'),box=>Number(box.value));
-    const resize={};
-    for(const input of form.querySelectorAll('[data-resize]:enabled')){
-      const i=input.dataset.resize;
-      if(input.valueAsNumber!==savedGrams(choice.meal.items[i]))resize[i]=input.valueAsNumber;
-    }
+    const resize=portionChanges(form,choice.meal.items);
     let row;
     try{row=mealCorrectionDraft(data,choice,f.titleText.value,f.clock.value,keep,move,resize)}
     catch{error.textContent=tr('Check changes, grams, size and 1–100 portions in total.',
