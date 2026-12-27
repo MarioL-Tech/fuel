@@ -611,6 +611,34 @@ def private_routine_portion(item):
     return portion
 
 
+def resized_portion(item, grams):
+    """Scale only an unadjusted, reproducible gram portion from its saved reference."""
+    qty = item.get("qty")
+    ref = item.get("per100")
+    if (item.get("override", False) is not False or not isinstance(ref, dict)
+            or not isinstance(qty, str) or not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9])? g", qty)
+            or type(grams) not in (int, float) or not 0.1 <= grams <= 100000
+            or not float(grams * 10).is_integer()):
+        raise ValueError("invalid gram correction")
+    old = float(qty[:-2])
+    if not 0.1 <= old <= 100000 or old == grams:
+        raise ValueError("invalid original quantity")
+    amounts = {}
+    for key in {"kcal", "protein", "carbs", "fat", *MICRONUTRIENT_FIELDS}:
+        base, amount = ref.get(key), item.get(key)
+        if base is None and amount is None:
+            continue
+        if (type(base) not in (int, float) or type(amount) not in (int, float)
+                or not 0 <= base <= products.nutrient_limit(key) or amount != base * (old / 100)):
+            raise ValueError("inconsistent portion reference")
+        amounts[key] = base * (grams / 100)
+        if base and (not amount or not amounts[key]):
+            raise ValueError("portion too small")
+    if not amounts:
+        raise ValueError("missing portion reference")
+    return dict(item, qty=f"{grams:.1f} g", **amounts)
+
+
 def selected_portions(items, selection):
     """Keep full original records and append only reviewed portion fields."""
     keep, additions = selection["keep"], selection.get("add", [])
@@ -624,7 +652,11 @@ def selected_portions(items, selection):
         if (not isinstance(item.get("name"), str) or not item["name"].strip()
                 or not same_json_record(item, private_routine_portion(item))):
             raise ValueError("invalid additional portion")
-    return [items[i] for i in keep] + additions
+    resize = selection.get("resize", {})
+    if not isinstance(resize, dict) or not resize.keys() <= {str(i) for i in keep}:
+        raise ValueError("invalid portion correction")
+    return [resized_portion(items[i], resize[str(i)]) if str(i) in resize else items[i]
+            for i in keep] + additions
 
 
 def validate_routine(key, value):
@@ -1535,7 +1567,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 elif field == "mealCorrection":
                     if (not isinstance(value, dict) or
                             (set(value) != {"index", "meal"} and
-                             set(value) - {"add"} != {"index", "name", "time", "keep"})
+                             set(value) - {"add", "resize"} != {"index", "name", "time", "keep"})
                             or type(value["index"]) is not int or value["index"] < 0):
                         raise ValueError("invalid meal correction")
                     expected = validate_meal(payload["expected"])

@@ -93,7 +93,9 @@ async function sealVaultDrafts(snapshot,password){
   // Earlier readers assume a non-null sleep or wellbeing value.
   // v51 and earlier would omit added portions from the schedule review.
   // v78 and earlier omit moved portions from meal correction reviews.
-  const prefix=snapshot.pending.some(row=>row.field==='mealCorrection'&&row.value.add)?'pending:v14.':
+  // v85 and earlier show the original quantity even for a resized item.
+  const prefix=snapshot.pending.some(row=>row.field==='mealCorrection'&&row.value.resize)?'pending:v15.':
+    snapshot.pending.some(row=>row.field==='mealCorrection'&&row.value.add)?'pending:v14.':
     snapshot.pending.some(row=>row.field==='routinePlan'&&row.expected?.timezone)?'pending:v13.':
     snapshot.pending.some(row=>row.field==='mealRemoval')?'pending:v12.':
     snapshot.pending.some(row=>row.field==='mealCorrection')?'pending:v11.':
@@ -107,7 +109,7 @@ async function sealVaultDrafts(snapshot,password){
   return prefix+await sealDiary(snapshot,password);
 }
 async function readDiary(record,password){
-  const parts=record.replace(/^pending:(?:v(?:[2-9]|1[0-4])\.)?/,'').split('.');
+  const parts=record.replace(/^pending:(?:v(?:[2-9]|1[0-5])\.)?/,'').split('.');
   if(parts.length!==3)throw Error();
   const [salt,iv,bytes]=parts.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
   if(salt.length!==16||iv.length!==12)throw Error();
