@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check recurring meal buttons after background saves
+
+- Stop stale Log and Edit buttons when Fuel has loaded a different schedule or diary zone. Log also checks for an existing occurrence before adding a meal or queuing it in the tab.
+
 ## [Unreleased] - Keep medication actions tied to the displayed record
 
 - After a background refresh, stale medication buttons ask for a reload instead of opening a different schedule or switching between recording and editing a dose.
