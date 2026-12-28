@@ -184,6 +184,10 @@ function pct(v,t){return t>0?Math.max(0,v/t*100):0}
 function todayKey(){
   return attackClock(DATA?.settings?.timezone)?.slice(0,10)??null;
 }
+function validDiaryDate(date){
+  return typeof date==='string'&&/^\d{4}-\d\d-\d\d$/.test(date)&&date>='0001-01-01'&&
+    Number.isFinite(+diaryDate(date))&&offsetDateKey(date,0)===date;
+}
 function chooseDiaryDate(){
   document.documentElement.lang=lang();
   syncNavigation(currentRoute());
@@ -203,8 +207,7 @@ function chooseDiaryDate(){
     event.preventDefault();
     if(!form.isConnected||!form.reportValidity())return;
     const date=form.elements.day.value;
-    if(!/^\d{4}-\d\d-\d\d$/.test(date)||date<'0001-01-01'||!Number.isFinite(+diaryDate(date))||
-        offsetDateKey(date,0)!==date)return;
+    if(!validDiaryDate(date))return;
     current=date;
     render();
   };

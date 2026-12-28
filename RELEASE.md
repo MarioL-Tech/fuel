@@ -946,6 +946,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    and unchanged sources. Log once and resize the schedule again. Check
    that the logged portions stay unchanged and a stale save cannot replace
    a concurrent schedule edit.
+   In both medication schedule editors, try a five-digit start year
+   and then a five-digit end year. Require no save or new encrypted
+   draft. Correct the year, check the inclusive end date and verify
+   the intended schedule after reload.
    Draft a medication schedule addition, change and removal. Verify the
    signed-in prompt against another session changing the dose while the
    form is open. Repeat in the tab queue with a later edit to that dose

@@ -19,8 +19,8 @@ function vaultPlanSummary(row){
 function vaultPlanEntry(data,key,plan){
   const expected=key?data.plans?.[key]:null;
   if(!data.scope?.includes('dose')||!data.zone||(key&&(!expected||vaultPlanBusy(data,key)))||(!plan&&!expected))throw Error();
-  if(plan&&(!plan.name.trim()||!plan.dose.trim()||!plan.weekdays.length||!plan.start||
-      (plan.end&&plan.end<plan.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)))throw Error();
+  if(plan&&(!plan.name.trim()||!plan.dose.trim()||!plan.weekdays.length||
+      !validPlanDates(plan.start,plan.end)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)))throw Error();
   const id=crypto.randomUUID().replaceAll('-','');
   return {id,field:'medicationPlan',date:(plan||expected).start,expected,
     value:{key:key||id,plan,timezone:data.zone}};
@@ -54,8 +54,8 @@ function vaultPlanForm(data){
       <label>${tr('Medication','Medikament')}<input name="medicine" maxlength="120" spellcheck="false" required></label>
       <label>${tr('Dose including unit','Dosis mit Einheit')}<input name="dose" maxlength="120" required></label>
       <label>${tr('Time','Uhrzeit')}<input type="time" name="clock" required></label>
-      <label>${tr('From','Ab')}<input type="date" name="start" required></label>
-      <label>${tr('Through (optional)','Bis (optional)')}<input type="date" name="end"></label>
+      <label>${tr('From','Ab')}<input type="date" name="start" min="0001-01-01" max="9999-12-31" required></label>
+      <label>${tr('Through (optional)','Bis (optional)')}<input type="date" name="end" min="0001-01-01" max="9999-12-31"></label>
       <fieldset><legend>${tr('Weekdays','Wochentage')}</legend>
         ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
       </fieldset>

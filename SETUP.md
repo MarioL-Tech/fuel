@@ -1419,6 +1419,13 @@ When saving a copy with any schedule draft, shell v48 uses `pending:v5.`
 and requires v48 or newer to reopen it. Existing v46 and v47 drafts still
 open in v48. Do not clear storage or replace the copy on rollback.
 
+From v173 both medication schedule editors require real calendar dates
+with four-digit years (0001–9999). Some browsers previously accepted
+longer years, leaving encrypted drafts the server cannot apply. Check
+the schedule and existing entries before discarding an invalid draft
+or creating a replacement. Fuel does not guess the intended year or
+rewrite pending requests.
+
 **Medication** is a separate opt-in for chronic-illness profiles. It includes
 all medication plans and the last 30 days of dose records with notes. The
 offline copy is not live. Do not rely on it for dosing instructions or to
