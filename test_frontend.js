@@ -2986,6 +2986,47 @@ test('offline diary Web Crypto round trip is separate from application login',as
   assert.equal(run('Object.keys(DATA.days).length'),0);
 });
 
+test('photo crop draws the reviewed rectangle directly from the oriented file decode',async()=>{
+  const {ctx}=app();
+  const nodes=new Map();
+  function node(id){
+    if(!nodes.has(id))nodes.set(id,{dataset:{},style:{},isConnected:true,querySelector:node,
+      querySelectorAll:()=>[],scrollIntoView(){}});
+    return nodes.get(id);
+  }
+  const edges=[20,10,20,10].map(valueAsNumber=>({valueAsNumber,previousElementSibling:{}}));
+  node('#cropControls').querySelectorAll=()=>edges;
+  const draws=[],decoded=[],closed=[];
+  const canvas=node('canvas');
+  canvas.getContext=()=>({fillRect(){},translate(){},rotate(){},resetTransform(){},
+    drawImage(...args){draws.push(args)}});
+  ctx.wireVision=()=>()=>{};
+  ctx.stopScanner=()=>{};
+  const file={type:'image/jpeg',size:1024};
+  ctx.createImageBitmap=async source=>{
+    // A phone can encode 1200×2000 pixels but display them as 2000×1200.
+    // Never ask the decoder to reinterpret a crop of this oriented bitmap.
+    assert.equal(source,file);
+    const bitmap={width:2000,height:1200,close(){closed.push(bitmap)}};
+    decoded.push(bitmap);
+    return bitmap;
+  };
+  ctx.wirePhoto(node('host'));
+  node('input').files=[file];
+  await node('input').onchange();
+  assert.deepEqual([canvas.width,canvas.height],[1600,960]);
+  node('#startCrop').onclick();
+  await node('#applyCrop').onclick();
+  assert.deepEqual([canvas.width,canvas.height],[1400,840]);
+  assert.deepEqual(draws[1],[decoded[1],400,240,1400,840,-700,-420,1400,840]);
+  await node('#turnPhoto').onclick();
+  assert.deepEqual([canvas.width,canvas.height],[840,1400]);
+  assert.deepEqual(draws[2],[decoded[2],400,240,1400,840,-700,-420,1400,840]);
+  await node('#originalPhoto').onclick();
+  assert.deepEqual(draws[3],[decoded[3],0,0,2000,1200,-800,-480,1600,960]);
+  assert.deepEqual(closed,decoded);
+});
+
 test('photo framing maps each displayed edge to original pixels after rotation',()=>{
   const {ctx}=app();
   const area={x:10,y:15,w:1000,h:500};

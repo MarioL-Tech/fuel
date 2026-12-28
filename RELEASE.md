@@ -438,7 +438,13 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    two reviewed portions as one meal. Rotate a sideways sample label. Test
    both drag and edge controls, cancellation, cropping and restoration. Verify
    the final preview contains only the intended region before any separately
-   approved model test. With a simulated service, use a detailed synthetic
+   approved model test. Include JPEGs stored sideways (EXIF orientations
+   6 and 8), mirrored and upright. Use distinct corners and a bright border
+   outside an asymmetric selection. Repeat after rotating manually. Compare
+   the applied preview **and** the decoded outgoing JPEG with a separately
+   oriented reference crop: require the intended corners and no border.
+   Checking the outgoing image against the preview alone can miss a shifted crop.
+   With a simulated service, use a detailed synthetic
    preview whose JPEG exceeds 675,000 bytes. Check that the single sent
    JPEG fits, both opposite corners remain visible, and the original preview
    stays unchanged. Start cropping during local encoding and verify no image
