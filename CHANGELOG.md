@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - MCP review after a restore
+
+- Check the loaded diary before showing or deciding MCP requests. An old tab could previously approve a new request while still displaying the previous diary.
+
 ## [Unreleased] - Profile, preferences and personal foods after a restore
 
 - Block stale profile, settings and My foods changes after restoring a diary. Revert rejected language and theme selections and explain when the diary needs to be reloaded.

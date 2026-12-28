@@ -711,7 +711,21 @@ For medication records, grant `medication:write` independently. This does not gr
 
 Requests expire after five elapsed minutes (including server suspend), are held in memory (five per client, 32 overall) and are lost on restart. A `pending` response is not a logged entry. Retry only with identical arguments and ID on the same client. Approved and declined receipts are scoped to that client and database generation; an exact retry reports the recorded decision, not whether an entry still exists. Do not retry expired or lost requests automatically; a fresh review may be created. A different ID or a replacement client is a different request. Check the diary if a decision response is lost. Disable MCP before restore or migration; receipts do not travel with backups.
 
-Authenticated `GET /api/mcp/reviews` returns the pending list. CSRF-protected `POST /api/diary/mcp-review` accepts only the server-generated review `id` and boolean `approve`, returning `{data}` or 409 for a stale decision. Neither endpoint accepts an MCP credential in place of Fuel login.
+Authenticated `GET /api/mcp/reviews` returns the pending list. From shell
+v119, forward `X-Fuel-Generation` on **both the request and response**
+for this path, without logging, caching or synthesizing it. The browser
+sends the generation from its signed-in diary load. A mismatch returns
+409 without listing requests. If the response header is missing or
+different the browser hides the list. A proxy stripping the request
+header can still deliver details to the browser, even if not shown.
+
+The browser checks again before sending a decision. CSRF-protected
+`POST /api/diary/mcp-review` takes the server-generated review `id`,
+boolean `approve` and, from v119, the loaded `generation`. A stale
+decision returns 409 instead of `{data}`. Check the intended diary
+and reload before reviewing again. Older callers omit the generation;
+close old tabs before a restore. Neither endpoint accepts an MCP
+credential in place of Fuel login.
 
 The server uses Linux `CLOCK_BOOTTIME` for pending reviews and the
 30-second deletion undo window. Time asleep counts; changing the calendar

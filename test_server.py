@@ -138,9 +138,11 @@ class AuthenticatedServerMixin:
         self.httpd.server_close()
         self.thread.join()
 
-    def request(self, method, path, payload=None, authenticated=True):
+    def request(self, method, path, payload=None, authenticated=True, *, generation=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
         headers = {"Origin": self.origin, "Host": "fuel.test"}
+        if generation is not None:
+            headers["X-Fuel-Generation"] = generation
         if authenticated and self.cookie:
             headers["Cookie"] = self.cookie
             headers["X-CSRF-Token"] = self.csrf

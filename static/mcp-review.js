@@ -41,14 +41,22 @@ function wireMcpReviews(){
   view.dataset.wired='1';
   const refresh=view.querySelector('#checkMcp'),status=view.querySelector('[role=status]'),list=view.querySelector('.mcp-rows');
   const epoch=authEpoch,active=()=>view.isConnected&&epoch===authEpoch;
+  const changed=()=>copy('Diary changed or not verified. Reload before reviewing requests.',
+    'Tagebuch geändert oder nicht bestätigt. Vor der Prüfung neu laden.');
   refresh.onclick=async()=>{
     if(refresh.disabled||!active())return;
     refresh.disabled=true;
     list.replaceChildren();
     status.textContent=copy('Checking…','Prüfen…');
     try{
-      const {pending}=await apiGet('/api/mcp/reviews');
+      const destination=loadedGeneration;
+      if(!destination){status.textContent=changed();return}
+      let verified=false;
+      const {pending}=await apiGet('/api/mcp/reviews',res=>{
+        verified=res.headers.get('X-Fuel-Generation')===destination;
+      },{'X-Fuel-Generation':destination});
       if(!active())return;
+      if(!verified||loadedGeneration!==destination){status.textContent=changed();return}
       status.textContent=pending.length?'':copy('No pending requests.','Keine offenen Anfragen.');
       for(const row of pending){
         const section=document.createElement('section');
@@ -63,6 +71,11 @@ function wireMcpReviews(){
           <button type="button" class="small-btn" data-approve>${copy('Add once','Einmal eintragen')}</button>`;
         async function decide(approve){
           if(!active()||!section.isConnected||refresh.disabled)return;
+          if(loadedGeneration!==destination){
+            list.replaceChildren();
+            status.textContent=changed();
+            return;
+          }
           if(approve&&!confirm(copy('Add to this diary?','In dieses Tagebuch eintragen?')+'\n'+row.date+'\n'+text))return;
           refresh.disabled=true;
           list.inert=true;
@@ -72,7 +85,8 @@ function wireMcpReviews(){
           }catch(error){
             if(active()){
               list.replaceChildren();
-              status.textContent=error.status===409&&row.tool==='propose_dose'?
+              status.textContent=error.diaryChanged?changed():
+                error.status===409&&row.tool==='propose_dose'?
                 copy('Not saved. Check existing doses, timezone and exact schedule match. The request may also have expired.',
                   'Nicht gespeichert. Einträge, Zeitzone und genaue Übereinstimmung mit dem Plan prüfen. Anfrage evtl. abgelaufen.'):
                 error.status===409?copy('Not applied. Check existing entries, timezone, schedule, access and request expiry.',
@@ -86,7 +100,9 @@ function wireMcpReviews(){
         section.querySelector('[data-deny]').onclick=()=>decide(false);
         list.append(section);
       }
-    }catch{if(active())status.textContent=copy('Cannot check requests.','Anfragen nicht verfügbar.')}
+    }catch(error){
+      if(active())status.textContent=error.status===409?changed():copy('Cannot check requests.','Anfragen nicht verfügbar.');
+    }
     finally{refresh.disabled=false}
   };
 }

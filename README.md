@@ -152,6 +152,12 @@ the diary lock and never copied to profile, settings or food records.
 Older servers reject these requests with the extra field. The header
 is not an authentication credential and does not identify a user.
 
+From shell v119 the signed-in MCP request list also checks the loaded
+diary. Preserve `X-Fuel-Generation` in both directions for
+`GET /api/mcp/reviews`. Approval and decline check the loaded diary
+as well as the proposal's own generation. See [SETUP.md](SETUP.md)
+for proxy requirements and older-client limitations.
+
 ## Data schema
 
 Optional `days[date].sleep` holds one record per wake date: `{"minutes":440,"quality":4}`. Duration is a self-reported whole number of minutes from 0 to 1440, not calculated from wall times. Explicit zero means a sleepless night, not missing data. Quality is 1–5 or null, and must be null for zero minutes. Use the previous object for `expected` (null when creating), and null `value` to delete. Tab sync field `sleep` uses the same comparison. Sleep is included in JSON exports and snapshots, not the printable report.

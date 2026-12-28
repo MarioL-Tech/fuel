@@ -3233,6 +3233,46 @@ test('photo framing maps each displayed edge to original pixels after rotation',
   assert.equal(ctx.previewSize({w:160,h:5000},1),null);
 });
 
+test('MCP request review requires the loaded diary on listing and decision',async()=>{
+  for(const mode of ['missing','stripped','different','changed','decision','ok']){
+    const {ctx,run,element}=app();
+    run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
+    const list={replaceChildren(){this.row=null},append(row){this.row=row}};
+    const status={},button={},approve={};
+    Object.assign(element('mcpReviews'),{isConnected:true,dataset:{},querySelector:s=>
+      s==='#checkMcp'?button:s==='[role=status]'?status:list});
+    ctx.document.createElement=()=>({isConnected:true,querySelector:s=>s==='[data-approve]'?approve:{}});
+    ctx.confirm=()=>true;
+    ctx.showToast=()=>{};
+    const calls=[];
+    ctx.fetch=async(path,options)=>{
+      calls.push(path);
+      if(path==='/api/mcp/reviews'){
+        assert.equal(options.headers['X-Fuel-Generation'],'fixture');
+        return {ok:true,headers:{get:()=>mode==='stripped'?null:mode==='different'?'other':'fixture'},
+          json:async()=>({pending:[{tool:'propose_water',id:'review',value:125,date:'2026-03-29'}]})};
+      }
+      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:mode==='decision'?'other':'fixture'})};
+      assert.deepEqual(JSON.parse(options.body),{id:'review',approve:true,generation:'fixture'});
+      return {ok:true,json:async()=>({data:{days:{}}})};
+    };
+    if(mode==='missing')run('loadedGeneration=null');
+    ctx.wireMcpReviews();
+    await button.onclick();
+    if(['changed','decision','ok'].includes(mode)){
+      assert.ok(list.row);
+      if(mode==='changed')run("loadedGeneration='other'");
+      await approve.onclick();
+    }
+    if(mode!=='ok'){
+      assert.equal(list.row,null);
+      assert.match(status.textContent,/Diary changed/);
+    }
+    assert.deepEqual(calls,mode==='missing'?[]:['/api/mcp/reviews',
+      ...(['decision','ok'].includes(mode)?['/api/diary/sync']:[]),...(mode==='ok'?['/api/diary/mcp-review']:[])]);
+  }
+});
+
 test('MCP request review shows the date-independent portion description and fails closed on unknown tools',()=>{
   const {ctx,run}=app('de');
   run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));

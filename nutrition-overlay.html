@@ -449,7 +449,7 @@ const healthWrites=new Set(['/api/diary/attack','/api/diary/wellbeing','/api/dia
 function directDiaryWrite(path){
   return healthWrites.has(path)||['/api/meals','/api/routines','/api/medication-plans',
     '/api/data','/api/diary/water','/api/diary/delete',
-    '/api/profile','/api/settings','/api/my-foods'].includes(path);
+    '/api/profile','/api/settings','/api/my-foods','/api/diary/mcp-review'].includes(path);
 }
 function apiPost(path,payload,rerender=true,base=undefined){
   const epoch=authEpoch,destination=loadedGeneration;
@@ -911,7 +911,7 @@ function wireLogModes(){
     if(button.dataset.mode==='search'&&(logger.querySelector('#foodSearchInput').value||logger.querySelector('#foodMarket').value))searchFoods();
   }));
 }
-async function apiGet(path,onSuccess){const epoch=authEpoch;if(!csrfToken)throw new Error('Not authenticated');const res=await fetch(path,{cache:'no-store'});if(epoch!==authEpoch)throw new Error('Session changed');if(res.status===401){expireSession();throw new Error('Session expired')}if(res.status===403){const error=new Error('Access denied');error.status=403;throw error}const body=await res.json();if(epoch!==authEpoch)throw new Error('Session changed');if(!res.ok)throw new Error(body.error||`Request failed (${res.status})`);onSuccess?.(res);return body}
+async function apiGet(path,onSuccess,headers){const epoch=authEpoch;if(!csrfToken)throw new Error('Not authenticated');const res=await fetch(path,{cache:'no-store',headers});if(epoch!==authEpoch)throw new Error('Session changed');if(res.status===401){expireSession();throw new Error('Session expired')}if(res.status===403){const error=new Error('Access denied');error.status=403;throw error}const body=await res.json();if(epoch!==authEpoch)throw new Error('Session changed');if(!res.ok)throw Object.assign(new Error(body.error||`Request failed (${res.status})`),{status:res.status});onSuccess?.(res);return body}
 function setFoodStatus(message,error=false){const el=document.getElementById('foodStatus');if(el){el.textContent=message;el.classList.toggle('error',error)}}
 // Only the public food reference is shared with the service worker.
 // Keep personal overlays out of both the index and the public cache.
