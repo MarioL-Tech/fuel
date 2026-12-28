@@ -13,6 +13,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 ## Features
 
 - **Daily diary** — a calorie dial and labeled macro bars show remaining energy and intake against daily goals. Expand protein and micronutrients, individual food details or seven-day hydration history when needed. Chronic-illness profiles also have a meal timeline, daily note and symptom tracker.
+- **Streak** — consecutive diary dates with a meal, positive weight or water amount, or a nonblank daily note. Counts back from today in the diary time zone, or yesterday if today has no qualifying entry. Sleep or steps alone do not count.
 - **Bilingual UI** — the complete interface ships in English and German. Switch any time under Settings; the choice persists and Open Food Facts search results and product names follow the selected language.
 - **Appearance** — choose a persistent dark or light theme in Settings; interface motion respects the device's reduced-motion preference.
 - **Hydration** — ±250 ml, +500 ml, +1 L, and −/+ glass (300 ml) buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.

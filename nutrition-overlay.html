@@ -523,8 +523,22 @@ function getWaterFor(key){return Math.max(0,n(DATA?.days?.[key]?.water))}
 function noteFor(key){return typeof DATA?.days?.[key]?.note==='string'?DATA.days[key].note:''}
 function symptomsFor(key){const value=DATA?.days?.[key]?.symptoms;return value&&typeof value==='object'&&!Array.isArray(value)?{...value}:{}}
 function allDayKeys(){return Object.keys(DATA?.days||{}).sort()}
-function hasEntry(key){const d=mergedDay(key);return (d.meals?.length||0)>0||weightEntries().some(x=>x.key===key)||getWaterFor(key)>0||noteFor(key).trim().length>0}
-function streak(){let d=new Date(todayKey()+'T12:00:00'),key=localDateKey(d);if(!hasEntry(key)){d.setDate(d.getDate()-1);key=localDateKey(d)}let count=0;while(hasEntry(key)){count++;d.setDate(d.getDate()-1);key=localDateKey(d)}return count}
+function hasEntry(key){
+  const day=DATA?.days?.[key];
+  return !!day&&((Array.isArray(day.meals)&&day.meals.length>0)||dayWeight(day)!==null||
+    getWaterFor(key)>0||noteFor(key).trim().length>0);
+}
+function streak(){
+  // Start on the diary's today, then walk calendar keys independent of
+  // the device zone. Don't sort the entire weight history for each date.
+  const today=todayKey(),cursor=new Date(today+'T12:00Z');
+  let count=hasEntry(today)?1:0;
+  for(;;){
+    cursor.setUTCDate(cursor.getUTCDate()-1);
+    if(!hasEntry(cursor.toISOString().slice(0,10)))return count;
+    count++;
+  }
+}
 function favorites(){const value=DATA?.favorites;return Array.isArray(value)?value:[]}
 function mealKey(m){const clean={name:m?.name||'',time:m?.time||'',source:m?.source||'',notes:m?.notes||'',items:Array.isArray(m?.items)?m.items:[]};return JSON.stringify(clean)}
 function cleanMeal(m){return JSON.parse(mealKey(m))}
@@ -647,7 +661,16 @@ function wireDailyNote(){
   });
 }
 function updateWater(){const v=getWater(),goal=settings().water,p=Math.min(100,pct(v,goal));document.getElementById('waterValue')?.replaceChildren(document.createTextNode(fmt(v)));const lvl=document.getElementById('waterLevel'),bar=document.getElementById('waterBar');if(lvl)lvl.style.height=p+'%';if(bar)bar.style.width=p+'%'}
-function weightEntries(){return Object.entries(DATA?.days||{}).flatMap(([key,day])=>{const value=Number(day?.weight);return /^\d{4}-\d{2}-\d{2}$/.test(key)&&Number.isFinite(value)&&value>0?[{key,value}]:[]}).sort((a,b)=>a.key.localeCompare(b.key))}
+function dayWeight(day){
+  const value=Number(day?.weight);
+  return Number.isFinite(value)&&value>0?value:null;
+}
+function weightEntries(){
+  return Object.entries(DATA?.days||{}).flatMap(([key,day])=>{
+    const value=dayWeight(day);
+    return /^\d{4}-\d{2}-\d{2}$/.test(key)&&value!==null?[{key,value}]:[];
+  }).sort((a,b)=>a.key.localeCompare(b.key));
+}
 async function setWeight(value){try{await apiPost('/api/data',{day:current,set:{weight:value}})}catch(error){showToast(error.message)}}
 function logWeight(e){e.preventDefault();const input=document.getElementById('weightInput'),value=Number(input?.value);if(!Number.isFinite(value)||value<=0){input?.setCustomValidity(copy('Enter a valid weight above 0 kg.','Gib ein Gewicht über 0 kg ein.'));input?.reportValidity();return}input.setCustomValidity('');setWeight(value)}
 // Keep individual readings distinct even when summary statistics round to tenths.

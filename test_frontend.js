@@ -1915,6 +1915,33 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('streak reads consecutive diary dates without enumerating weight history or copying portions',()=>{
+  const {ctx,run}=app();
+  ctx.todayKey=()=>'2026-03-29';
+  const days={},cursor=new Date('2026-03-29T12:00Z');
+  for(let i=0;i<1460;i++){
+    days[cursor.toISOString().slice(0,10)]={weight:71.275,steps:i,sleep:{minutes:421,quality:null}};
+    cursor.setUTCDate(cursor.getUTCDate()-1);
+  }
+  ctx.historyDays=new Proxy(days,{ownKeys(){assert.fail('streak scanned the whole diary')}});
+  run('DATA.days=historyDays');
+  assert.equal(ctx.streak(),1460);
+  days['2026-03-29']={steps:123,sleep:{minutes:421}};
+  assert.equal(ctx.streak(),1459);
+  days['2026-03-28']={meals:[{get name(){assert.fail('read meal contents')}}]};
+  days['2026-03-27']={water:1};
+  days['2026-03-26']={note:' note '};
+  days['2026-03-25']={weight:'71.275'};
+  days['2026-03-24']={weight:0,note:'  ',water:0,meals:[]};
+  assert.equal(ctx.streak(),4);
+  days['2026-03-29']={weight:70};
+  assert.equal(ctx.streak(),5);
+  delete days['2026-03-28'];
+  assert.equal(ctx.streak(),1);
+  delete days['2026-03-29'];
+  assert.equal(ctx.streak(),0);
+});
+
 test('Bridge imports and step removals check the loaded diary inside the write queue',async()=>{
   const date='2026-03-29',generation='a'.repeat(32);
   for(const payload of [{date,values:{weight:71.5},timezone:'UTC'},{date,removeSteps:0}]){
