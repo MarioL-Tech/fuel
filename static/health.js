@@ -48,7 +48,8 @@ function editCheckIn(date){
       closeDrawer();
       showToast(answer.queued?queuedMessage():value?copy('Check-in saved','Eintrag gespeichert'):copy('Check-in deleted','Eintrag gelöscht'));
     }catch(err){
-      error.textContent=err.status===409?copy('Check-in changed. Reload before editing.','Eintrag geändert. Vor dem Bearbeiten neu laden.'):
+      error.textContent=err.diaryChanged?err.message:
+        err.status===409?copy('Check-in changed. Reload before editing.','Eintrag geändert. Vor dem Bearbeiten neu laden.'):
         copy('Save not confirmed. Check connection and pending edits.','Speichern nicht bestätigt. Verbindung und offene Änderungen prüfen.');
     }finally{
       for(const input of fields)input.disabled=false;

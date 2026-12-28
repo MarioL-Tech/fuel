@@ -337,6 +337,12 @@ candidate cannot validate the previous version's latest backup.
   start-only response but before the meal request: expect 409 and no
   change to meals or recent foods. Reload and verify a fresh confirmation
   logs once. Check manual foods and Favorites as well.
+  Repeat both restore timings with the v116 sleep, daily check-in,
+  migraine, dose, medication schedule and recurring schedule forms.
+  Keep the original values and zone identical across the restore to
+  isolate the destination check. Expect a diary warning with input
+  retained, no saved change, then a successful fresh save after reload.
+  On a narrow German display check both medication titles fit.
   Do not rewrite or minify the dashboard:
   the script hashes must match its inline script bytes. Disable proxy caching
   and logging of request bodies, cookies, credentials and query strings.

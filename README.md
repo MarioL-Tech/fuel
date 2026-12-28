@@ -132,6 +132,13 @@ value returns 400; a different generation returns 409. Older requests
 without the field do not receive this protection. This does not detect
 changes within a diary or make index-only edits safe against reordering.
 
+Shell v116 also sends the optional top-level `generation` for direct
+`POST` requests to `/api/routines`, `/api/medication-plans` and
+`/api/diary/{sleep,wellbeing,attack,dose}`. The server checks it before
+applying the original record and schedule checks. A mismatch returns
+409 `diary changed`, not a conflict that can be resolved by replacing
+the current entry. Older servers reject the extra field.
+
 ## Data schema
 
 Optional `days[date].sleep` holds one record per wake date: `{"minutes":440,"quality":4}`. Duration is a self-reported whole number of minutes from 0 to 1440, not calculated from wall times. Explicit zero means a sleepless night, not missing data. Quality is 1–5 or null, and must be null for zero minutes. Use the previous object for `expected` (null when creating), and null `value` to delete. Tab sync field `sleep` uses the same comparison. Sleep is included in JSON exports and snapshots, not the printable report.

@@ -363,7 +363,8 @@ function routineEditor(date,key){
       closeDrawer();
       showToast(value?copy('Routine saved','Zeitplan gespeichert'):copy('Routine deleted','Zeitplan gelöscht'));
     }catch(err){
-      error.textContent=err.status===409?scheduleConflict(err):
+      error.textContent=err.diaryChanged?err.message:
+        err.status===409?scheduleConflict(err):
         copy('Not confirmed. Check connection, pending edits and portions.','Nicht bestätigt. Verbindung, offene Änderungen und Portionen prüfen.');
     }finally{busy=false;form.inert=false}
   }
