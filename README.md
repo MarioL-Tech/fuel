@@ -145,6 +145,14 @@ value returns 400; a different generation returns 409. Older requests
 without the field do not receive this protection. This does not detect
 changes within a diary or make index-only edits safe against reordering.
 
+From v168, direct recurring meal confirmation uses `POST /api/meals`
+with `{action:"logRoutine",generation,date,id,expected,timezone}`.
+`expected` is the complete reviewed schedule. The server checks it and
+the diary zone, requires a scheduled weekday and an empty slot for
+this schedule on this date, then copies the stored portions. A conflict
+returns 409. Older servers reject this action; never retry as an
+unchecked append. Legacy appends and offline meal sync are unchanged.
+
 Shell v116 also sends the optional top-level `generation` for direct
 `POST` requests to `/api/routines`, `/api/medication-plans` and
 `/api/diary/{sleep,wellbeing,attack,dose}`. The server checks it before
@@ -436,6 +444,10 @@ select **Edit schedule & foods**. Select a diary meal or Favorite to copy
 it. Where a gram field appears, adjust the portion for this schedule.
 Check the updated total before saving. Changing a schedule never logs a
 meal or changes the original portions in your diary or Favorites.
+
+If **Log** asks you to reload, check the selected date and existing
+meals first. Another device may already have logged this occurrence or
+changed the schedule. Review the current portions before logging.
 
 If you see **Different version in diary**, expand the schedule. Compare
 **In diary** with **Current schedule**. For example, if you logged 75 g

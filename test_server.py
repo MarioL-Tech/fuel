@@ -1170,6 +1170,41 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(post(action="delete", index="0")[2]["days"][date]["meals"], [other])
         self.assertEqual(post(meal=original)[2]["days"][date]["meals"], [other, original])
 
+    def test_direct_routine_log_requires_current_schedule_zone_and_empty_date_slot(self):
+        key, day = "d"*32, "2026-03-29"
+        plan = {"name": "Sunday", "time": "08:15", "weekdays": [7],
+                "items": [{"name": "Oats", "kcal": 300, "override": False}]}
+        generation = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        log = {"action": "logRoutine", "date": day, "id": key, "expected": plan,
+               "timezone": "Europe/Vienna", "generation": generation}
+        def check(payload, status):
+            before = self.request("GET", "/api/data")[2]
+            result, _, body = self.request("POST", "/api/meals", payload)
+            self.assertEqual(result, status, body)
+            if status != 200:
+                self.assertEqual(self.request("GET", "/api/data")[2], before)
+            return body
+        check(log, 409)
+        create = {"id": key, "expected": None, "value": plan}
+        self.assertEqual(self.request("POST", "/api/routines", create)[0], 200)
+        for field in ("generation", "id", "expected", "timezone", "date"):
+            check({k: v for k, v in log.items() if k != field}, 400)
+        for extra in ({"meal": plan}, {"expected": None}, {"timezone": None}, {"id": "bad"}):
+            check({**log, **extra}, 400)
+        for change in ({"name": "Lunch"}, {"time": "09:00"}, {"weekdays": [6, 7]},
+                       {"items": [{**plan["items"][0], "override": 0}]}):
+            check({**log, "expected": {**plan, **change}}, 409)
+        check({**log, "generation": "0"*32 if generation != "0"*32 else "1"*32}, 409)
+        check({**log, "timezone": "UTC"}, 409)
+        check({**log, "date": "2026-03-30"}, 409)
+        saved = check(log, 200)
+        meal = {"routineId": key, "source": "routine", "name": "Sunday",
+                "time": "08:15", "items": plan["items"]}
+        self.assertEqual(saved["days"][day]["meals"], [meal])
+        self.assertEqual(saved["recent"][0]["name"], "Oats")
+        check(log, 409)
+        server.validate_snapshot(saved)
+
     def test_routine_changes_and_once_per_date_across_clients(self):
         key, date = "d"*32, "2026-03-29"
         routine = {"name": "Sunday", "time": "08:15", "weekdays": [7],
