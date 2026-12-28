@@ -148,12 +148,15 @@ function wireVaultDose(form,data,original){
     f.medicine.value=entry?.name||'';
     f.dose.value=entry?.dose||'';
     f.doseState.value=entry?.status||'';
+    const locked=!!entry?.status&&attackClock(entry.timezone)===null;
+    f.doseState.disabled=!select.value||locked;
+    f.doseClock.readOnly=locked;
     f.doseClock.value=entry?.time||'';
     f.doseEffect.value=entry?.effect||'';
     f.doseNote.value=entry?.note||'';
     f.doseState.onchange();
     const planned=entry?.scheduled?tr('Planned ','Geplant ')+entry.scheduled+' · ':'';
-    form.querySelector('#doseOrigin').textContent=planned+(entry?.timezone||data.zone)+' · '+
+    form.querySelector('#doseOrigin').textContent=(locked?doseClockNotice(tr)+'\n':'')+planned+(entry?.timezone||data.zone)+' · '+
       tr('Copy saved ','Kopie gespeichert ')+data.saved+(choice?.expected?'\n'+tr('Replaces: ','Ersetzt: ')+vaultDoseSummary(choice.expected):'');
   };
   select.onchange();
@@ -166,8 +169,9 @@ function newVaultDose(f,data,original){
   const key=row?.key||crypto.randomUUID().replaceAll('-','');
   const name=healthFormText(f.medicine.value,row?.entry.name),dose=healthFormText(f.dose.value,row?.entry.dose);
   const status=f.doseState.value;
-  const taken=status==='taken',time=taken?f.doseClock.value:null,timezone=row?.entry.timezone||data.zone;
-  if(!name||!dose||(!taken&&status!=='skipped')||taken&&!validAttackTime(date+'T'+time,timezone))throw Error();
+  const previous=row?.entry.status?row.entry:null;
+  const taken=status==='taken',time=taken?f.doseClock.value:null,timezone=previous?previous.timezone:data.zone;
+  if(!name||!dose||!doseTimeValid(date,status,time,timezone,previous))throw Error();
   const entry={name,dose,status,time,timezone,scheduled:row?.entry.scheduled??null,
     effect:taken?f.doseEffect.value||null:null,note:healthFormText(f.doseNote.value,row?.entry.note)};
   const value={key,entry};

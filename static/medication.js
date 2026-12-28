@@ -144,6 +144,19 @@ function checkMedicationText(fields,error,tr){
   }
   return true;
 }
+function doseClockNotice(tr){
+  return tr('Recorded time zone unavailable. Status and intake time are read-only.',
+    'Erfasste Zeitzone nicht verfügbar. Status und Einnahmezeit sind schreibgeschützt.');
+}
+function doseTimeValid(date,status,time,zone,previous){
+  if(status!=='taken'&&status!=='skipped')return false;
+  if(attackClock(zone)===null){
+    // Never turn a plan into evidence of intake or reinterpret a saved wall time.
+    if(!previous)return status==='skipped'&&time===null;
+    return previous.timezone===zone&&previous.status===status&&previous.time===time;
+  }
+  return status==='skipped'?time===null:validAttackTime(date+'T'+time,zone);
+}
 function editMedication(date,key,planMode){
   if(DATA?.profile?.chronic_illness!==true)return;
   const plan=key?DATA.medicationPlans?.[key]:null;
@@ -151,7 +164,8 @@ function editMedication(date,key,planMode){
   if(key&&!previous&&!plan)return;
   const id=key||crypto.randomUUID().replaceAll('-','');
   const source=previous||plan;
-  const zone=previous?.timezone||DATA.settings.timezone;
+  const zone=!planMode&&previous?previous.timezone:DATA.settings.timezone;
+  const locked=!planMode&&previous&&attackClock(zone)===null;
   const scheduled=previous?previous.scheduled:plan?.time||null;
   const host=document.getElementById('drawerContent');
   const title=planMode?copy('Medication schedule','Medikamentenplan'):copy('Medication entry','Medikamenteneintrag');
@@ -170,6 +184,7 @@ function editMedication(date,key,planMode){
       ${label('Last day (optional)','Letzter Tag (optional)','end','type="date"',previous?.end)}
     `:`
       ${scheduled?`<small>${copy('Planned time','Geplante Uhrzeit')}: ${esc(scheduled)}</small>`:''}
+      ${locked?`<p>${doseClockNotice(copy)}</p>`:''}
       <label class="field">Status<select name="state" required>
         <option value="">${copy('Choose','Auswählen')}</option>
         <option value="taken">${copy('Taken','Eingenommen')}</option>
@@ -193,6 +208,7 @@ function editMedication(date,key,planMode){
     // The HTML parser would discard a leading newline in textarea markup.
     fields.note.value=previous?.note??'';
     fields.state.value=previous?.status||'';
+    fields.state.disabled=fields.clock.readOnly=!!locked;
     fields.effect.value=previous?.effect||'';
     fields.state.onchange=()=>{
       host.querySelector('#doseTaken').hidden=fields.clock.disabled=fields.effect.disabled=fields.state.value!=='taken';
@@ -235,8 +251,10 @@ function editMedication(date,key,planMode){
       save({name,dose,weekdays,start,end,time:fields.clock.value});
     }else{
       const status=fields.state.value,taken=status==='taken',time=taken?fields.clock.value:null;
-      if(taken&&!validAttackTime(date+'T'+time,zone)){
-        error.textContent=copy('Check local time.','Ortszeit prüfen.');
+      if(!doseTimeValid(date,status,time,zone,previous)){
+        error.textContent=locked?doseClockNotice(copy):attackClock(zone)===null?
+          copy('Diary time zone unavailable. Cannot record intake.','Tagebuchzeitzone nicht verfügbar. Einnahme kann nicht erfasst werden.'):
+          copy('Check local time.','Ortszeit prüfen.');
         return;
       }
       save({name,dose,status,time,scheduled,timezone:zone,effect:taken?fields.effect.value||null:null,
