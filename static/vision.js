@@ -68,6 +68,12 @@ function visionLabel(host,label){
       'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
     ${Object.entries(extra).map(([key,title])=>`<label>${title}<input class="logger-input" name="${key}" type="number" step="any"
       min="0" max="${key==='sodium_mg'?100000:100}" value="${esc(label[key]??'')}"></label>`).join('')}
+    <label class="label-serving">${copy('Printed serving (g, optional)','Portion laut Packung (g, optional)')}
+      <input class="logger-input" type="number" name="servingGrams" min="0.1" max="100000" step="0.1" autocomplete="off" aria-describedby="labelServingHint">
+    </label>
+    <p id="labelServingHint">${copy(
+      'Leave blank if unknown. Nutrients above stay per 100 g. Saving to My foods uses the portion you choose next.',
+      'Wenn unbekannt, leer lassen. Nährwerte oben bleiben pro 100 g. Für eigene Lebensmittel gilt die im nächsten Schritt gewählte Portion.')}</p>
     <label class="label-barcode">${copy('Barcode (optional) · EAN-8 or EAN-13','Barcode (optional) · EAN-8 oder EAN-13')}
       <input class="logger-input" name="barcode" inputmode="numeric" autocomplete="off" spellcheck="false">
     </label>
@@ -119,7 +125,11 @@ function visionLabel(host,label){
         copy('Check the name and totals.','Name und Summen prüfen.');
       return;
     }
-    showFoodPicker({foodId:code?'barcode:'+code:customId(),code,name,per100,serving:{g:100},
+    // The nutrition column's basis is not a serving recommendation.
+    const serving=form.elements.servingGrams;
+    if(!serving.reportValidity())return;
+    showFoodPicker({foodId:code?'barcode:'+code:customId(),code,name,per100,
+      serving:{g:serving.value===''?null:serving.valueAsNumber},
       source:copy('Reviewed label','Geprüftes Etikett')});
   };
 }

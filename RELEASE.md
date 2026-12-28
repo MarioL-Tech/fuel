@@ -565,6 +565,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    With the field blank, check the separate portion. Look up the saved
    code in Barcode and in a refreshed encrypted Food search copy.
    Repeat with a 13-digit code and a conflicting save from another tab.
+   For v157 use a simulated label with 208 kcal and 1.25 g salt per
+   100 g. Leave Printed serving blank, then repeat with a different
+   food and a manual 32.5 g serving. Log 75 g of each. Expect 156 kcal
+   and 375 mg sodium each. In Recent foods check that only the second
+   offers Use serving, at 32.5 g. Test saving a chosen personal serving
+   separately and confirm that it does not change the logged portion.
    After a simulated label reading, choose a separate barcode photo.
    Verify competing codes leave the field blank. With one valid code,
    check the digits and choose Use barcode. Verify the original preview

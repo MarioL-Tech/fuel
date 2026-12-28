@@ -430,7 +430,7 @@ html[data-theme="light"] .stars {display:none}
 .vision-label {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
 .vision-label .label-barcode input[type=file] {display:block;max-width:100%;width:100%;min-height:44px;padding-block:10px}
 .vision-label [data-code-status]:empty {display:none}
-.vision-label :is(p,label:first-of-type,.label-barcode,button,[role=alert]) {grid-column:1/-1}
+.vision-label :is(p,label:first-of-type,.label-barcode,.label-serving,button,[role=alert]) {grid-column:1/-1}
 .vision-result {overflow-wrap:anywhere}
 .vision-food {border-top:1px solid var(--border);padding:4px 0}
 .vision-options {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0}

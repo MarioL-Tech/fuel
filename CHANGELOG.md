@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish a label's serving from its nutrition column
+
+- Shell v157 no longer invents a 100 g serving for reviewed labels. Enter a printed serving weight manually or leave it unknown. Existing entries are unchanged.
+
 ## [Unreleased] - Set a meal time for a photo plate
 
 - Shell v156 lets you specify when you ate on the selected date. The time stays with the portions on retry or tab sync. No photo metadata is used.
