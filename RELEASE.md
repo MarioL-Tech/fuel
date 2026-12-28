@@ -641,6 +641,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the preview and PDF. Open comparisons through both Energy & PEM and
    Sleep. With tab queuing off, interrupt a pain save: all three buttons
    should withhold previews until the unsaved date is resolved.
+   Under Sleep → Unrated nights, verify the imported wake date appears
+   but zero sleep and missing days do not. Rate one test night, reload,
+   and check that its minutes and the duration average are unchanged.
+   Confirm it now contributes to a quality pair when the other measure
+   is present. Change another duration on a second client before saving
+   its rating and verify the conflict, not a silent overwrite.
    In Compare sleep, inspect **Why dates were excluded**. Verify an
    unrated imported night counts for duration, not quality. For prior
    food and sleep, omit calories in one logged portion, then omit both

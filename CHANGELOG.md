@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review unrated sleep in Analysis
+
+- Find positive-duration nights without a quality rating, including Health Connect imports. Rate a remembered night without retyping the duration or changing the selected date.
+
 ## [Unreleased] - Read a separate barcode photo during label review
 
 - Check a barcode from a second image locally without changing the nutrition preview or sending another photo to the model. Confirm the digits before filling the optional barcode field.

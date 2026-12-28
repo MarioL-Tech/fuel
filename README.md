@@ -562,6 +562,10 @@ doses a displayed time is the planned time only, never an intake time.
 
 With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration or quality can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.
 
+In **Analysis → Sleep → Unrated nights**, you can add a remembered
+quality rating to a recorded night, including a Health Connect import.
+The list excludes missing nights and recorded zero sleep.
+
 Choose **Sleep quality (1–5)** on either side to use your wake-date rating
 (1 poor, 5 excellent). The quick comparisons start with duration. Change the
 sleep selector to quality to keep the other measure and date offset.
