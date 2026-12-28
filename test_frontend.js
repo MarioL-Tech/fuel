@@ -1469,12 +1469,41 @@ for (const language of ['en', 'de']) {
   });
 }
 
+test('direct meal saves check the original diary before sending any portions',async()=>{
+  for(const mode of ['missing','queued','changed','during','server']){
+    const {ctx,run,pending}=offlineApp('de');
+    run('generation=null; DATA.favorites=[{name:"Pear",items:[{name:"Pear"}]}]');
+    if(mode==='missing')run('loadedGeneration=null');
+    const calls=[];
+    ctx.fetch=async(path,options)=>{
+      const body=JSON.parse(options.body);
+      calls.push(path);
+      if(path==='/api/diary/sync'){
+        assert.deepEqual(body,{start:true});
+        if(mode==='during')run("loadedGeneration='other'");
+        return {ok:true,json:async()=>({generation:mode==='changed'?'other':'fixture-generation'})};
+      }
+      assert.equal(body.generation,'fixture-generation');
+      return {ok:false,status:409,json:async()=>({error:'diary changed'})};
+    };
+    const save=ctx.logFavorite(0);
+    if(mode==='queued')run("loadedGeneration='other'");
+    await assert.rejects(save,/Tagebuch geändert/);
+    assert.deepEqual(calls,mode==='missing'||mode==='queued'?[]:
+      mode==='server'?['/api/diary/sync','/api/meals']:['/api/diary/sync']);
+    assert.deepEqual(pending(),[]);
+  }
+});
+
 test('food writes use the selected date, even across a queued date change', async () => {
-  const {ctx, run} = app();
+  const {ctx, run} = offlineApp();
+  run('generation=null');
   ctx.showToast = () => {};
   let date;
   ctx.fetch = async (path,options) => {
+    if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture-generation'})};
     assert.equal(path, '/api/meals');
+    assert.equal(JSON.parse(options.body).generation,'fixture-generation');
     date = JSON.parse(options.body).date;
     return {ok:true, json:async () => ({days:{}})};
   };

@@ -125,6 +125,13 @@ From shell v58 the authenticated `GET /api/data` response header
 through the proxy. The tab checks the generation before sending a batch;
 each operation still requires the server-side generation check.
 
+From shell v115, direct `POST /api/meals` writes include the loaded
+`generation` after a start-only sync check. The server checks this optional
+field under the diary lock before append, update or delete. A malformed
+value returns 400; a different generation returns 409. Older requests
+without the field do not receive this protection. This does not detect
+changes within a diary or make index-only edits safe against reordering.
+
 ## Data schema
 
 Optional `days[date].sleep` holds one record per wake date: `{"minutes":440,"quality":4}`. Duration is a self-reported whole number of minutes from 0 to 1440, not calculated from wall times. Explicit zero means a sleepless night, not missing data. Quality is 1–5 or null, and must be null for zero minutes. Use the previous object for `expected` (null when creating), and null `value` to delete. Tab sync field `sleep` uses the same comparison. Sleep is included in JSON exports and snapshots, not the printable report.
