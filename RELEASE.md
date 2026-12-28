@@ -649,6 +649,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    nothing was sent before review. Confirm each entry and verify exact dates,
    quantities and counts. With Food search enabled, check a saved correction,
    an Austrian barcode and an edited portion after an offline restart.
+   With the server stopped and Food search included, try a single
+   barcode photo in Find food offline. If the picker hides Fuel, verify
+   lock and manual fallback. Otherwise check the digits before Search
+   offline. Check ambiguous labels and late results after a query edit
+   or lock cannot replace the selection. Verify no photo is sent, and
+   only the selected portion arrives after review and Send once.
    Combine same-date portions, restart offline, split, edit and recombine.
    Verify all items and totals after one send and a lost-response retry.
    Before rollback resolve combined drafts or keep a compatible shell

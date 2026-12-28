@@ -1220,6 +1220,17 @@ and known nutrients for later portion edits; search text is not synced.
 Confirmed sync refreshes the opted-in food list without rewriting pending
 portions. If search is unavailable, manual entry still works.
 
+From v146 **Find food offline** also offers **Read a barcode photo
+locally**. Choose a JPEG, PNG or WebP up to 12 MiB with one upright
+EAN-8 or EAN-13. Fuel decodes the photo locally without saving it in
+the copy or sending it to a model. Check the digits, then choose
+**Search offline** with the displayed code to replace the current
+selection. Verify the product and portion before saving. Only the
+normal food draft is saved; the original photo stays on your device.
+Save any unfinished edits first: if the file chooser hides Fuel, the
+copy locks and unsaved input is lost. Type the digits instead on
+devices where this happens. No change to the five-minute limit.
+
 From shell v139, a Recent foods button opens the displayed food even
 if a background save moved it down the list. If the full record no
 longer matches, the buttons refresh without opening a different food.
