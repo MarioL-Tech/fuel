@@ -35,7 +35,13 @@ final class SleepStages {
     }
 
     void record(Day day) {
-        if (!day.contains(wake) || !start.isBefore(wake)) return;
+        if (day.contains(wake)) day.night(wake, stagedSleep());
+    }
+
+    // Null marks an invalid session. Zero is a valid timeline without
+    // any recognized sleeping stages, not evidence of a sleepless night.
+    private Duration stagedSleep() {
+        if (!start.isBefore(wake)) return null;
         intervals.sort(Comparator.comparing(stage -> stage.start));
         Instant previous = start;
         Duration asleep = Duration.ZERO;
@@ -43,7 +49,7 @@ final class SleepStages {
             // Validate even excluded stages: an awake interval overlapping a
             // sleeping one is ambiguous. Never count a partial invalid session.
             if (stage.start.isBefore(previous) || !stage.start.isBefore(stage.end)
-                    || stage.end.isAfter(wake)) return;
+                    || stage.end.isAfter(wake)) return null;
             previous = stage.end;
             switch (stage.type) {
                 case STAGE_TYPE_SLEEPING:
@@ -56,6 +62,6 @@ final class SleepStages {
                     break;
             }
         }
-        day.night(wake, asleep);
+        return asleep;
     }
 }

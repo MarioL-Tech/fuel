@@ -50,6 +50,12 @@ public final class DayTest {
         boundary.add(day.start, day.end, STAGE_TYPE_SLEEPING);
         boundary.record(day);
         assert day.json().endsWith("\"minutes\":71}");
+        assert day.preview(false).contains("Usable sleep records: 2\nOnly the longest sleep duration counts.");
+        assert day.preview(false).contains("Skipped (under one minute of staged sleep): 6");
+        assert day.preview(false).contains("Skipped (invalid times or duration): 7");
+        assert day.preview(true).contains("Nutzbare Schlafeinträge: 2\nNur die längste Schlafdauer zählt.");
+        assert day.preview(true).contains("Übersprungen (weniger als 1 Min. erfasster Schlaf): 6");
+        assert day.preview(true).contains("Übersprungen (ungültige Zeiten oder Dauer): 7");
         for (String date : new String[] {"2026-03-29", "2026-10-25"}) {
             Day dst = new Day(LocalDate.parse(date), zone, Collections.singleton(READ_SLEEP));
             Instant bedtime = dst.date.minusDays(1).atTime(23, 0).atZone(zone).toInstant();
@@ -59,6 +65,30 @@ public final class DayTest {
             overnight.record(dst);
             assert dst.json().endsWith("\"minutes\":" + (dst.date.getMonthValue() == 3 ? 420 : 540) + "}");
         }
+    }
+
+    private static void sleepReviewChecks(ZoneId zone) {
+        Day day = new Day(LocalDate.parse("2026-10-25"), zone, Set.of(READ_SLEEP, READ_STEPS));
+        day.countSteps(0L);
+        assert day.preview(false).endsWith("Usable sleep records: 0");
+        Instant wake = day.start.plusSeconds(60);
+        new SleepStages(wake, wake).record(day);
+        new SleepStages(wake, day.start.minusNanos(1)).record(day);
+        new SleepStages(day.end, day.end).record(day);
+        SleepStages brief = new SleepStages(day.start, wake);
+        brief.add(day.start, wake.minusNanos(1), STAGE_TYPE_SLEEPING_LIGHT);
+        brief.record(day);
+        day.night(wake, Duration.ofDays(1).plusNanos(1));
+        assert day.preview(false).contains("Skipped (invalid times or duration): 2");
+        assert day.preview(false).contains("Skipped (under one minute of staged sleep): 1");
+        assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"2026-10-25\",\"steps\":0}");
+        day.night(wake, Duration.ofMinutes(60));
+        assert day.preview(false).contains("Usable sleep records: 1");
+        assert !day.preview(false).contains("Only the longest");
+        day.night(wake, Duration.ofDays(1));
+        day.night(wake, Duration.ofMinutes(45));
+        assert day.preview(false).contains("Usable sleep records: 3\nOnly the longest");
+        assert day.json().endsWith("\"steps\":0,\"minutes\":1440}");
     }
 
     private static void windowChecks() {
@@ -103,6 +133,9 @@ public final class DayTest {
             String en = day.preview(false), de = day.preview(true);
             assert en.contains("wake time") == ((mask & 4) != 0);
             assert de.contains("Aufwachen") == ((mask & 4) != 0);
+            assert en.contains("Usable sleep records: 1") == ((mask & 4) != 0);
+            assert de.contains("Nutzbare Schlafeinträge: 1") == ((mask & 4) != 0);
+            assert !en.contains("Skipped") && !de.contains("Übersprungen");
             assert en.contains("Weight: 72.5 kg") == ((mask & 1) != 0);
             assert de.contains("Gewicht: 72.5 kg") == ((mask & 1) != 0);
             assert en.contains("Steps: 0") == ((mask & 2) != 0);
@@ -201,6 +234,7 @@ public final class DayTest {
         storageFailures(zone);
         invalidSamples(zone);
         stageChecks(zone);
+        sleepReviewChecks(zone);
         windowChecks();
         previewChecks(zone);
         Set<String> fields = new HashSet<>(Arrays.asList(READ_WEIGHT, READ_STEPS, READ_SLEEP));

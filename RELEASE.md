@@ -185,6 +185,13 @@ offsets. For Vienna on 2026-03-29 expect 00:00+01:00 through the next
 with the JVM fixtures. On the phone use dates in the allowed window.
 Record time zone rule differences separately from arithmetic errors.
 Check that neither boundary appears in the file.
+For Bridge 0.8 check the sleep preview in English and German at large
+text sizes. With two records of 421 staged minutes, a 30-minute nap,
+an unstaged session and a session with overlapping stages ending on
+the chosen day, expect three usable records, one under a minute and
+one invalid. Only 421 minutes should transfer. Check a wake exactly at
+the exclusive end does not affect counts. Repeat with sleep unchecked:
+no counts or minutes. Use the JVM tests for cases the provider refuses.
 Record Android and Health
 Connect versions. Compare known overnight intervals across DST with the
 preview, excluding awake stages and gaps. Verify separate providers are not

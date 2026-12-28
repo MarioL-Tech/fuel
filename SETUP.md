@@ -186,6 +186,14 @@ name. Check both boundaries against the intended day before transfer.
 The file still carries only the date and selected measurements; Fuel
 cannot check the phone's offsets from it.
 
+Bridge 0.8 counts usable and skipped sleep records in the preview
+only. Check these counts on the phone before exporting. They cover
+returned sessions ending on the selected day, not unique nights or
+providers. An unstaged session or less than one whole minute of sleep
+is separate from invalid intervals or over 24 hours of staged sleep.
+The longest usable duration still wins. No usable record means sleep
+is omitted, not zero. Other selected measurements can still be saved.
+
 The [Android 14+ companion](android/README.md) is built separately and is not
 part of the server package. Fuel needs no new permissions, listener, account
 or Android SDK on the server. For a transfer, review a private local file in
