@@ -892,6 +892,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the same name. Check all four effects plus a blank and a skipped entry.
    Only taken entries count. Edit a blank in Review history, check the
    changed counts and confirm the default report still omits medication.
+   In v166 compare schedules at the same time with single versus double
+   spaces between words. Check the spacing hints on the right prompts,
+   schedules, history rows and effect groups in both languages. Open
+   each row and verify the editor still contains the original text.
    Seed two synthetic taken records differing only by outer spaces in
    the medication name and dose. Include a note with a leading newline
    and CRLF. Change only the effect: verify two groups remain, no new

@@ -96,6 +96,12 @@ line endings. New or edited text still has outer whitespace trimmed.
 Check older drafts before sending: this does not restore text already
 changed by earlier editors.
 
+From shell v166, medication prompts, schedule buttons, recorded rows
+and effect groups identify leading, trailing and repeated spaces in
+the saved name and dose. Word numbers count non-space runs from one.
+These hints do not change entries, reports or group membership.
+Identical labels can still refer to different records.
+
 From shell v81, **Analysis → Medication → Reported effects by dose**
 uses the loaded diary. Sync pending work and reload to include changes
 from other devices. The section appears only with taken entries in the

@@ -3260,6 +3260,29 @@ test('each medication summary lists just its counted times, without notes or con
   }
 });
 
+test('medication prompts, schedules, history and effects identify collapsed spaces without changing records',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),day='2026-03-29';
+    const plan={name:' Trial  <A>',dose:'1 unit  ',start:day,end:null,time:'12:00',weekdays:[7]};
+    const record={name:plan.name,dose:plan.dose,status:'taken',scheduled:'12:00',time:'12:01',
+      timezone:'UTC',effect:null,note:'private'};
+    run('DATA.profile={chronic_illness:true};DATA.settings.timezone="UTC";DATA.medicationPlans='+JSON.stringify({a:plan}));
+    const prompts=ctx.medicationPanel(day);
+    run('DATA.days='+JSON.stringify({[day]:{doses:{a:record}}}));
+    const diary=ctx.medicationPanel(day),analysis=ctx.medicationPanel(day,true);
+    for(const html of [prompts,diary,analysis]){
+      for(const cue of language==='de'?['Name · Leerzeichen: 1 am Anfang, 2 nach Wort 1','Dosis · Leerzeichen: 2 am Ende']:
+        ['Name · Spaces: 1 at start, 2 after word 1','Dose · Spaces: 2 at end']){
+        assert.equal(html.split(cue).length,3);
+      }
+      assert.doesNotMatch(html,/<A>|private/);
+    }
+    assert.equal(ctx.medicationSpacing({name:'Trial A',dose:'1 unit'}),'');
+    assert.match(ctx.medicationSpacing({name:'A B   C  D',dose:'1'}),/3 (after word|nach Wort) 2, 2 (after word|nach Wort) 3/);
+    assert.deepEqual(JSON.parse(run('JSON.stringify(DATA.days["2026-03-29"].doses.a)')),record);
+  }
+});
+
 test('medication effects respect the selected 30 days and stay out of default reports',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language);

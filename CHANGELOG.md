@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish medication records with different spacing
+
+- Diary and Analysis show where medication names or doses contain outer or repeated spaces, without changing saved text or effect counts.
+
 ## [Unreleased] - Pause encrypted health sends when tracking is disabled
 
 - Signed-in offline review rechecks the loaded health setting before sending a draft. It distinguishes a local stop from a server refusal and keeps unrelated drafts available.

@@ -26,9 +26,27 @@ function doseText(entry,tr=copy){
   if(entry.scheduled)facts.push(tr('Planned ','Geplant ')+entry.scheduled);
   return facts.join(' · ')+(taken?'':' ('+entry.timezone+')');
 }
+// Ordinary HTML collapses spaces that distinguish exact medication groups.
+// Describe unusual runs separately, never insert markers into the dose.
+function medicationSpacing({name,dose}){
+  function hint(label,text){
+    const runs=[];
+    let word=0;
+    for(const match of text.matchAll(/ +|[^ ]+/g)){
+      const part=match[0];
+      if(part[0]!==' '){word++;continue}
+      const end=match.index+part.length===text.length;
+      if(word&&!end&&part.length===1)continue;
+      const where=!word?copy('at start','am Anfang'):end?copy('at end','am Ende'):copy('after word ','nach Wort ')+word;
+      runs.push(part.length+' '+where);
+    }
+    return runs.length?`<small>${label} · ${copy('Spaces','Leerzeichen')}: ${runs.join(', ')}</small>`:'';
+  }
+  return hint('Name',name)+hint(copy('Dose','Dosis'),dose);
+}
 function doseRow({date,key,entry}){
   return `<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
-    <span><b>${esc(date)}</b><small>${esc(doseText(entry))}</small></span><span>${copy('Edit','Ändern')}</span></button>`;
+    <span><b>${esc(date)}</b><small>${esc(doseText(entry))}</small>${medicationSpacing(entry)}</span><span>${copy('Edit','Ändern')}</span></button>`;
 }
 // A record occupies its schedule's slot even after a plan edit. Compare
 // planned times, never the actual intake time or the reported effect.
@@ -77,6 +95,7 @@ function effectHistory(rows){
       'Nur als eingenommen erfasst, nach exaktem Namen und Dosis gruppiert. Mit planmäßigen und Bedarfseinnahmen. Die Zahlen belegen keine Wirksamkeit.')}</small>
     ${groups.map(group=>`<section>
       <h3><bdi>${esc(group.name)}</bdi><br>${copy('Dose','Dosis')}: <bdi>${esc(group.dose)}</bdi></h3>
+      ${medicationSpacing(group)}
       <b>${copy('Taken','Eingenommen')}: ${group.entries.length}</b>
       <dl>${Object.entries(counts).map(([key,label])=>`<dt>${label}</dt><dd>${group[key]}</dd>`).join('')}</dl>
       <details class="effect-entries">
@@ -109,12 +128,13 @@ function medicationPanel(date,history=false){
     <small>${copy('For your records, not dosing instructions. Check the date before logging.',
       'Zur Dokumentation, keine Dosierungsanweisung. Datum vor dem Eintragen prüfen.')}</small>
     ${pending.map(([key,p])=>`<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
-      <span><b>${esc(p.time)} · ${esc(p.name)}</b><small>${esc(p.dose)} · ${copy('Not recorded','Nicht erfasst')}</small></span>
+      <span><b>${esc(p.time)} · ${esc(p.name)}</b><small>${esc(p.dose)} · ${copy('Not recorded','Nicht erfasst')}</small>${medicationSpacing(p)}</span>
       <span>${copy('Record','Erfassen')}</span></button>`).join('')}
     ${rows.map(row=>doseRow(row)+doseScheduleComparison(row)).join('')}
     <details id="medSchedules"><summary>${copy('Schedules','Zeitpläne')} (${plans.length})</summary>
       ${plans.map(([key,p])=>`<button type="button" class="attack-row" data-med-plan="${esc(key)}">
         <span><b>${esc(p.time)} · ${esc(p.name)} · ${esc(p.dose)}</b>
+        ${medicationSpacing(p)}
         <small>${p.weekdays.map(d=>routineWeek()[d-1]).join(' ')} · ${esc(p.start)} – ${esc(p.end||'…')}</small></span>
         <span>${copy('Edit','Ändern')}</span></button>`).join('')}
       <button type="button" class="small-btn" data-med-plan="">${copy('+ Schedule','+ Zeitplan')}</button>

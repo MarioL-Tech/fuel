@@ -597,7 +597,10 @@ entries, not days, treatment comparisons or evidence of effectiveness.
 
 An effect-only edit keeps the saved name and dose, including any leading
 or trailing spaces. Records that differ only by spacing can belong to
-different groups even when they look alike.
+different groups even when they look alike. Diary and Analysis show a
+spacing hint for leading, trailing or repeated spaces. For example,
+**Name · Spaces: 2 after word 1** describes the saved spelling, not
+the number of doses.
 
 Open **Entries counted** under a dose to check the dates, times and
 reported effects behind its totals. For example, two taken doses on
