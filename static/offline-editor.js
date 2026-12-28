@@ -534,7 +534,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     DATA=body.data;
     render();
     if(!currentCopy())throw Error();
-    const snapshot=vaultSnapshot(DATA,todayKey(),data.scope,Array.isArray(data.foods),data.editMeals);
+    // A receipt still needs reconciliation when the browser lacks this clock.
+    // Keep the previous window rather than guessing a new date.
+    const snapshot=vaultSnapshot(DATA,todayKey()||data.through,data.scope,Array.isArray(data.foods),data.editMeals);
     // A receipt acknowledges processing, not which device won this occurrence.
     const plan=['routinePlan','routineChange','medicationPlan'].includes(op.field);
     const removal=isVaultRemoval(entry);

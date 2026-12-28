@@ -4,13 +4,26 @@ Fuel uses Python 3.13+ and its standard library; there are no pip packages, exte
 
 ## Weekly schedules and diary time
 
+From shell v159 an unavailable diary clock no longer makes the device
+date count as Today. At startup choose a calendar date before continuing.
+Use **Date** in Diary or Analysis to choose again. The streak shows a
+dash. Verify the selected day before saving; the browser cannot check
+whether it is in the future. If possible use a browser that supports
+the configured zone. Changing the diary zone affects schedules.
+
+Without a usable diary clock, saving an encrypted copy asks you to
+confirm the selected date as the end of its 30 days. Declining preserves
+the old copy. Refresh after a signed-in send keeps the existing end
+date if the returned zone is unavailable; a synced record outside that
+window can be in the diary but not the copy. Existing snapshots are not
+repaired. Check the displayed dates before relying on them.
+
 From shell v158 manual food entries, the food picker and Favorites
 require a usable diary clock before sending or queuing a meal. If the
 zone is unavailable, no meal is logged. Check the configured zone and
 browser support, then reload and verify the selected date before trying
 again. Copy unsaved input before reloading. The check uses the loaded
-settings, not a fresh server lookup. It does not change how Today is
-selected (which can fall back to the device date), verify matching
+settings, not a fresh server lookup. It does not verify matching
 time zone rules or change scheduled meal times.
 
 From shell v83 the signed-in medication and recurring meal editors show

@@ -193,7 +193,11 @@ function wireVault(){
     for(const input of form.elements)input.disabled=true;
     try{
       // The write queue cannot see debounced diary edits until their timers fire.
-      const through=todayKey(),start=new Date(through+'T12:00Z');
+      const today=todayKey(),through=today||current;
+      if(!today&&(!through||!confirm(copy(
+        'Diary time zone unavailable. Save a read-only offline copy for 30 days ending on the selected date: ',
+        'Tagebuchzeitzone nicht verfügbar. Schreibgeschützte Offline-Kopie für 30 Tage bis zum gewählten Datum speichern: ')+through+'?')))return;
+      const start=new Date(through+'T12:00Z');
       start.setUTCDate(start.getUTCDate()-29);
       const first=start.toISOString().slice(0,10);
       const selected=[];
@@ -208,6 +212,11 @@ function wireVault(){
       if(unresolved){
         status.textContent=copy('Not saved. Check unsaved edits in Diary: ',
           'Nicht gespeichert. Offene Änderungen im Tagebuch prüfen: ')+unresolved[0];
+        return;
+      }
+      if(todayKey()!==today){
+        status.textContent=copy('Diary date changed. Check the date and try again.',
+          'Tagebuchdatum geändert. Datum prüfen und erneut versuchen.');
         return;
       }
       const snapshot=vaultSnapshot(DATA,through,scope,includeFoods,editMeals);

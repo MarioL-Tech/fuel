@@ -152,6 +152,7 @@ function app(language='en') {
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; loadedGeneration='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
+  const refreshSelect=ctx.refreshSelect;
   ctx.refreshSelect = ctx.render = () => {};
   const writes = [], days = {};
   ctx.fetch = async (path, options) => {
@@ -175,7 +176,7 @@ function app(language='en') {
     days[day] = {...days[day], ...set};
     return {ok:true, json:async () => structuredClone({days, settings:{language}})};
   };
-  return {ctx, run, element, elements, timers, writes, days};
+  return {ctx, run, element, elements, timers, writes, days, refreshSelect};
 }
 
 const reference=JSON.parse(fs.readFileSync(__dirname+'/static/foods.json','utf8'));
@@ -1450,6 +1451,44 @@ test('failed selected edits block replacement without retry; unselected fields s
   assert.equal(b.saves.length,1);
   assert.equal(b.writes.length,0);
   assert.equal(b.saves[0].days.length,0);
+});
+
+test('unavailable diary clocks have no Today, streak or inferred date selection',()=>{
+  const {ctx,run,element,refreshSelect}=app();
+  for(ctx.zone of [undefined,null,'','Missing/Zone']){
+    run("DATA.settings.timezone=zone;current='2026-03-21'");
+    assert.equal(ctx.todayKey(),null);
+    assert.equal(ctx.streak(),'—');
+    refreshSelect();
+    assert.equal(element('daySelect').innerHTML,'<option value="2026-03-21">2026-03-21</option>');
+    assert.equal(element('nextDayBtn').disabled,false);
+  }
+  run(`DATA.settings.timezone='Europe/Vienna';
+    Date=class extends Date {constructor(){super('2026-03-20T23:30:00Z')}}`);
+  assert.equal(ctx.todayKey(),'2026-03-21');
+});
+
+test('encrypted setup needs an explicit window without Today and rechecks after edits',async()=>{
+  for(const language of ['en','de']){
+    const a=copySetup(language,[]);
+    a.ctx.todayKey=()=>null;
+    a.run("current='2026-03-21';DATA.settings.timezone='Missing/Zone'");
+    let accept=false;
+    a.ctx.confirm=text=>{
+      assert.match(text,/2026-03-21/);
+      assert.match(text,language==='de'?/Schreibgeschützte/:/read-only/);
+      return accept;
+    };
+    await a.submit();
+    assert.equal(a.saves.length,0);
+    accept=true;
+    await a.submit();
+    assert.equal(a.saves[0].through,'2026-03-21');
+    a.run("writeQueue=Promise.resolve().then(()=>{todayKey=()=> '2026-03-22'})");
+    await a.submit();
+    assert.equal(a.saves.length,1);
+    assert.match(a.status.textContent,language==='de'?/Datum prüfen/:/Check the date/);
+  }
 });
 
 test('encrypted setup leaves out-of-window timers alone and stops for queued edits',async()=>{
@@ -3506,6 +3545,30 @@ test('tab receipt only confirms matching routine portions; keep other edits on m
     assert.equal(run('syncIssue'),'resume');
     assert.match(ctx.routinePanel(date),outcome==='different'?/Different version in diary/:/Log/);
   }
+});
+
+test('encrypted sync keeps the previous window when the returned diary clock is unavailable',async()=>{
+  const {ctx,run}=app();
+  const date='2026-03-21',send={dataset:{send:'0'}},status={};
+  const host={isConnected:true,querySelector:()=>status,querySelectorAll:s=>s==='[data-send]'?[send]:[]};
+  const entry={id:'a'.repeat(32),date,field:'water',value:250};
+  const data={generation:'fixture',through:date,scope:[],pending:[entry],days:[]};
+  let saved='before';
+  ctx.savedDiary=()=>saved;
+  ctx.confirm=()=>true;
+  ctx.sealVaultDrafts=async next=>structuredClone(next);
+  ctx.commitVault=async(prior,next)=>{saved=next};
+  const days={[date]:{water:250},'2026-02-20':{water:50},'2026-02-19':{water:100},'2026-03-22':{water:500}};
+  ctx.syncPost=async op=>op.start?{res:{ok:true},body:{generation:'fixture'}}:{
+    res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'Missing/Zone'},days}}
+  };
+  ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
+  send.onclick();
+  await run('writeQueue');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(saved.through,date);
+  assert.deepEqual(saved.days.map(day=>day.date),[date,'2026-02-20']);
+  assert.deepEqual(saved.pending,[]);
 });
 
 test('encrypted grouped meal retry keeps an absent original for review without resend',async()=>{

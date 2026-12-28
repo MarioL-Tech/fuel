@@ -448,6 +448,11 @@ times or end an ongoing attack.
 
 ## Editing an encrypted draft
 
+If your browser cannot use the diary time zone, choose the date
+explicitly after signing in. **Date** replaces **Today** in Diary and
+Analysis. Check that date before logging. A new encrypted copy asks
+you to confirm the end date of its 30-day window.
+
 If the browser cannot use your saved time zone, Fuel shows your offline
 copy and pending entries read-only. Sign in on the same browser to review
 the entries. Don't clear site data or enter them again.
