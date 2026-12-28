@@ -1350,6 +1350,31 @@ test('old search success, error and clear cannot overwrite a newer query', async
   assert.equal(host.innerHTML, '');
 });
 
+test('imported fractional kg stay valid in weight and profile forms and exact on resave',()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language);
+    const input=element('weightInput');
+    let logged;
+    ctx.setWeight=value=>{logged=value};
+    input.setCustomValidity=()=>{};
+    run("current='2026-03-29'");
+    for(const kg of [1,71.25,71.275,71.27500000000002,499.999,500]){
+      run('DATA.days={[current]:{weight:'+kg+'}}');
+      const log=ctx.weightEntryPanel(),profile=ctx.profileSettingsMarkup();
+      assert.match(log,/id="weightInput"[^>]+min="1" step="any"/);
+      assert.match(profile,/name="weight_kg"[^>]+min="1" max="500" step="any"/);
+      assert.equal(Number(profile.match(/name="weight_kg"[^>]+value="([^"]+)"/)[1]),kg);
+      input.value=log.match(/id="weightInput"[^>]+value="([^"]+)"/)[1];
+      ctx.logWeight({preventDefault(){}});
+      assert.equal(logged,kg);
+      const reading=(Number.isInteger(kg)?kg.toFixed(1):String(kg)).replace('.',language==='de'?',':'.');
+      const history=ctx.weightTrendPanel();
+      assert.ok(history.includes('2026-03-29 · '+reading+' kg'));
+      assert.ok(history.includes(': '+reading+' kg"><title>'));
+    }
+  }
+});
+
 test('editing profile retains fractional rates and the full API range', () => {
   const {ctx, element} = app();
   const hidden = element('[name="weight_change_per_week"]');

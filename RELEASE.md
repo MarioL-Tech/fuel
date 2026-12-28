@@ -166,6 +166,10 @@ Android 14+ profile, verify the reviewed transfer, cancellation and permission
 loss during the picker with synthetic records. For each nonempty selection
 compare preview, exported keys and import choices. Test zero steps alongside
 conflicting weights and unstaged sleep: only steps should transfer.
+Import a latest weight of 71.25 kg. Check the history entry and chart
+point label, change only age in Nutrition profile and recalculate. Log
+the unchanged weight for that day and reload. Require both forms to
+submit and the diary to retain 71.25, including after offline tab sync.
 Check the JVM provider fixtures in `android/test/DayTest.java`: failure before
 the first byte, after a prefix and on close after a complete write must all
 report an unconfirmed save. On an approved test profile with a controllable

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Fractional weight readings
+
+- Accept readings such as 71.25 kg without blocking profile edits or rounding on resave. Show recorded precision in individual weight history entries and chart labels.
+
 ## [Unreleased] - Medication text review
 
 - Select unsupported characters such as copied nonbreaking spaces in medication names and doses before saving or queuing. Keep the entered text for correction in both signed-in and encrypted offline forms.

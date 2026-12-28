@@ -411,6 +411,14 @@ converted. The `values` object accepts one or more of numeric
 field rejects the entire import with 409. Alternatively send `{date,removeSteps}`
 with the current count to remove only steps. Both return `{data}`.
 
+From shell v110, the weight log and nutrition profile accept fractional
+kilograms without a 0.1 kg increment. An imported 71.25 kg can be used
+unchanged for recalculation or logged again without rounding to 71.3.
+The profile form still takes 1–500 kg and the signed-in weight log starts
+at 1 kg; these are narrower than the import range. Check individual
+history entries or chart point labels for the recorded value. Summary
+figures such as the latest weight and change still round to tenths.
+
 In **Analysis → Steps → Recorded days**, choose **View day** to check an
 import. The 30-day window ends on the selected date. The average includes
 recorded zeros but skips missing days. A dash means no count for the selected
