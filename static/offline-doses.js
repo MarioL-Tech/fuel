@@ -74,7 +74,7 @@ function wireVaultPlan(form,data,save){
     event.preventDefault();
     if(!checkMedicationText(f,error,tr))return;
     const plan=data.plans?.[f.planKey.value];
-    draft({name:medicationText(f.medicine.value,plan?.name),dose:medicationText(f.dose.value,plan?.dose),
+    draft({name:healthFormText(f.medicine.value,plan?.name),dose:healthFormText(f.dose.value,plan?.dose),
       time:f.clock.value,start:f.start.value,end:f.end.value||null,
       weekdays:Array.from(f.weekday).filter(box=>box.checked).map(box=>Number(box.value))});
   };
@@ -164,12 +164,12 @@ function newVaultDose(f,data,original){
   if(!data.scope?.includes('dose')||(!row&&choice!=='new')||
       (editing&&(date!==original.date||choice!==row.key)))throw Error();
   const key=row?.key||crypto.randomUUID().replaceAll('-','');
-  const name=medicationText(f.medicine.value,row?.entry.name),dose=medicationText(f.dose.value,row?.entry.dose);
+  const name=healthFormText(f.medicine.value,row?.entry.name),dose=healthFormText(f.dose.value,row?.entry.dose);
   const status=f.doseState.value;
   const taken=status==='taken',time=taken?f.doseClock.value:null,timezone=row?.entry.timezone||data.zone;
   if(!name||!dose||(!taken&&status!=='skipped')||taken&&!validAttackTime(date+'T'+time,timezone))throw Error();
   const entry={name,dose,status,time,timezone,scheduled:row?.entry.scheduled??null,
-    effect:taken?f.doseEffect.value||null:null,note:medicationText(f.doseNote.value,row?.entry.note)};
+    effect:taken?f.doseEffect.value||null:null,note:healthFormText(f.doseNote.value,row?.entry.note)};
   const value={key,entry};
   if(row?.plan)value.plan=structuredClone(row.plan);
   return {id:crypto.randomUUID().replaceAll('-',''),date,field:'dose',value,expected:row?.expected??null};
