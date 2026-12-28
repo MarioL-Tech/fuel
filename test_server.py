@@ -1609,6 +1609,37 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(before["days"][date], dict(meals=[], water=350, note="New", symptoms=dict(pain=0)))
         self.assertEqual(before["favorites"], [meal])
 
+    def test_checked_favorite_changes_preserve_concurrent_edits_and_metadata(self):
+        path = "/api/data"
+        generation = self.request("GET", path)[1]["X-Fuel-Generation"]
+        oats = {"name": "Oats", "items": [{"name": "Oats", "kcal": 120.0}], "extra": True}
+        bread = {"name": "Bread", "items": [], "extra": "keep"}
+        self.assertEqual(self.request("POST", path, {"favorites": [oats]})[0], 200)
+
+        def change(expected, **action):
+            return self.request("POST", path, {"generation": generation,
+                                               "favorite": {"expected": expected, **action}})
+
+        equivalent = dict(oats, items=[{"kcal": 120, "name": "Oats"}])
+        self.assertEqual(change([equivalent], add=bread)[0], 200)
+        before = self.request("GET", path)[2]
+        self.assertEqual(before["favorites"], [oats, bread])
+        for stale in ([oats], [bread, oats], [dict(oats, extra=1), bread]):
+            for action in ({"remove": 0}, {"add": oats}):
+                status, _, reply = change(stale, **action)
+                self.assertEqual((status, reply), (409, {"error": "favorites changed"}))
+        for action in ({}, {"add": {}}, {"remove": 0, "add": oats},
+                       {"remove": -1}, {"remove": True}, {"remove": 2}):
+            self.assertEqual(change([oats, bread], **action)[0], 400)
+        self.assertEqual(change(None, remove=0)[0], 400)
+        edit = {"favorite": {"expected": [oats, bread], "remove": 0}}
+        self.assertEqual(self.request("POST", path, dict(edit, favorites=[]))[0], 400)
+        self.assertEqual(self.request("POST", path, dict(edit, generation="f"*32))[0], 409)
+        self.assertEqual(self.request("GET", path)[2], before)
+        self.assertEqual(change([oats, bread], remove=0)[2]["favorites"], [bread])
+        self.assertEqual(change([oats, bread], remove=0)[0], 409)
+        self.assertEqual(self.request("GET", path)[2]["favorites"], [bread])
+
     def test_water_buttons_adjust_the_latest_total(self):
         path, date = "/api/diary/water", "2026-03-11"
         glass = {"date": date, "delta": 250}

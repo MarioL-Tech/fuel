@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Bind Favorites actions to the displayed meals
+
+- Fixed stale Log and remove buttons acting on a different Favorite after a background refresh. Star changes now check the reviewed list on the server and preserve unrelated meal metadata.
+
 ## [Unreleased] - Protect displayed meal and weight deletions
 
 - Fixed a stale delete button that could remove a different meal or a revised weight after a background note save refreshed the diary. The button now checks the record shown when it was drawn. Earlier deletions are not automatically repaired.

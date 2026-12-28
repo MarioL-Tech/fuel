@@ -1767,6 +1767,38 @@ test('direct health and schedule saves distinguish diary replacement from a chan
   }
 });
 
+test('Favorites controls never retarget after a silent refresh or replace a newer list',async()=>{
+  const {ctx,run,element}=app();
+  const log=element('log'),remove=element('remove'),calls=[],messages=[];
+  log.isConnected=remove.isConnected=true;
+  log.dataset={logFav:'0'};
+  remove.dataset={unstar:'0'};
+  const oats={name:'Oats',items:[{name:'Oats',qty:'75 g'}]},bread={name:'Bread',items:[]};
+  ctx.original=[oats,bread];
+  run('DATA.favorites=structuredClone(original)');
+  ctx.wireFavorites({querySelectorAll:()=>[log,remove]},'2026-03-29');
+  ctx.showToast=text=>messages.push(text);
+  ctx.apiPost=async(path,payload)=>calls.push([path,structuredClone(payload)]);
+  run('DATA.favorites.shift()');
+  await log.click();
+  await remove.click();
+  run('DATA.favorites=structuredClone(original);DATA.favorites[0].items[0].qty="150 g"');
+  await log.click();
+  await remove.click();
+  run('DATA.favorites=[original[0]]');
+  await remove.click();
+  assert.equal(calls.length,0);
+  assert.deepEqual(messages,Array(5).fill('Favorites changed. Reload and check the list.'));
+  run('DATA.favorites=[{items:original[0].items,name:"Oats"},original[1]]');
+  await Promise.all([log.click(),log.click()]);
+  await Promise.all([remove.click(),remove.click()]);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0][0],'/api/meals');
+  assert.equal(calls[0][1].date,'2026-03-29');
+  assert.deepEqual(calls[0][1].meal.items,oats.items);
+  assert.deepEqual(calls[1],['/api/data',{favorite:{expected:[oats,bread],remove:0}}]);
+});
+
 test('direct meal saves check the original diary before sending any portions',async()=>{
   for(const mode of ['missing','queued','changed','during','server']){
     const {ctx,run,pending}=offlineApp('de');
@@ -1784,7 +1816,7 @@ test('direct meal saves check the original diary before sending any portions',as
       assert.equal(body.generation,'fixture-generation');
       return {ok:false,status:409,json:async()=>({error:'diary changed'})};
     };
-    const save=ctx.logFavorite(0);
+    const save=ctx.logFavorite(ctx.favorites()[0],'2026-01-01');
     if(mode==='queued')run("loadedGeneration='other'");
     await assert.rejects(save,/Tagebuch geändert/);
     assert.deepEqual(calls,mode==='missing'||mode==='queued'?[]:
