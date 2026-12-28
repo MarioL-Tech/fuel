@@ -33,7 +33,10 @@ function sameRoutineMeal(saved,meal){
 }
 function sameRoutineOccurrence(day,meal){
   const found=day?.meals?.filter(m=>m.routineId===meal.routineId)||[];
-  return found.length===1&&sameRoutineMeal(found[0],meal);
+  return matchesOneRoutine(found,meal);
+}
+function matchesOneRoutine(recorded,meal){
+  return recorded.length===1&&sameRoutineMeal(recorded[0],meal);
 }
 function privatePlanEligible(row){
   return row.field==='meal'&&!row.sent&&!row.conflict&&!row.value.routineId;
@@ -227,22 +230,46 @@ function wirePrivateRoutines(form,data){
   select.value='';
   select.onchange();
 }
+function routineVersions(schedule,recorded){
+  const block=(label,meal)=>{
+    const items=meal.items||[];
+    const heading=[meal.time,meal.name,reviewEnergy(items)].filter(Boolean).join(' · ');
+    return `<div><b>${label}</b><br>${esc(heading)}
+      <ul>${items.map(item=>{
+        const part=privateRoutinePortion(item);
+        const name=[part.name,part.brand,part.code,part.qty].filter(Boolean).join(' · ');
+        return `<li>${esc(name||'—')} · ${esc(vaultAmount(part.kcal))} kcal</li>`;
+      }).join('')}</ul></div>`;
+  };
+  return `<div class="routine-versions">
+    ${recorded.map(meal=>block(copy('In diary','Im Tagebuch'),meal)).join('')}
+    ${block(copy('Current schedule','Aktueller Zeitplan'),schedule)}
+    <small>${copy('Summary only. Notes and other food details can also differ. Editing the schedule leaves the diary unchanged.',
+      'Nur Übersicht. Auch Notizen und weitere Lebensmitteldaten können abweichen. Zeitplanänderungen lassen das Tagebuch unverändert.')}</small>
+  </div>`;
+}
 function routinePanel(date){
   const week=routineWeek(),weekday=routineWeekday(date);
   const routines=Object.entries(DATA.routines||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));
   const day=DATA.days[date];
-  const logged=new Set((day?.meals||[]).map(m=>m.routineId));
+  const logged=new Map();
+  for(const meal of day?.meals||[]){
+    if(!meal.routineId)continue;
+    if(!logged.has(meal.routineId))logged.set(meal.routineId,[]);
+    logged.get(meal.routineId).push(meal);
+  }
   function row([id,r],due){
-    const done=logged.has(id);
+    const recorded=logged.get(id),done=!!recorded;
     const pending=outbox.some(op=>op.field==='meal'&&op.date===date&&op.value.routineId===id);
-    const different=done&&!sameRoutineOccurrence(day,routineMeal(id,r));
+    const different=done&&!matchesOneRoutine(recorded,routineMeal(id,r));
     const label=pending?copy('Pending review','Ausstehend'):
       different?copy('Different version in diary','Andere Version im Tagebuch'):
       done?copy('In diary','Im Tagebuch'):copy('Log','Eintragen');
     return `<div class="routine-row">
-      <details><summary>${esc(r.time)} · ${esc(r.name)} · ${reviewEnergy(r.items)}</summary>
+      <details><summary>${different?copy('Schedule: ','Zeitplan: '):''}${esc(r.time)} · ${esc(r.name)} · ${reviewEnergy(r.items)}</summary>
       <small>${r.weekdays.map(d=>week[d-1]).join(' · ')}</small>
-      <ul>${r.items.map(item=>`<li>${esc(item.name)} · ${esc(item.qty)}</li>`).join('')}</ul>
+      ${different?routineVersions(r,recorded):
+        `<ul>${r.items.map(item=>`<li>${esc(item.name)} · ${esc(item.qty)}</li>`).join('')}</ul>`}
       <button type="button" class="small-btn" data-edit-routine="${esc(id)}">${copy('Edit schedule & foods','Zeitplan und Lebensmittel ändern')}</button>
       </details>
       ${due?`<button type="button" class="small-btn" data-log-routine="${esc(id)}" ${done||pending?'disabled':''}>

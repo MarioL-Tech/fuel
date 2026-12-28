@@ -845,6 +845,15 @@ this is not a substitute for a device screen lock.
 
 Select **Recurring meals and portions** to include weekly meal schedules, identifiers and saved food portions (including product names, brands, codes, nutrient values and food references). This is separate from Food search. Select the date and a scheduled combination, check all portions and confirm you ate them. Nothing is logged automatically. Unsent combinations are fixed: discard and reselect to correct them. Later changes or deletion of a schedule do not change a pending confirmation. The first occurrence for that date wins while present. If the returned diary differs or the occurrence is missing, Fuel keeps the local entry for manual comparison instead of offering to send it again.
 
+From v124 the signed-in Diary shows both versions when you expand
+a recurring meal that differs from its logged entry. The comparison
+uses the schedule ID and selected date, not the name. It includes
+times, portion labels and calories, not notes or full nutrient data.
+If more than one entry has the same schedule ID on that date, check
+all the listed diary entries. No extra copy is logged. After changing
+weekdays, look under **Other weekdays** if the schedule is no longer
+due on that date. This comparison uses the loaded diary only.
+
 From shell v108, the encrypted recurring meal picker distinguishes
 **In diary** from **Different version in diary** using the same comparison
 as the signed-in diary when the copy was saved or refreshed. It keeps

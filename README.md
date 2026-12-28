@@ -403,6 +403,12 @@ it. Where a gram field appears, adjust the portion for this schedule.
 Check the updated total before saving. Changing a schedule never logs a
 meal or changes the original portions in your diary or Favorites.
 
+If you see **Different version in diary**, expand the schedule. Compare
+**In diary** with **Current schedule**. For example, if you logged 75 g
+and later changed breakfast to 150 g, the diary still counts 75 g.
+The summaries omit notes and some food details, so they can look alike
+even when the records differ. Don't log the meal a second time.
+
 ## Reviewing an offline retry
 
 For **Offline logging** in a tab, **First edit processed** means the

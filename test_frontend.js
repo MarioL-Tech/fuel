@@ -2425,6 +2425,34 @@ test('plate and recurring meal review withhold only incomplete totals',()=>{
   }
 });
 
+test('expanded routine compares recorded portions by ID without revealing notes or logging again',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),date='2026-03-29';
+    const plan={name:'Breakfast',time:'08:30',weekdays:[7],items:[{name:'Oats',qty:'150 g',kcal:450}]};
+    const saved=ctx.routineMeal('first',plan);
+    const old={...saved,name:'Old <bowl>',time:'07:10',notes:'private note',
+      items:[{name:'Oats',brand:'<brand>',qty:'75 g',kcal:'225'},{name:'Water',kcal:0},{name:'Tea'}]};
+    const panel=(meals,weekdays=[7])=>{
+      run('DATA.routines='+JSON.stringify({first:{...plan,weekdays}}));
+      run('DATA.days='+JSON.stringify({[date]:{meals}}));
+      return ctx.routinePanel(date);
+    };
+    const other={...old,routineId:'second',time:'05:15'};
+    const html=panel([other,old]);
+    assert.match(html,/data-log-routine="first" disabled/);
+    assert.match(html,/07:10 · Old &lt;bowl&gt;.*?\s*<ul>.*&lt;brand&gt; · 75 g · 225 kcal/);
+    assert.match(html,/Water · 0 kcal.*Tea · — kcal/);
+    assert.match(html,language==='de'?/Aktueller Zeitplan.*08:30/s:/Current schedule.*08:30/s);
+    assert.match(html,/150 g · 450 kcal/);
+    assert.doesNotMatch(html,/private note|05:15|<brand>|<bowl>/);
+    assert.doesNotMatch(panel([saved]),/routine-versions/);
+    assert.doesNotMatch(panel([other]),/routine-versions|disabled/);
+    assert.equal(panel([old,old]).split('75 g · 225 kcal').length-1,2);
+    assert.match(panel([old],[1]),/routine-versions/);
+    assert.doesNotMatch(panel([old],[1]),/data-log-routine/);
+  }
+});
+
 test('weekly schedules use the selected calendar date and clone exact portions',()=>{
   const {ctx,run}=app('de');
   run("DATA.routines={first:{name:'<Brot>',time:'08:15',weekdays:[7],items:[{name:'Brot',qty:'100 g',per100:{kcal:200}}]}}");
