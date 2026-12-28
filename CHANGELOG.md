@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve conflicting SQLite rows
+
+- Refuse conflicting or non-text metadata keys and non-object profile, settings or target records before assembling a diary. This prevents unrelated edits or snapshots from silently dropping stored data. Missing legacy objects still receive defaults.
+
 ## [Unreleased] - Food preparation searches
 
 - Stop matching “raw rice” to strawberry rice products in local photo and offline results. Apply Core’s whole-word preparation checks to Austrian products and saved foods, including saved names in MCP search.
