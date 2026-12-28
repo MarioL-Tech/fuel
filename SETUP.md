@@ -111,6 +111,18 @@ reported effect (including missing answers). Dates and clock times are
 not converted to the current zone. The list is read-only and uses the
 same loaded records as the totals, not a new server request.
 
+## Opening health entries after a background save
+
+From shell v160, if a background save refreshes the diary while the
+old buttons are still visible, Fuel checks the displayed sleep record,
+Energy & PEM check-in or migraine attack before opening the editor.
+This includes empty slots and changes to notes not shown on the card.
+New attacks check the loaded diary zone; existing attacks keep their
+recorded zone. If Fuel reports a change, review unsaved input and tab
+edits before reloading. Check the wake date or attack start date again.
+Opening the editor does not fetch the latest server state. Changes made
+elsewhere can still cause a conflict when saving.
+
 ## Reviewing unrated nights
 
 From shell v148, **Analysis → Sleep → Unrated nights** lists wake dates

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep health buttons tied to what was shown
+
+- Sleep, Energy & PEM and migraine controls refuse to open a different entry after a background refresh. New attacks also check the loaded diary time zone. No changes to existing history.
+
 ## [Unreleased] - Choose a diary date when Today is unavailable
 
 - Stop substituting the device date for an unavailable diary time zone. Ask for a date, withhold the streak, confirm the encrypted copy window and retain its end date during sync if the clock is unavailable.
