@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Medication text review
+
+- Select unsupported characters such as copied nonbreaking spaces in medication names and doses before saving or queuing. Keep the entered text for correction in both signed-in and encrypted offline forms.
+
 ## [Unreleased] - Offline recurring meal history
 
 - Distinguish matching and different logged meals in the encrypted schedule picker. Older copies show an unknown version rather than implying the scheduled portions were logged. All logged occurrences remain disabled.

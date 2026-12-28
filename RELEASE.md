@@ -562,6 +562,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    draft marked processed without another send option, even on reopening.
    Repeat with a changed sleep rating outside the 30-day window and a
    matching control. Only the matching control should clear automatically.
+   Paste a synthetic dose with U+202F between the number and unit in
+   signed-in and encrypted dose and schedule forms. Verify the space is
+   selected, with no request, queued edit or ciphertext replacement.
+   Correct the space manually and confirm the exact text after sync.
    Record a skipped dose at 12:00 in Europe/Vienna. Switch the diary to
    UTC. Check the original zone and planned time in history, an offline
    review and the opt-in PDF, without an actual intake time or effect.

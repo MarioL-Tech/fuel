@@ -27,6 +27,19 @@ and check the new portions before editing again.
 
 ## Review medication effects
 
+From shell v109, signed-in and encrypted dose and schedule forms check
+the medication name and dose for unsupported characters before saving.
+For example, copied text may contain a nonbreaking space (U+00A0 or
+U+202F). Retype the selected character using an ordinary space if one
+belongs there. Recheck the exact name, dose and unit before saving.
+This does not validate dosage. Browser and server Unicode versions can
+differ for newly introduced characters; the server still validates saves.
+
+Existing drafts are not rewritten. Edit an unsent dose offline, or
+discard and recreate an unsent plan. If delivery was attempted, check
+the diary and pending entries before discarding anything or logging
+again. Retrying sends the same text.
+
 From shell v81, **Analysis → Medication → Reported effects by dose**
 uses the loaded diary. Sync pending work and reload to include changes
 from other devices. The section appears only with taken entries in the
