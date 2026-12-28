@@ -45,6 +45,14 @@ cannot recover formatting already lost.
 
 ## Review medication effects
 
+From shell v155, when the recorded zone is unavailable, the signed-in
+and encrypted editors keep the displayed status and intake time fixed.
+An effect edit preserves the original time and zone. Skipped entries
+still have neither an intake time nor an effect. Use a browser that
+supports the recorded zone to correct those times or change status.
+This does not enable editing a read-only copy or resolve differences
+between browser and server clock rules.
+
 From shell v109, signed-in and encrypted dose and schedule forms check
 the medication name and dose for unsupported characters before saving.
 For example, copied text may contain a nonbreaking space (U+00A0 or

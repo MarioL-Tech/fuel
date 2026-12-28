@@ -796,6 +796,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    UTC. Check the original zone and planned time in history, an offline
    review and the opt-in PDF, without an actual intake time or effect.
    The default report must still omit the dose.
+   In v155 try a taken and a skipped record whose original zone the
+   server supports but the browser does not. Keep the diary zone
+   supported. Update an effect and a note online and in encrypted
+   drafts. Verify status and time stay locked, skipped effects stay
+   absent and exact timestamps and zones survive sync and reload.
+   Switch back to a new entry and verify ordinary time checks resume.
    Leave a scheduled Record button visible. Record a skipped entry from
    another tab, then finish a daily note save without redrawing the first
    tab. The old button should warn without opening an editor. Repeat in

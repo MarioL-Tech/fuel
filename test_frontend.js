@@ -4063,6 +4063,31 @@ test('effect edits preserve exact medication groups, plan text and untouched not
   assert.equal(ctx.newVaultDose(fields,data).value.entry.name,'Example');
 });
 
+test('unsupported dose zones allow effect and note edits only with the original status and clock',()=>{
+  for(const status of ['taken','skipped']){
+    const {ctx}=app();
+    ctx.crypto=require('node:crypto').webcrypto;
+    const date='2026-03-29',key='a'.repeat(32),timezone='Missing/Test';
+    const time=status==='taken'?'09:14':null;
+    const entry={name:'Example',dose:'1 unit',status,scheduled:'08:00',timezone,time,effect:null,note:''};
+    const data={scope:['dose'],days:[{date,doses:{[key]:entry}}],zone:'UTC'};
+    const fields=Object.fromEntries(Object.entries({date,doseChoice:key,medicine:entry.name,dose:entry.dose,
+      doseState:status,doseClock:time||'',doseEffect:'partial',doseNote:'edited'}).map(([k,value])=>[k,{value}]));
+    const draft=ctx.newVaultDose(fields,data);
+    assert.deepEqual({...draft.value.entry},{...entry,effect:time?'partial':null,note:'edited'});
+    fields.doseNote.value='revised';
+    const revised=ctx.newVaultDose(fields,data,draft);
+    assert.deepEqual({...revised.value.entry},{...draft.value.entry,note:'revised'});
+    assert.equal(revised.expected,entry);
+    fields.doseClock.value='09:15';
+    if(time)assert.throws(()=>ctx.newVaultDose(fields,data));
+    fields.doseState.value=time?'skipped':'taken';
+    assert.throws(()=>ctx.newVaultDose(fields,data,draft));
+    assert.equal(ctx.doseTimeValid(date,'taken','09:14',timezone,null),false);
+    assert.equal(ctx.doseTimeValid(date,'skipped',null,timezone,null),true);
+  }
+});
+
 test('private dose drafts keep record identity, enforce local times and exclude skipped effects',()=>{
   const {ctx,run}=app();
   ctx.crypto=require('node:crypto').webcrypto;

@@ -547,6 +547,11 @@ means no usable amount; a reported zero is still a value.
 
 ## Reported medication effects
 
+If the browser cannot use an entry's original time zone, you can still
+edit its notes and update the reported effect for a taken dose. To
+change the status or intake time, use a browser that recognizes the
+recorded zone.
+
 With chronic illness and Medication enabled, open **Analysis → Medication
 → Reported effects by dose**. The 30 days ending on the selected date
 include scheduled and as-needed entries marked taken. Each exact name and
