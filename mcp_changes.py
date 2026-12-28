@@ -327,20 +327,20 @@ class Reviews:
             }
             return {"status": "pending"}
 
-    def listing(self):
-        with self.lock:
-            if not self.pending:
-                return []
-            if (any(r["tool"] in CHRONIC for r in self.pending.values())
-                    and self.load(self.path)["profile"].get("chronic_illness") is not True):
-                self.clear_health()
-            self._active()
-            fields = ("name", "client", "tool", "date", "value", "timezone")
-            return [dict(id=key, **{k: row[k] for k in fields if k in row})
-                    for key, row in self.pending.items()]
+    def listing_locked(self, generation):
+        """Caller holds DATA_LOCK from the diary check through this projection."""
+        if not self.pending:
+            return []
+        if (any(r["tool"] in CHRONIC for r in self.pending.values())
+                and self.load(self.path)["profile"].get("chronic_illness") is not True):
+            self.clear_health()
+        self._active()
+        fields = ("name", "client", "tool", "date", "value", "timezone")
+        return [dict(id=key, **{k: row[k] for k in fields if k in row})
+                for key, row in self.pending.items() if row["generation"] == generation]
 
     def decide(self, payload, handler):
-        if (set(payload) != {"id", "approve"} or type(payload["approve"]) is not bool
+        if (set(payload) - {"generation"} != {"id", "approve"} or type(payload["approve"]) is not bool
                 or not isinstance(payload["id"], str)):
             raise ValueError("invalid review")
         with self.lock:
@@ -351,6 +351,8 @@ class Reviews:
             generation, previous = db.sync_state(self.path, row["receipt"])
             if generation != row["generation"] or previous:
                 del self.pending[payload["id"]]
+                return None
+            if "generation" in payload and payload["generation"] != generation:
                 return None
             data = self.load(self.path)
             # Reading a large diary may have taken us past expiry or revocation.

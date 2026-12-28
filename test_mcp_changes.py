@@ -78,6 +78,31 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
                     self.assertEqual(len(self.pending()), 1)
                     self.assertNotIn(DATE, db.read_data(self.db_path)['days'])
 
+    def test_review_listing_and_decision_match_the_loaded_diary(self):
+        header = "X-Fuel-Generation"
+        old = self.request("GET", "/api/data")[1][header]
+        self.assertEqual(self.state(), "pending")
+        db.write_data(self.db_path, db.read_data(self.db_path), reset_sync=True)
+        fresh = self.request("GET", "/api/data")[1][header]
+        self.assertNotEqual(old, fresh)
+        self.assertEqual(self.pending(), [])  # no previous-generation rows
+        change = dict(WATER, requestId="b"*32)
+        self.assertEqual(self.state(change), "pending")
+        status, _, reply = self.request("GET", QUEUE, generation=old)
+        self.assertEqual((status, reply), (409, {"error": "diary changed"}))
+        status, headers, reply = self.request("GET", QUEUE, generation=fresh)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers[header], fresh)
+        row, = reply["pending"]
+        for approve in (True, False):
+            decision = dict(id=row["id"], approve=approve, generation=old)
+            self.assertEqual(self.request("POST", DECIDE, decision)[0], 409)
+            self.assertEqual(self.pending(), [row])
+            self.assertEqual(self.state(change), "pending")
+            self.assertNotIn(DATE, db.read_data(self.db_path)["days"])
+        self.assertEqual(self.request("POST", DECIDE, dict(decision, generation=fresh))[0], 200)
+        self.assertEqual(self.state(change), "declined")
+
     def test_only_authenticated_browser_can_accept_once(self):
         self.assertEqual(self.state(), 'pending')
         self.assertEqual(self.state(), 'pending')

@@ -1009,8 +1009,17 @@ class FuelHandler(BaseHTTPRequestHandler):
         if path == "/api/mcp/reviews":
             reviews = self.server.mcp_reviews
             try:
-                self._json(HTTPStatus.OK, {"pending": reviews.listing() if reviews else []})
-            except (OSError, sqlite3.Error):
+                requested = self.headers.get_all("X-Fuel-Generation", [])
+                with DATA_LOCK:
+                    generation, _ = db.sync_state(self.config.db_path)
+                    if not re.fullmatch("[0-9a-f]{32}", generation):
+                        raise ValueError("invalid diary generation")
+                    if requested and requested != [generation]:
+                        self._error(HTTPStatus.CONFLICT, "diary changed")
+                        return
+                    pending = reviews.listing_locked(generation) if reviews else []
+                self._json(HTTPStatus.OK, {"pending": pending}, {"X-Fuel-Generation": generation})
+            except (OSError, ValueError, sqlite3.Error):
                 self._error(HTTPStatus.SERVICE_UNAVAILABLE, "review unavailable")
             return
         if path == "/api/backups/status":

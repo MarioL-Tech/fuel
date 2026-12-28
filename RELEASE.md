@@ -224,6 +224,15 @@ ungranted calls. Test nutrition-only and food-search-only clients separately.
 With only `hydration:read` check missing, zero and positive water, no
 targets or meals. With only `hydration:write` check proposal review and
 revocation without reads. Add food search and verify meals remain denied.
+For shell v119, keep a disposable signed-in tab open across a test restore.
+After restoring, enable a fresh synthetic client and propose water.
+Verify the stale tab's **Check requests** returns 409 without pending
+details. Check `X-Fuel-Generation` forwarding both ways for the list.
+Strip the response header: even a fresh tab must hide the request.
+Restore forwarding and reload. Check the proposal is still available.
+Repeat with a restore between listing and decision: neither Add once
+nor Decline should reach the new diary from that stale tab. Verify a
+fresh decision and check the actual water total and client receipt.
 Send an otherwise valid synthetic proposal with an unpaired JSON escape
 (`\ud800`) as its RPC ID. Require parse error -32700, no pending proposal,
 and a successful valid request on the same connection.
