@@ -855,6 +855,13 @@ Repeated keys or unpaired Unicode surrogates at either level, non-finite numbers
 to zero fail the entire analysis. A failed request is not retried automatically.
 Check the image and model configuration before explicitly sending it again.
 
+From v174, a changed or cleared nutrient in a label review shows the
+model's first value for that review, in the original per-100 g units.
+No reading is distinct from zero. Returning to the same numeric value
+clears the hint. Compare against the actual package, not the hint.
+This comparison happens locally, before salt conversion or portion
+scaling. It does not save the original reading in the diary.
+
 From shell v61, the full portion picker uses the same per-100 g scaling
 as the inline plate for unchanged nutrients. Editing one macro does not
 round the others. Known macros cannot be cleared to imply zero: enter

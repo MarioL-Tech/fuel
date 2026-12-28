@@ -433,6 +433,8 @@ html[data-theme="light"] .stars {display:none}
 .vision summary {min-height:44px;padding:12px 0;cursor:pointer}
 .vision input,.vision button {max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .vision-label {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
+.label-nutrient small {display:block;margin-top:4px;color:var(--muted)}
+.label-nutrient small:empty {margin:0}
 .vision-label .label-barcode input[type=file] {display:block;max-width:100%;width:100%;min-height:44px;padding-block:10px}
 .vision-label [data-code-status]:empty {display:none}
 .vision-label :is(p,label:first-of-type,.label-barcode,.label-serving,button,[role=alert]) {grid-column:1/-1}

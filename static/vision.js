@@ -49,6 +49,16 @@ function wireLabelCode(form){
   return clear;
 }
 
+// Compare the printed units before salt conversion or portion scaling.
+function labelReading(input,original,key){
+  if(original==null){
+    return input.value===''&&!input.validity.badInput?'':copy('Model: no reading','Modell: kein Wert');
+  }
+  if(input.valueAsNumber===original)return '';
+  const unit=key==='kcal'?'kcal':key==='sodium_mg'?'mg':'g';
+  return copy('Model: ','Modell: ')+String(original).replace('.',copy('.',','))+' '+unit;
+}
+
 function visionLabel(host,label){
   if(!label){
     host.textContent=copy('No clear per-100 g table. Try a sharper crop or enter manually.',
@@ -58,16 +68,23 @@ function visionLabel(host,label){
   const fields={kcal:'kcal',protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
   const extra={sugars:copy('Sugars','Zucker')+' (g)',sat_fat:copy('Saturated fat','Gesättigte Fettsäuren')+' (g)',
     fiber:copy('Fibre','Ballaststoffe')+' (g)',salt_g:copy('Salt','Salz')+' (g)',sodium_mg:copy('Sodium','Natrium')+' (mg)'};
+  const nutrients={...fields,...extra};
+  function inputs(group,required){
+    return Object.entries(group).map(([key,title])=>{
+      const max=key==='kcal'?1000:key==='sodium_mg'?100000:100;
+      return `<div class="label-nutrient"><label>${title}<input class="logger-input" name="${key}" ${required?'required':''}
+        type="number" step="any" min="0" max="${max}" value="${esc(label[key]??'')}" aria-describedby="reading-${key}"></label>
+        <small id="reading-${key}" role="status"></small></div>`;
+    }).join('');
+  }
   host.innerHTML=`<form class="vision-label">
     <p>${copy('Check the 100 g column. Use kcal, not kJ. Enter the name and all four values below.',
       'Spalte pro 100 g prüfen. kcal statt kJ verwenden. Name und alle vier Werte unten eingeben.')}</p>
     <label>${copy('Food name','Lebensmittel')}<input class="logger-input" required maxlength="200" name="product"></label>
-    ${Object.entries(fields).map(([key,title])=>`<label>${title}<input class="logger-input" name="${key}" required type="number" step="any"
-      min="0" max="${key==='kcal'?1000:100}" value="${esc(label[key]??'')}"></label>`).join('')}
+    ${inputs(fields,true)}
     <p>${copy('Optional · leave unknowns blank. Use salt in g OR sodium in mg. Fuel stores 1 g salt as 400 mg sodium.',
       'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
-    ${Object.entries(extra).map(([key,title])=>`<label>${title}<input class="logger-input" name="${key}" type="number" step="any"
-      min="0" max="${key==='sodium_mg'?100000:100}" value="${esc(label[key]??'')}"></label>`).join('')}
+    ${inputs(extra,false)}
     <label class="label-serving">${copy('Printed serving (g, optional)','Portion laut Packung (g, optional)')}
       <input class="logger-input" type="number" name="servingGrams" min="0.1" max="100000" step="0.1" autocomplete="off" aria-describedby="labelServingHint">
     </label>
@@ -89,6 +106,13 @@ function visionLabel(host,label){
     <button type="submit" class="small-btn">${copy('Check portion','Portion prüfen')}</button><div role="alert"></div></form>`;
   const form=host.querySelector('form');
   const clearCode=wireLabelCode(form);
+  for(const key of Object.keys(nutrients)){
+    const input=form.elements[key],original=label[key],hint=form.querySelector('#reading-'+key);
+    input.oninput=()=>{
+      const message=labelReading(input,original,key);
+      if(hint.textContent!==message)hint.textContent=message;
+    };
+  }
   form.onsubmit=event=>{
     event.preventDefault();
     clearCode();

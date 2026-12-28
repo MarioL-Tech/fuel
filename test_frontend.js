@@ -5072,6 +5072,45 @@ test('encrypted retries compare exact daily answers and individual health record
   assert.equal(differs(undefined,{field:'meal',value:{items:[]}}),false);
 });
 
+test('label edits compare against model readings in printed units, including zero and unknown',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language),de=language==='de';
+    const label={kcal:208,protein:12,carbs:22,fat:8,salt_g:1.25,sugars:0,fiber:null,sodium_mg:500};
+    const keys=[...Object.keys(label),'sat_fat'],elements={},hints={};
+    for(const key of keys){
+      elements[key]={validity:{badInput:false}};
+      hints['#reading-'+key]={textContent:''};
+    }
+    const host={querySelector:()=>({elements,querySelector:s=>hints[s]})};
+    ctx.wireLabelCode=()=>()=>{};
+    ctx.fetch=()=>assert.fail('unexpected request');
+    ctx.visionLabel(host,label);
+    const edit=(key,value)=>{
+      const input=elements[key];
+      input.value=value;
+      input.valueAsNumber=value===''?NaN:Number(value);
+      input.oninput();
+      return hints['#reading-'+key].textContent;
+    };
+    for(const key of keys){
+      assert.ok(host.innerHTML.includes('aria-describedby="reading-'+key+'"'));
+      assert.equal(edit(key,String(label[key]??'')),'');
+    }
+    const prefix=de?'Modell: ':'Model: ';
+    assert.equal(edit('kcal',''),prefix+'208 kcal');
+    assert.equal(edit('sugars',''),prefix+'0 g');
+    assert.equal(edit('sugars','0.00'),'');
+    assert.equal(edit('sodium_mg',''),prefix+'500 mg');
+    for(const key of ['fiber','sat_fat']){
+      assert.equal(edit(key,'0'),de?'Modell: kein Wert':'Model: no reading');
+      assert.equal(edit(key,''),'');
+    }
+    label.salt_g=5;
+    assert.equal(edit('salt_g','1.2'),prefix+(de?'1,25':'1.25')+' g');
+    assert.equal(edit('salt_g','1.250'),'');
+  }
+});
+
 test('label review separates the per-100 g basis from an optional printed serving',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language);

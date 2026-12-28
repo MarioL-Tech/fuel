@@ -584,6 +584,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    expect 409 and no model call. Close the panel during the check and
    verify no upload. Check both tasks, retained edits, and a fresh
    approved send after reload. Never forward generation to the model.
+   In label review, clear a suggested zero, enter zero for an unknown,
+   and change 1.25 g salt. Check for distinct original readings (zero,
+   no reading and 1.25 g, not 500 mg). Verify no new request, the
+   spoken descriptions on focus, and that restoring a number clears
+   its hint. Only the corrected values should reach the portion picker.
    Edit a label name and protein value, then decline a plate analysis.
    Verify both fields remain editable. Simulate an unavailable model and
    an empty reading; neither should replace the edits. Accept a successful
