@@ -354,6 +354,12 @@ candidate cannot validate the previous version's latest backup.
   verify an unrelated water change fails without changing the original
   row or committing a receipt. Manual backup and in-place restoration
   must fail too. Restore a separate good snapshot to a fresh path.
+- In separate disposable copies, add a `days` or `profile` row to
+  `meta`, or replace the settings object with a JSON array. Repeat
+  the refusal and preservation checks above. Add each conflicting key
+  separately to a disposable snapshot and verify that the candidate
+  refuses both checking and restoring it even if SQLite integrity passes.
+  Confirm a sparse older diary with missing settings still round-trips.
 - In a separate scratch archive with two older daily snapshots, damage
   the newer checksum. Start with retention two and verify failed status,
   today's new snapshot and both older files unchanged. Restore the oldest

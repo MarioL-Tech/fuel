@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -243,6 +244,31 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         days = db.read_data(self.db_path)["days"]
         self.assertEqual(days[date], {"weight": 71.5, "note": "Müsli 🥣"})
         self.assertEqual(days[op["date"]]["water"], 250)
+
+    def test_conflicting_storage_rows_stop_unrelated_edits_and_receipts(self):
+        generation, _ = db.sync_state(self.db_path)
+        op = dict(generation=generation, id="a"*32, date="2026-03-30",
+                  field="water", expected=None, value=250)
+        raw = '["private fixture"]'
+        for key in ("days", "profile", "recalculated", None, b"legacy", "settings", "targets", "profile-row"):
+            with self.subTest(key=key):
+                db.write_data(self.db_path, {"days": {}})
+                with db.database(self.db_path) as conn:
+                    if key == "profile-row":
+                        conn.execute("UPDATE profile SET value_json=?", (raw,))
+                    else:
+                        conn.execute("INSERT INTO meta VALUES (?,?)", (key, raw))
+                for path, body in (("/api/data", None), ("/api/diary/sync", op),
+                                   ("/api/diary/water", dict(date=op["date"], delta=250))):
+                    status, _, reply = self.request("GET" if body is None else "POST", path, body)
+                    self.assertEqual((status, reply), (500, {"error": "data store unavailable"}))
+                self.assertEqual(db.sync_state(self.db_path, op["id"]), (generation, None))
+                with db.database(self.db_path) as conn:
+                    self.assertEqual(conn.execute("SELECT * FROM days").fetchall(), [])
+                    if key == "profile-row":
+                        self.assertEqual(conn.execute("SELECT * FROM profile").fetchall(), [(1, raw)])
+                    else:
+                        self.assertEqual(conn.execute("SELECT * FROM meta").fetchall(), [(key, raw)])
 
     def test_ambiguous_request_never_changes_diary(self):
         path = "/api/diary/connect"
@@ -2666,6 +2692,39 @@ class BackupTests(unittest.TestCase):
                         self.assertFalse((self.root / "missing").exists())
                     finally:
                         side.unlink()
+
+    def test_reserved_metadata_cannot_hide_behind_a_valid_snapshot_checksum(self):
+        source = backups.create(self.path, self.validate)
+        for key in ("days", "profile"):
+            with self.subTest(key=key):
+                with closing(sqlite3.connect(source)) as conn, conn:
+                    conn.execute("INSERT INTO meta VALUES (?,?)", (key, '{"legacy":1}'))
+                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                fresh = self.root / "restored.db"
+                with self.assertRaises(sqlite3.DataError):
+                    backups.restore(fresh, source, self.validate)
+                self.assertFalse(fresh.exists())
+                with closing(sqlite3.connect(source)) as conn, conn:
+                    conn.execute("DELETE FROM meta WHERE key=?", (key,))
+                with db.database(self.path) as conn:
+                    conn.execute("INSERT INTO meta VALUES (?,?)", (key, '{"legacy":1}'))
+                with self.assertRaises(sqlite3.DataError):
+                    backups.create(self.path, self.validate)
+                with self.assertRaises(sqlite3.DataError):
+                    backups.restore(self.path, source, self.validate)
+                self.assertEqual(list(self.folder.iterdir()), [source])
+                db.write_data(self.path, self.data)
+
+    def test_invalid_object_write_preserves_sparse_diary_and_extensions(self):
+        db.write_data(self.path, {"days": {}, "updated": "2026-03-30", "extension": ["keep"]})
+        before = db.read_data(self.path)
+        self.assertEqual(before["extension"], ["keep"])
+        for key in ("profile", "targets", "settings", None, b"legacy"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                db.write_data(self.path, {"days": {}, key: []})
+            self.assertEqual(db.read_data(self.path), before)
+        source = backups.create(self.path, self.validate)
+        self.assertEqual(backups.read(source, self.validate, snapshot=True), before)
 
     def test_invalid_stored_json_blocks_backup_and_restore_in_both_directions(self):
         source = backups.create(self.path, self.validate)

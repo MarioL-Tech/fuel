@@ -139,12 +139,8 @@ def read_data(path: Path) -> dict[str, Any]:
     value = db.read_data(path)
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
         raise ValueError("data store must contain an object with a days object")
-    raw_targets = value.get("targets")
-    value["targets"] = {**DEFAULT_TARGETS, **(raw_targets if isinstance(raw_targets, dict) else {})}
-    if not isinstance(value.get("profile"), dict):
-        value["profile"] = {}
-    raw_settings = value.get("settings")
-    value["settings"] = {**DEFAULT_SETTINGS, **(raw_settings if isinstance(raw_settings, dict) else {})}
+    value["targets"] = {**DEFAULT_TARGETS, **value["targets"]}
+    value["settings"] = {**DEFAULT_SETTINGS, **value["settings"]}
     if value["settings"].get("language") not in {"de", "en"}:
         value["settings"]["language"] = "en"
     value.setdefault("favorites", [])

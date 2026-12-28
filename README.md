@@ -426,8 +426,9 @@ Other tabs retain stored pending edits for review after signing back in.
 **JSON exports are sensitive.** Save only on a private device. Signing
 out clears temporary export links in that tab, not files already saved.
 Use verified SQLite snapshots for restoration, not the browser export.
-If a stored JSON record is ambiguous, Fuel refuses to load or rewrite the
-diary. Preserve the original files and follow the [recovery guidance](SETUP.md#nutrition-snapshots).
+Fuel refuses to load or rewrite a diary with ambiguous JSON, conflicting
+SQLite metadata, or a malformed profile, settings or targets container.
+Preserve the original files and follow the [recovery guidance](SETUP.md#nutrition-snapshots).
 
 ## Incomplete portions
 

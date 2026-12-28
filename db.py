@@ -14,6 +14,10 @@ from typing import Any
 import fuel_json
 
 
+# Days and profile have their own tables. Recalculation is a response flag.
+NON_METADATA = {"days", "profile", "recalculated"}
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
@@ -91,6 +95,12 @@ def _decode_row(text: str) -> Any:
         raise sqlite3.DataError("invalid stored JSON") from None
 
 
+def _valid_objects(value: dict[str, Any]) -> bool:
+    """Missing legacy objects have defaults. Present ones must never be discarded."""
+    return all(key not in value or isinstance(value[key], dict)
+               for key in ("profile", "targets", "settings"))
+
+
 def read_document(connection: sqlite3.Connection) -> dict[str, Any]:
     value: dict[str, Any] = {
         "updated": time.strftime("%Y-%m-%d"),
@@ -102,10 +112,16 @@ def read_document(connection: sqlite3.Connection) -> dict[str, Any]:
         "recent": [],
     }
     for key, value_json in connection.execute("SELECT key, value_json FROM meta"):
+        # A conflicting row would disappear during assembly or the next
+        # write, even if its JSON and the SQLite integrity check are valid.
+        if not isinstance(key, str) or key in NON_METADATA:
+            raise sqlite3.DataError("invalid stored metadata key")
         value[key] = _decode_row(value_json)
     row = connection.execute("SELECT value_json FROM profile WHERE id = 1").fetchone()
     if row:
         value["profile"] = _decode_row(row[0])
+    if not _valid_objects(value):
+        raise sqlite3.DataError("invalid stored diary object")
     value["days"] = {
         date: _decode_row(value_json)
         for date, value_json in connection.execute("SELECT date, value_json FROM days ORDER BY date")
@@ -139,14 +155,11 @@ def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=Fa
     """Atomically replace stored application data while retaining JSON shapes."""
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
         raise ValueError("data store must contain an object with a days object")
+    if not _valid_objects(value) or not all(isinstance(key, str) for key in value):
+        raise ValueError("invalid diary metadata or profile")
     initialize_database(path)
-    metadata = {
-        key: item for key, item in value.items()
-        if key not in {"profile", "days", "recalculated"}
-    }
+    metadata = {key: item for key, item in value.items() if key not in NON_METADATA}
     profile = value.get("profile", {})
-    if not isinstance(profile, dict):
-        profile = {}
     with database(path) as connection:
         connection.execute("BEGIN IMMEDIATE")
         if reset_sync:

@@ -986,7 +986,13 @@ This is **off by default**. On a private device, sign in while online and select
 Fuel checks JSON in SQLite metadata, profile and day rows as it reads them.
 Duplicate fields, nonfinite values, nonzero numbers underflowing to zero
 and unpaired Unicode escapes block loading, including snapshot creation
-and restore checks. A failed safety copy blocks in-place restoration.
+and restore checks. Metadata keys must be text and cannot be `days`,
+`profile` (stored separately) or `recalculated` (a response flag).
+Profile, settings and targets may be absent from older diaries, but
+when present must be JSON objects. An older version could silently
+drop conflicting rows even when making a snapshot. A successful check
+of that snapshot cannot establish that the original contained no other
+records. A failed safety copy blocks in-place restoration.
 Stop writers, preserve the original database and sidecars together, and
 check an independent trusted snapshot by restoring to a **new** private
 path. Compare the recovered dates and measurements before deciding how
