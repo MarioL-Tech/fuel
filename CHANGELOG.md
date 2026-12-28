@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Recheck Health Connect selections before sending
+
+- Stop the entire import locally if Fuel has learned that a selected value is already recorded, sleep tracking is disabled for selected sleep, or the diary time zone changed. Unselected measurements do not block import.
+
 ## [Unreleased] - Check recurring meals at direct save
 
 - Direct Log now refuses a changed or removed schedule, changed diary time zone or already logged occurrence. Offline confirmations still use the portions reviewed when queued.

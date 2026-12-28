@@ -555,9 +555,11 @@ async function sendPost(path,payload,rerender){
     // Inside the write queue: verify the reviewed destination before
     // sending entries. The server checks again under DATA_LOCK.
     if(!matchesLoadedDiary(payload))throw changed();
+    if(path==='/api/diary/connect')checkBridgeSelection(payload);
     const check=await syncPost({start:true},epoch);
     if(epoch!==authEpoch||!check.res.ok||!matchesLoadedDiary(check.body)||
        !matchesLoadedDiary(payload)||outbox.length)throw changed();
+    if(path==='/api/diary/connect')checkBridgeSelection(payload);
   }
   const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload),cache:'no-store'});
   if(epoch!==authEpoch)throw new Error('Session changed');
