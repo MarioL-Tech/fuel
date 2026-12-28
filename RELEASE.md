@@ -209,6 +209,12 @@ Delay reading a first file, then choose a second and check a measurement.
 Neither late success nor failure of the first read should replace the
 second review. A failed current read must clear all actions. Check that
 two quick presses during one import send only one measurement request.
+In v169 repeat with an open review and a delayed diary note save that
+loads a second session's changes. Try occupied steps, weight, sleep,
+disabled health tracking and a changed diary zone. Require no measurement
+request and a dated local stop. Repeat without refreshing to check the
+server refusal instead. With sleep disabled, select only missing steps
+and confirm the request omits weight and sleep.
 After selecting all three values, record zero steps independently.
 Check the dated refusal, unchanged targets and no partial import. Reload
 and reselect the file: only weight and sleep should be available. On a

@@ -250,6 +250,15 @@ sleep compares minutes only. Bridge supplies no sleep quality. An equal
 value does not identify its source or confirm a previous import. Reload
 before checking again if the diary may have changed elsewhere.
 
+From web shell v169, **No measurements sent this time** means the
+browser stopped the whole import. After earlier writes and again after
+the generation check, Fuel checks the loaded diary for an occupied
+selected field, disabled tracking for selected sleep, or a changed
+time zone. Unselected fields do not block import. The generation check
+alone does not refresh the diary. If only the server knows of a change,
+it can still receive and refuse the selection. Reload and review the
+date, zone and file before trying again.
+
 From web shell v132, **Nothing imported this time** means the server
 refused the entire selection because a selected measurement was already
 present or sleep logging was disabled. This says nothing about earlier

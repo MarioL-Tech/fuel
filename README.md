@@ -531,6 +531,10 @@ entries. If a measurement is already in the loaded diary, Fuel shows
 whether the value matches and keeps the entry locked. For example, if
 the file says 7 h 01 min and the diary says 7 h 00 min, both durations
 are shown. You can still import missing steps without changing sleep.
+If Fuel says **No measurements sent this time**, it detected a change
+before uploading the selection. Reload, check the date and reopen the
+file. Select only missing values. Changes not yet loaded in this tab
+can still reach the server for review.
 Only the latest file selection can update the review. Fuel
 rejects repeated file fields and requires whole decimal counts
 for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;

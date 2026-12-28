@@ -63,10 +63,28 @@ function bridgeChoice(key,incoming,day){
     <span>${esc(name)} · ${copy('File','Datei')}: ${esc(display(value))}
     ${note?`<br><strong>${esc(note)}</strong>`:''}</span></label>`;
 }
+// A queued write can refresh DATA while leaving this review on screen.
+// Check only selected fields. Never silently drop one from an import.
+function checkBridgeSelection({date,values,timezone}){
+  if(!values)return; // Step removal uses its own expected count.
+  let reason;
+  if(timezone!==DATA.settings.timezone){
+    reason=copy('Diary time zone changed.','Tagebuch-Zeitzone geändert.');
+  }else if('sleep' in values&&DATA.profile?.chronic_illness!==true){
+    reason=copy('Sleep logging is disabled.','Schlaferfassung deaktiviert.');
+  }else if(Object.keys(values).some(key=>key in (DATA.days[date]||{}))){
+    reason=copy('A selected measurement is already in the diary.',
+      'Ein ausgewählter Messwert ist bereits im Tagebuch.');
+  }
+  if(reason)throw Object.assign(new Error(reason),{bridgeStopped:true});
+}
 function bridgeImportError(date,error){
-  // Only a known refusal establishes that this attempt applied no fields.
+  // Distinguish a local stop from a server refusal or an uncertain result.
   let message;
-  if(error.status===409&&error.message==='diary changed'){
+  if(error.bridgeStopped){
+    message=error.message+' '+copy('No measurements sent this time. Reload and review the file again.',
+      'Keine Messwerte gesendet. Neu laden und Datei erneut prüfen.');
+  }else if(error.status===409&&error.message==='diary changed'){
     message=copy('Diary changed or not verified. Nothing imported. Reload and check the diary.',
       'Tagebuch geändert oder nicht bestätigt. Nichts importiert. Neu laden und Tagebuch prüfen.');
   }else if(error.status===409&&error.message==='diary time zone changed'){

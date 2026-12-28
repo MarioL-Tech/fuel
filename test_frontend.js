@@ -2616,7 +2616,7 @@ test('Bridge imports and step removals check the loaded diary inside the write q
     for(const mode of ['missing','queued','replaced','during','valid']){
       const {ctx,run}=app();
       ctx.AbortSignal=AbortSignal;
-      run("loadedGeneration='a'.repeat(32)");
+      run("loadedGeneration='a'.repeat(32);DATA.settings.timezone='UTC'");
       const sent=[];
       ctx.fetch=async(path,options)=>{
         sent.push([path,JSON.parse(options.body)]);
@@ -2634,6 +2634,45 @@ test('Bridge imports and step removals check the loaded diary inside the write q
       assert.deepEqual(sent,expected);
     }
   }
+});
+
+test('Bridge rechecks selected fields, zone and sleep permission before transmitting measurements',async()=>{
+  const date='2026-03-29';
+  for(const language of ['en','de'])for(const phase of ['queued','during'])for(const change of [
+    "DATA.settings.timezone='UTC'",'DATA.profile.chronic_illness=false',
+    'DATA.days[current]={steps:0}','DATA.days[current]={weight:71.275}','DATA.days[current]={sleep:{minutes:0,quality:null}}'
+  ]){
+    const {ctx,run}=app(language),sent=[];
+    run(`current='${date}';DATA.settings.timezone='Europe/Vienna';DATA.profile={chronic_illness:true}`);
+    ctx.fetch=async(path,options)=>{
+      sent.push(JSON.parse(options.body));
+      if(phase==='during')run(change);
+      return {ok:true,json:async()=>({generation:'fixture',data:{days:{}}})};
+    };
+    const payload={date,values:{steps:12,weight:71.25,sleep:{minutes:421,quality:null}},
+      timezone:'Europe/Vienna',generation:'fixture'};
+    const request=ctx.apiPost('/api/diary/connect',payload);
+    if(phase==='queued')run(change);
+    await assert.rejects(request,error=>{
+      const notice=ctx.bridgeImportError(date,error);
+      assert.match(notice,language==='de'?/^2026-03-29 · .*Keine Messwerte gesendet/:/^2026-03-29 · .*No measurements sent/);
+      return true;
+    });
+    assert.deepEqual(sent,phase==='queued'?[]:[{start:true}]);
+  }
+});
+
+test('unselected Bridge measurements and disabled sleep do not block a steps-only import',async()=>{
+  const {ctx,run}=app(),date='2026-03-29',sent=[];
+  run(`DATA.settings.timezone='UTC';DATA.profile={chronic_illness:false};
+    DATA.days['${date}']={weight:71.275,sleep:{minutes:0,quality:null}}`);
+  ctx.fetch=async(path,options)=>{
+    sent.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({generation:'fixture',data:{days:{}}})};
+  };
+  const payload={date,values:{steps:0},timezone:'UTC',generation:'fixture'};
+  await ctx.apiPost('/api/diary/connect',payload);
+  assert.deepEqual(sent,[{start:true},payload]);
 });
 
 test('Bridge review distinguishes saved values from file values without offering replacement',async()=>{
