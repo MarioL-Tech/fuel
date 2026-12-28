@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish Health Connect import outcomes
+
+- The web review now shows the file date and distinguishes a refused selection from an unconfirmed import. A measurement already present or sleep logging disabled blocks the entire selection.
+
 ## [Unreleased] - Browse local photo matches
 
 - Photo suggestions now offer up to 32 local food matches across pages. Switching pages keeps the edited grams but requires a fresh selection. No additional model call is made.

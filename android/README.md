@@ -63,7 +63,12 @@ health files or APKs. No signing or installation occurs in the script.
 4. Import selected with a connection and no pending edits. From web shell
    v90, if the diary changed or cannot be verified, reload Fuel and check
    that it is the intended diary before selecting the file again. This
-   check does not change the file or pair the phone. Verify the date in
+   check does not change the file or pair the phone. From web shell v132,
+   **Nothing imported this time** means the entire selection was refused.
+   **Import not confirmed** means the measurements may already be saved.
+   Reload and check the date before selecting anything again. This is
+   separate from Bridge's **Save unconfirmed** warning about the file.
+   Verify the date in
    Analysis. Delete the file and any copies. Revoke permissions in Health Connect
    when no longer needed. Revocation does not delete exports or imported entries.
 

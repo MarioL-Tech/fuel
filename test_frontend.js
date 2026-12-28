@@ -1976,6 +1976,37 @@ test('Bridge review distinguishes saved values from file values without offering
   }
 });
 
+test('Bridge distinguishes atomic refusals from uncertain delivery and keeps the reviewed date',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language),de=language==='de';
+    const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};
+    host.isConnected=true;
+    host.replaceChildren=()=>{host.textContent=host.innerHTML=''};
+    host.querySelector=()=>button;
+    host.querySelectorAll=()=>[{value:'steps'},{value:'sleep'}];
+    run("DATA.settings.timezone='UTC';DATA.profile={chronic_illness:true}");
+    file.files=[{size:85,text:async()=>'{"format":"fuel.day.1","date":"2026-03-29","steps":0,"minutes":421}'}];
+    ctx.wireConnect();
+    const uncertain=de?/Import nicht bestätigt/:/Import not confirmed/;
+    for(const [status,message,expected] of [
+      [409,'measurement already present',de?/bereits im Tagebuch/:/already in the diary/],
+      [403,'sleep disabled',de?/Schlaferfassung deaktiviert/:/Sleep logging is disabled/],
+      [403,'measurement already present',uncertain],[409,'sleep disabled',uncertain],
+      [409,'private detail',uncertain],[403,'private detail',uncertain],[undefined,'offline',uncertain]
+    ]){
+      let sends=0;
+      ctx.apiPost=async()=>{sends++;throw Object.assign(Error(message),{status})};
+      await file.onchange();
+      await Promise.all([button.onclick(),button.onclick()]);
+      assert.equal(sends,1);
+      assert.match(host.textContent,/^2026-03-29 · /);
+      assert.match(host.textContent,expected);
+      assert.doesNotMatch(host.textContent,/private detail/);
+      assert.equal(file.disabled,false);
+    }
+  }
+});
+
 test('Bridge import uses the diary zone displayed at review, never a later setting',async()=>{
   const {ctx,element,run}=app();
   const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};

@@ -378,12 +378,16 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             return self.request("POST", path, {"date": date, "values": values})
         sleep = {"minutes": 410, "quality": None}
         self.assertEqual(self.request("POST", path, {}, authenticated=False)[0], 401)
-        self.assertEqual(send(weight=65, sleep=sleep)[0], 403)
+        status, _, error = send(weight=65, steps=0, sleep=sleep)
+        self.assertEqual((status, error), (403, {"error": "sleep disabled"}))
+        self.assertNotIn(date, db.read_data(self.db_path)["days"])
         for bad in [{"steps": True}, {"steps": -1}, {"steps": 1.5}, {"weight": "70"},
                     {"weight": 0}, {"activity": 1.55}, {"sleep": {**sleep, "quality": 3}}, {}]:
             self.assertEqual(send(**bad)[0], 400)
         self.assertEqual(send(weight=65)[0], 200)
-        self.assertEqual(send(weight=70, steps=899)[0], 409)
+        status, _, error = send(weight=70, steps=899)
+        self.assertEqual((status, error), (409, {"error": "measurement already present"}))
+        self.assertNotIn("steps", db.read_data(self.db_path)["days"][date])
         self.assertEqual(send(steps=0)[0], 200)
         self.assertEqual(send(steps=0)[0], 409)
         self.assertEqual(self.request("POST", path, {"date": date, "removeSteps": 5})[0], 409)

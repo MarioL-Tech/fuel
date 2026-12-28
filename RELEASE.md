@@ -196,6 +196,12 @@ Delay reading a first file, then choose a second and check a measurement.
 Neither late success nor failure of the first read should replace the
 second review. A failed current read must clear all actions. Check that
 two quick presses during one import send only one measurement request.
+After selecting all three values, record zero steps independently.
+Check the dated refusal, unchanged targets and no partial import. Reload
+and reselect the file: only weight and sleep should be available. On a
+fresh date disable sleep logging after review and verify the whole import
+is refused. Separately drop a successful reply: expect an unconfirmed
+import, no automatic retry and three locked values after reload and review.
 In a disposable diary restore a snapshot in the same time zone while
 review is open (stop all writers first). In v90 only a start-only sync
 request should leave the tab. Repeat the restore after that check but
