@@ -309,9 +309,16 @@ function vaultRemovalSurvives(day,op){
   if(op.field==='dailySymptoms')return day?.symptoms!=null;
   return isKeyedRemoval(op)?day?.[op.field+'s']?.[op.value.key]!=null:day?.[op.field]!=null;
 }
+// Compare the wire meal (optional undefined fields disappear in JSON).
+// An ordinary append has no stable position or ID: absence is conclusive,
+// but an identical meal might be a different entry.
+function returnedMealMatches(day,meal){
+  if(meal.routineId)return sameRoutineOccurrence(day,meal);
+  const sent=JSON.parse(JSON.stringify(meal));
+  return !!day?.meals?.some(saved=>sameSavedRecord(saved,sent));
+}
 // Check the returned diary, not the refreshed 30-day projection. A receipt
-// can outlive a record. Relative glasses and ordinary meal appends have no
-// stable destination value to compare.
+// can outlive a record. Relative glasses have no stable value to compare.
 function receiptMismatch(day,{field,value}){
   const keyed=field==='dose'||field==='attack';
   if(field==='dailySymptoms')field='symptoms';
@@ -516,7 +523,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       removal?vaultRemovalSurvives(day,op):
       op.field==='medicationPlan'?!sameVaultPlan(DATA,entry):
       plan?!samePrivateRoutine(snapshot,entry):
-      op.field==='meal'?op.value.routineId&&!sameRoutineOccurrence(day,op.value):
+      op.field==='meal'?!returnedMealMatches(day,op.value):
       receiptMismatch(day,op);
     const zoneChanged=scheduleZoneChanged(entry,snapshot.zone);
     // Older readers understand 'routine' as a different or missing entry

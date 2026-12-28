@@ -949,8 +949,20 @@ missing, the processed draft stays encrypted for comparison with no send
 button. Check the date and record in the diary, including dates outside
 the 30-day copy, then discard the local draft. Do not log a second dose
 based on this message. This check compares current values, not the
-history of identical replacements. It does not apply to ordinary meal
-appends or relative water additions.
+history of identical replacements. Relative water additions have no
+fixed total to compare.
+
+From shell v135, after an ordinary meal append (including combined
+portions), both the encrypted editor and tab queue look for the full
+submitted meal anywhere on the returned diary date. If there is no
+exact match, check the diary before discarding the local meal. It may
+have been edited or removed since the original save. This is not a
+failed write: do not log it again based on the warning. No retry is
+offered for that processed entry. In the tab, discard only that local
+meal, then review remaining edits before **Send all**. An identical
+meal can mask a deletion: ordinary meals have no stable identity, so
+a match cannot prove which entry survived or verify the number eaten.
+Recurring meals still use their schedule ID and portion comparison.
 
 **Correct water total** (shell v63): choose a date with a saved water
 amount, check the old value and enter the new **daily total** in whole ml.

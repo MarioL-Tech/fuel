@@ -2882,6 +2882,75 @@ test('tab receipt only confirms matching routine portions; keep other edits on m
   }
 });
 
+test('encrypted grouped meal retry keeps an absent original for review without resend',async()=>{
+  const {ctx,run}=app();
+  const date='2026-03-29',send={dataset:{send:'0'}},status={};
+  const host={isConnected:true,querySelector:()=>status,querySelectorAll:s=>s==='[data-send]'?[send]:[]};
+  const value={name:'Plate',time:'12:00',items:[{name:'Rice'},{name:'Beans'}]};
+  const entry={id:'a'.repeat(32),date,field:'meal',sent:true,value,portions:[{},{}]};
+  const data={generation:'fixture',scope:[],pending:[entry],days:[]};
+  let saved='before';
+  ctx.savedDiary=()=>saved;
+  ctx.confirm=()=>true;
+  ctx.sealVaultDrafts=async next=>structuredClone(next);
+  ctx.commitVault=async(prior,next)=>{saved=next};
+  ctx.syncPost=async op=>op.start?{res:{ok:true},body:{generation:'fixture'}}:{
+    res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'UTC'},days:{[date]:{meals:[{...value,time:'13:00'}]}}}}
+  };
+  ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
+  send.onclick();
+  await run('writeQueue');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(saved.pending,[{...entry,conflict:'routine'}]);
+  assert.match(host.innerHTML,/Different or missing diary entry/);
+  assert.doesNotMatch(host.innerHTML,/data-send|data-edit/);
+});
+
+test('ordinary meal receipts compare the complete transmitted meal anywhere on the date',()=>{
+  const {ctx}=app();
+  const meal={name:'Plate',time:'12:00',items:[{name:'Rice',brand:undefined,kcal:0},{name:'Beans',qty:'75 g'}]};
+  const saved={items:[{kcal:0,name:'Rice'},{qty:'75 g',name:'Beans'}],name:'Plate',time:'12:00'};
+  assert.ok(ctx.returnedMealMatches({meals:[{name:'Other'},saved]},meal));
+  assert.ok(ctx.returnedMealMatches({meals:[saved,saved]},meal));
+  for(const changed of [{...saved,time:'12:01'},{...saved,items:saved.items.slice(1)},
+    {...saved,items:[{name:'Rice'},saved.items[1]]},{...saved,notes:'later'}]){
+    assert.equal(ctx.returnedMealMatches({meals:[changed]},meal),false);
+  }
+  assert.equal(ctx.returnedMealMatches(undefined,meal),false);
+});
+
+test('a missing processed meal pauses before other same-date appends and discards only itself',async()=>{
+  const {ctx,run,pending,element}=offlineApp();
+  const date='2026-01-01',meal={name:'<Oats>',items:[{name:'Oats',qty:'75 g'}]};
+  await ctx.apiPost('/api/meals',{date,meal});
+  await ctx.apiPost('/api/meals',{date,meal:{...meal,name:'Other'}});
+  await ctx.adjustWater(date,250);
+  const before=pending(),sent=[];
+  ctx.navigator.onLine=true;
+  const data={days:{[date]:{meals:[{...meal,notes:'private change'}]}}};
+  ctx.fetch=async(_,options)=>{
+    const op=JSON.parse(options.body);
+    if(op.start)return generationReply();
+    sent.push(op);
+    if(sent.length===1)throw Error('lost receipt');
+    return {ok:true,json:async()=>({id:op.id,data})};
+  };
+  await ctx.requestSync();
+  await ctx.requestSync();
+  assert.deepEqual(sent,[before[0],before[0]]);
+  const bar=element('syncBar').innerHTML;
+  assert.match(bar,/No exact match on this date/);
+  assert.match(bar,/&lt;Oats&gt;/);
+  assert.doesNotMatch(bar,/private change|retrySync|<Oats>/);
+  await ctx.requestSync('retry');
+  assert.equal(sent.length,2);
+  ctx.confirm=()=>true;
+  ctx.apiGet=async()=>data;
+  await ctx.requestSync('skip');
+  assert.deepEqual(pending(),before.slice(1));
+  assert.equal(run('syncIssue'),'resume');
+});
+
 test('signed-in routines resize copies using the original reference, not the current catalog',()=>{
   const {ctx}=app();
   const source={name:'Sample',qty:'50 g',per100:{kcal:200,protein:10,sugars:0},kcal:100,
