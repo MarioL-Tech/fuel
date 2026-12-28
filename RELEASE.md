@@ -364,6 +364,14 @@ candidate cannot validate the previous version's latest backup.
   separately to a disposable snapshot and verify that the candidate
   refuses both checking and restoring it even if SQLite integrity passes.
   Confirm a sparse older diary with missing settings still round-trips.
+- In a disposable directory on the intended filesystem, check whether
+  `test_snapshot_and_fresh_restore_publish_with_one_name` ran or skipped.
+  On supported Linux systems, stop a synthetic publisher immediately
+  before and after the no-replace rename. Expect no final file before,
+  one private singly linked file after. Check the daily snapshot and
+  restore it to a new path; verify a fresh restored diary opens. Test
+  competing publications to the same absent name: exactly one must win.
+  Report fallback separately; neither test simulates power loss.
 - In a separate scratch archive with two older daily snapshots, damage
   the newer checksum. Start with retention two and verify failed status,
   today's new snapshot and both older files unchanged. Restore the oldest

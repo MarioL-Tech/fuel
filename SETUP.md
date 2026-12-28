@@ -1055,6 +1055,21 @@ Snapshots live beside the configured database: for `fuel.db`, the directory is `
 - Manual copies (`manual-…`) and safety copies (`before-restore-…`, `before-migration-…`) are never automatically removed. Monitor disk space and manage these separately.
 - Snapshots are sensitive and **not encrypted**. Use trusted storage and maintain separate protected off-device copies. A local copy cannot protect against disk loss. SQLite integrity, format, document validation and a checksum detect errors, not malicious replacements. Only restore trusted Fuel snapshots. Keep the owner and permissions intact; do not use symlinks or hard links.
 
+On Linux with `renameat2(RENAME_NOREPLACE)` support in the runtime and
+filesystem, Fuel publishes a verified snapshot or fresh restore in one
+rename without overwriting an existing name. This avoids a second hard
+link if the process stops immediately after publication. This is not a
+power-loss guarantee. On systems without support, Fuel still uses a
+non-overwriting hard link followed by unlinking the temporary name.
+An interruption there can leave two links to one file. Older versions
+also used this sequence. Fuel refuses multiply linked files.
+
+After an interruption, preserve the whole directory, including any
+private `.fuel-*` staging directories. They may contain sensitive data
+and are not verified recovery sources. Check the published snapshot
+before relying on it. If refused, use a separate trusted copy and a
+fresh destination; do not remove links or sidecars to bypass checks.
+
 Run commands locally as the service user, using the same installed version of Fuel. Substitute the packaged `fuel` executable for `python3 server.py` on NixOS. The example uses explicit **test paths**, not a production destination. Start with an isolated, populated test database and an existing private parent directory.
 
 ```bash

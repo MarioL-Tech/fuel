@@ -2624,6 +2624,59 @@ class BackupTests(unittest.TestCase):
         self.data["days"] = {"2026-01-03": {"note": "Äpfel", "meals": [{"name": "Fruit"}]}}
         db.write_data(self.path, self.data)
 
+    def test_snapshot_and_fresh_restore_publish_with_one_name(self):
+        probe = self.root / "probe"
+        probe.touch()
+        if not backups._rename_new(probe, self.root / "moved"):
+            self.skipTest("atomic no-replace rename unavailable on this filesystem")
+        # Inspect the directory at the instant the final name becomes visible,
+        # before any unlink or temporary-directory cleanup can mask an alias.
+        published = []
+        rename = backups._rename_new
+
+        def observe(src, dst):
+            self.assertTrue(rename(src, dst))
+            self.assertFalse(src.exists())
+            self.assertEqual(dst.stat().st_nlink, 1)
+            published.append(dst)
+            return True
+
+        with patch("backups._rename_new", side_effect=observe):
+            source = backups.daily(self.path, self.validate, 1)
+            target = self.root / "recovered Ä.db"
+            backups.restore(target, source, self.validate)
+        self.assertEqual(published, [source, target])
+        self.assertEqual(backups.daily(self.path, self.validate, 1), source)
+        with backups.writer_lock(target):
+            self.assertEqual(db.read_data(target), self.data)
+
+    def test_publication_never_replaces_existing_name_even_on_fallback(self):
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback), patch(
+                "backups._rename_new", wraps=(lambda *_: False) if fallback else backups._rename_new
+            ):
+                target = self.root / f"snapshot-{fallback}"
+                backups.publish(self.data, target, self.validate)
+                self.assertEqual(backups.read(target, self.validate, snapshot=True), self.data)
+                self.assertEqual(target.stat().st_nlink, 1)
+                original = target.read_bytes()
+                dangling = self.root / f"dangling-{fallback}"
+                dangling.symlink_to(self.root / "absent")
+                for occupied in (target, dangling):
+                    with self.assertRaises(FileExistsError):
+                        backups.publish(server.default_data(), occupied, self.validate)
+                self.assertEqual(target.read_bytes(), original)
+                self.assertTrue(dangling.is_symlink())
+                self.assertFalse(dangling.exists())
+
+    def test_publication_io_failure_does_not_retry_by_linking(self):
+        target = self.root / "failed"
+        with patch("backups._rename_new", side_effect=PermissionError), \
+                patch("backups.os.link") as link, self.assertRaises(PermissionError):
+            backups.publish(self.data, target, self.validate)
+        link.assert_not_called()
+        self.assertFalse(target.exists())
+
     def test_manual_snapshot_includes_wal_and_restores_to_new_and_existing(self):
         with db.database(self.path) as conn:
             conn.execute("PRAGMA wal_autocheckpoint=0")
