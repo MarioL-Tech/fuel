@@ -230,7 +230,7 @@ function wirePhoto(host){
     resetVision();
     tools.inert=true;
     status.textContent='';
-    let bitmap,part;
+    let bitmap;
     try{
       bitmap=await createImageBitmap(source);
       if(turn!==version||!tools.isConnected)return;
@@ -238,15 +238,15 @@ function wirePhoto(host){
       const size=previewSize(bounds,rotation);
       if(!size)throw Error();
       const cropped=bounds.x!==0||bounds.y!==0||bounds.w!==bitmap.width||bounds.h!==bitmap.height;
-      part=cropped?await createImageBitmap(bitmap,bounds.x,bounds.y,bounds.w,bounds.h):bitmap;
-      if(turn!==version||!tools.isConnected)return;
       [canvas.width,canvas.height]=size;
       ctx.fillStyle='white';
       ctx.fillRect(0,0,...size);
       ctx.translate(canvas.width/2,canvas.height/2);
       ctx.rotate(rotation*Math.PI/2);
       const [w,h]=rotation%2?[canvas.height,canvas.width]:size;
-      ctx.drawImage(part,-w/2,-h/2,w,h);
+      // Crop in the displayed orientation. A second createImageBitmap crop
+      // can use the encoded axes instead for EXIF-rotated JPEGs.
+      ctx.drawImage(bitmap,bounds.x,bounds.y,bounds.w,bounds.h,-w/2,-h/2,w,h);
       ctx.resetTransform();
       region=bounds;
       turns=rotation;
@@ -260,7 +260,6 @@ function wirePhoto(host){
         'Vorschau fehlgeschlagen. Lesbares JPEG, PNG oder WebP bis 12 MiB wählen.');
       if(tools.framing)message.textContent=status.textContent;
     }finally{
-      if(part!==bitmap)part?.close();
       bitmap?.close();
       if(turn===version)tools.inert=false;
     }

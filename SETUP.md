@@ -478,6 +478,13 @@ only in that preview. Opted-in tab logging still uses the normal outbox.
 
 ### Optional server vision
 
+**Review the applied crop before sending.** Some phones store JPEGs
+sideways with a rotation tag. In older shells, applying a crop could
+include material outside the selection and cut off the opposite edge.
+From shell v112 Fuel draws the selected area directly from the oriented
+image. Check all four edges of the resulting preview, not just the
+selection outline. If anything unexpected is visible, do not send it.
+
 Disabled by default, independent of stored tokens and integration preferences. Manual logging, photo preview and barcode reading do not require a model.
 
 Fuel expects one complete UTF-8 JSON response from the model service, with
