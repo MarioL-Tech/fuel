@@ -30,6 +30,27 @@ function doseRow({date,key,entry}){
   return `<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
     <span><b>${esc(date)}</b><small>${esc(doseText(entry))}</small></span><span>${copy('Edit','Ändern')}</span></button>`;
 }
+// A record occupies its schedule's slot even after a plan edit. Compare
+// planned times, never the actual intake time or the reported effect.
+function doseScheduleComparison({date,key,entry}){
+  const plan=DATA.medicationPlans?.[key];
+  if(!entry.scheduled||!plan||!planApplies(plan,date))return '';
+  const differences=[
+    [copy('Medication','Medikament'),entry.name,plan.name],
+    [copy('Dose','Dosis'),entry.dose,plan.dose],
+    [copy('Planned time','Geplante Uhrzeit'),entry.scheduled,plan.time],
+    [copy('Time zone','Zeitzone'),entry.timezone,DATA.settings.timezone]
+  ].filter(([,saved,current])=>saved!==current);
+  if(!differences.length)return '';
+  return `<details class="dose-comparison">
+    <summary>${copy('Record differs from schedule','Eintrag weicht vom Zeitplan ab')} · ${esc(date)}</summary>
+    ${differences.map(([label,saved,current])=>`<p><b>${label}</b><br>
+      ${copy('Recorded','Erfasst')}: <bdi>${esc(saved)}</bdi><br>
+      ${copy('Current schedule','Aktueller Zeitplan')}: <bdi>${esc(current)}</bdi></p>`).join('')}
+    <small>${copy('This date already has a record for this schedule. No second prompt. This is not dosing advice.',
+      'Für diesen Zeitplan gibt es an diesem Tag bereits einen Eintrag. Keine zweite Abfrage. Keine Dosierungsempfehlung.')}</small>
+  </details>`;
+}
 function reportedEffects(rows){
   // Match recorded text exactly. Never merge by plan, normalize units or infer intake.
   const groups=new Map();
@@ -81,7 +102,7 @@ function medicationPanel(date,history=false){
     ${pending.map(([key,p])=>`<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
       <span><b>${esc(p.time)} · ${esc(p.name)}</b><small>${esc(p.dose)} · ${copy('Not recorded','Nicht erfasst')}</small></span>
       <span>${copy('Record','Erfassen')}</span></button>`).join('')}
-    ${rows.map(doseRow).join('')}
+    ${rows.map(row=>doseRow(row)+doseScheduleComparison(row)).join('')}
     <details id="medSchedules"><summary>${copy('Schedules','Zeitpläne')} (${plans.length})</summary>
       ${plans.map(([key,p])=>`<button type="button" class="attack-row" data-med-plan="${esc(key)}">
         <span><b>${esc(p.time)} · ${esc(p.name)} · ${esc(p.dose)}</b>

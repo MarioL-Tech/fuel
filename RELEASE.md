@@ -581,6 +581,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    signed-in and encrypted dose and schedule forms. Verify the space is
    selected, with no request, queued edit or ciphertext replacement.
    Correct the space manually and confirm the exact text after sync.
+   Edit a schedule after recording a dose. On the same applicable date,
+   expand **Record differs from schedule** in Diary. Verify recorded
+   and current dose and planned time, no new prompt and unchanged history.
+   Actual intake time alone must not trigger the comparison. Repeat with
+   a skipped dose and an encrypted schedule edit: only compare against
+   the new plan after it syncs. Check that the report omits the new plan.
    Record a skipped dose at 12:00 in Europe/Vienna. Switch the diary to
    UTC. Check the original zone and planned time in history, an offline
    review and the opt-in PDF, without an actual intake time or effect.
