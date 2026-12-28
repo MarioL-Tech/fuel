@@ -146,6 +146,12 @@ takes only its session-bound ID. Older servers ignore the extra field
 on `/api/data` and reject it on water and deletion requests. This is
 not a per-record conflict check or a guarantee against duplicate retries.
 
+Shell v118 extends this check to `POST /api/profile`, `/api/settings`
+and `/api/my-foods`. The optional top-level `generation` is checked under
+the diary lock and never copied to profile, settings or food records.
+Older servers reject these requests with the extra field. The header
+is not an authentication credential and does not identify a user.
+
 ## Data schema
 
 Optional `days[date].sleep` holds one record per wake date: `{"minutes":440,"quality":4}`. Duration is a self-reported whole number of minutes from 0 to 1440, not calculated from wall times. Explicit zero means a sleepless night, not missing data. Quality is 1–5 or null, and must be null for zero minutes. Use the previous object for `expected` (null when creating), and null `value` to delete. Tab sync field `sleep` uses the same comparison. Sleep is included in JSON exports and snapshots, not the printable report.

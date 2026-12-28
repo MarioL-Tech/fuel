@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Profile, preferences and personal foods after a restore
+
+- Block stale profile, settings and My foods changes after restoring a diary. Revert rejected language and theme selections and explain when the diary needs to be reloaded.
+
 ## [Unreleased] - Daily diary changes after a restore
 
 - Stop stale tabs from changing daily notes, symptoms, weight, water, Favorites and nutrition targets or removing a matching meal or weight after restoring a backup.
