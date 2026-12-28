@@ -285,10 +285,14 @@ async function toggleOffline(event){
     if(epoch===authEpoch)showToast(copy('Connect and allow tab storage to enable offline logging.','Zum Aktivieren verbinden und Tab-Speicher erlauben.'));
   }finally{button.disabled=false}
 }
+function queuedField(field){
+  return field==='dailySymptoms'?'symptoms':field;
+}
 function sameQueuedRecord(a,b){
-  if(a.field!==b.field||a.date!==b.date)return false;
+  const field=queuedField(a.field);
+  if(field!==queuedField(b.field)||a.date!==b.date)return false;
   if(a.field==='dose'||a.field==='attack')return a.value.key===b.value.key;
-  return ['sleep','wellbeing','weight','note','symptoms'].includes(a.field)||a===b;
+  return ['sleep','wellbeing','weight','note','symptoms'].includes(field)||a===b;
 }
 function showSync(){
   const bar=document.getElementById('syncBar'),op=outbox[0];
@@ -302,6 +306,8 @@ function showSync(){
   if(!op){bar.replaceChildren();return}
   const labels={sleep:sleepLabel(),dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
   const dose=syncIssue==='doseConflict',mealConflict=syncIssue?.error==='mealConflict';
+  labels.dailySymptoms=labels.symptoms;
+  const disabledSymptoms=syncIssue==='symptomsDisabled';
   const processed=syncIssue?.error==='processed';
   const guarded=dose||mealConflict||processed,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
@@ -311,17 +317,19 @@ function showSync(){
     'Erste Änderung verarbeitet. Das Tagebuch weicht jetzt ab. Vor dem Verwerfen der lokalen Änderungen vergleichen.');
   else if(dose)message=copy('Schedule changed or dose already recorded. Check your records. These edits were not applied.',
     'Zeitplan geändert oder Einnahme bereits erfasst. Einträge prüfen. Diese Änderungen wurden nicht übernommen.');
+  else if(disabledSymptoms)message=copy('Health tracking disabled. Symptoms not saved. Retry resumes the queue if enabled.',
+    'Gesundheitserfassung deaktiviert. Symptome nicht gespeichert. Bei Aktivierung setzt ein neuer Versuch den Abgleich fort.');
   else if(syncIssue==='generation')message=copy('Diary changed or not verified. Queue paused. Check the original diary.',
     'Tagebuch geändert oder nicht bestätigt. Abgleich pausiert. Ursprüngliches Tagebuch prüfen.');
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=dose||conflict||processed?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
+  const details=dose||conflict||processed||disabledSymptoms?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
   if(conflict&&details.length>1)message=copy(
     'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
     'Konflikt – Serverversion verwirft alle angezeigten Änderungen. Meine Version setzt die Liste der Reihe nach fort.');
   const discard=mealConflict?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
-    processed?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
+    processed||disabledSymptoms?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
     conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
   const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
@@ -345,7 +353,7 @@ async function requestSync(action='',op=outbox[0]){
   syncBusy=true;
   try{
     if(action==='skip'){
-      const conflict=syncIssue?.error==='changed'||processed;
+      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='symptomsDisabled';
       const dose=syncIssue==='doseConflict';
       // Discard dependent edits too: a queued deletion could otherwise
       // match another device's identical record and delete it on resume.
@@ -393,7 +401,9 @@ async function requestSync(action='',op=outbox[0]){
       const {res,body}=await syncPost(op,epoch);
       if(epoch!==authEpoch)return;
       if(!res.ok){
-        if(res.status===409&&op.field==='dose'&&op.value.plan&&['changed','schedule changed'].includes(body.error)){
+        if(res.status===403&&op.field==='dailySymptoms'&&body.error==='health logging disabled'){
+          syncIssue='symptomsDisabled';
+        }else if(res.status===409&&op.field==='dose'&&op.value.plan&&['changed','schedule changed'].includes(body.error)){
           syncIssue='doseConflict';
         }else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
         break;
@@ -459,7 +469,8 @@ function queueDiary(path,payload,base,rerender){
   const date=payload.date||payload.day,day=DATA.days[date]||{};
   const field=path==='/api/meals'?'meal':Object.keys(payload.set)[0];
   const value=field==='meal'?payload.meal:field==='water'?(payload.delta??payload.set.water-getWaterFor(date)):payload.set[field];
-  const expected=['water','meal'].includes(field)?null:base===undefined?day[field]??null:base;
+  const key=queuedField(field);
+  const expected=['water','meal'].includes(field)?null:base===undefined?day[key]??null:base;
   const id=diaryOperationId();
   const op={generation,id,date,field,value,expected};
   const first=!outbox.length;
@@ -473,8 +484,8 @@ function queueDiary(path,payload,base,rerender){
     else records[value.key]=value.entry;
   }
   else if(field==='water')day.water=payload.set.water;
-  else if(value===null)delete day[field];
-  else day[field]=value;
+  else if(value===null)delete day[key];
+  else day[key]=value;
   showSync();
   if(rerender)render();
   if(first)requestSync();
@@ -500,7 +511,9 @@ function apiPost(path,payload,rerender=true,base=undefined){
     if(path==='/api/data'&&(body.symptomEdit||body.noteEdit||body.weightEdit)){
       const field=body.weightEdit?'weight':body.noteEdit?'note':'symptoms';
       const {date,expected,value}=body.weightEdit||body.noteEdit||body.symptomEdit;
-      if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{[field]:value}},expected,rerender);
+      // Use the profile-checked sync operation for new symptom edits.
+      // Previously queued requests must retain their exact receipt payload.
+      if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{[body.symptomEdit?'dailySymptoms':field]:value}},expected,rerender);
       if(!sameSavedRecord(DATA.days[date]?.[field]??null,expected))throw new Error(field+' changed');
     }
     if(generation&&!syncIssue&&path==='/api/diary/water'){

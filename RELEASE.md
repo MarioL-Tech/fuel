@@ -690,6 +690,14 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    to the saved answers. Repeat without the note to check server refusal.
    Review the draft before reloading. Check a fresh fatigue edit retains
    pain and nausea. Test rapid toggles and zero pain separately.
+   With v162 tab logging enabled, go offline and queue pain zero and
+   nausea Yes, add water, then change nausea to No. Disable chronic
+   tracking in a second session. On reconnect verify no entry was
+   applied. Discard only the symptom edits, then review and send the
+   water. Repeat with tracking deliberately re-enabled before Retry:
+   expect pain zero, nausea No and one water addition. Also lose a
+   successful first reply before disabling tracking; verify the receipt
+   is honored and only the later symptom change is refused.
    With tab logging off, delay the first symptom save and tap again.
    If the first request never reaches Fuel, the second should save both
    edits against the original answers. Drop only the first reply after

@@ -1745,7 +1745,45 @@ test('tab symptoms chain rapid changes from the original answer including explic
   element('flag').click();
   await run('writeQueue');
   const first={pain:6,nausea:false},second={pain:0,nausea:true};
+  assert.deepEqual(pending().map(x=>x.field),['dailySymptoms','dailySymptoms']);
+  assert.deepEqual(structuredClone(run('DATA.days[current].symptoms')),{pain:0,nausea:false});
+  assert.equal(run('DATA.days[current].dailySymptoms'),undefined);
   assert.deepEqual(pending().map(x=>[x.expected,x.value]),[[first,second],[second,{pain:0,nausea:false}]]);
+});
+
+test('disabled symptom sync keeps unrelated entries and compares old and new queue names',async()=>{
+  const tab=offlineApp(),{ctx,run,element,pending}=tab;
+  symptomCard(tab)(0);
+  element('flag').click();
+  await run('writeQueue');
+  await ctx.adjustWater('2026-01-01',125);
+  await ctx.apiPost('/api/data',{day:'2026-01-01',set:{symptoms:{pain:3}}});
+  await ctx.apiPost('/api/data',{symptomEdit:{date:'2026-01-02',expected:null,value:{pain:1}}});
+  const rows=pending();
+  assert.deepEqual(rows.map(x=>x.field),['dailySymptoms','water','symptoms','dailySymptoms']);
+  assert.ok(ctx.sameQueuedRecord(rows[2],rows[0]));
+  ctx.navigator.onLine=true;
+  const sent=[];
+  ctx.syncPost=async op=>{
+    if(op.start)return {res:{ok:true},body:{generation:rows[0].generation}};
+    sent.push(structuredClone(op));
+    return {res:{status:403},body:{error:'health logging disabled'}};
+  };
+  await ctx.requestSync();
+  assert.match(element('syncBar').innerHTML,/Health tracking disabled/);
+  assert.doesNotMatch(element('syncBar').innerHTML,/Use mine|Discard queue|Water/);
+  await ctx.requestSync();
+  assert.deepEqual(sent,[rows[0]]);
+  await ctx.requestSync('retry');
+  assert.deepEqual(sent,[rows[0],rows[0]]);
+  ctx.confirm=()=>false;
+  await ctx.requestSync('skip');
+  assert.deepEqual(pending(),rows);
+  ctx.confirm=()=>true;
+  ctx.apiGet=async()=>({days:{},settings:{language:'en'}});
+  await ctx.requestSync('skip');
+  assert.deepEqual(pending(),[rows[1],rows[3]]);
+  assert.equal(run('syncIssue'),'resume');
 });
 
 test('sign-out cancels all delayed pain writes even if an old callback wakes up',async()=>{

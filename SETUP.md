@@ -430,8 +430,7 @@ displayed, even if a background save refreshed the loaded diary. Direct
 The original is null if absent. The new value is a nonempty check-in;
 zero pain, No and an unanswered flag are distinct. Under the diary lock,
 changed answers return 409 `symptoms changed` and a disabled chronic
-profile returns 403. Review the draft before reloading. The tab queue
-uses its existing symptom comparison and conflict review. Older servers
+profile returns 403. Review the draft before reloading. Older servers
 reject the checked form. Do not retry as a legacy `day`/`set` update:
 that form remains compatible but does not check the original answers.
 
@@ -1469,6 +1468,16 @@ This is **off by default**. On a private device, sign in while online and select
 - Keep the tab open. Fuel stores pending operations, including previous field values for conflict detection, **unencrypted** in this tab's `sessionStorage`, not a copy of the diary or login credentials. Other scripts from the same origin can read it. Do not use shared browsers. Closing the tab can lose unsent edits, and browsers may copy or restore tab storage. The queue is not a backup.
 - The pending count is not server confirmation. Fuel retries when connectivity returns and every 15 seconds while pending and unblocked; you can also retry manually. There is no background delivery after closing the app. A reload needs an online login/session check. After a reload or expired session, review remaining edits before selecting **Send all** or **Discard queue**. Re-enable offline logging for new entries. Explicit sign-out asks before discarding pending changes; already sent requests may still complete.
 - Meals append; water adjustments apply to the server's current total. If the note, weight, daily check-in, sleep, individual attack, dose entry or symptom group changed on the server, sync pauses. From shell v67 **Keep server** shows how many queued edits you will discard for this record and date. Check the list, including any later deletion (null). For attacks and doses only the same record ID is affected. After confirmation Fuel reloads the diary, removes those local edits and leaves unrelated edits for review before **Send all**. **Use mine** checks the displayed server value again before replacing it, then continues the queue in order. Later edits can conflict independently. Confirmed edits are removed in order. This does not add conflict checks to legacy API clients.
+- From shell v162, new tab symptom edits use the same `dailySymptoms`
+  operation as encrypted drafts. The server checks the chronic-illness
+  profile on first delivery. If disabled, the queue pauses. **Discard
+  these local edits** removes only the listed symptom edits for that
+  date after confirmation. Review other entries before **Send all**.
+  If tracking is intentionally enabled again, **Retry** continues the
+  whole queue in order. A processed request still returns its receipt;
+  disabling tracking does not undo a save. Previously queued `symptoms`
+  requests keep their original payload and do not have this profile
+  check. Review pending entries before disabling tracking or upgrading.
 - From shell v94, **First edit processed** means a receipt was confirmed
   but the returned record differs from what that edit would have saved.
   This includes a record present again after deletion. For sleep, daily
