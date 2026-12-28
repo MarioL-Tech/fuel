@@ -970,6 +970,14 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+From shell v153, if a browser cannot use the saved time zone or the
+zone is missing, the offline editor opens read-only. You can still
+check the saved days and pending entries. Do not enter them again or
+clear site data. Sign in on the same browser and review pending entries
+before replacing the copy. Check browser time zone support and the
+diary zone before saving a fresh copy. This check cannot detect different
+clock rules for a zone the browser recognizes.
+
 From shell v105, saving a copy waits for this tab's delayed daily note
 and pain edits within the 30-day window if you selected their fields.
 If an edit failed, the existing copy stays unchanged. Check the indicated

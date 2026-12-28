@@ -422,6 +422,10 @@ even when the records differ. Don't log the meal a second time.
 
 ## Editing an encrypted draft
 
+If the browser cannot use your saved time zone, Fuel shows your offline
+copy and pending entries read-only. Sign in on the same browser to review
+the entries. Don't clear site data or enter them again.
+
 Choose **Edit** beside a pending entry. Check the original date and
 entry type above the form. **Update encrypted draft** replaces that
 draft, not the online diary. To add something else, choose **Cancel
