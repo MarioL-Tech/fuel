@@ -102,6 +102,12 @@ the saved name and dose. Word numbers count non-space runs from one.
 These hints do not change entries, reports or group membership.
 Identical labels can still refer to different records.
 
+From shell v167, the encrypted editor includes the same hints in the
+schedule, saved dose and planned dose choices. Check the selected
+hint below the control before editing or drafting a removal. Changing
+the selection replaces the form fields. The hint describes the selected
+text, not your edits. No copy refresh or draft conversion is required.
+
 From shell v81, **Analysis → Medication → Reported effects by dose**
 uses the loaded diary. Sync pending work and reload to include changes
 from other devices. The section appears only with taken entries in the

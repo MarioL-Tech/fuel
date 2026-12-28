@@ -4307,6 +4307,33 @@ test('encrypted pending records preserve operation identity and exclude local re
   assert.notEqual(water.id,op.id);
 });
 
+test('private medication options distinguish spacing in the unlock language and keep keys and pending flags',()=>{
+  const {ctx,run}=app();
+  const date='2026-03-29',a='a'.repeat(32),b='b'.repeat(32);
+  const plan={name:'Trial <A>',dose:'1 unit',weekdays:[7],time:'09:15',start:date,end:null};
+  const alt={...plan,name:'Trial  <A>',dose:' 1 unit'};
+  const data={scope:['dose'],plans:{[a]:plan,[b]:alt},days:[],pending:[],zone:'UTC'};
+  run("DATA=null;authLanguage='de'");
+  const html=ctx.vaultPlanForm(data);
+  assert.match(html,/Trial  &lt;A&gt;.*Name · Leerzeichen: 2 nach Wort 1.*Dosis · Leerzeichen: 1 am Anfang/);
+  assert.doesNotMatch(html,/<A>|Spaces:/);
+  const options=[],choice={replaceChildren:o=>options.splice(0,options.length,o),add:o=>options.push(o)};
+  ctx.Option=function(text,value){Object.assign(this,{text,value})};
+  const elements={date:{value:date},doseChoice:choice};
+  for(const key of ['medicine','dose','doseState','doseClock','doseEffect','doseNote'])elements[key]={};
+  const nodes={},form={elements,querySelector:s=>nodes[s]??={},querySelectorAll:()=>[]};
+  data.pending=[{date,field:'dose',value:{key:a}}];
+  ctx.wireVaultDose(form,data);
+  assert.deepEqual(options.slice(2).map(o=>[o.value,o.disabled]),[[a,true],[b,false]]);
+  assert.doesNotMatch(options[2].text,/Leerzeichen/);
+  assert.match(options[3].text,/Leerzeichen: 2 nach Wort 1/);
+  choice.value=b;choice.onchange();
+  assert.equal(elements.medicine.value,alt.name);
+  assert.match(nodes['#doseSpacing'].textContent,/Dosis · Leerzeichen: 1 am Anfang/);
+  choice.value='new';choice.onchange();
+  assert.equal(nodes['#doseSpacing'].textContent,'');
+});
+
 test('offline medication schedule changes are separate from dose history and keep the original comparison',async()=>{
   const {ctx}=app('de');
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
