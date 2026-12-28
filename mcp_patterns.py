@@ -105,7 +105,8 @@ def compare(data, args):
     end = date.fromisoformat(args["date"])
     diary = data["days"]
     x, y = [], []
-    for offset in range(args["days"]):
+    # Ordinal 1 is the first possible source date, including for lag 1.
+    for offset in range(min(args["days"], end.toordinal() - args["lag"])):
         day = end - timedelta(days=offset)
         prior = day - timedelta(days=args["lag"])
         a = _amount(diary.get(prior.isoformat(), {}), args["source"])

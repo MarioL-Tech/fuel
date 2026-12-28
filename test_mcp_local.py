@@ -100,6 +100,23 @@ class LocalTests(unittest.TestCase):
         del days['2026-03-07']
         self.assertEqual(result('kcal', 'sleep', 1)['matched'], 12)
 
+    def test_analysis_stops_at_first_representable_source_date(self):
+        grants = {'analysis:read', 'sleep:read', 'nutrition:read'}
+        _, token = self.store.issue('test', grants)
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        self.data['days'] = {
+            f'0001-01-{i:02}': {'sleep': {'minutes': 420-i}, 'meals': [{'items': [{'kcal': i}]}]}
+            for i in range(1, 16)
+        }
+        for days in (30, 90):
+            for lag in (0, 1):
+                for last in (1, 14, 15):
+                    args = dict(date=f'0001-01-{last:02}', days=days, lag=lag, source='kcal', outcome='sleep')
+                    result = tools.compare_patterns(args)
+                    self.assertEqual(result['matched'], last-lag)
+                    self.assertEqual(result['rho'], -1 if last-lag >= 14 else None)
+                    self.assertEqual(result.get('reason'), None if last-lag >= 14 else 'few')
+
     def test_analysis_ties_equivalent_intakes_before_ranking(self):
         grants = {'analysis:read', 'nutrition:read', 'sleep:read'}
         _, token = self.store.issue('test', grants)
@@ -164,7 +181,8 @@ class LocalTests(unittest.TestCase):
                request(source='note'), request(outcome='weight'), request(includeDays=True)]
         with listener(self.root, self.store, lambda: self.data, DEFAULT_TARGETS):
             proc = subprocess.run(cli + ['stdio', '--runtime-dir', self.root, '--credential', credential],
-                                  input=lines(INIT, READY, LIST, request(), request(outcome='pain'), *bad),
+                                  input=lines(INIT, READY, LIST, request(), request(outcome='pain'),
+                                              request(date='0001-01-01'), *bad),
                                   capture_output=True, check=True, timeout=10)
         self.assertNotIn(b'PRIVATE', proc.stdout)
         replies = [json.loads(line) for line in proc.stdout.splitlines()]
@@ -176,7 +194,9 @@ class LocalTests(unittest.TestCase):
         summary = json.loads(replies[2]['result']['content'][0]['text'])
         self.assertEqual(set(summary), set(args) | {'rho', 'matched', 'method', 'reason', 'caution'})
         self.assertTrue(replies[3]['result']['isError'])
-        self.assertEqual([x['error']['code'] for x in replies[4:]], [-32602]*len(bad))
+        first = json.loads(replies[4]['result']['content'][0]['text'])
+        self.assertEqual((first['matched'], first['reason']), (0, 'few'))
+        self.assertEqual([x['error']['code'] for x in replies[5:]], [-32602]*len(bad))
 
     def test_hydration_without_nutrition(self):
         grants = {'hydration:read', 'analysis:read', 'sleep:read'}

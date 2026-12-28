@@ -46,14 +46,19 @@ function patternRating(day,field){
   const value=field==='pain'?day?.symptoms?.pain:day?.wellbeing?.[field];
   return valid(value)?value:null;
 }
+function patternAllowed(input,outcome){
+  return DATA?.profile?.chronic_illness===true&&!outbox.length&&!(sleepMeasure(input)&&sleepMeasure(outcome));
+}
 function patternPairs(end,days,input,outcome,lag,excluded){
-  if(DATA?.profile?.chronic_illness!==true||outbox.length)return [];
-  if(sleepMeasure(input)&&sleepMeasure(outcome))return [];
+  if(!patternAllowed(input,outcome))return [];
   const cursor=new Date(end+'T12:00Z'),pairs=[];
   for(let i=0;i<days;i++){
     const date=cursor.toISOString().slice(0,10);
     cursor.setUTCDate(cursor.getUTCDate()-1);
     const source=lag?cursor.toISOString().slice(0,10):date;
+    // Both dates must be representable by the diary, including the
+    // previous day's intake when the outcome is at the calendar limit.
+    if(source<'0001-01-01')break;
     const x=patternAmount(DATA.days[source],input),y=patternRating(DATA.days[date],outcome);
     if(x!==null&&y!==null)pairs.push({date,source,x,y});
     else if(excluded)excluded.push({date,source,missingInput:x===null,missingOutcome:y===null});
@@ -111,6 +116,7 @@ function patternExclusions(excluded,input,outcome){
 function patternResult(end,days,input,outcome,lag){
   const excluded=[];
   const pairs=patternPairs(end,days,input,outcome,lag,excluded);
+  const available=patternAllowed(input,outcome)?pairs.length+excluded.length:days;
   const {reason,rho}=rankCorrelation(pairs,outcome==='pem');
   const messages={
     few:copy('At least 14 matched days needed.','Mindestens 14 passende Tage erforderlich.'),
@@ -131,7 +137,9 @@ function patternResult(end,days,input,outcome,lag){
   };
   const result=reason?messages[reason]:'Spearman ρ = '+fmt(Math.round(rho*100)/100||0,2);
   return `<div class="pattern-score" role="status"><strong>${result}</strong>
-    <div>${copy('Matched days','Passende Tage')}: ${pairs.length} / ${days}</div>
+    <div>${copy('Matched days','Passende Tage')}: ${pairs.length} / ${available}</div>
+    ${available<days?`<p>${copy('Calendar limit: both dates must be on or after 0001-01-01.',
+      'Kalendergrenze: Beide Tage müssen am oder nach dem 01.01.0001 liegen.')}</p>`:''}
     ${outcome==='pem'?`<div>${copy('Yes','Ja')}: ${yes} · ${copy('No','Nein')}: ${pairs.length-yes}</div>`:''}</div>
     ${outcome==='migraine'?`<p>${copy('Highest recorded peak among attacks starting that day, not attack risk.',
       'Höchster erfasster Schmerz der an diesem Tag begonnenen Attacken, kein Attackenrisiko.')}</p>`:''}

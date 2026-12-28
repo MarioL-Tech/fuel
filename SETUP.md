@@ -963,6 +963,10 @@ Example arguments: `{"date":"2026-03-29","days":30,"source":"sleep","outcome":"m
 
 Grant `foods:read` separately. It allows searching My foods, including recipe **names and totals**; repeated searches could reveal the library. It does not grant diary access, and `nutrition:read` does not grant search. Issue a new credential for additional access; revoke obsolete ones. Example `search_foods` arguments: `{"query":"Reis roh","language":"en"}` or `{"query":"04184188","language":"de"}`. Use a 2–80 character printable name or barcode string. Core names follow the requested language, saved and packaged product names stay as recorded. SPAR, Hofer, BILLA and Lidl as whole query words filter Austrian products by reported store tags, not live availability. A broad search reserves room for a packaged match when possible. Up to ten matches; check preparation, serving weight and units. Saved corrections replace matching catalog IDs. No network lookup or optional worldwide index. See [food sources and licensing](static/food-sources.txt).
 
+Browser and MCP comparisons stop when either date would precede
+`0001-01-01`. The MCP response still echoes the requested `days`;
+`matched` counts usable pairs only. The 14-pair minimum is unchanged.
+
 From shell v82 and the corresponding backend, browser and MCP pattern
 comparisons rank food and water totals rounded to ten significant digits
 after summation. Very small differences may now tie. If that leaves only
