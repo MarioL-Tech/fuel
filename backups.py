@@ -1,5 +1,6 @@
 """Local nutrition-only SQLite snapshots. No network or authentication state."""
 
+import errno
 import fcntl
 import hashlib
 import json
@@ -7,6 +8,7 @@ import os
 import re
 import sqlite3
 import stat
+import sys
 import tempfile
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timezone
@@ -121,6 +123,34 @@ def read(path, validate, *, snapshot=False):
     return data
 
 
+def _rename_new(tmp, target):
+    """Linux atomic no-clobber rename. Python's os.rename can overwrite."""
+    if sys.platform != "linux":
+        return False
+    try:
+        import ctypes
+        rename = ctypes.CDLL(None, use_errno=True).renameat2
+    except (ImportError, AttributeError):
+        return False
+    rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    at_fdcwd, noreplace = -100, 1
+    if rename(at_fdcwd, os.fsencode(tmp), at_fdcwd, os.fsencode(target), noreplace) == 0:
+        return True
+    error = ctypes.get_errno()
+    if error in (errno.ENOSYS, errno.EINVAL, errno.EOPNOTSUPP):
+        return False
+    raise OSError(error, os.strerror(error), target)
+
+
+def _publish_file(tmp, target):
+    # A crash between link and unlink leaves two names, so subsequent
+    # snapshot checks and writer startup would reject the published file.
+    if not _rename_new(tmp, target):
+        os.link(tmp, target)
+        tmp.unlink()
+
+
 def publish(data, target, validate, *, snapshot=True):
     """Create a clean standalone database, check it, then publish without overwriting."""
     check_sidecars(target, standalone=True)
@@ -139,8 +169,7 @@ def publish(data, target, validate, *, snapshot=True):
             raise ValueError("snapshot round trip failed")
         with tmp.open("rb") as handle:
             os.fsync(handle.fileno())
-        os.link(tmp, target)
-        tmp.unlink()
+        _publish_file(tmp, target)
         fd = os.open(target.parent, os.O_DIRECTORY)
         try:
             os.fsync(fd)

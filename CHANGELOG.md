@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Interrupted backup publication
+
+- On supported Linux filesystems, publish snapshots and fresh restores with a single no-overwrite rename. An interruption could previously leave a second hard link and make Fuel reject the published file.
+
 ## [Unreleased] - Compare medication records and schedules
 
 - In Diary, show differences between recorded and currently scheduled medication details for the selected date. Keep the existing record and avoid a second prompt.
