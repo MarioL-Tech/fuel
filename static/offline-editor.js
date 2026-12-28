@@ -792,8 +792,12 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       if(base.hidden)return;
       const original=rows[editing];
       const value=original?.date===date&&original.field===field?original.expected:vaultBase(data,date,field);
-      if(field==='dailySymptoms')populate(field,value);
-      if(field==='waterTotal')fields.waterTotal.value='';
+      // Moving a draft changes the comparison, not the user's answers.
+      // Only an explicit Load saved value should replace those edits.
+      if(editing<0){
+        if(field==='dailySymptoms')populate(field,value);
+        if(field==='waterTotal')fields.waterTotal.value='';
+      }
       base.querySelector('p').textContent=field==='waterTotal'&&value==null?
         tr('No saved total. Choose Add water.','Keine gespeicherte Menge. Wasser hinzufügen wählen.'):
         value==null?tr('Only if not already logged.','Nur falls noch nicht erfasst.'):

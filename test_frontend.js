@@ -2044,6 +2044,42 @@ test('editing an encrypted draft cannot replace it with a different entry type',
   }
 });
 
+test('moving an encrypted draft keeps edited answers while refreshing the destination comparison',()=>{
+  for(const field of ['dailySymptoms','waterTotal']){
+    const {ctx}=app(),date='2026-03-29',next='2026-03-27',symptoms=field==='dailySymptoms';
+    const expected=symptoms?{pain:4}:391,value=symptoms?{pain:0,nausea:false}:450;
+    const destination=symptoms?{pain:8,nausea:true}:333;
+    const fields={date:{focus(){}},kind:{selectedOptions:[{textContent:field}]},dailyPain:{},waterTotal:{}};
+    for(const key of Object.keys(ctx.vaultSymptomFlags()))fields['flag_'+key]={};
+    const edit={dataset:{edit:'0'}},load={},comparison={},notice={querySelector:()=>({})};
+    const form={elements:fields,reset(){},scrollIntoView(){},querySelectorAll:()=>[],
+      querySelector:s=>s==='#privateEditing'?notice:{}};
+    const base={previousElementSibling:{after(){}},querySelector:s=>s==='button'?load:s==='p'?comparison:{}};
+    const host={isConnected:true,querySelector:s=>({
+      '[role=status]':{},'#privateEntry':form,'#privateBase':base,'#cancelPrivateEdit':{}
+    })[s],querySelectorAll:s=>s==='[data-edit]'?[edit]:[]};
+    const data={scope:['dailySymptoms'],days:[{date:next,water:333,dailySymptoms:{pain:8,nausea:true}}],
+      pending:[{field,date,value,expected}]};
+    ctx.mountVaultEditor(host,data,'fixture','original',false,()=>true);
+    edit.onclick();
+    const input=symptoms?fields.dailyPain:fields.waterTotal;
+    assert.equal(input.value,symptoms?0:450);
+    input.value=symptoms?'2.5':'499';
+    for(const target of ['2026-03-26',date,next]){
+      fields.date.value=target;
+      fields.date.onchange();
+      assert.equal(input.value,symptoms?'2.5':'499');
+      if(symptoms)assert.equal(fields.flag_nausea.value,'no');
+      if(target===date)assert.match(comparison.textContent,symptoms?/Pain: 4/:/391 ml/);
+    }
+    assert.match(comparison.textContent,symptoms?/Pain: 8/:/333 ml/);
+    load.onclick();
+    assert.equal(input.value,symptoms?destination.pain:destination);
+    if(symptoms)assert.equal(fields.flag_nausea.value,'yes');
+    assert.deepEqual(data.pending[0],{field,date,value,expected});
+  }
+});
+
 test('encrypted water corrections freeze the original total and exclude same-day additions',async()=>{
   const {ctx}=app(),date='2026-03-29',pass='water correction fixture';
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

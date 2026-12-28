@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep offline edits when changing the draft date
+
+- Moving an encrypted symptom draft no longer substitutes the destination day's saved answers. Water corrections keep the entered total. Both still compare against the selected date before syncing.
+
 ## [Unreleased] - Keep snapshots separate from live diaries
 
 - Refuse marked snapshots as live databases before listening or enabling WAL. Use the backup check and restore commands instead.
