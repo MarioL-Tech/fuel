@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Private offline copy
+
+- Wait for pending daily notes and pain ratings before copying selected fields. Keep the previous encrypted copy if a selected edit fails and show the date to check.
+
 ## [Unreleased] - Sleep comparison release check
 
 - Check calendar matches and sleep correlations against independent synthetic expectations in the packaged regression suite. No diary or scoring changes.

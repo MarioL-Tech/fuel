@@ -607,7 +607,10 @@ function wireDailyNote(){
     const edit={value:input.value,base:previous?previous.base:DATA.days[date]?.note??null};
     noteDrafts.set(date,edit);
     status(i18n('saving'));
-    edit.timer=setTimeout(async()=>{
+    edit.flush=async()=>{
+      if(!edit.flush||noteDrafts.get(date)!==edit)return;
+      delete edit.flush;
+      clearTimeout(edit.timer);
       try{
         const result=await apiPost('/api/data',{day:date,set:{note:edit.value||null}},false,edit.base);
         if(noteDrafts.get(date)!==edit)return;
@@ -621,7 +624,8 @@ function wireDailyNote(){
         status(edit.error);
         showToast(edit.error);
       }
-    },350);
+    };
+    edit.timer=setTimeout(edit.flush,350);
   });
 }
 function updateWater(){const v=getWater(),goal=settings().water,p=Math.min(100,pct(v,goal));document.getElementById('waterValue')?.replaceChildren(document.createTextNode(fmt(v)));const lvl=document.getElementById('waterLevel'),bar=document.getElementById('waterBar');if(lvl)lvl.style.height=p+'%';if(bar)bar.style.width=p+'%'}

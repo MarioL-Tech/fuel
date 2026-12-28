@@ -645,6 +645,13 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+From shell v105, saving a copy waits for this tab's delayed daily note
+and pain edits within the 30-day window if you selected their fields.
+If an edit failed, the existing copy stays unchanged. Check the indicated
+date in Diary and save the edit there; trying setup again does not resend
+a failed edit. Sync queued changes first. Check the selected fields and
+re-enter the passphrase before trying again.
+
 When reconciling a conflict, keep numeric zero and an explicit No distinct.
 Fuel will not accept a numeric 0 or 1 as the original boolean symptom answer,
 or a boolean as a saved measurement. Check the original diary rather than

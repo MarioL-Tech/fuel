@@ -1001,6 +1001,89 @@ function symptomCard({ctx,element}){
   return value=>element('painRange').input({currentTarget:{value}});
 }
 
+function copySetup(language,scope){
+  const a=app(language),{ctx,run,element}=a;
+  run("DATA.profile={chronic_illness:true};loadedGeneration='fixture'");
+  const form=element('vaultForm'),status=element('vaultStatus'),saves=[];
+  form.isConnected=true;
+  form.elements=Object.assign([], {phrase:{},repeat:{},includeFoods:{},editMeals:{}});
+  form.querySelector=s=>s==='[role=status]'?status:element('removeVault');
+  form.querySelectorAll=()=>scope.map(value=>({value}));
+  form.reset=()=>{};
+  ctx.showToast=()=>{};
+  ctx.todayKey=()=>'2026-01-02';
+  ctx.syncPost=async()=>({res:{ok:true},body:{generation:'fixture'}});
+  ctx.navigator.serviceWorker={controller:{}};
+  ctx.caches={match:async()=>true};
+  ctx.sealDiary=async data=>data;
+  ctx.commitVault=async(prior,data)=>saves.push(data);
+  const fetch=ctx.fetch;
+  ctx.fetch=async(...args)=>{
+    const response=await fetch(...args);
+    return {...response,json:async()=>({...await response.json(),profile:{chronic_illness:true}})};
+  };
+  ctx.wireVault();
+  const submit=()=>{
+    form.elements.phrase.value=form.elements.repeat.value='synthetic offline test';
+    return form.onsubmit({preventDefault(){}});
+  };
+  ctx.wireDailyNote();
+  element('dailyNote').value='changed';
+  element('dailyNote').input();
+  return {...a,submit,saves,status};
+}
+
+test('encrypted setup waits for selected notes and pain without repeating timers',async()=>{
+  const a=copySetup('en',['note','dailySymptoms']);
+  a.run("current='2026-01-02'");
+  symptomCard(a)(0);
+  const timers=[...a.timers];
+  await a.submit();
+  assert.equal(a.writes.length,2);
+  assert.equal(a.saves.length,1);
+  assert.equal(a.saves[0].days.find(d=>d.date==='2026-01-01').note,'changed');
+  assert.equal(a.saves[0].days.find(d=>d.date==='2026-01-02').dailySymptoms.pain,0);
+  for(const stale of timers)await stale();
+  assert.equal(a.writes.length,2);
+});
+
+test('failed selected edits block replacement without retry; unselected fields stay out',async()=>{
+  for(const scope of ['note','dailySymptoms']){
+    const a=copySetup('de',[scope]);
+    symptomCard(a)(3);
+    const attempts=[];
+    a.ctx.fetch=async(path,options)=>{
+      attempts.push(Object.keys(JSON.parse(options.body).set)[0]);
+      throw Error('offline');
+    };
+    await a.submit();
+    await a.submit();
+    assert.equal(a.saves.length,0);
+    assert.deepEqual(attempts,[scope==='note'?'note':'symptoms']);
+    assert.match(a.status.textContent,/2026-01-01/);
+  }
+  const b=copySetup('en',[]);
+  await b.submit();
+  assert.equal(b.saves.length,1);
+  assert.equal(b.writes.length,0);
+  assert.equal(b.saves[0].days.length,0);
+});
+
+test('encrypted setup leaves out-of-window timers alone and stops for queued edits',async()=>{
+  const a=copySetup('en',['note']);
+  a.ctx.todayKey=()=>'2026-01-31';
+  await a.submit();
+  assert.equal(a.saves.length,1);
+  assert.equal(a.writes.length,0);
+  assert.equal(a.timers.size,1);
+  a.ctx.todayKey=()=>'2026-01-30';
+  a.ctx.apiPost=async()=>{a.run('outbox.push({})');return {queued:true}};
+  await a.submit();
+  assert.equal(a.saves.length,1);
+  assert.equal(a.timers.size,0);
+  assert.match(a.status.textContent,/Sync pending edits first/);
+});
+
 test('all Analysis health buttons wait for per-date pain saves, even with throttled timers',async()=>{
   for(const id of ['reviewHealth','reviewPatterns','sleepCompare']){
     const a=app(),{ctx,run,element,timers,days,writes}=a;
