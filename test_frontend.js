@@ -1024,6 +1024,26 @@ test('plate receipt checks the submitted date and shows original portions, not a
   }
 });
 
+test('plate portions identify same-name products and label each removal separately',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    const rows=['4002566010260','4005096027012'].map((code,index)=>{
+      const item=ctx.localFoodPortion(austria.products[code],100);
+      const row=ctx.platePortionRow(item,index);
+      assert.ok(row.includes((index+1)+'. Halloumi · '+item.brand+' · '+code+' · 100 g · 321 kcal'));
+      assert.ok(row.includes('aria-labelledby="removePortion'+index+' platePortion'+index+'"'));
+      assert.ok(row.includes(language==='de'?'>Entfernen<':'>Remove<'));
+      return row;
+    });
+    assert.notEqual(rows[0],rows[1]);
+    const item={name:'<Test>',brand:'A&B',code:'04184188',qty:'75 g'};
+    const row=ctx.platePortionRow(item,1);
+    assert.ok(row.includes('2. &lt;Test&gt; · A&amp;B · 04184188 · 75 g · — kcal'));
+    assert.doesNotMatch(row,/<Test>/);
+    assert.notEqual(row,ctx.platePortionRow(item,0));
+  }
+});
+
 test('plate preflight blocks unverified destinations, detached previews and changed sessions',async()=>{
   for(const mode of ['unverified','changed','detached','expired','wrong receipt']){
     const {ctx,run}=offlineApp();
