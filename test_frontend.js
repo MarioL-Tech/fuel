@@ -3761,6 +3761,48 @@ test('tab receipt only confirms matching routine portions; keep other edits on m
   }
 });
 
+test('encrypted health review rechecks the profile and distinguishes disabled tracking from an uncertain send',async()=>{
+  for(const phase of ['loaded','preflight','storage','server','other']){
+    const {ctx,run}=app();
+    const send={dataset:{send:'0'}},date='2026-03-21';
+    const host={isConnected:true,querySelector:()=>({}),querySelectorAll:s=>s==='[data-send]'?[send]:[]};
+    const entry={id:'a'.repeat(32),date,field:'sleep',value:{minutes:421,quality:null}};
+    const pending=[entry,{...entry,id:'b'.repeat(32),field:'dailySymptoms',value:{pain:0}},
+      {...entry,id:'c'.repeat(32),field:'water',value:125}];
+    const data={generation:'fixture',scope:['sleep','dailySymptoms'],pending,days:[]};
+    run('DATA.profile={chronic_illness:true}');
+    const disable=()=>run('DATA.profile.chronic_illness=false');
+    let saved='before';
+    const calls=[];
+    ctx.savedDiary=()=>saved;
+    ctx.confirm=()=>true;
+    ctx.sealVaultDrafts=async next=>structuredClone(next);
+    ctx.commitVault=async(prior,next)=>{saved=next;if(phase==='storage')disable()};
+    ctx.syncPost=async op=>{
+      calls.push(op.field||'start');
+      if(phase==='preflight')disable();
+      if(op.start)return {res:{ok:true},body:{generation:'fixture'}};
+      return {res:{status:403},body:{error:phase==='other'?'unrelated':'health logging disabled'}};
+    };
+    ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
+    if(phase==='loaded')disable();
+    send.onclick();
+    await run('writeQueue');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,phase==='loaded'?[]:['server','other'].includes(phase)?['start','sleep']:['start']);
+    if(['loaded','preflight'].includes(phase))assert.equal(saved,'before');
+    else assert.deepEqual(saved.pending,[{...entry,sent:true},...pending.slice(1)]);
+    assert.match(host.innerHTML,/data-send="2"/);
+    if(phase==='other'){
+      assert.match(host.innerHTML,/Not confirmed/);
+      assert.match(host.innerHTML,/data-send="0"/);
+    }else{
+      assert.match(host.innerHTML,/Health tracking disabled/);
+      assert.doesNotMatch(host.innerHTML,/data-send="[01]"|Check storage and connection/);
+    }
+  }
+});
+
 test('encrypted sync keeps the previous window when the returned diary clock is unavailable',async()=>{
   const {ctx,run}=app();
   const date='2026-03-21',send={dataset:{send:'0'}},status={};

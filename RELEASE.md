@@ -814,6 +814,13 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    Repeat with a queued confirmation followed by water. Compare both
    portions, cancel, discard only the local meal, then send the water.
    Test receipt replay after deletion without recreating the meal.
+   In v165 open signed-in review with encrypted sleep, symptom and water
+   drafts. Disable health tracking in another session. Refresh the loaded
+   diary without closing review, then try sleep: require no edit upload.
+   Repeat without refreshing: expect a specific refusal, not a connection
+   error. Both health buttons should disappear. Send only water and check
+   both health drafts survive. Deliberately re-enable tracking, reload,
+   reopen and send the same entries. Verify one of each on the saved date.
    With the server stopped, save an encrypted symptom draft with pain
    zero and nausea No. Edit it and verify the entry type is locked.
    Cancel, add water separately, then reopen. Check both drafts. Update

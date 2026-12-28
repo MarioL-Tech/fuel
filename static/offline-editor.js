@@ -499,7 +499,11 @@ function vaultZoneAvailable(zone){
 }
 function mountVaultEditor(host,data,password,record,online,readerActive){
   const tr=vaultText,epoch=authEpoch;
-  let busy=false,catalogs;
+  let busy=false,catalogs,healthRefused=false;
+  const healthEntry=entry=>['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field);
+  const healthPaused=entry=>online&&healthEntry(entry)&&(healthRefused||DATA?.profile?.chronic_illness!==true);
+  const pausedMessage=()=>tr('Health tracking disabled. Not sent this time. Reload and check the profile.',
+    'Gesundheitserfassung deaktiviert. Diesmal nicht gesendet. Neu laden und Profil prüfen.');
   const active=()=>host.isConnected&&epoch===authEpoch&&readerActive();
   const currentCopy=()=>active()&&savedDiary()===record;
   async function persist(next){
@@ -511,19 +515,29 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
   }
   async function send(entry){
     if(!online||!csrfToken||!currentCopy()||outbox.length)throw Error();
+    if(healthPaused(entry))return pausedMessage();
     // Check generation before disclosing the edit to a restored/replaced diary.
     const check=await syncPost({start:true},epoch);
     if(!check.res.ok||!currentCopy())throw Error();
     if(!matchesLoadedDiary(check.body)||check.body.generation!==data.generation)
       return tr('Diary changed or not verified. Check the original diary before retrying.',
         'Tagebuch geändert oder nicht bestätigt. Vor erneutem Versuch das ursprüngliche Tagebuch prüfen.');
+    if(healthPaused(entry))return pausedMessage();
     if(!entry.sent){
       const pending=data.pending.map(row=>row.id===entry.id?{...row,sent:true}:row);
       await persist({...data,pending});
     }
     if(!currentCopy()||outbox.length)throw Error();
+    if(healthPaused(entry))return pausedMessage();
     const op=vaultOperation(data,entry);
     const {res,body}=await syncPost(op,epoch);
+    if(res.status===403&&body.error==='health logging disabled'&&healthEntry(entry)){
+      // Do not change DATA or unfreeze a possibly retried operation.
+      // Pause health sends in this review, not unrelated drafts.
+      healthRefused=true;
+      return tr('Health tracking disabled. Server refused this change. Reload and check the profile.',
+        'Gesundheitserfassung deaktiviert. Server hat diese Änderung abgelehnt. Neu laden und Profil prüfen.');
+    }
     if(res.status===409&&['changed','schedule changed','meal changed'].includes(body.error)){
       const pending=data.pending.map(row=>row.id===entry.id?{...row,conflict:body.error}:row);
       await persist({...data,pending});
@@ -587,7 +601,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       <p role="status">${esc(message)}</p>
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
-        const disabled=online&&['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field)&&DATA?.profile?.chronic_illness!==true;
+        const disabled=healthPaused(entry);
         const plan=['routinePlan','routineChange','medicationPlan'].includes(entry.field);
         const correction=entry.field==='mealCorrection'||entry.field==='mealRemoval';
         const editable=!plan&&!correction&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
@@ -611,7 +625,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
           'Abweichender oder fehlender Eintrag. Vor lokalem Verwerfen prüfen. Nicht doppelt eintragen.')}</p>`:
         entry.conflict==='schedule changed'?`<p>${tr('Check the current plan and time zone. This entry was not applied.',
           'Aktuellen Plan und Zeitzone prüfen. Eintrag nicht übernommen.')}</p>`:entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
-          'Konflikt: Serverwert geändert. Manuell vergleichen; Änderung nicht übernommen.')}</p>`:entry.sent?`<p>${tr('Delivery uncertain. Retry the same entry; do not re-enter it.',
+          'Konflikt: Serverwert geändert. Manuell vergleichen; Änderung nicht übernommen.')}</p>`:entry.sent&&disabled?`<p>${tr(
+          'Check the diary before discarding. Do not enter this again.',
+          'Vor dem Verwerfen das Tagebuch prüfen. Nicht erneut erfassen.')}</p>`:entry.sent?`<p>${tr('Delivery uncertain. Retry the same entry; do not re-enter it.',
           'Zustellung unklar. Diesen Eintrag erneut senden, nicht neu erfassen.')}</p>`:''}
         ${online&&!disabled&&!entry.conflict?`<button class="small-btn" data-send="${i}">${entry.sent?tr('Retry','Erneut senden'):tr('Send once','Einmal senden')}</button>`:''}
         ${combine&&vaultSingleMeal(entry)?`<label class="vault-join"><input type="checkbox" data-join="${i}">${tr('Combine','Kombinieren')} · ${esc(entry.value.name)}</label>`:''}
