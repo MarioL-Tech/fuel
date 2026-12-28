@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compare label corrections with model readings
+
+- Edited nutrition fields show the original suggestion in its printed unit. Missing readings stay distinct from zero. No additional image upload is needed.
+
 ## [Unreleased] - Check medication schedule dates before saving
 
 - Both signed-in and encrypted offline schedules now refuse dates outside the diary calendar, including five-digit years that some browsers allowed but the server rejected.
