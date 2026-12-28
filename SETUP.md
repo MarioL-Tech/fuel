@@ -1292,6 +1292,13 @@ Offline schedule changes are available in the encrypted editor, not the tab queu
 
 Sleep records, daily check-ins, migraine attacks, medication schedules, doses and notes are sensitive. Disabling chronic illness hides the controls and prevents new sleep, attack, check-in and medication writes; it does not erase records or restrict access to the shared diary. Stored records remain in authenticated diary responses, JSON exports and nutrition snapshots. If you enable offline logging, pending health edits and prior values are also in unencrypted tab storage. Schedule changes require a connection. Confirm each dose explicitly. The printed health report omits dose history unless selected, and excludes dose notes even then. Resolve pending edits before disabling the profile option.
 
+From v150, a background refresh cannot turn a displayed **Record** prompt
+into an edit or a history row into a new entry. If the loaded dose
+changed, or a prompt or schedule now has a different plan or diary zone,
+reload and check the date before selecting it again. History keeps the
+recorded zone and remains editable after schedule changes. Opening a row
+does not fetch updates from other devices; save checks still apply.
+
 New dose records from a schedule prompt compare both the original plan
 and the captured diary time zone, including for skipped doses. A change
 of zone counts as a schedule change even if the local time is unchanged.

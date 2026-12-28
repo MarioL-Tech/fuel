@@ -2956,6 +2956,49 @@ test('signed-in schedule editors keep the time zone displayed on opening',async(
   }
 });
 
+test('medication prompts and schedules keep the reviewed plan, zone and empty dose slot',()=>{
+  for(const language of ['de','en']){
+    const {ctx,run}=app(language),opened=[],warnings=[];
+    run("DATA.profile={chronic_illness:true};DATA.settings.timezone='UTC';DATA.medicationPlans={a:{dose:'A'}};DATA.days[current]={doses:{}}");
+    const date=run('current');
+    const prompt={isConnected:true,dataset:{date,dose:'a'}},plan={isConnected:true,dataset:{medPlan:'a'}};
+    ctx.editMedication=(...args)=>opened.push(args);
+    ctx.showToast=message=>warnings.push(message);
+    ctx.mountMedication({querySelector:()=>null,querySelectorAll:s=>s==='[data-dose]'?[prompt]:[plan]},date);
+    run("DATA.medicationPlans.a.dose='B'");
+    prompt.onclick();plan.onclick();
+    run("DATA.medicationPlans.a={dose:'A'};DATA.settings.timezone='Europe/Vienna'");
+    prompt.onclick();plan.onclick();
+    run("DATA.settings.timezone='UTC';DATA.days[current].doses.a={status:'skipped'}");
+    prompt.onclick();plan.onclick();
+    assert.deepEqual(opened,[[date,'a',true]]);
+    assert.equal(warnings.length,5);
+    for(const message of warnings)assert.match(message,language==='de'?/Neu laden/:/Reload/);
+    run('delete DATA.days[current].doses.a');
+    prompt.onclick();
+    assert.deepEqual(opened[1],[date,'a',false]);
+  }
+});
+
+test('medication history cannot become a creation prompt after a silent refresh',()=>{
+  const {ctx,run}=app(),opened=[],warnings=[];
+  run("DATA.profile={chronic_illness:true};DATA.days['2026-03-29']={doses:{a:{note:'original',status:'taken'}}}");
+  const row={isConnected:true,dataset:{date:'2026-03-29',dose:'a'}};
+  ctx.editMedication=(...args)=>opened.push(args);
+  ctx.showToast=message=>warnings.push(message);
+  ctx.mountMedication({querySelector:()=>null,querySelectorAll:s=>s==='[data-dose]'?[row]:[]},'2026-04-04');
+  run("DATA.settings.timezone='UTC';DATA.medicationPlans={a:{dose:'new'}};DATA.days['2026-03-29'].doses.a={status:'taken',note:'original'}");
+  row.onclick();
+  run("DATA.days['2026-03-29'].doses.a.note='changed'");
+  row.onclick();
+  run("delete DATA.days['2026-03-29'].doses.a");
+  row.onclick();
+  row.isConnected=false;
+  row.onclick();
+  assert.deepEqual(opened,[['2026-03-29','a',false]]);
+  assert.equal(warnings.length,2);
+});
+
 test('Diary compares only applicable linked schedules, without another dose prompt or changing history',()=>{
   for(const language of ['de','en']){
     const {ctx,run}=app(language);
