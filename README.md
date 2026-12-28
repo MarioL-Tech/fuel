@@ -50,7 +50,9 @@ No cloud account, ads, telemetry, package install, external database server, or 
 
 ## Quick start
 
-Run **one server per diary**. Fuel keeps an empty private
+Run **one server per diary**. Use the actual database file, not a
+symbolic link: Fuel refuses to serve file links because it cannot
+back them up. Fuel keeps an empty private
 `<database>.server.lock` file next to the database. Leave it in place,
 even after shutdown. See [service operation](SETUP.md#service-operation).
 If startup reports SQLite sidecars, preserve the database and companion

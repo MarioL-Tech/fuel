@@ -469,6 +469,12 @@ candidate cannot validate the previous version's latest backup.
   backup while the first server runs, stop it, and verify a new server
   can start without deleting the lock file. Test a separate diary as a
   control. Do not run older and newer writers together.
+- Before upgrading, check the configured diary filename is not a symlink.
+  In a scratch directory point a file symlink at an existing diary and
+  then a missing one. With scheduled backups enabled and disabled, verify
+  startup refuses both before creating a lock, database or listener.
+  Use the actual existing file as a control and verify manual and daily
+  snapshots can be restored.
 - With a missing and then an empty disposable database, leave a synthetic
   `-wal`, `-shm` or `-journal` beside it. For each, require startup refusal
   without creating or populating the database or altering the companion.

@@ -555,6 +555,18 @@ model name before creating this lock or initializing a diary. This does
 not check port availability, network routing or model service readiness.
 Manual backups use a separate shared database lock and remain available.
 
+**Before upgrading**, check the diary filename configured by `--db`,
+`FUEL_DB_FILE` or the default data directory. The server now refuses
+a symbolic link as the final filename, even with scheduled backups off.
+Earlier versions could serve such a path but could not snapshot it, or
+could create a new diary through a dangling link. Stop Fuel, preserve
+the link, database and companions, and verify the intended regular file
+exists before configuring its actual path. If missing, investigate rather
+than starting with an empty diary. Verify a manual backup using that
+path. Check the adjacent backup directory and optional product index:
+changing paths does not move them. This is not a check of every parent
+directory; use stable, trusted directories.
+
 For `fuel.db`, reserve `fuel.db.server.lock` beside the resolved database
 on a local filesystem supporting `flock`. The file must be empty, regular,
 owned by the service user, mode 0600 and neither a symbolic nor a hard link.
