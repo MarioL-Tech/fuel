@@ -471,6 +471,11 @@ candidate cannot validate the previous version's latest backup.
 Use only the approved synthetic HTTPS site. Record device type, OS, browser
 version, build revision and outcomes, not identifiers or personal screenshots.
 
+On a disposable diary with 1,460 consecutive days of synthetic weight,
+steps and sleep ending today, check Diary navigation and note saves for
+stalls. Expect a streak of 1,460. Leave only sleep and steps today and
+expect 1,459. Add a note today and verify 1,460 returns after saving.
+
 1. Open Settings → Backup & export → Device check. Run it in the browser and
    installed app. It checks API availability, small temporary storage writes,
    cached scripts, both offline catalog indexes, a temporary lock and a
