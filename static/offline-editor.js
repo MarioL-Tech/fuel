@@ -327,62 +327,18 @@ function receiptMismatch(day,{field,value}){
   return sameSavedRecord(current,keyed?value.entry:value)?null:{error:'processed',current};
 }
 // Never use loadCore/loadAustria here: the signed-in loaders can go online.
-async function vaultPhotoCode(file,active){
-  if(!active()||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)return null;
-  const bitmap=await createImageBitmap(file);
-  let canvas;
-  try{
-    if(!active())return null;
-    const size=previewSize({w:bitmap.width,h:bitmap.height},0);
-    if(!size)return null;
-    canvas=document.createElement('canvas');
-    [canvas.width,canvas.height]=size;
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    ctx.fillStyle='white';
-    ctx.fillRect(0,0,...size);
-    ctx.drawImage(bitmap,0,0,...size);
-    return photoBarcode(ctx,...size);
-  }finally{
-    bitmap.close();
-    if(canvas)canvas.width=canvas.height=1;
-  }
-}
 function wireVaultPhoto(form,currentCopy){
-  const file=form.elements.barcodePhoto,query=form.elements.query;
-  const status=form.querySelector('#vaultPhotoStatus'),use=form.querySelector('#vaultUseCode');
-  let revision=0;
-  function clear(){
-    revision++;
-    status.textContent=use.textContent='';
-    use.hidden=true;
-    use.onclick=null;
-  }
-  file.onchange=async()=>{
-    const image=file.files[0];
-    file.value='';
-    clear();
-    const turn=revision;
-    const active=()=>turn===revision&&form.isConnected&&!file.disabled&&form.elements.kind.value==='catalog'&&currentCopy();
-    if(!image||!active())return;
-    status.textContent=vaultText('Reading locally…','Wird lokal gelesen…');
-    const code=await vaultPhotoCode(image,active).catch(()=>null);
-    if(!active())return;
-    if(!code){
-      status.textContent=vaultText('No unique EAN. Try one upright barcode or type the digits.',
-        'Kein eindeutiger EAN. Einen aufrechten Barcode versuchen oder Ziffern eingeben.');
-      return;
-    }
-    status.textContent=vaultText('Check the digits. Searching replaces the current selection.',
-      'Ziffern prüfen. Die Suche ersetzt die aktuelle Auswahl.');
-    use.textContent=vaultText('Search offline: ','Offline suchen: ')+code;
-    use.hidden=false;
-    use.onclick=()=>{
-      if(!active())return;
-      query.value=code;
+  return wireCodePhoto({
+    file:form.elements.barcodePhoto,status:form.querySelector('#vaultPhotoStatus'),use:form.querySelector('#vaultUseCode'),
+    available:()=>form.isConnected&&form.elements.kind.value==='catalog'&&currentCopy(),
+    tr:vaultText,message:vaultText('Check the digits. Searching replaces the current selection.',
+      'Ziffern prüfen. Die Suche ersetzt die aktuelle Auswahl.'),
+    action:vaultText('Search offline: ','Offline suchen: '),
+    accept:code=>{
+      form.elements.query.value=code;
       form.querySelector('#vaultSearch').click();
-    };
-  };
-  return clear;
+    }
+  });
 }
 async function vaultCatalogs(){
   const name=await activeShellName().catch(()=>null);

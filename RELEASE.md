@@ -549,6 +549,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    With the field blank, check the separate portion. Look up the saved
    code in Barcode and in a refreshed encrypted Food search copy.
    Repeat with a 13-digit code and a conflicting save from another tab.
+   After a simulated label reading, choose a separate barcode photo.
+   Verify competing codes leave the field blank. With one valid code,
+   check the digits and choose Use barcode. Verify the original preview
+   and edited nutrients are unchanged and there was no request. Try
+   typing while decoding and check that manual digits win.
    In a simulated plate review select a personal food with 200 kcal
    per 100 g. Set 75 g, open **More options**, change 150 to 225 kcal
    for that portion and update My foods. Check the original suggestion

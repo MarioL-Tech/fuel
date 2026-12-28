@@ -4391,7 +4391,8 @@ test('reviewed labels keep typed EANs local and never substitute a saved food',(
     for(const key of ['sat_fat','fiber','sodium_mg'])fields[key]={value:''};
     let focused=false;
     fields.product={value:'Test'};
-    fields.barcode={value:'',focus(){focused=true}};
+    fields.barcode={value:'',focus(){focused=true},addEventListener(){}};
+    fields.barcodePhoto={};
     const warning={},form={elements:fields,querySelector:()=>warning},picked=[];
     ctx.showFoodPicker=food=>picked.push(food);
     ctx.customId=()=> 'custom:separate';
@@ -4427,6 +4428,46 @@ test('reviewed labels keep typed EANs local and never substitute a saved food',(
   }
 });
 
+test('label photo requires explicit use and cannot replace typed digits or a newer review',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language);
+    ctx.Event=Event;
+    const barcode=element('barcode'),file=element('file'),use=element('[data-use-code]');
+    let focused=false;
+    Object.assign(barcode,{value:'',dispatchEvent:e=>barcode[e.type](),focus:()=>{focused=true}});
+    file.files=[{}];
+    const form={elements:{barcode,barcodePhoto:file},isConnected:true,closest:()=>null,querySelector:element};
+    ctx.fetch=()=>assert.fail('unexpected request');
+    ctx.localPhotoCode=async()=>'04184188';
+    const clear=ctx.wireLabelCode(form);
+    const stale=file.onchange();
+    barcode.value='123';
+    barcode.input();
+    await stale;
+    assert.ok(use.hidden&&file.disabled);
+    assert.equal(barcode.value,'123');
+    barcode.value='';
+    barcode.input();
+    await file.onchange();
+    assert.equal(barcode.value,'');
+    assert.ok(use.textContent.endsWith('04184188'));
+    const old=use.onclick;
+    clear();
+    old();
+    assert.equal(barcode.value,'');
+    await file.onchange();
+    use.onclick();
+    assert.equal(barcode.value,'04184188');
+    assert.ok(focused&&file.disabled&&use.hidden);
+    barcode.value='';
+    barcode.input();
+    await file.onchange();
+    run('authEpoch++');
+    use.onclick();
+    assert.equal(barcode.value,'');
+  }
+});
+
 test('offline barcode photo needs Food search and releases the decode on expiry',async()=>{
   const {ctx}=app();
   assert.doesNotMatch(ctx.vaultFields('UTC',[],false),/barcodePhoto/);
@@ -4438,10 +4479,10 @@ test('offline barcode photo needs Food search and releases the decode on expiry'
     return {width:1600,height:800,close(){closed++}};
   };
   for(const bad of [{...image,type:'image/svg+xml'},{...image,size:12*1024*1024+1}]){
-    assert.equal(await ctx.vaultPhotoCode(bad,()=>live),null);
+    assert.equal(await ctx.localPhotoCode(bad,()=>live),null);
   }
   assert.equal(decoded,0);
-  const work=ctx.vaultPhotoCode(image,()=>live);
+  const work=ctx.localPhotoCode(image,()=>live);
   live=false;
   assert.equal(await work,null);
   assert.equal(decoded,1);
@@ -4457,7 +4498,7 @@ test('offline barcode reads cannot replace typed searches or select a product',a
   const clear=ctx.wireVaultPhoto(form,()=>current);
   element('vaultSearch').click=()=>{searches++;clear()};
   file.files=[{}];
-  ctx.vaultPhotoCode=async()=>'04184188';
+  ctx.localPhotoCode=async()=>'04184188';
   const stale=file.onchange();
   clear();
   await stale;
