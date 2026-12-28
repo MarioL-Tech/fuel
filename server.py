@@ -1221,9 +1221,11 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._save_schedule(payload, medication=path == "/api/medication-plans")
                 return
             if path in ("/api/diary/attack", "/api/diary/wellbeing", "/api/diary/dose", "/api/diary/sleep"):
-                if set(payload) != {"date", "value", "expected"}:
+                if set(payload) - {"generation"} != {"date", "value", "expected"}:
                     raise ValueError("invalid health change")
                 with DATA_LOCK:
+                    if not self._matches_generation(payload):
+                        return
                     data = read_data(self.config.db_path)
                     if not self._change_health(data, path.rsplit("/", 1)[1], validate_date(payload["date"]),
                                                payload["value"], payload["expected"]):
@@ -1357,8 +1359,11 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def _save_schedule(self, payload, *, medication):
         with DATA_LOCK:
+            if not self._matches_generation(payload):
+                return
+            change = {k: v for k, v in payload.items() if k != "generation"}
             data = read_data(self.config.db_path)
-            if not self._change_schedule(data, payload, medication=medication):
+            if not self._change_schedule(data, change, medication=medication):
                 return
             db.write_data(self.config.db_path, data)
         self._json(HTTPStatus.OK, data)

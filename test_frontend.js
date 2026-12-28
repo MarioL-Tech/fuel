@@ -1469,6 +1469,39 @@ for (const language of ['en', 'de']) {
   });
 }
 
+test('direct health and schedule saves distinguish diary replacement from a changed record',async()=>{
+  for(const path of ['/api/diary/sleep','/api/diary/attack','/api/diary/dose','/api/diary/wellbeing',
+    '/api/routines','/api/medication-plans']){
+    for(const mode of ['missing','queued','replaced','late','conflict','ok']){
+      const {ctx,run,pending}=offlineApp();
+      run('generation=null');
+      if(mode==='missing')run('loadedGeneration=null');
+      const calls=[],entry={expected:null,value:{name:'Example'}};
+      ctx.fetch=async(url,options)=>{
+        const body=JSON.parse(options.body);
+        calls.push(url);
+        if(url==='/api/diary/sync'){
+          assert.deepEqual(body,{start:true});
+          return {ok:true,json:async()=>({generation:mode==='replaced'?'other':'fixture-generation'})};
+        }
+        assert.deepEqual(body,{...entry,generation:'fixture-generation'});
+        if(mode!=='ok')return {ok:false,status:409,json:async()=>({error:mode==='late'?'diary changed':'changed'})};
+        const data={days:{fresh:{}}};
+        return {ok:true,json:async()=>url.startsWith('/api/diary/')?{data}:data};
+      };
+      const save=ctx.apiPost(path,entry,false);
+      if(mode==='queued')run("loadedGeneration='other'");
+      if(mode==='ok')await save;
+      else if(mode==='conflict')await assert.rejects(save,e=>!e.diaryChanged&&e.message==='changed');
+      else await assert.rejects(save,e=>e.diaryChanged&&e.message.includes('Diary changed'));
+      assert.deepEqual(calls,['missing','queued'].includes(mode)?[]:
+        mode==='replaced'?['/api/diary/sync']:['/api/diary/sync',path]);
+      assert.equal(run('!!DATA.days.fresh'),mode==='ok');
+      assert.deepEqual(pending(),[]);
+    }
+  }
+});
+
 test('direct meal saves check the original diary before sending any portions',async()=>{
   for(const mode of ['missing','queued','changed','during','server']){
     const {ctx,run,pending}=offlineApp('de');

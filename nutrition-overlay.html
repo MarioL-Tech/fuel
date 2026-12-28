@@ -445,8 +445,12 @@ window.addEventListener('offline',showSync);
 window.addEventListener('beforeunload',event=>{
   if(outbox.length){event.preventDefault();event.returnValue=true}
 });
+const healthWrites=new Set(['/api/diary/attack','/api/diary/wellbeing','/api/diary/dose','/api/diary/sleep']);
+function directDiaryWrite(path){
+  return healthWrites.has(path)||path==='/api/meals'||path==='/api/routines'||path==='/api/medication-plans';
+}
 function apiPost(path,payload,rerender=true,base=undefined){
-  const epoch=authEpoch,mealGeneration=loadedGeneration;
+  const epoch=authEpoch,destination=loadedGeneration;
   const snapshot=typeof payload==='function'?payload:structuredClone(payload);
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
@@ -455,7 +459,7 @@ function apiPost(path,payload,rerender=true,base=undefined){
       const water=Math.max(0,getWaterFor(body.date)+body.delta);
       return queueDiary(path,{day:body.date,set:{water},delta:body.delta},null,rerender);
     }
-    if(generation&&!syncIssue&&['/api/diary/attack','/api/diary/wellbeing','/api/diary/dose','/api/diary/sleep'].includes(path)){
+    if(generation&&!syncIssue&&healthWrites.has(path)){
       const field=path.split('/').pop();
       return queueDiary(path,{day:body.date,set:{[field]:body.value}},body.expected,rerender);
     }
@@ -469,7 +473,7 @@ function apiPost(path,payload,rerender=true,base=undefined){
       showToast(message);
       throw new Error(message);
     }
-    return sendPost(path,path==='/api/meals'?{...body,generation:mealGeneration}:body,rerender);
+    return sendPost(path,directDiaryWrite(path)?{...body,generation:destination}:body,rerender);
   });
   writeQueue=pending.catch(()=>{});
   return pending;
@@ -477,11 +481,11 @@ function apiPost(path,payload,rerender=true,base=undefined){
 async function sendPost(path,payload,rerender){
   const epoch=authEpoch,token=csrfToken;
   if(!token)throw new Error('Not authenticated');
-  const changed=()=>Object.assign(new Error(path==='/api/meals'?
-    copy('Diary changed or not verified. Meal not saved. Reload and check the diary.',
-      'Tagebuch geändert oder nicht bestätigt. Mahlzeit nicht gespeichert. Neu laden und Tagebuch prüfen.'):
-    'diary changed'),{status:409});
-  if(path==='/api/diary/connect'||path==='/api/meals'){
+  const changed=()=>Object.assign(new Error(path==='/api/diary/connect'?'diary changed':
+    copy('Diary changed or not verified. Nothing saved. Reload and check the diary.',
+      'Tagebuch geändert oder nicht bestätigt. Nichts gespeichert. Neu laden und Tagebuch prüfen.')),
+    {status:409,diaryChanged:true});
+  if(path==='/api/diary/connect'||directDiaryWrite(path)){
     // Inside the write queue: verify the reviewed destination before
     // sending entries. The server checks again under DATA_LOCK.
     if(!matchesLoadedDiary(payload))throw changed();
@@ -495,7 +499,7 @@ async function sendPost(path,payload,rerender){
   const body=await res.json();
   if(epoch!==authEpoch)throw new Error('Session changed');
   if(!res.ok){
-    if(path==='/api/meals'&&res.status===409&&body.error==='diary changed')throw changed();
+    if(directDiaryWrite(path)&&res.status===409&&body.error==='diary changed')throw changed();
     const error=new Error(body.error||`Request failed (${res.status})`);
     error.status=res.status;
     throw error;

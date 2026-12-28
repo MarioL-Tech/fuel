@@ -587,6 +587,40 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 server.validate_import({"days": {"2026-03-29": {"sleep": {"minutes": minutes, "quality": quality}}}})
         server.validate_sleep({"minutes": 1440, "quality": 5})
 
+    def test_restored_diary_rejects_stale_health_entries_and_schedules(self):
+        date, key = "2026-03-29", "a"*32
+        data = server.default_data()
+        data["profile"] = server.validate_profile(dict(age=31, sex="other", height_cm=175,
+            activity=1.55, goal="maintain", chronic_illness=True))
+        old = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        db.write_data(self.db_path, data, reset_sync=True)
+        new = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        self.assertNotEqual(old, new)
+        plan = dict(name="Trial", time="09:00", weekdays=[7])
+        zone = data["settings"]["timezone"]
+        for path, target, entry in [
+                ("diary/sleep", dict(date=date), dict(minutes=418, quality=None)),
+                ("diary/wellbeing", dict(date=date), dict(energy=None, fatigue=0, exertion=None, pem=None)),
+                ("diary/attack", dict(date=date), dict(start="12:00", end=None, timezone=zone,
+                    aura=None, pain=5, triggers="", medication="")),
+                ("diary/dose", dict(date=date), dict(name="Trial", dose="1 unit", scheduled=None,
+                    status="taken", time="09:00", timezone=zone, effect="none", note="")),
+                ("medication-plans", dict(id=key, timezone=zone), dict(plan, start=date, end=None, dose="1 unit")),
+                ("routines", dict(id=key, timezone=zone), dict(plan, items=[dict(name="Pear", kcal=35)]))]:
+            for expected, value in [(None, entry), (entry, None)]:
+                with self.subTest(path=path, remove=value is None):
+                    if path in ("diary/attack", "diary/dose"):
+                        value = dict(key=key, entry=value)
+                    change = dict(target, value=value, expected=expected)
+                    before = self.request("GET", "/api/data")[2]
+                    for invalid, status in [(None, 400), (old, 409)]:
+                        reply = self.request("POST", "/api/"+path, dict(change, generation=invalid))
+                        self.assertEqual(reply[0], status)
+                        if status == 409:
+                            self.assertEqual(reply[2], {"error": "diary changed"})
+                        self.assertEqual(self.request("GET", "/api/data")[2], before)
+                    self.assertEqual(self.request("POST", "/api/"+path, dict(change, generation=new))[0], 200)
+
     def test_signed_in_schedules_compare_the_reviewed_diary_zone(self):
         profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
                        goal="maintain", weight_kg=70, chronic_illness=True)

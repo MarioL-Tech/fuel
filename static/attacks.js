@@ -150,7 +150,8 @@ function editAttack(date,key){
       closeDrawer();
       showToast(answer.queued?queuedMessage():entry?copy('Attack saved','Attacke gespeichert'):copy('Attack deleted','Attacke gelöscht'));
     }catch(err){
-      error.textContent=err.status===409?copy('Entry changed. Reload before editing.','Eintrag geändert. Vor dem Bearbeiten neu laden.'):
+      error.textContent=err.diaryChanged?err.message:
+        err.status===409?copy('Entry changed. Reload before editing.','Eintrag geändert. Vor dem Bearbeiten neu laden.'):
         copy('Save not confirmed. Check the times and connection.','Speichern nicht bestätigt. Zeiten und Verbindung prüfen.');
     }finally{
       busy=false;

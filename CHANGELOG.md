@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Health entries and schedules after a restore
+
+- Check the destination diary before sending and saving sleep, check-ins, attacks, doses and both kinds of weekly schedules. Keep unsaved form values visible when a changed diary blocks a save.
+- Wrap long medication editor titles on narrow displays.
+
 ## [Unreleased] - Direct meal saves after a restore
 
 - Check the loaded diary before sending a meal and before saving it. A stale tab could previously add meals from the previous diary after a restore.

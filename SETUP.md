@@ -220,6 +220,15 @@ and portions before logging. This cannot prevent transmission during a
 mid-request restore or detect copies with the same generation. Upgrade
 the server with the shell; older servers ignore the new meal field.
 
+From v116 the same destination check applies to signed-in sleep,
+energy and PEM check-ins, migraine attacks, doses, medication schedules
+and recurring meal schedules, including edits and removals. A diary
+warning is different from a conflict with one changed record. Check
+the intended diary before reloading; unsaved form input stays on
+screen but will be lost on reload. Do not retry without the header
+or remove the generation field. Other direct writes such as daily
+notes are not covered. Still close all tabs before a restore.
+
 From shell v54, if a public shell file is evicted, the worker tries to
 cache it again on its next online request. It checks the release marker
 and requires a Content-Security-Policy header for HTML. An online load
