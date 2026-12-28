@@ -1186,6 +1186,20 @@ The copy cannot see changes made elsewhere until refreshed.
 5. The encrypted entry is marked as attempted before sending. If delivery is uncertain, it cannot be edited; retry the same entry so the server can recognize its receipt. Discarding locally does not undo a delivered change. If the database was replaced, check saved values against the new diary and manually reconcile. Concurrent changes from another tab block stale writes. Storage errors can prevent saving: free space without clearing site data, reopen and check before retrying.
 6. Pending entries block replacement. **Delete local copy** deletes all pending changes too. Signing out, revoking a session or changing the server password does **not** revoke an independent offline copy. There is no passphrase recovery or background refresh.
 
+From v165, signed-in review checks the loaded chronic-illness profile
+again before sending encrypted sleep, Energy & PEM, symptom, migraine,
+dose and medication plan drafts. **Not sent this time** means the
+browser stopped before sending the edit. The generation check alone
+does not refresh the profile. If only the server knows tracking is
+disabled, it can receive the edit and refuse it. That refusal pauses
+health sends for this review; unrelated drafts remain available.
+
+Reload and check the profile and diary. If tracking is deliberately
+enabled again, reopen the copy and review the same drafts. Do not
+re-enter them. The attempted marker is written before transmission
+and can remain even if the browser stopped during preparation. It
+does not prove delivery. A refusal does not undo an earlier save.
+
 From shell v125 the encrypted offline editor keeps the entry type fixed
 while editing a pending draft. For example, a sleep edit cannot become
 a water entry. Choose **Cancel edit** to keep the saved sleep draft and

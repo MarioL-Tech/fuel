@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Pause encrypted health sends when tracking is disabled
+
+- Signed-in offline review rechecks the loaded health setting before sending a draft. It distinguishes a local stop from a server refusal and keeps unrelated drafts available.
+
 ## [Unreleased] - Respect the earliest diary date in comparisons
 
 - Diary patterns no longer list year-zero dates as missing. MCP comparisons near the start of year 0001 return a summary instead of failing when the requested window extends beyond the calendar.

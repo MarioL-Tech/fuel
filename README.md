@@ -468,6 +468,11 @@ edit** first. This keeps the saved draft but drops unsaved form changes.
 
 ## Reviewing an offline retry
 
+From v165, if health tracking is disabled during signed-in review of
+an encrypted copy, Fuel pauses health sends when it learns of the
+change. Other drafts can still be sent. Check the diary and profile
+before retrying the same entry; do not enter it twice.
+
 For **Offline logging** in a tab, **First edit processed** means the
 server confirmed that edit but returned a different or missing record.
 Check the queued changes against the server value. **Discard these
