@@ -327,6 +327,63 @@ function receiptMismatch(day,{field,value}){
   return sameSavedRecord(current,keyed?value.entry:value)?null:{error:'processed',current};
 }
 // Never use loadCore/loadAustria here: the signed-in loaders can go online.
+async function vaultPhotoCode(file,active){
+  if(!active()||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)return null;
+  const bitmap=await createImageBitmap(file);
+  let canvas;
+  try{
+    if(!active())return null;
+    const size=previewSize({w:bitmap.width,h:bitmap.height},0);
+    if(!size)return null;
+    canvas=document.createElement('canvas');
+    [canvas.width,canvas.height]=size;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='white';
+    ctx.fillRect(0,0,...size);
+    ctx.drawImage(bitmap,0,0,...size);
+    return photoBarcode(ctx,...size);
+  }finally{
+    bitmap.close();
+    if(canvas)canvas.width=canvas.height=1;
+  }
+}
+function wireVaultPhoto(form,currentCopy){
+  const file=form.elements.barcodePhoto,query=form.elements.query;
+  const status=form.querySelector('#vaultPhotoStatus'),use=form.querySelector('#vaultUseCode');
+  let revision=0;
+  function clear(){
+    revision++;
+    status.textContent=use.textContent='';
+    use.hidden=true;
+    use.onclick=null;
+  }
+  file.onchange=async()=>{
+    const image=file.files[0];
+    file.value='';
+    clear();
+    const turn=revision;
+    const active=()=>turn===revision&&form.isConnected&&!file.disabled&&form.elements.kind.value==='catalog'&&currentCopy();
+    if(!image||!active())return;
+    status.textContent=vaultText('Reading locally…','Wird lokal gelesen…');
+    const code=await vaultPhotoCode(image,active).catch(()=>null);
+    if(!active())return;
+    if(!code){
+      status.textContent=vaultText('No unique EAN. Try one upright barcode or type the digits.',
+        'Kein eindeutiger EAN. Einen aufrechten Barcode versuchen oder Ziffern eingeben.');
+      return;
+    }
+    status.textContent=vaultText('Check the digits. Searching replaces the current selection.',
+      'Ziffern prüfen. Die Suche ersetzt die aktuelle Auswahl.');
+    use.textContent=vaultText('Search offline: ','Offline suchen: ')+code;
+    use.hidden=false;
+    use.onclick=()=>{
+      if(!active())return;
+      query.value=code;
+      form.querySelector('#vaultSearch').click();
+    };
+  };
+  return clear;
+}
 async function vaultCatalogs(){
   const name=await activeShellName().catch(()=>null);
   if(!name)return [];
@@ -450,6 +507,12 @@ function vaultFields(zone,scope=[],search=false){
     ${scope.map(key=>`<fieldset data-kind="${key}" hidden disabled>${daily[key]}</fieldset>`).join('')}
     ${search?`<fieldset data-kind="catalog" hidden disabled>
       <legend>${tr('Saved foods & cached catalogs','Gespeicherte Lebensmittel und lokale Kataloge')}</legend>
+      <label>${tr('Read a barcode photo locally','Barcode-Foto lokal lesen')}
+        <input type="file" name="barcodePhoto" accept="image/jpeg,image/png,image/webp" aria-describedby="vaultPhotoHint"></label>
+      <small id="vaultPhotoHint">${tr('No upload. Up to 12 MiB. If choosing a file hides Fuel, the copy locks and unsaved input is lost.',
+        'Kein Upload. Bis 12 MiB. Wird Fuel bei der Dateiauswahl ausgeblendet, wird die Kopie gesperrt und ungespeicherte Eingaben gehen verloren.')}</small>
+      <div role="status" id="vaultPhotoStatus"></div>
+      <button type="button" class="small-btn" id="vaultUseCode" hidden></button>
       <label>${tr('Name or barcode','Name oder Barcode')}<input type="search" name="query" maxlength="100" spellcheck="false"></label>
       <button type="button" class="small-btn" id="vaultSearch">${tr('Search offline','Offline suchen')}</button>
       <div id="privateFoodResults" role="status"></div>
@@ -665,7 +728,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     });
     const form=host.querySelector('#privateEntry'),fields=form.elements;
     let selected,revision=0;
+    const clearPhoto=fields.barcodePhoto?wireVaultPhoto(form,currentCopy):()=>{};
     function choose(food,grams){
+      clearPhoto();
       revision++;
       selected=food;
       fields.query.value=food.name;
@@ -676,6 +741,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     if(fields.query){
       const results=host.querySelector('#privateFoodResults'),preview=host.querySelector('#privateFoodPreview');
       fields.query.oninput=()=>{
+        clearPhoto();
         revision++;
         selected=null;
         preview.textContent=results.textContent='';
@@ -766,6 +832,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       }else fields[field].value=value;
     }
     fields.date.onchange=fields.kind.onchange=()=>{
+      clearPhoto();
       for(const field of form.querySelectorAll('fieldset'))field.hidden=field.disabled=field.dataset.kind!==fields.kind.value;
       const field=fields.kind.value,date=fields.date.value;
       baseAnchor.after(base);

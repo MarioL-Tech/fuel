@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Read barcode photos in encrypted offline food search
+
+- With Food search included in the private copy, read an EAN from a local photo and review the digits before searching cached foods. No image upload, automatic selection or diary write.
+
 ## [Unreleased] - Reject competing barcode readings
 
 - Photo and camera scans no longer pick the first of two different EANs decoded side by side or on different sampled rows. The camera stops on ambiguity. Check the digits before Lookup.

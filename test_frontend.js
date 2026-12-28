@@ -4427,6 +4427,60 @@ test('reviewed labels keep typed EANs local and never substitute a saved food',(
   }
 });
 
+test('offline barcode photo needs Food search and releases the decode on expiry',async()=>{
+  const {ctx}=app();
+  assert.doesNotMatch(ctx.vaultFields('UTC',[],false),/barcodePhoto/);
+  assert.match(ctx.vaultFields('UTC',[],true),/barcodePhoto/);
+  let live=true,decoded=0,closed=0;
+  const image={type:'image/png',size:1200};
+  ctx.createImageBitmap=async()=>{
+    decoded++;
+    return {width:1600,height:800,close(){closed++}};
+  };
+  for(const bad of [{...image,type:'image/svg+xml'},{...image,size:12*1024*1024+1}]){
+    assert.equal(await ctx.vaultPhotoCode(bad,()=>live),null);
+  }
+  assert.equal(decoded,0);
+  const work=ctx.vaultPhotoCode(image,()=>live);
+  live=false;
+  assert.equal(await work,null);
+  assert.equal(decoded,1);
+  assert.equal(closed,1);
+});
+
+test('offline barcode reads cannot replace typed searches or select a product',async()=>{
+  const {ctx,element}=app();
+  const file=element('file'),query={value:'roll'},use=element('vaultUseCode');
+  const form={elements:{barcodePhoto:file,query,kind:{value:'catalog'}},isConnected:true,
+    querySelector:s=>element(s.slice(1))};
+  let current=true,searches=0;
+  const clear=ctx.wireVaultPhoto(form,()=>current);
+  element('vaultSearch').click=()=>{searches++;clear()};
+  file.files=[{}];
+  ctx.vaultPhotoCode=async()=>'04184188';
+  const stale=file.onchange();
+  clear();
+  await stale;
+  assert.equal(use.hidden,true);
+  await file.onchange();
+  assert.equal(file.value,'');
+  assert.equal(query.value,'roll');
+  assert.equal(searches,0);
+  const old=use.onclick;
+  await file.onchange();
+  old();
+  assert.equal(searches,0);
+  current=false;
+  use.onclick();
+  assert.equal(searches,0);
+  current=true;
+  await file.onchange();
+  use.onclick();
+  assert.equal(query.value,'04184188');
+  assert.equal(searches,1);
+  assert.equal(use.hidden,true);
+});
+
 test('photo reading rejects isolated lines and competing barcodes',()=>{
   const {ctx,run}=app();
   run(decoder);
