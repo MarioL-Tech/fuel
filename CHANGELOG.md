@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish products on a draft plate
+
+- Number staged portions and show available brands and barcodes. Each Remove button identifies its portion, and keyboard focus moves to the remaining text rather than another removal action.
+
 ## [Unreleased] - Compare label corrections with model readings
 
 - Edited nutrition fields show the original suggestion in its printed unit. Missing readings stay distinct from zero. No additional image upload is needed.

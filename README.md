@@ -416,6 +416,11 @@ that can erase the encrypted offline copy.
 
 ## Checking photo portions
 
+Before **Log plate**, check each numbered portion. The brand and
+barcode appear when available. Two products with the same name and
+calories can have different nutrients. **Remove** takes only that
+portion off the draft plate; it does not delete a diary entry.
+
 Logging an earlier meal? Select the day before choosing the photo.
 After adding a portion, choose **Set meal time** and enter the time
 you ate in the displayed diary zone. Otherwise **Log plate** uses

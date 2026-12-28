@@ -600,6 +600,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    to the first result and no request is sent. Check both page limits
    and a new search. Stage a later-page match and verify the saved food,
    75 g amount and scaled nutrients. Repeat in German on a narrow phone.
+   Stage two products with the same name, grams and calories but
+   different brands and barcodes. Verify both visible rows and spoken
+   Remove actions identify the intended product. Remove one by keyboard.
+   Check focus on the remaining portion, log the plate and verify its
+   barcode and nutrients. Repeat with the other product on a narrow phone.
    For a simulated label, type `04184189` and check for a digit warning.
    Correct to `04184188`. Check the portion, then save to My foods.
    Verify no product lookup, new analysis or meal write. Try that code

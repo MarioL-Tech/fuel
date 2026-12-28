@@ -799,6 +799,13 @@ the column headings and units. Reframing while encoding cancels the send.
 
 ### Saving a photo-assisted plate
 
+From v175 the draft lists each portion by position, name, available
+brand and barcode, quantity and energy. Each Remove button includes
+that description in its accessible name. Positions are local to the
+preview and change after removal. They are not stored identifiers.
+Check the product before logging: these details cannot distinguish
+every recipe or nutrient override.
+
 From shell v156, **Set meal time** appears after adding a portion.
 Enter a local time on the selected date. Empty or skipped clock times
 are refused. A repeated minute during a clock change does not identify

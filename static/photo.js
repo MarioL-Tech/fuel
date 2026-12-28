@@ -144,13 +144,20 @@ function offerPlate(host){
   button.onclick=()=>addSelectedFood(tools);
   host.querySelector('#addFoodButton').before(button);
 }
+function platePortionText(item){
+  return [item.name,item.brand,item.code,item.qty,searchNutrient(item.kcal,0)+' kcal'].filter(Boolean).join(' · ');
+}
+function platePortionRow(item,index){
+  const label='platePortion'+index,button='removePortion'+index;
+  return `<div><span id="${label}" tabindex="-1">${index+1}. ${esc(platePortionText(item))}</span>
+    <button type="button" class="small-btn" id="${button}" data-remove="${index}"
+      aria-labelledby="${button} ${label}">${copy('Remove','Entfernen')}</button></div>`;
+}
 function plateNotice({date,value}){
   const warning=copy('Save processed, but no exact match on this date. Check the diary. Do not log twice.',
     'Speicherung verarbeitet, aber keine genaue Übereinstimmung an diesem Tag. Tagebuch prüfen. Nicht doppelt eintragen.');
   const heading=copy('Submitted','Übermittelt')+': '+date+' · '+value.time;
-  return [warning,heading,...value.items.map(item=>
-    [item.name,item.brand,item.code,item.qty,searchNutrient(item.kcal,0)+' kcal'].filter(Boolean).join(' · ')
-  )].join('\n');
+  return [warning,heading,...value.items.map(platePortionText)].join('\n');
 }
 // Online plates use the same atomic receipt as the outbox, but stay in
 // memory only. Never hand a partially delivered save to a new queue.
@@ -232,12 +239,16 @@ function wirePhoto(host){
   const timing=tools.querySelector('#plateTime'),clock=wirePlateTime(timing,date);
   const removed=new WeakMap();
   function drawPlate(){
-    list.innerHTML=items.map((item,i)=>`<div>${esc(item.name)} · ${esc(item.qty)} · ${searchNutrient(item.kcal,0)} kcal
-      <button type="button" class="small-btn" data-remove="${i}">${copy('Remove','Entfernen')}</button></div>`).join('');
+    list.innerHTML=items.map(platePortionRow).join('');
     list.querySelectorAll('button').forEach(button=>button.onclick=()=>{
-      const [item]=items.splice(Number(button.dataset.remove),1);
+      if(!button.isConnected||tools.inert)return;
+      const index=Number(button.dataset.remove);
+      const [item]=items.splice(index,1);
       removed.get(item)?.();
       drawPlate();
+      // Reorient keyboard users without focusing another removal action.
+      const next=list.children[Math.min(index,items.length-1)];
+      (next?.querySelector('span')||panel.querySelector('summary')).focus();
     });
     timing.hidden=save.hidden=!items.length;
     save.textContent=copy('Log plate','Teller eintragen')+' · '+reviewEnergy(items)+' · '+date;
