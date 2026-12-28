@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Read daily nutrient totals without meal details
+
+- Optional local MCP clients can request `get_nutrition_totals` with the separate `nutrition-totals:read` grant. Incomplete nutrients return null independently. No change to existing permissions.
+
 ## [Unreleased] - Distinguish a label's serving from its nutrition column
 
 - Shell v157 no longer invents a 100 g serving for reviewed labels. Enter a printed serving weight manually or leave it unknown. Existing entries are unchanged.

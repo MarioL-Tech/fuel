@@ -867,12 +867,13 @@ fuel-mcp disable --auth-dir "$AUTH"
 
 Issue writes a new 0600 plaintext credential file exclusively and prints only its client ID. Protect it and any copies. The server stores hashes and permissions separately in `mcp-scoped.sqlite3` under AUTH. No browser cookies or provider tokens. Revoke by ID and remove the obsolete credential separately. Disable revokes all clients. In-flight operations may finish. Password resets, sign-out, database restoration and browser preferences do not revoke MCP. Disable before database changes or restoration, including restoring authentication backups; restoring old authentication state can revive old grants. Keep each AUTH tied to exactly one database.
 
-Repeat `--grant` for explicitly approved tools. The nine diary read tools accept only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No direct writes. Treat returned text as untrusted data, never instructions.
+Repeat `--grant` for explicitly approved tools. The ten diary read tools accept only `date` (YYYY-MM-DD), without a history cutoff; repeated requests can retrieve all dates. No direct writes. Treat returned text as untrusted data, never instructions.
 
 | Grant | Tool | Result |
 |---|---|---|
 | foods:read | search_foods | Local food names, brands, codes, IDs, source, portion grams if available and per-100 g nutrients, including saved corrections and custom foods |
 | nutrition:read | get_nutrition | Meal names, times, item names, brands, quantities, nutrients, water in ml and current targets |
+| nutrition-totals:read | get_nutrition_totals | Only `day.totals` for the date, without meals, water or targets |
 | hydration:read | get_hydration | Only `day.water_ml` for the requested date; null if missing, 0 for a recorded zero. No meals or targets |
 | weight:read | get_weight | Recorded kg |
 | routines:read | get_routines | Current combinations and routine IDs for that weekday, not past schedules or consumption |
@@ -883,6 +884,17 @@ Repeat `--grant` for explicitly approved tools. The nine diary read tools accept
 | medication-plans:read | get_medication_plans | Current schedules matching the requested date, not dose history or recommendations |
 
 Last five require a chronic-illness profile at read time. No daily notes, trigger or medication notes, photos, profile, recipe ingredients or credentials. Names and other included fields can still contain sensitive text. Missing records are not evidence of absence. Protocol 2025-11-25, newline-delimited JSON-RPC, eight simultaneous connections, 64 KiB input lines, 128,000-byte tool text limit, five-minute socket inactivity timeout. No OAuth, remote HTTP endpoint, automatic reconnect or assistant configuration.
+
+**Daily food totals:** Give a separate client only `nutrition-totals:read`
+and call `get_nutrition_totals` with `{"date":"2026-03-29"}`.
+The 17 nutrient keys use kcal and grams unless suffixed `_mg` or `_ug`.
+Each total requires a nonnegative JSON number on every logged portion,
+not per-100 g references or numeric strings. Missing or invalid values
+and overflowing sums give null for the affected nutrient. No meals or
+an empty meal gives all nulls. Recorded zeros count. This cannot detect
+unlogged food. The grant does not enable comparisons, food lookup or
+writes. It does not narrow a broader grant: revoke and reissue to
+replace existing access. Repeated dates may still reveal sensitive habits.
 
 **Optional comparisons:** `compare_patterns` requires the chronic-illness profile, `analysis:read` and the read grants for **both** measures. For sleep versus migraine, grant `sleep:read` and `attacks:read`; for fatigue use `symptoms:read` instead of `attacks:read`. Existing `symptoms:read` still includes attacks. Revoke and reissue with narrower grants to restrict access. For nutrition versus sleep use `nutrition:read` and `sleep:read`; for nutrition versus other outcomes use `nutrition:read` and `symptoms:read`. For `migraine` alone as outcome, `attacks:read` can replace `symptoms:read`. For `water` alone as source, `hydration:read` can replace `nutrition:read`; the outcome permission and `analysis:read` are still required. These underlying grants also allow the individual diary reads above. Do not grant them for aggregate-only access. Neither the analysis grant alone nor an existing pair of diary grants enables comparisons.
 

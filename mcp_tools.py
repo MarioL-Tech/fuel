@@ -11,6 +11,9 @@ from mcp_changes import PROPOSALS, can_propose, medication_plans_on
 
 READS = {
     "get_nutrition": ("nutrition", "Logged meals, portion nutrients, water (ml) and current targets."),
+    "get_nutrition_totals": ("nutrition-totals", "Daily logged food totals only. Units: kcal, grams unless "
+                             "suffixed _mg or _ug. Null means missing or incomplete, not zero. "
+                             "Does not establish that all meals were logged."),
     "get_hydration": ("hydration", "Recorded water in ml only. Null if absent, not a recorded zero."),
     "get_weight": ("weight", "Recorded weight in kg, or null if absent."),
     "get_sleep": ("sleep", "Reported sleep on the wake date, minutes and optional quality."),
@@ -88,6 +91,8 @@ def project(area, data, day_key, targets):
         return {"doses": [_fields(entry, ("name", "dose", "time", "timezone", "scheduled", "status", "effect"),
                                    (str, type(None))) for entry in day.get("doses", {}).values()]}
     nutrients = sorted(set(targets) - {"water"})
+    if area == "nutrition-totals":
+        return {"totals": {key: mcp_patterns.food_total(day, key) for key in nutrients}}
     if area == "nutrition":
         return {"meals": [_meal(meal, nutrients) for meal in day.get("meals", [])],
                 "water_ml": _fields(day, ("water",), (float, int)).get("water"),
