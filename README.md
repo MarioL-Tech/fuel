@@ -420,6 +420,13 @@ and later changed breakfast to 150 g, the diary still counts 75 g.
 The summaries omit notes and some food details, so they can look alike
 even when the records differ. Don't log the meal a second time.
 
+## Editing an attack after a time zone change
+
+Fuel keeps the original zone. If the browser does not recognize it,
+you can still correct peak pain, aura and notes. Start and end are
+read-only. Use a browser that supports the recorded zone to change
+times or end an ongoing attack.
+
 ## Editing an encrypted draft
 
 If the browser cannot use your saved time zone, Fuel shows your offline

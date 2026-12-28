@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Edit migraine details without changing unsupported local times
+
+- Shell v154 keeps the recorded start and end read-only when the browser cannot use an attack's original time zone. Pain, aura and notes remain editable, including in an editable offline copy.
+
 ## [Unreleased] - Read private copies when the saved time zone is unavailable
 
 - Shell v153 shows the saved diary and pending entries read-only rather than reporting an unlock failure or defaulting to the device clock. Signed-in review stays available.

@@ -495,8 +495,7 @@ function vaultFields(zone,scope=[],search=false){
 }
 
 function vaultZoneAvailable(zone){
-  if(typeof zone!=='string'||!zone)return false; // undefined would silently use device time
-  try{attackNow(zone);return true}catch{return false}
+  return attackClock(zone)!==null;
 }
 function mountVaultEditor(host,data,password,record,online,readerActive){
   const tr=vaultText,epoch=authEpoch;
