@@ -643,7 +643,15 @@ These are not new readings. A new set of suggestions replaces that
 review, including unsaved edits. This applies to switching between label
 and plate analysis too. The review is not saved across page reloads.
 
-**Read barcode** checks horizontal lines locally; verify the digits before Lookup. Search and lookup still follow their normal network rules, including possible external barcode lookup. No provider credentials are needed.
+**Read barcode** checks horizontal lines locally. From v145 a photo needs
+the same EAN on at least two distinct sampled rows. The camera checks
+three rows per frame and requires two successive matching frames. If
+different valid codes are decoded on one row or across sampled rows
+of a photo or frame, Fuel leaves the input alone and stops an active
+scan. Crop or frame one upright barcode and try again. A missed label
+cannot be detected this way. Always verify the digits before Lookup.
+Search and lookup still follow their normal network rules, including
+possible external barcode lookup. No provider credentials are needed.
 
 For server analysis, the browser first encodes the reviewed frame as a
 JPEG at full preview size. If it exceeds 675,000 bytes, Fuel tries up to

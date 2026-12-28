@@ -55,13 +55,19 @@ function previewSize({w,h},turns){
 }
 function photoBarcode(ctx,width,height){
   // Require agreement across distinct scan lines. Reject ambiguous products.
-  const matches=new Map();
+  let found,count=0,previous=-1;
   for(let i=1;i<64;i++){
-    const code=readEAN(ctx.getImageData(0,Math.floor(height*i/64),width,1).data);
-    if(code)matches.set(code,(matches.get(code)||0)+1);
+    const y=Math.floor(height*i/64);
+    if(y===previous)continue;
+    previous=y;
+    const code=readEAN(ctx.getImageData(0,y,width,1).data);
+    if(code===null)return null;
+    if(!code)continue;
+    if(found&&found!==code)return null;
+    found=code;
+    count++;
   }
-  const reliable=[...matches].filter(([,n])=>n>=2);
-  return reliable.length===1?reliable[0][0]:null;
+  return count>=2?found:null;
 }
 function offerPlate(host){
   const tools=document.getElementById('photoTools');
@@ -331,7 +337,8 @@ function wirePhoto(host){
     stopScanner();
     const code=photoBarcode(ctx,canvas.width,canvas.height);
     if(!code){
-      status.textContent=copy('No unique horizontal EAN. Enter manually.','Kein eindeutiger waagrechter EAN. Bitte manuell eingeben.');
+      status.textContent=copy('No unique EAN. Crop to one upright barcode or enter it manually.',
+        'Kein eindeutiger EAN. Auf einen aufrechten Barcode zuschneiden oder manuell eingeben.');
       return;
     }
     mode('barcode');

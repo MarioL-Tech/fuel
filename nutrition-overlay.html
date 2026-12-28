@@ -1649,8 +1649,15 @@ async function toggleScanner(){
         for(const y of [.5,.4,.6]){
           if(!active())return;
           ctx.drawImage(video,0,Math.floor(video.videoHeight*y),video.videoWidth,1,0,0,canvas.width,1);
-          code=readEAN(ctx.getImageData(0,0,canvas.width,1).data);
-          if(code)break;
+          const reading=readEAN(ctx.getImageData(0,0,canvas.width,1).data);
+          if(!active())return;
+          if(reading===null||(reading&&code&&reading!==code)){
+            stopScanner();
+            setFoodStatus(copy('Multiple codes detected. Frame one barcode and scan again.',
+              'Mehrere Codes erkannt. Nur einen Barcode ins Bild nehmen und erneut scannen.'),true);
+            return;
+          }
+          if(reading)code=reading;
         }
         if(!active())return;
         if(code&&code===previous){
