@@ -450,6 +450,10 @@ it. Where a gram field appears, adjust the portion for this schedule.
 Check the updated total before saving. Changing a schedule never logs a
 meal or changes the original portions in your diary or Favorites.
 
+The name field is a single line. If you leave it unchanged, both the
+signed-in and encrypted offline editors keep the saved schedule name,
+including any line breaks that the field cannot display.
+
 If **Log** asks you to reload, check the selected date and existing
 meals first. Another device may already have logged this occurrence or
 changed the schedule. Review the current portions before logging.

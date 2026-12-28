@@ -89,7 +89,8 @@ function privateRoutineChange(data,key,plan,indices=[],resize={}){
     plan={...plan,add:indices.map(i=>sources[i].item)};
   }
   const count=plan&&plan.keep.length+indices.length;
-  if(plan&&(!plan.name.trim()||plan.name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
+  // Match Python's character count for existing names, including non-BMP text.
+  if(plan&&(!plan.name.trim()||[...plan.name].length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
      !plan.weekdays.length||count<1||count>100||plan.keep.some((i,j)=>!Number.isInteger(i)||i<0||
        i>=expected.items.length||(j>0&&i<=plan.keep[j-1]))))throw Error();
   if(Object.keys(resize).length){
@@ -122,6 +123,11 @@ function samePrivateRoutine(snapshot,row){
   const wanted=change?privateRoutineResult(row):row.value;
   const saved=snapshot.routines?.[key];
   return wanted?JSON.stringify(saved)===JSON.stringify(privateRoutines({[key]:wanted})[key]):!saved;
+}
+// Single-line inputs strip line breaks. Editing a time or portion should
+// not silently rename a schedule imported with line breaks or outer spaces.
+function routineName(value,saved){
+  return saved!=null&&value===saved.replace(/[\r\n]/g,'')?saved:value.trim();
 }
 function savedRoutineEditor(data){
   const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
@@ -178,7 +184,8 @@ function wireSavedRoutine(form,data,save){
   const checked=name=>Array.from(form.querySelectorAll('[name="'+name+'"]:checked'),box=>Number(box.value));
   form.onsubmit=event=>{
     event.preventDefault();
-    draft({name:f.planName.value.trim(),time:f.clock.value,weekdays:checked('weekday'),keep:checked('keep')});
+    const name=routineName(f.planName.value,data.routines[f.key.value]?.name);
+    draft({name,time:f.clock.value,weekdays:checked('weekday'),keep:checked('keep')});
   };
   form.querySelector('[data-remove-routine]').onclick=()=>draft(null);
 }
@@ -330,7 +337,7 @@ function routineEditor(date,key){
   host.innerHTML=`<form id="routineForm">
     <h2>${title}</h2>
     <small>${copy('Diary time zone','Tagebuch-Zeitzone')}: ${esc(timezone)}</small>
-    <label class="field">${copy('Name','Name')}<input class="logger-input" name="title" maxlength="120" required value="${esc(previous?.name||'')}"></label>
+    <label class="field">${copy('Name','Name')}<input class="logger-input" name="title" maxlength="120" required></label>
     <label class="field">${copy('Meal time','Uhrzeit')}<input class="logger-input" type="time" required name="clock" value="${esc(previous?.time||'08:00')}"></label>
     <fieldset class="routine-week"><legend>${copy('Repeat on','Wiederholen am')}</legend>
       ${routineWeek().map((day,i)=>`<label><input name="weekday" type="checkbox" value="${i+1}" ${(previous?.weekdays||[routineWeekday(date)]).includes(i+1)?'checked':''}>${day}</label>`).join('')}
@@ -345,6 +352,7 @@ function routineEditor(date,key){
     ${previous?`<button class="small-btn" id="removeRoutine" type="button">${copy('Delete routine','Zeitplan löschen')}</button>`:''}
   </form>`;
   const form=host.querySelector('form'),error=form.querySelector('[role=alert]');
+  form.elements.title.value=previous?.name||'';
   const selected=name=>Array.from(form.querySelectorAll('input[name="'+name+'"]:checked'),box=>Number(box.value));
   const groups=form.querySelectorAll('.routine-choice');
   function portions(){
@@ -397,7 +405,7 @@ function routineEditor(date,key){
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    const name=form.elements.title.value.trim(),time=form.elements.clock.value;
+    const name=routineName(form.elements.title.value,previous?.name),time=form.elements.clock.value;
     const weekdays=selected('weekday'),items=portions();
     if(!items){error.textContent=checkGrams;return}
     if(!name||!weekdays.length||!items.length||items.length>100){

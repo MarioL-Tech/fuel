@@ -3345,6 +3345,40 @@ test('medication effects respect the selected 30 days and stay out of default re
   }
 });
 
+test('time-only routine edits preserve the exact saved name in both schedule editors',()=>{
+  const {ctx,run,element}=app();
+  ctx.crypto=require('node:crypto').webcrypto;
+  const name='  Hot\r\nOats\n& <fruit>  ',key='a'.repeat(32);
+  const plan={name,time:'08:15',weekdays:[7],items:[{name:'Oats',kcal:100}]};
+  const data={zone:'UTC',through:'2026-03-29',scope:['routine'],routines:{[key]:plan},pending:[]};
+  const rename=name=>ctx.privateRoutineChange(data,key,{name,time:'09:17',weekdays:[7],keep:[0]});
+  assert.equal(rename('🍎'.repeat(120)).value.plan.name,'🍎'.repeat(120));
+  assert.throws(()=>rename('🍎'.repeat(121)));
+  run("DATA.settings.timezone='UTC';DATA.routines="+JSON.stringify(data.routines));
+  const host=element('drawerContent'),saved=[];
+  ctx.presentDrawer=()=>{};
+  ctx.confirm=()=>true;
+  ctx.apiPost=async(path,payload)=>saved.push(payload.value);
+  element('drawerBackdrop').setAttribute=()=>{};
+  for(const online of [true,false]){
+    for(const [text,expected] of [['  HotOats& <fruit>  ',name],['  Cold oats  ','Cold oats']]){
+      const title={value:text},fields={title,planName:title,key:{value:key},clock:{value:'09:17'}};
+      const group={querySelectorAll:()=>[]};
+      group.querySelector=s=>s==='[name=part]'?{checked:true,value:'0'}:s==='.routine-grams'?null:{};
+      const form={elements:fields,querySelector:()=>({}),querySelectorAll:s=>s==='.routine-choice'?[group]:
+        s.includes('weekday')?[{value:'7'}]:s.includes('part')||s.includes('keep')?[{value:'0'}]:[]};
+      host.querySelector=()=>form;
+      if(online)ctx.routineEditor(data.through,key);
+      else ctx.wireSavedRoutine(form,data,row=>saved.push(row.value.plan));
+      title.value=text;
+      form.onsubmit({preventDefault(){}});
+      const changed=saved.pop();
+      assert.equal(changed.time,'09:17');
+      assert.equal(changed.name,expected);
+    }
+  }
+});
+
 test('signed-in schedule editors keep the time zone displayed on opening',async()=>{
   for(const medication of [true,false]){
     const {ctx,run,element}=app(medication?'de':'en');
@@ -3353,7 +3387,7 @@ test('signed-in schedule editors keep the time zone displayed on opening',async(
     run("DATA.profile={chronic_illness:true};DATA.settings.timezone='Europe/Vienna';DATA."+
       (medication?'medicationPlans':'routines')+'={a:'+JSON.stringify(entry)+'}');
     const host=element('drawerContent'),remove={},alert={};
-    const form={elements:{},querySelectorAll:()=>[],querySelector:s=>
+    const form={elements:{title:{}},querySelectorAll:()=>[],querySelector:s=>
       s.startsWith('#remove')?remove:s==='[role=alert]'?alert:{}};
     host.querySelector=s=>s==='form'?form:form.querySelector(s);
     element('drawerBackdrop').setAttribute=()=>{};
