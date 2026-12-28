@@ -488,6 +488,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    cached scripts, both offline catalog indexes, a temporary lock and a
    generated encryption round trip. It does not open the
    camera, measure disk capacity, upload results or prove offline startup.
+   Check **Local JPEG barcode test** separately from API availability.
+   Expect the generated EAN to pass without a file prompt, lookup or
+   image transmission. In an isolated test browser, simulate a rejected
+   bitmap decode and a blank JPEG. Both must fail the barcode test
+   even with the API available. Restore decoding and repeat. This does
+   not substitute for the physical photo or camera checks below.
    In a disposable browser profile only, remove the cached dashboard,
    vault script and both public catalogs. Verify missing results without
    network requests during the check. Reload online, search locally

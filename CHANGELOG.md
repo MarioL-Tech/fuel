@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Test JPEG barcode reading on this device
+
+- Device check now generates a test barcode, encodes it with the photo preview encoder and checks the digits using the local reader. It needs no personal image, camera permission, lookup or model.
+
 ## [Unreleased] - Check recurring meal buttons after background saves
 
 - Stop stale Log and Edit buttons when Fuel has loaded a different schedule or diary zone. Log also checks for an existing occurrence before adding a meal or queuing it in the tab.

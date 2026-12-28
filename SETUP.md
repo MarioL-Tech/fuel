@@ -260,6 +260,14 @@ It tries a separate temporary Web Lock, never the diary lock, and builds
 the Core and Austrian indexes from the active cache without a network
 request. A readable index does not establish completeness or freshness.
 
+From v152, **Local JPEG barcode test** draws a synthetic EAN-8 on a
+temporary canvas, runs the same JPEG encoder as photo analysis and checks
+the exact digits using the local barcode photo reader. It uses no photo
+picker, camera, lookup or model. A failed operation or a five-second
+timeout can show Unavailable even when the decoding API exists. Try
+again or type the barcode. A pass covers only this small generated image,
+not orientation, large photos, a real scan, OCR or server analysis.
+
 Remote access requires a separately designed HTTPS reverse proxy terminating TLS and forwarding to the loopback backend. Start Fuel with, for example, `--origin https://fuel.example.com` (illustrative only; not an existing deployment). Use a canonical lowercase hostname (or canonical IP literal); include a non-default public port when it appears in the browser's origin, for example `https://fuel.example.com:8443`. Omit port 443, paths, trailing slash, query, and fragment. The proxy must forward exactly one `Host` header equal to the origin's authority, including any port, and preserve the browser's `Origin` header. Do not use a proxy setting that strips a non-default port. Forward cookies and `X-CSRF-Token` unchanged. The backend does not infer its origin from forwarded headers.
 
 Forward JSON uploads with one decimal `Content-Length` matching the

@@ -28,9 +28,38 @@ async function offlineCatalogChecks(){
   const [core,market]=await vaultCatalogs();
   return [!!core?.entries.length,!!market?.entries.length];
 }
+// EAN-8 12345670 with quiet margins. Exercise the preview encoder and
+// local reader with generated pixels only, never the active photo.
+async function devicePhotoCheck(){
+  const modules='00000000000101001100100100110111101010001101010100111010100001000100111001010100000000000';
+  const canvas=document.createElement('canvas');
+  let active=true,timer;
+  async function check(){
+    canvas.width=modules.length*4;
+    canvas.height=96;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='white';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='black';
+    for(let i=0;i<modules.length;i++)if(modules[i]==='1')ctx.fillRect(i*4,0,4,canvas.height);
+    const jpeg=await visionJpeg(canvas,()=>active);
+    if(!active||!jpeg)return false;
+    const bytes=Uint8Array.from(atob(jpeg),c=>c.charCodeAt(0));
+    const file=new Blob([bytes],{type:'image/jpeg'});
+    return await localPhotoCode(file,()=>active)==='12345670';
+  }
+  try{
+    const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),5000)});
+    return await Promise.race([check(),timeout]);
+  }finally{
+    active=false;
+    clearTimeout(timer);
+    canvas.width=canvas.height=1;
+  }
+}
 async function deviceChecks(){
   let shell=false,storage=false,session=false,encryption=false,locking=false;
-  let core=false,market=false;
+  let core=false,market=false,photo=false;
   try{
     const cacheName=await activeShellName();
     if(cacheName&&await caches.has(cacheName)){
@@ -59,6 +88,7 @@ async function deviceChecks(){
     const record=await sealDiary({check:1},sample);
     encryption=(await readDiary(record,sample)).check===1;
   }catch{}
+  try{photo=await devicePhotoCheck()}catch{}
   return [
     [copy('Secure context','Sicherer Kontext'),window.isSecureContext],
     [copy('Cached app and scripts','App und Skripte im Cache'),shell],
@@ -69,7 +99,8 @@ async function deviceChecks(){
     [copy('Offline food search · Core','Offline-Suche · Basislebensmittel'),core,'catalog'],
     [copy('Offline food search · Austria','Offline-Suche · Österreich'),market,'catalog'],
     [copy('Camera API available','Kamera-API verfügbar'),!!navigator.mediaDevices?.getUserMedia],
-    [copy('Photo decoding API','Foto-Dekodierung'),typeof createImageBitmap==='function']
+    [copy('Photo decoding API','Foto-Dekodierung'),typeof createImageBitmap==='function'],
+    [copy('Local JPEG barcode test','Lokaler JPEG-Barcode-Test'),photo,'photo']
   ];
 }
 function wireDeviceCheck(){
@@ -87,6 +118,12 @@ function wireDeviceCheck(){
         const hint=document.createElement('li');
         hint.textContent=copy('Save pending edits first. Reopen online, search without a store filter and check again. Do not clear site data.',
           'Offene Änderungen zuerst sichern. Online neu öffnen, ohne Händlerfilter suchen und erneut prüfen. Keine Websitedaten löschen.');
+        list.append(hint);
+      }
+      if(checks.some(([,ok,kind])=>kind==='photo'&&!ok)){
+        const hint=document.createElement('li');
+        hint.textContent=copy('The test image could not be read. You can still type barcode digits.',
+          'Das Testbild konnte nicht gelesen werden. Barcode-Ziffern können weiterhin eingegeben werden.');
         list.append(hint);
       }
       if(registration?.waiting){

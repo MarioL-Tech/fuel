@@ -369,6 +369,10 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Updating the installed app
 
 After an update, open Fuel online and run **Settings → Backup & export → Device check**.
+**Local JPEG barcode test** tries a generated image, not your photos.
+If the decoding API is available but the test fails, you can still type
+barcode digits manually. A pass does not test the camera or AI recognition.
+
 If cached assets are missing, save pending work, reopen online and run a
 local food search without a store filter. Check again before going offline.
 This can restore evicted public files, not a lost private copy.
