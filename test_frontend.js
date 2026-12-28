@@ -371,6 +371,35 @@ test('photo, Austrian and private food searches require whole preparation words'
   }
 });
 
+test('photo preparation alternatives keep the search terms and require local results',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    const indexes=[ctx.indexCore(reference),null];
+    for(const [word,noun] of [['gekocht','Reis'],['gebraten','Hähnchenbrust'],['roh','Apfel']]){
+      for(const suffix of ['e','en','er','em','es']){
+        const query=word.toUpperCase()+suffix+' '+noun;
+        const next=ctx.visionAlternative(indexes,query);
+        assert.equal(next,word+' '+noun);
+        assert.equal(ctx.visionAlternative(indexes,next),'');
+      }
+    }
+    for(const query of ['vorgekochter Reis','ügekochter Reis','gekochter2 Reis','Rohschinken',
+        'roheste Äpfel','gebratene Fantasieportion','fried rice','Rice, cooked']){
+      assert.equal(ctx.visionAlternative(indexes,query),'');
+    }
+    assert.equal(ctx.visionAlternative([null,null],'gekochter Reis'),'');
+    assert.equal(ctx.visionAlternative(indexes,'Reis (gekochter)'),'Reis (gekocht)');
+    assert.equal(ctx.visionMatches(indexes,'gekochte Nudeln').length,0);
+    const simple=ctx.visionAlternative(indexes,'gekochte Nudeln');
+    assert.equal(simple,'gekocht Nudeln');
+    const pasta=ctx.visionMatches(indexes,simple)[0];
+    assert.equal(pasta.name,language==='de'?'Nudeln (gekocht)':'Pasta (cooked)');
+    ctx.saved={...pasta,name:'House pasta'};
+    run('DATA.myFoods=[saved]');
+    assert.equal(ctx.visionMatches(indexes,simple)[0],ctx.saved);
+  }
+});
+
 test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
   const {ctx,run}=app('en');
   const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);
