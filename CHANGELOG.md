@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect profile edits and first-time setup
+
+- Refuse outdated profile forms before recalculating targets or changing chronic-illness tracking. Preserve leading newlines and original line endings in an unchanged condition note.
+
 ## [Unreleased] - Protect weight entries from stale forms
 
 - Analysis checks the original reading before saving a weight, including when tab sync redraws the form around an unsaved edit. A stale form can no longer replace a newer measurement or undo its target changes.

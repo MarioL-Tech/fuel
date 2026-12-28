@@ -293,6 +293,18 @@ save, the draft stays in the open tab for review. A lost response
 does not prove a save was blocked. Check for unsaved work before
 reloading.
 
+From v143 Settings and first-time setup include
+`expected:{profile,latestWeight}` on `POST /api/profile`. This includes
+the original profile (including its sensitive condition note) and the
+latest positive diary weight in kg, or null if absent. Fuel compares
+both under the diary lock before changing the profile or targets. A
+409 `profile or weight changed` leaves pending health reviews alone.
+Review edits before reloading; confirm the current tracking choice
+and weight before saving again. The comparison checks the weight
+value, not its date or source, and does not check custom target edits.
+Older servers reject this form. Legacy requests without the comparison
+still work without this protection.
+
 From v142 the Analysis weight form keeps the selected date and original
 reading with your input through background tab sync. Direct saves use
 `POST /api/data` with `{generation,weightEdit:{date,expected,value}}`.

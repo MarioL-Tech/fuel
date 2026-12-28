@@ -1998,6 +1998,38 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(data["targets"]["water"], 2100)
         self.assertEqual(data["targets"]["fiber"], 30)
 
+    def test_checked_profile_requires_original_profile_and_latest_weight(self):
+        path, diary = "/api/profile", "/api/data"
+        generation = self.request("GET", diary)[1]["X-Fuel-Generation"]
+        initial = dict(age=30, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", chronic_illness=True, weight_kg=72)
+
+        def save(profile, weight=None, **changes):
+            expected = dict(profile=profile, latestWeight=weight)
+            return self.request("POST", path, {**initial, "generation": generation,
+                                                "expected": expected, **changes})
+
+        status, _, first = save({})
+        self.assertEqual(status, 200)
+        self.assertNotIn("expected", first["profile"])
+        self.assertEqual(save({}, age=31)[0], 409)
+        old = first["profile"]
+        self.assertEqual(save({**old, "chronic_illness": 1})[0], 409)
+        self.assertEqual(save(old, expected={})[0], 400)
+        self.assertEqual(save(old, generation="bad")[0], 400)
+        saved = save(old, chronic_illness=False)[2]["profile"]
+        self.assertFalse(saved["chronic_illness"])
+        before = self.request("GET", diary)[2]
+        status, _, reply = save(old, age=31)
+        self.assertEqual((status, reply), (409, {"error": "profile or weight changed"}))
+        self.assertEqual(self.request("GET", diary)[2], before)
+        self.assertEqual(self.request("POST", diary, {"day": "2026-03-29", "set": {"weight": 71.275}})[0], 200)
+        before = self.request("GET", diary)[2]
+        for weight in (None, 71.27500000000002, 71.3):
+            self.assertEqual(save(saved, weight)[0], 409)
+        self.assertEqual(self.request("GET", diary)[2], before)
+        self.assertEqual(save(saved, 71.275, age=31)[2]["profile"]["age"], 31)
+
     def test_profile_uses_explicit_weight_and_persists_calculated_targets(self):
         profile = {
             "age": 30, "sex": "male", "height_cm": 180, "activity": 1.55,

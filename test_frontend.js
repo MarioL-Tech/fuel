@@ -1774,6 +1774,34 @@ test('old search success, error and clear cannot overwrite a newer query', async
   assert.equal(host.innerHTML, '');
 });
 
+test('profile saves keep the reviewed profile and latest weight, not a silent refresh',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),sent=[];
+    const note='\n A\r\nB ';
+    ctx.original={age:30,chronic_illness:true,chronic_illness_note:note};
+    run('DATA.profile=structuredClone(original);DATA.days[current]={weight:71.275}');
+    const expected=ctx.profileComparison();
+    ctx.profilePayload=()=>({age:31,chronic_illness_note:'\n A\nB '});
+    ctx.fetch=async(path,options)=>{
+      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+      assert.equal(path,'/api/profile');
+      sent.push(JSON.parse(options.body));
+      return {ok:false,status:409,json:async()=>({error:'profile or weight changed'})};
+    };
+    const rejected=()=>assert.rejects(ctx.saveReviewedProfile({},expected),e=>
+      ctx.profileSaveError(e).includes(language==='de'?'Nicht gespeichert':'Not saved'));
+    run('DATA.profile.chronic_illness=false');
+    await rejected();
+    run('DATA.profile.chronic_illness=true;DATA.days[current].weight=71.27500000000002');
+    await rejected();
+    assert.equal(sent.length,0);
+    run('DATA.days[current].weight=71.275');
+    await rejected();
+    assert.deepEqual(sent,[{age:31,chronic_illness_note:note,generation:'fixture',
+      expected:{profile:ctx.original,latestWeight:71.275}}]);
+  }
+});
+
 test('weight form keeps the original reading across silent refresh and repeated tab sync',async()=>{
   for(const tab of [false,true]){
     const a=tab?offlineApp():app('de'),{ctx,run,element,elements}=a;
