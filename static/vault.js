@@ -175,7 +175,7 @@ function wireVault(){
       status.textContent=copy('Enter matching passphrases of at least 16 characters.','Identische Passphrasen mit mindestens 16 Zeichen eingeben.');
       return;
     }
-    form.reset();
+    form.elements.phrase.value=form.elements.repeat.value='';
     if(prior?.startsWith(pendingVault)){
       status.textContent=copy('Review pending entries before replacing this copy.','Vor dem Ersetzen offene Einträge prüfen.');
       return;
@@ -184,9 +184,25 @@ function wireVault(){
     if(outbox.length){status.textContent=copy('Sync pending edits first.','Zuerst offene Änderungen abgleichen.');return}
     for(const input of form.elements)input.disabled=true;
     try{
+      // The write queue cannot see debounced diary edits until their timers fire.
+      const through=todayKey(),start=new Date(through+'T12:00Z');
+      start.setUTCDate(start.getUTCDate()-29);
+      const first=start.toISOString().slice(0,10);
+      const selected=[];
+      if(scope.includes('note'))selected.push(noteDrafts);
+      if(scope.includes('dailySymptoms'))selected.push(symptomDrafts);
+      const pending=()=>selected.flatMap(drafts=>[...drafts].filter(([date])=>date>=first&&date<=through));
+      for(const [,draft] of pending())draft.flush?.();
       await writeQueue;
-      if(epoch!==authEpoch||!form.isConnected||outbox.length)return;
-      const snapshot=vaultSnapshot(DATA,todayKey(),scope,includeFoods,editMeals);
+      if(epoch!==authEpoch||!form.isConnected)return;
+      if(outbox.length){status.textContent=copy('Sync pending edits first.','Zuerst offene Änderungen abgleichen.');return}
+      const unresolved=pending()[0];
+      if(unresolved){
+        status.textContent=copy('Not saved. Check unsaved edits in Diary: ',
+          'Nicht gespeichert. Offene Änderungen im Tagebuch prüfen: ')+unresolved[0];
+        return;
+      }
+      const snapshot=vaultSnapshot(DATA,through,scope,includeFoods,editMeals);
       const {res,body}=await syncPost({start:true},epoch);
       if(!res.ok)throw Error();
       if(!matchesLoadedDiary(body)){
@@ -200,6 +216,7 @@ function wireVault(){
       const sealed=await sealDiary(snapshot,password);
       if(!form.isConnected||epoch!==authEpoch)return;
       await commitVault(prior,sealed,()=>form.isConnected&&epoch===authEpoch);
+      form.reset();
       remove.hidden=review.hidden=false;
       status.textContent=copy('Offline copy saved.','Offline-Kopie gespeichert.');
     }catch{
