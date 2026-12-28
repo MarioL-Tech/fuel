@@ -41,6 +41,14 @@ health files or APKs. No signing or installation occurs in the script.
    minutes of staged sleep. These fields are omitted from the file. Zero
    steps is a recorded value. Without any usable values Save stays disabled.
    No sleep value does not mean a sleepless night.
+   With sleep selected, Bridge 0.8 counts returned records ending on
+   that date. **Usable sleep records** have at least one whole minute
+   of staged sleep. Only the longest such duration is exported, even
+   for ties. Two records may describe the same night. The preview
+   separately counts records with less than a minute of recognized
+   sleep (including no stages) and those rejected for invalid times
+   or more than 24 hours of staged sleep. Check unexpected counts
+   before saving. These counts stay on the preview, not in the file.
    Bridge 0.7 shows the phone's day boundaries. For example, Vienna's
    2026-03-29 starts at 00:00+01:00 and ends at 00:00+02:00 the next
    morning (23 elapsed hours). The end is excluded. The suffix is the

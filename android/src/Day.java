@@ -20,6 +20,7 @@ final class Day {
     private Double weight;
     private boolean invalidWeight, invalidSteps;
     private long minutes;
+    private int usableSleep, shortSleep, invalidSleep;
 
     Day(LocalDate date, ZoneId zone, Set<String> selection) {
         this.date = date;
@@ -108,8 +109,15 @@ final class Day {
     }
 
     void night(Instant wake, Duration asleep) {
-        if (selection.contains(READ_SLEEP) && contains(wake) && asleep.compareTo(Duration.ofDays(1)) <= 0)
+        if (!selection.contains(READ_SLEEP) || !contains(wake)) return;
+        if (asleep == null || asleep.isNegative() || asleep.compareTo(Duration.ofDays(1)) > 0) {
+            invalidSleep++;
+        } else if (asleep.toMinutes() == 0) {
+            shortSleep++;
+        } else {
+            usableSleep++;
             minutes = Math.max(minutes, asleep.toMinutes());
+        }
     }
 
     String preview(boolean de) {
@@ -147,6 +155,13 @@ final class Day {
             if (minutes > 0) text.append(minutes).append(" min");
             else text.append(de ? "keine nutzbaren Schlafminuten – nicht gespeichert"
                                 : "no usable staged minutes – not exported");
+            text.append(de ? "\nNutzbare Schlafeinträge: " : "\nUsable sleep records: ").append(usableSleep);
+            if (usableSleep > 1) text.append(de ? "\nNur die längste Schlafdauer zählt."
+                                                : "\nOnly the longest sleep duration counts.");
+            if (shortSleep > 0) text.append(de ? "\nÜbersprungen (weniger als 1 Min. erfasster Schlaf): "
+                                               : "\nSkipped (under one minute of staged sleep): ").append(shortSleep);
+            if (invalidSleep > 0) text.append(de ? "\nÜbersprungen (ungültige Zeiten oder Dauer): "
+                                                 : "\nSkipped (invalid times or duration): ").append(invalidSleep);
         }
         return text.toString();
     }

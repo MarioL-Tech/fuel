@@ -502,6 +502,9 @@ Delete that export instead of importing it.
 Bridge 0.7 shows the phone's start and end times with UTC offsets.
 Check them before exporting. A sleep session counts by its wake time.
 The file does not include these boundaries or convert between zones.
+Bridge 0.8 also shows how many sleep records were usable or skipped.
+Only the longest usable sleep duration goes into the file. Multiple
+records can describe the same night; their durations are never added.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
 entries. If a measurement is already in the loaded diary, Fuel shows
 whether the value matches and keeps the entry locked. For example, if
