@@ -179,6 +179,12 @@ provider behavior separately from the JVM results.
 Check a valid weight followed by a zero reading and an excessive step
 total alongside valid staged sleep. Only sleep should be exported; no
 older weight should appear in the preview or import.
+In the Bridge 0.7 preview check both phone-day boundaries and their
+offsets. For Vienna on 2026-03-29 expect 00:00+01:00 through the next
+00:00+02:00 (excluded). Check midnight gaps and half-hour transitions
+with the JVM fixtures. On the phone use dates in the allowed window.
+Record time zone rule differences separately from arithmetic errors.
+Check that neither boundary appears in the file.
 Record Android and Health
 Connect versions. Compare known overnight intervals across DST with the
 preview, excluding awake stages and gaps. Verify separate providers are not

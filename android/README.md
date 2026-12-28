@@ -41,6 +41,15 @@ health files or APKs. No signing or installation occurs in the script.
    minutes of staged sleep. These fields are omitted from the file. Zero
    steps is a recorded value. Without any usable values Save stays disabled.
    No sleep value does not mean a sleepless night.
+   Bridge 0.7 shows the phone's day boundaries. For example, Vienna's
+   2026-03-29 starts at 00:00+01:00 and ends at 00:00+02:00 the next
+   morning (23 elapsed hours). The end is excluded. The suffix is the
+   UTC offset; Z means UTC. A session can start before this window:
+   its wake time determines the day. Check the boundaries before saving,
+   especially after travel or a change to local clock rules. Matching
+   zone names alone do not guarantee matching offsets on different devices.
+   The file contains neither boundary. If the day looks wrong, stop
+   and check time zone updates before exporting.
    The preview is tied to the selected fields, date and time zone. If the
    phone changes zones, the day falls outside the previous 28 completed days
    or a selected permission is lost, read again before saving.
@@ -119,6 +128,11 @@ partial denial, revocation, rotation, no-data days, provider overlap, unstaged a
 overnight sleep, DST, picker cancellation and local file removal. Compare the
 preview and imported records with known inputs. Check both languages, narrow
 screens and repeat imports against a disposable authenticated HTTPS Fuel instance.
+Check the entire day range is readable with large text. Compare offsets
+with independent local time rules. Include a short day, a long day and
+a non-hour transition. Verify weight and wake times at the lower boundary
+count and those at the upper boundary do not. Check that the wake-time
+explanation appears only when sleep was selected.
 Revoke just one selected permission or change the device time zone after preview
 and again while the picker is open. Verify no measurement bytes are released
 when the change is present at the next check. Android may terminate the app

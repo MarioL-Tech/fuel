@@ -137,6 +137,13 @@ queued entries before reviewing.
 
 ## Optional Android transfer
 
+Bridge 0.7 displays the start and exclusive end of the phone's day,
+including UTC offsets, before saving. For sleep this window applies to
+the wake time. Time zone databases can disagree even with the same zone
+name. Check both boundaries against the intended day before transfer.
+The file still carries only the date and selected measurements; Fuel
+cannot check the phone's offsets from it.
+
 The [Android 14+ companion](android/README.md) is built separately and is not
 part of the server package. Fuel needs no new permissions, listener, account
 or Android SDK on the server. For a transfer, review a private local file in

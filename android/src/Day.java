@@ -114,6 +114,14 @@ final class Day {
 
     String preview(boolean de) {
         StringBuilder text = new StringBuilder(date + " · " + zone);
+        // Use the frozen query boundaries, not today's offset or a fixed 24 hours.
+        text.append(de ? "\nTagesbeginn: " : "\nDay starts: ")
+            .append(start.atZone(zone).toOffsetDateTime())
+            .append(de ? "\nBis (exklusiv): " : "\nUntil (exclusive): ")
+            .append(end.atZone(zone).toOffsetDateTime());
+        if (selection.contains(READ_SLEEP)) text.append(de
+            ? "\nFür Schlaf zählt das Aufwachen, nicht der Beginn."
+            : "\nSleep counts by wake time, not bedtime.");
         String missing = de ? "kein Wert – nicht gespeichert" : "no value – not exported";
         if (selection.contains(READ_WEIGHT)) {
             text.append(de ? "\nGewicht: " : "\nWeight: ");
