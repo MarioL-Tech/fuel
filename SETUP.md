@@ -226,8 +226,16 @@ and recurring meal schedules, including edits and removals. A diary
 warning is different from a conflict with one changed record. Check
 the intended diary before reloading; unsaved form input stays on
 screen but will be lost on reload. Do not retry without the header
-or remove the generation field. Other direct writes such as daily
-notes are not covered. Still close all tabs before a restore.
+or remove the generation field.
+
+From v117 direct changes to notes, pain and symptom flags, logged
+weight, water, Favorites and nutrition targets also check the diary,
+as do meal and weight deletions. If this check blocks a note or pain
+save, the draft stays in the open tab for review. A lost response
+does not prove a save was blocked. Check for unsaved work before
+reloading. Profile changes, general settings and
+My foods are separate writes without this check. Still close all tabs
+before a restore.
 
 From shell v54, if a public shell file is evicted, the worker tries to
 cache it again on its next online request. It checks the release marker

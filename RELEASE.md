@@ -343,6 +343,11 @@ candidate cannot validate the previous version's latest backup.
   isolate the destination check. Expect a diary warning with input
   retained, no saved change, then a successful fresh save after reload.
   On a narrow German display check both medication titles fit.
+  Repeat both restore timings in v117 for notes, pain, weight, water,
+  Favorites, nutrition targets and deletion of a matching meal or weight.
+  Check stale saves leave days, Favorites, profile and targets untouched.
+  After reload check fresh changes persist and both fresh deletions can
+  be undone. Check the original date and values, not just status codes.
   Do not rewrite or minify the dashboard:
   the script hashes must match its inline script bytes. Disable proxy caching
   and logging of request bodies, cookies, credentials and query strings.

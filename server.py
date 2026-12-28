@@ -1236,10 +1236,12 @@ class FuelHandler(BaseHTTPRequestHandler):
             if path == "/api/diary/water":
                 date = validate_date(payload.get("date"))
                 delta = payload.get("delta")
-                if (set(payload) != {"date", "delta"} or type(delta) not in (int, float)
+                if (set(payload) - {"generation"} != {"date", "delta"} or type(delta) not in (int, float)
                         or not -10000 <= delta <= 10000):
                     raise ValueError("invalid water adjustment")
                 with DATA_LOCK:
+                    if not self._matches_generation(payload):
+                        return
                     data = read_data(self.config.db_path)
                     self._adjust_water(data, date, delta)
                     db.write_data(self.config.db_path, data)
@@ -1309,6 +1311,8 @@ class FuelHandler(BaseHTTPRequestHandler):
         # Only the last deletion per session is reversible. Never persist undo
         # records or roll back the entire document over unrelated changes.
         with DATA_LOCK:
+            if not undo and not self._matches_generation(payload):
+                return
             records = self.server.deletions
             session = self._session_key()
             data = read_data(self.config.db_path)
@@ -1320,7 +1324,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                     self._error(HTTPStatus.CONFLICT, "undo unavailable")
                     return
             else:
-                entry = delete_entry(data, payload)
+                entry = delete_entry(data, {k: v for k, v in payload.items() if k != "generation"})
                 if not entry:
                     self._error(HTTPStatus.CONFLICT, "entry changed")
                     return
@@ -1465,7 +1469,7 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def _save_diary(self, payload, *, meals):
         with DATA_LOCK:
-            if meals and not self._matches_generation(payload):
+            if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
             (self._update_meals if meals else self._update_data)(data, payload)
