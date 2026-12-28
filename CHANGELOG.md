@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Recover overlapping symptom edits after a failed save
+
+- Keep the last confirmed or queued answers when another tap overlaps a failed save. A changed diary still blocks the follow-up instead of silently overwriting it.
+
 ## [Unreleased] - Review unrated sleep in Analysis
 
 - Find positive-duration nights without a quality rating, including Health Connect imports. Rate a remembered night without retyping the duration or changing the selected date.

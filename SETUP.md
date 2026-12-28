@@ -361,6 +361,12 @@ uses its existing symptom comparison and conflict review. Older servers
 reject the checked form. Do not retry as a legacy `day`/`set` update:
 that form remains compatible but does not check the original answers.
 
+From v149, overlapping symptom edits share the last confirmed or locally
+queued answers, even across a redraw. If a save fails, a later tap
+compares against the earlier baseline, not the failed attempt. A lost
+reply can still mean the first edit was saved. If the next edit conflicts,
+review your unsaved answers before reloading and check the recorded date.
+
 From v137 a meal or weight delete button keeps the original value
 from when it was displayed. If a background save refreshed the diary
 and that value is different or missing, Fuel stops before sending the
