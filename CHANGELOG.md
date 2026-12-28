@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect encrypted drafts during edits
+
+- Keep the entry type fixed while editing a pending draft. Show which draft will be updated and how to cancel without replacing it with a different entry.
+
 ## [Unreleased] - Compare recurring meals
 
 - Expand a changed recurring meal in Diary to compare logged portions with the current schedule. Keep the details readable on narrow screens and prevent a second confirmation as before.
