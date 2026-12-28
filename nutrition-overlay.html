@@ -525,6 +525,10 @@ function apiPost(path,payload,rerender=true,base=undefined){
       const field=path.split('/').pop();
       return queueDiary(path,{day:body.date,set:{[field]:body.value}},body.expected,rerender);
     }
+    if(generation&&!syncIssue&&path==='/api/meals'&&body.action==='logRoutine'){
+      // Queue the confirmed meal itself, not a future schedule lookup.
+      return queueDiary(path,{date:body.date,meal:routineMeal(body.id,body.expected)},null,rerender);
+    }
     const append=path==='/api/meals'&&(!body.action||body.action==='append');
     const edit=path==='/api/data'&&body.day&&body.set&&Object.keys(body.set).length===1;
     if(generation&&!syncIssue&&(append||edit)){

@@ -804,6 +804,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    that edit and no dose or meal logged. First delivery of the removal
    should be refused. Restart offline: new drafts should use UTC while
    both earlier drafts still show Vienna.
+   In v168 with tab logging off, leave a schedule open. From another
+   session change portions, change weekdays, delete it, change the diary
+   zone or log it first. Try Log without refreshing: expect 409, no
+   fallback append and no change to meals or recent foods. Reload and
+   verify a fresh eligible Log copies the current portions once. With
+   tab logging on, verify a queued confirmation keeps its original meal.
    In v59, let a second session log different portions for the same
    schedule and day. Verify the signed-in diary flags the difference.
    At 320 px in German and English, expand the schedule. For a saved

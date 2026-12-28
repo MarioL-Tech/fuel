@@ -3588,6 +3588,29 @@ test('recurring meal actions reject stale portions, removal and zone changes bef
   }
 });
 
+test('direct recurring Log sends the reviewed schedule and zone without stale append fallback',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),warnings=[],sent=[];
+    const plan={name:'Oats',time:'07:00',items:[{name:'Oats',qty:'75 g'}],weekdays:[4]};
+    run("DATA.settings.timezone='Europe/Vienna';DATA.routines={a:"+JSON.stringify(plan)+"}");
+    const edit={dataset:{editRoutine:'a'}},log={dataset:{logRoutine:'a'},isConnected:true};
+    ctx.mountRoutines({querySelector:()=>null,querySelectorAll:s=>s==='[data-edit-routine]'?[edit]:[log]},'2026-01-01');
+    ctx.showToast=t=>warnings.push(t);
+    const fetch=ctx.fetch;
+    ctx.fetch=async(path,options)=>{
+      if(path!=='/api/meals')return fetch(path,options);
+      sent.push(JSON.parse(options.body));
+      return {ok:false,status:409,json:async()=>({error:'routine occurrence changed'})};
+    };
+    await log.onclick();
+    assert.deepEqual(sent,[{action:'logRoutine',generation:'fixture',date:'2026-01-01',
+      id:'a',expected:plan,timezone:'Europe/Vienna'}]);
+    assert.match(warnings[0],language==='de'?/Neu laden/:/Reload/);
+    assert.equal(log.disabled,false);
+    assert.equal(run('DATA.days[current]'),undefined);
+  }
+});
+
 test('recurring Log checks the loaded occurrence after queued writes without retargeting the date',async()=>{
   const {ctx,run,pending}=offlineApp();
   run("DATA.routines={a:{name:'Oats',time:'07:00',items:[{name:'Oats'}],weekdays:[4]}}");
@@ -3600,6 +3623,10 @@ test('recurring Log checks the loaded occurrence after queued writes without ret
   run("DATA.days[current].meals=[];current='2026-01-02';DATA.routines=structuredClone(DATA.routines)");
   await Promise.all([log.onclick(),log.onclick()]);
   assert.deepEqual(pending().map(op=>[op.date,op.value.name]),[['2026-01-01','Oats']]);
+  assert.equal(pending()[0].expected,null);
+  assert.equal(pending()[0].field,'meal');
+  assert.equal(pending()[0].value.routineId,'a');
+  assert.equal(pending()[0].value.weekdays,undefined);
 });
 
 test('weekly schedules use the selected calendar date and clone exact portions',()=>{

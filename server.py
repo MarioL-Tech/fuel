@@ -1483,7 +1483,26 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
-            if not meals and "targetEdit" in payload:
+            if meals and payload.get("action") == "logRoutine":
+                # Direct confirmation only. Offline confirmations intentionally
+                # retain their original portions and receipt semantics.
+                if set(payload) != {"action", "generation", "date", "id", "expected", "timezone"}:
+                    raise ValueError("invalid routine confirmation")
+                date = validate_date(payload["date"])
+                key = payload["id"]
+                validate_routine(key, payload["expected"])
+                validate_settings({"timezone": payload["timezone"]})
+                current = data.get("routines", {}).get(key)
+                if (payload["timezone"] != data["settings"]["timezone"]
+                        or not same_json_record(current, payload["expected"])
+                        or datetime.fromisoformat(date).isoweekday() not in current["weekdays"]
+                        or any(m.get("routineId") == key for m in data["days"].get(date, {}).get("meals", []))):
+                    self._error(HTTPStatus.CONFLICT, "routine occurrence changed")
+                    return
+                meal = {"routineId": key, "source": "routine", "name": current["name"],
+                        "time": current["time"], "items": current["items"]}
+                self._update_meals(data, {"date": date, "meal": meal})
+            elif not meals and "targetEdit" in payload:
                 edit = payload["targetEdit"]
                 if (set(payload) - {"generation"} != {"targetEdit"} or not isinstance(edit, dict)
                         or set(edit) != {"expected", "values"}):
@@ -1824,7 +1843,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                     meal = {**meal, "routineId": previous["routineId"]}
                 meals[index] = meal
         else:
-            raise ValueError("action must be append, update, or delete")
+            raise ValueError("action must be append, logRoutine, update, or delete")
         data["updated"] = date
 
     def _update_data(self, data, payload: dict[str, Any]) -> None:
