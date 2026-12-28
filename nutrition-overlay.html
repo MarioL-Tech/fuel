@@ -465,10 +465,11 @@ function apiPost(path,payload,rerender=true,base=undefined){
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
     const body=typeof snapshot==='function'?snapshot():snapshot;
-    if(path==='/api/data'&&body.symptomEdit){
-      const {date,expected,value}=body.symptomEdit;
-      if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{symptoms:value}},expected,rerender);
-      if(!sameSavedRecord(DATA.days[date]?.symptoms??null,expected))throw new Error('symptoms changed');
+    if(path==='/api/data'&&(body.symptomEdit||body.noteEdit)){
+      const field=body.noteEdit?'note':'symptoms';
+      const {date,expected,value}=body.noteEdit||body.symptomEdit;
+      if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{[field]:value}},expected,rerender);
+      if(!sameSavedRecord(DATA.days[date]?.[field]??null,expected))throw new Error(field+' changed');
     }
     if(generation&&!syncIssue&&path==='/api/diary/water'){
       const water=Math.max(0,getWaterFor(body.date)+body.delta);
@@ -681,14 +682,14 @@ function wireDailyNote(){
     if(current===date&&state)state.textContent=message;
   };
   const draft=noteDrafts.get(date);
-  if(draft){
-    input.value=draft.value;
-    status(draft.error||i18n('saving'));
-  }
+  // Share the original across redraws and overlapping keystrokes. Only
+  // this editor's successful writes advance it, never a silent refresh.
+  const baseline=draft?.baseline??{note:DATA.days[date]?.note??null};
+  input.value=draft?.value??baseline.note??'';
+  if(draft)status(draft.error||i18n('saving'));
   input.addEventListener('input',()=>{
     clearTimeout(noteDrafts.get(date)?.timer);
-    const previous=noteDrafts.get(date);
-    const edit={value:input.value,base:previous?previous.base:DATA.days[date]?.note??null};
+    const edit={value:input.value,baseline};
     noteDrafts.set(date,edit);
     status(i18n('saving'));
     edit.flush=async()=>{
@@ -696,7 +697,9 @@ function wireDailyNote(){
       delete edit.flush;
       clearTimeout(edit.timer);
       try{
-        const result=await apiPost('/api/data',{day:date,set:{note:edit.value||null}},false,edit.base);
+        const value=edit.value||null;
+        const result=await apiPost('/api/data',()=>({noteEdit:{date,expected:baseline.note,value}}),false);
+        baseline.note=value;
         if(noteDrafts.get(date)!==edit)return;
         noteDrafts.delete(date);
         status(result.queued?queuedMessage():i18n(edit.value?'savedServer':'emptyRemoved'));
@@ -704,7 +707,9 @@ function wireDailyNote(){
         if(node)node.textContent=streak();
       }catch(error){
         if(noteDrafts.get(date)!==edit)return;
-        edit.error=error.message;
+        edit.error=error.message==='note changed'?
+          copy('Note changed. Not saved. Copy your edits before reloading.',
+            'Notiz geändert. Nicht gespeichert. Vor dem Neuladen Änderungen kopieren.'):error.message;
         status(edit.error);
         showToast(edit.error);
       }
@@ -1949,7 +1954,7 @@ const diary=`<div class="page diary-page" data-page="diary">
       ${trackingSlot('diary',current)}
       ${chronic?`<section class="glass section note">
         <h2>${i18n('dailyNote')}</h2>
-        <textarea class="note-area" id="dailyNote" placeholder="${i18n('notePlaceholder')}" aria-label="${i18n('dailyNote')}">${esc(noteFor(current))}</textarea>
+        <textarea class="note-area" id="dailyNote" placeholder="${i18n('notePlaceholder')}" aria-label="${i18n('dailyNote')}"></textarea>
         <div class="note-state" id="noteState" role="status">${i18n('savedAuto')}</div>
       </section>`:''}
     </div>
