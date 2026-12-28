@@ -27,6 +27,28 @@ function reviewedLabel(values){
   return per100;
 }
 
+function wireLabelCode(form){
+  const {barcode,barcodePhoto:file}=form.elements,epoch=authEpoch;
+  const clear=wireCodePhoto({
+    file,status:form.querySelector('[data-code-status]'),use:form.querySelector('[data-use-code]'),
+    available:()=>form.isConnected&&epoch===authEpoch&&!barcode.value&&!form.closest('[inert]'),
+    tr:copy,message:copy('Check the digits and that this is the same product.',
+      'Ziffern prüfen und sicherstellen, dass es dasselbe Produkt ist.'),
+    action:copy('Use barcode: ','Barcode übernehmen: '),
+    accept:code=>{
+      barcode.value=code;
+      barcode.dispatchEvent(new Event('input'));
+      barcode.focus();
+    }
+  });
+  barcode.addEventListener('input',()=>{
+    clear();
+    file.disabled=!!barcode.value;
+    form.querySelector('[role=alert]').textContent='';
+  });
+  return clear;
+}
+
 function visionLabel(host,label){
   if(!label){
     host.textContent=copy('No clear per-100 g table. Try a sharper crop or enter manually.',
@@ -51,10 +73,19 @@ function visionLabel(host,label){
     </label>
     <p>${copy('Check the digits on the package. No lookup. Choose Save to My foods in the next step to reuse this label by barcode.',
       'Ziffern auf der Packung prüfen. Keine Abfrage. Im nächsten Schritt als eigenes Lebensmittel speichern, um das Etikett per Barcode wiederzufinden.')}</p>
+    <label class="label-barcode">${copy('Read a separate barcode photo locally','Separates Barcode-Foto lokal lesen')}
+      <input type="file" name="barcodePhoto" accept="image/jpeg,image/png,image/webp" aria-describedby="labelPhotoHint">
+    </label>
+    <p id="labelPhotoHint">${copy('No upload. One upright barcode, up to 12 MiB. Clear the barcode field first.',
+      'Kein Upload. Ein aufrechter Barcode, bis 12 MiB. Zuerst das Barcodefeld leeren.')}</p>
+    <p role="status" data-code-status></p>
+    <button type="button" class="small-btn" data-use-code hidden></button>
     <button type="submit" class="small-btn">${copy('Check portion','Portion prüfen')}</button><div role="alert"></div></form>`;
   const form=host.querySelector('form');
+  const clearCode=wireLabelCode(form);
   form.onsubmit=event=>{
     event.preventDefault();
+    clearCode();
     const name=form.elements.product.value.trim();
     const barcode=form.elements.barcode,code=barcode.value.trim();
     const error=form.querySelector('[role=alert]');

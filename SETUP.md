@@ -734,7 +734,12 @@ They do not change the API or revalidate existing drafts on delivery.
 Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use. Label results are null if no usable per-100 g table was reported, otherwise `label` includes `kcal`, `protein`, `carbs`, `fat` and optionally `sugars`, `sat_fat`, `fiber`, `salt_g`, `sodium_mg`. Missing readings may be null. All quantities except kcal and sodium are grams. The API returns printed amounts, not converted sodium.
 
 From v121, label review accepts a manually entered EAN-8 or EAN-13.
-This optional field is not read by the model or filled by the scanner.
+From v147 you can also choose a separate JPEG, PNG or WebP up to
+12 MiB in the label review while the barcode field is empty. This
+second image is decoded locally, not sent to the model, and does
+not replace the nutrition preview. Use one upright code. Verify it
+belongs to the same product and package before choosing **Use barcode**.
+Reading alone does not fill the field. Clear the digits to try again.
 Checking the digits is local and does not request a product lookup.
 The code becomes part of the food when you log or save it. Only
 **Save to My foods** creates the barcode correction used for future

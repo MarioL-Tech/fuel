@@ -69,6 +69,63 @@ function photoBarcode(ctx,width,height){
   }
   return count>=2?found:null;
 }
+async function localPhotoCode(file,active){
+  if(!active()||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)return null;
+  const bitmap=await createImageBitmap(file);
+  let canvas;
+  try{
+    if(!active())return null;
+    const size=previewSize({w:bitmap.width,h:bitmap.height},0);
+    if(!size)return null;
+    canvas=document.createElement('canvas');
+    [canvas.width,canvas.height]=size;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='white';
+    ctx.fillRect(0,0,...size);
+    ctx.drawImage(bitmap,0,0,...size);
+    return photoBarcode(ctx,...size);
+  }finally{
+    bitmap.close();
+    if(canvas)canvas.width=canvas.height=1;
+  }
+}
+function wireCodePhoto({file,status,use,available,tr,message,action,accept}){
+  let revision=0;
+  function clear(){
+    revision++;
+    status.textContent=use.textContent='';
+    use.hidden=true;
+    use.onclick=null;
+  }
+  file.onchange=async()=>{
+    const image=file.files[0];
+    file.value='';
+    clear();
+    const turn=revision;
+    const active=()=>turn===revision&&!file.disabled&&available();
+    if(!image||!active())return;
+    status.textContent=tr('Reading locally…','Wird lokal gelesen…');
+    const code=await localPhotoCode(image,active).catch(()=>null);
+    if(!active()){
+      if(turn===revision)clear();
+      return;
+    }
+    if(!code){
+      status.textContent=tr('No unique EAN. Try one upright barcode or type the digits.',
+        'Kein eindeutiger EAN. Einen aufrechten Barcode versuchen oder Ziffern eingeben.');
+      return;
+    }
+    status.textContent=message;
+    use.textContent=action+code;
+    use.hidden=false;
+    use.onclick=()=>{
+      if(!active())return;
+      clear();
+      accept(code);
+    };
+  };
+  return clear;
+}
 function offerPlate(host){
   const tools=document.getElementById('photoTools');
   if(!tools||tools.hidden||!tools.addPortion)return;
