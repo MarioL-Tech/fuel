@@ -391,6 +391,10 @@ function newVaultEntry(fields,data,selected,original){
   if(error)throw new RangeError(error);
   return {id,date,field:'meal',value:{name,time:fields.time.value,source:'manual entry',items:[item]}};
 }
+// Catalog portions and manual meals share a wire field but use different editors.
+function vaultEditKind(entry){
+  return entry.field==='meal'&&entry.value.items[0].per100?'catalog':entry.field;
+}
 function vaultFields(zone,scope=[],search=false){
   const tr=vaultText,now=attackNow(zone);
   const number=(key,label,max,min=0,required=true)=>`<label>${label}<input type="number" name="${key}" ${required?'required':''} min="${min}" max="${max}"></label>`;
@@ -421,6 +425,12 @@ function vaultFields(zone,scope=[],search=false){
       `<label>PEM<select name="pem"><option value="">—</option>${options(vaultPem())}</select></label>`
   };
   return `<form id="privateEntry" autocomplete="off">
+    <div id="privateEditing" hidden>
+      <strong role="status"></strong>
+      <p>${tr('Cancel to start another entry. Your saved draft will stay.',
+        'Für einen neuen Eintrag abbrechen. Der gespeicherte Entwurf bleibt erhalten.')}</p>
+      <button class="small-btn" id="cancelPrivateEdit" type="button">${tr('Cancel edit','Bearbeitung abbrechen')}</button>
+    </div>
     <label>${tr('Date','Datum')} · ${esc(zone)}<input type="date" name="date" required min="1900-01-01" max="${now.slice(0,10)}" value="${now.slice(0,10)}"></label>
     <label>${tr('Entry','Eintrag')}<select name="kind"><option value="meal">${tr('Meal','Mahlzeit')}</option>
       ${search?`<option value="catalog">${tr('Find food offline','Lebensmittel offline suchen')}</option>`:''}
@@ -455,7 +465,6 @@ function vaultFields(zone,scope=[],search=false){
       <label>${tr('Amount to add (ml)','Menge hinzufügen (ml)')}<input type="number" name="water" required min="1" max="10000" value="250"></label>
     </fieldset>
     <button class="primary-btn" type="submit">${tr('Save encrypted entry','Eintrag verschlüsselt speichern')}</button>
-    <button class="small-btn" id="cancelPrivateEdit" type="button" hidden>${tr('Cancel edit','Abbrechen')}</button>
   </form>`;
 }
 
@@ -817,14 +826,14 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       form.reset();
       if(fields.query)fields.query.oninput();
       fields.date.value=entry.date;
-      const product=entry.field==='meal'&&entry.value.items[0].per100;
-      fields.kind.value=product?'catalog':entry.field;
-      fields.date.disabled=fields.kind.disabled=['attack','dose'].includes(entry.field);
+      fields.kind.value=vaultEditKind(entry);
+      fields.kind.disabled=true;
+      fields.date.disabled=['attack','dose'].includes(entry.field);
       fields.kind.onchange();
       if(entry.field==='attack')fields.start.focus();
       else if(entry.field==='dose')fields.medicine.focus();
       else if(entry.field!=='meal')populate(entry.field,entry.value);
-      else if(product){
+      else if(fields.kind.value==='catalog'){
         fields.at.value=entry.value.time;
         const item=entry.value.items[0];
         choose(item,parseFloat(item.qty));
@@ -835,12 +844,21 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         fields.grams.value=parseFloat(item.qty);
         for(const key of ['kcal','protein','carbs','fat'])fields[key].value=item[key];
       }
-      cancel.hidden=false;
+      const notice=form.querySelector('#privateEditing');
+      notice.hidden=false;
+      notice.querySelector('strong').textContent=tr('Editing draft','Entwurf bearbeiten')+' · '+entry.date+' · '+fields.kind.selectedOptions[0].textContent;
+      form.querySelector('[type=submit]').textContent=tr('Update encrypted draft','Verschlüsselten Entwurf aktualisieren');
       form.scrollIntoView({block:'nearest'});
       if(!fields.date.disabled)fields.date.focus();
     });
     form.onsubmit=event=>{
       event.preventDefault();
+      if(editing>=0&&fields.kind.value!==vaultEditKind(rows[editing])){
+        status.textContent=tr('Entry type changed. Cancel the edit first.',
+          'Eintragstyp geändert. Zuerst die Bearbeitung abbrechen.');
+        cancel.focus();
+        return;
+      }
       if(fields.kind.value==='meal'&&!fields.food.value.trim()){
         status.textContent=tr('Enter a meal name.','Name der Mahlzeit eingeben.');
         return;

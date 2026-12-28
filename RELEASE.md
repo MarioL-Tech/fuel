@@ -621,6 +621,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Repeat with a queued confirmation followed by water. Compare both
    portions, cancel, discard only the local meal, then send the water.
    Test receipt replay after deletion without recreating the meal.
+   With the server stopped, save an encrypted symptom draft with pain
+   zero and nausea No. Edit it and verify the entry type is locked.
+   Cancel, add water separately, then reopen. Check both drafts. Update
+   the symptoms only, sign in, review and send. Verify both values on
+   reload. Check that editing a catalog portion still opens Food search
+   and that dose and attack dates remain locked.
    In v57 draft removal of a weight, daily note and symptom group offline.
    Verify v56 refuses the pending v9 copy without losing it. Reopen in v57,
    cancel and confirm separately. Check target recalculation, a changed note,

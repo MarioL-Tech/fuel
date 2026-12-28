@@ -1977,6 +1977,39 @@ test('expired private editor cannot replace ciphertext after waiting for a Web L
   assert.equal(stored,'prior');
 });
 
+test('editing an encrypted draft cannot replace it with a different entry type',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    const date='2026-03-29',edit={dataset:{edit:'0'}},cancel={focus(){this.focused=true}};
+    const title={},notice={querySelector:()=>title},status={},save={};
+    const fields={date:{focus(){}},kind:{selectedOptions:[{textContent:'Note'}]},note:{},water:{valueAsNumber:250}};
+    const form={elements:fields,reset(){},scrollIntoView(){},querySelectorAll:()=>[],
+      querySelector:s=>s==='#privateEditing'?notice:save};
+    const base={previousElementSibling:{after(){}},querySelector:()=>({})};
+    const host={isConnected:true,querySelector:s=>({
+      '[role=status]':status,'#privateEntry':form,'#privateBase':base,'#cancelPrivateEdit':cancel
+    })[s],querySelectorAll:s=>s==='[data-edit]'?[edit]:[]};
+    const entry={id:'a'.repeat(32),date,field:'note',value:'Keep this draft',expected:null};
+    const data={days:[],zone:'UTC',pending:[entry],scope:['note']};
+    ctx.mountVaultEditor(host,data,'fixture','original',false,()=>true);
+    edit.onclick();
+    assert.equal(fields.kind.value,'note');
+    assert.equal(fields.kind.disabled,true);
+    assert.equal(fields.date.disabled,false);
+    assert.equal(fields.note.value,entry.value);
+    assert.ok(title.textContent.includes(date));
+    assert.match(save.textContent,language==='de'?/aktualisieren/:/Update/);
+    fields.kind.value='water';
+    fields.kind.onchange();
+    form.onsubmit({preventDefault(){}});
+    assert.equal(cancel.focused,true);
+    assert.match(status.textContent,language==='de'?/Eintragstyp/:/Entry type/);
+    assert.equal(data.pending[0].value,'Keep this draft');
+    assert.equal(ctx.vaultEditKind({field:'meal',value:{items:[{per100:{kcal:0}}]}}),'catalog');
+    assert.equal(ctx.vaultEditKind({field:'meal',value:{items:[{override:true}]}}),'meal');
+  }
+});
+
 test('encrypted water corrections freeze the original total and exclude same-day additions',async()=>{
   const {ctx}=app(),date='2026-03-29',pass='water correction fixture';
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

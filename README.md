@@ -409,6 +409,13 @@ and later changed breakfast to 150 g, the diary still counts 75 g.
 The summaries omit notes and some food details, so they can look alike
 even when the records differ. Don't log the meal a second time.
 
+## Editing an encrypted draft
+
+Choose **Edit** beside a pending entry. Check the original date and
+entry type above the form. **Update encrypted draft** replaces that
+draft, not the online diary. To add something else, choose **Cancel
+edit** first. This keeps the saved draft but drops unsaved form changes.
+
 ## Reviewing an offline retry
 
 For **Offline logging** in a tab, **First edit processed** means the

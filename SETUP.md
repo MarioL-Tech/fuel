@@ -870,6 +870,14 @@ The copy cannot see changes made elsewhere until refreshed.
 5. The encrypted entry is marked as attempted before sending. If delivery is uncertain, it cannot be edited; retry the same entry so the server can recognize its receipt. Discarding locally does not undo a delivered change. If the database was replaced, check saved values against the new diary and manually reconcile. Concurrent changes from another tab block stale writes. Storage errors can prevent saving: free space without clearing site data, reopen and check before retrying.
 6. Pending entries block replacement. **Delete local copy** deletes all pending changes too. Signing out, revoking a session or changing the server password does **not** revoke an independent offline copy. There is no passphrase recovery or background refresh.
 
+From shell v125 the encrypted offline editor keeps the entry type fixed
+while editing a pending draft. For example, a sleep edit cannot become
+a water entry. Choose **Cancel edit** to keep the saved sleep draft and
+start a new entry. Check the date before updating: changing an editable
+date moves the draft, not a saved diary record. Dose and attack edits
+keep their original dates. This does not recover drafts already replaced
+in older versions.
+
 From shell v93 the encrypted editor checks the returned diary after
 processing a weight, note, daily symptom group, sleep record, wellbeing
 check-in, dose or migraine attack. A retry can confirm the original write
