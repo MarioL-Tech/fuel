@@ -1896,6 +1896,33 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 self.assertEqual(self.request("POST", "/api/data", {"favorites": [meal]})[0], 400)
         self.assertEqual(self.request("GET", "/api/data")[2], original)
 
+    def test_checked_targets_compare_only_edited_fields_and_reset_atomically(self):
+        path = "/api/data"
+        generation = self.request("GET", path)[1]["X-Fuel-Generation"]
+
+        def save(expected, values, **extra):
+            payload = dict(generation=generation, targetEdit=dict(expected=expected, values=values))
+            return self.request("POST", path, {**payload, **extra})
+
+        defaults = dict(server.DEFAULT_TARGETS)
+        self.assertEqual(save({"iron_mg": 14}, {"iron_mg": 27})[0], 200)
+        saved = save({"water": 2500, "weightGoal": None}, {"water": 2750, "weightGoal": 70.5})[2]
+        self.assertEqual(saved["targets"], {**defaults, "iron_mg": 27, "water": 2750, "weightGoal": 70.5})
+        for expected, values in ((defaults, None), ({"iron_mg": 14}, {"iron_mg": 17}),
+                                 ({"water": 2750, "iron_mg": 14}, {"water": 3000, "iron_mg": 26}),
+                                 ({"weightGoal": None}, {"weightGoal": 70})):
+            status, _, reply = save(expected, values)
+            self.assertEqual((status, reply), (409, {"error": "targets changed"}))
+        for expected, values in (({}, {}), (None, None), ({"water": 2750}, None),
+                                 ({"unknown": None}, {"unknown": 1}), ({"water": 2750}, {"kcal": 3000}),
+                                 ({"water": 2750}, {"water": 0})):
+            self.assertEqual(save(expected, values)[0], 400)
+        self.assertEqual(save(defaults, None, targets={"water": 3000})[0], 400)
+        self.assertEqual(save(defaults, None, generation="bad")[0], 400)
+        self.assertEqual(self.request("GET", path)[2], saved)
+        reviewed = {key: saved["targets"][key] for key in defaults}
+        self.assertEqual(save(reviewed, None)[2]["targets"], {**defaults, "weightGoal": 70.5})
+
     def test_custom_targets_survive_profile_and_weight_changes(self):
         custom = {"fiber": 42, "weightGoal": 70, "vitamin_d_ug": 25, "water": 2850}
         self.assertEqual(self.request("POST", "/api/data", {"targets": custom})[0], 200)
