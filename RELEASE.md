@@ -896,6 +896,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    spaces between words. Check the spacing hints on the right prompts,
    schedules, history rows and effect groups in both languages. Open
    each row and verify the editor still contains the original text.
+   In v167 repeat with an encrypted medication copy and the server
+   stopped. Check both schedule choices, a saved dose pair and two
+   unrecorded prompts. Verify the hint below each selector follows the
+   selection and clears on New. Submit a time-only and an effect-only
+   draft, then check the original keys and unchanged siblings on sync.
    Seed two synthetic taken records differing only by outer spaces in
    the medication name and dose. Include a note with a leading newline
    and CRLF. Change only the effect: verify two groups remain, no new

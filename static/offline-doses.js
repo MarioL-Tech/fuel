@@ -31,15 +31,26 @@ function sameVaultPlan(data,row){
     !!current&&['name','dose','time','start','end'].every(k=>plan[k]===current[k])&&
     plan.weekdays.join()===current.weekdays.join());
 }
+function vaultMedicationLabel(label,entry){
+  return [label,...medicationSpaceHints(entry,vaultText)].join(' · ');
+}
+// Native selects can clip long labels. Repeat hints for the original
+// selection outside the control, not as part of the editable text.
+function showVaultSpacing(node,entry){
+  const hints=entry?medicationSpaceHints(entry,vaultText):[];
+  node.hidden=!hints.length;
+  node.textContent=hints.length?[vaultText('Selected entry','Auswahl'),...hints].join('\n'):'';
+}
 function vaultPlanForm(data){
   const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
   return `<details class="private-plan" id="privateMedPlan"><summary>${tr('Medication schedules','Medikamentenpläne')}</summary>
     <p>${tr('Offline draft only. Not a dosing instruction. Check the current plan before sending.',
       'Nur Offline-Entwurf. Keine Dosierungsanweisung. Vor dem Senden aktuellen Plan prüfen.')} · ${esc(data.zone)}</p>
     <form autocomplete="off">
-      <label>${tr('Schedule','Zeitplan')}<select name="planKey"><option value="">${tr('New','Neu')}</option>
-        ${Object.entries(data.plans||{}).map(([key,plan])=>`<option value="${esc(key)}" ${vaultPlanBusy(data,key)?'disabled':''}>${esc(vaultPlanText(plan))}</option>`).join('')}
+      <label>${tr('Schedule','Zeitplan')}<select name="planKey" aria-describedby="planSpacing"><option value="">${tr('New','Neu')}</option>
+        ${Object.entries(data.plans||{}).map(([key,plan])=>`<option value="${esc(key)}" ${vaultPlanBusy(data,key)?'disabled':''}>${esc(vaultMedicationLabel(vaultPlanText(plan),plan))}</option>`).join('')}
       </select></label>
+      <small id="planSpacing" class="vault-value" hidden></small>
       <label>${tr('Medication','Medikament')}<input name="medicine" maxlength="120" spellcheck="false" required></label>
       <label>${tr('Dose including unit','Dosis mit Einheit')}<input name="dose" maxlength="120" required></label>
       <label>${tr('Time','Uhrzeit')}<input type="time" name="clock" required></label>
@@ -57,6 +68,7 @@ function wireVaultPlan(form,data,save){
   const f=form.elements,tr=vaultText,remove=form.querySelector('[data-remove-plan]'),error=form.querySelector('[role=alert]');
   f.planKey.onchange=()=>{
     const plan=data.plans?.[f.planKey.value];
+    showVaultSpacing(form.querySelector('#planSpacing'),plan);
     remove.hidden=!plan;
     error.textContent='';
     f.medicine.value=plan?.name||'';
@@ -99,7 +111,8 @@ function vaultDoseFields(){
   return `<div class="private-dose">
     <p>${tr('Saved schedules can be outdated. For logging only, not dosing instructions. Check your records first.',
       'Gespeicherte Zeitpläne können veraltet sein. Nur zur Dokumentation, keine Dosierungsanweisung. Erst Einträge prüfen.')}</p>
-    <label>${tr('Record or schedule','Eintrag oder Zeitplan')}<select name="doseChoice" required></select></label>
+    <label>${tr('Record or schedule','Eintrag oder Zeitplan')}<select name="doseChoice" aria-describedby="doseSpacing" required></select></label>
+    <small id="doseSpacing" class="vault-value" hidden></small>
     <div id="doseInputs" hidden>
       <p class="vault-value" id="doseOrigin"></p>
       <label>${tr('Medication','Medikament')}<input name="medicine" maxlength="120" spellcheck="false" required></label>
@@ -131,7 +144,7 @@ function wireVaultDose(form,data,original){
   for(const {key,entry,expected} of choices){
     const pending=!editing&&data.pending.some(row=>row.field==='dose'&&row.date===date&&row.value.key===key);
     const label=expected||editing?doseText(entry,tr):'Plan · '+entry.scheduled+' · '+entry.name+' · '+entry.dose;
-    const option=new Option((pending?tr('Pending · ','Ausstehend · '):'')+label,key);
+    const option=new Option((pending?tr('Pending · ','Ausstehend · '):'')+vaultMedicationLabel(label,entry),key);
     option.disabled=pending;
     select.add(option);
   }
@@ -142,6 +155,7 @@ function wireVaultDose(form,data,original){
   };
   select.onchange=()=>{
     const choice=choices.find(row=>row.key===select.value),entry=choice?.entry;
+    showVaultSpacing(form.querySelector('#doseSpacing'),entry);
     form.querySelector('#doseTextError').textContent='';
     form.querySelector('#doseInputs').hidden=!select.value;
     for(const input of form.querySelectorAll('#doseInputs input,#doseInputs select,#doseInputs textarea'))input.disabled=!select.value;

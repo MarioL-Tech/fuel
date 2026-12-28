@@ -28,7 +28,7 @@ function doseText(entry,tr=copy){
 }
 // Ordinary HTML collapses spaces that distinguish exact medication groups.
 // Describe unusual runs separately, never insert markers into the dose.
-function medicationSpacing({name,dose}){
+function medicationSpaceHints({name,dose},tr){
   function hint(label,text){
     const runs=[];
     let word=0;
@@ -37,12 +37,15 @@ function medicationSpacing({name,dose}){
       if(part[0]!==' '){word++;continue}
       const end=match.index+part.length===text.length;
       if(word&&!end&&part.length===1)continue;
-      const where=!word?copy('at start','am Anfang'):end?copy('at end','am Ende'):copy('after word ','nach Wort ')+word;
+      const where=!word?tr('at start','am Anfang'):end?tr('at end','am Ende'):tr('after word ','nach Wort ')+word;
       runs.push(part.length+' '+where);
     }
-    return runs.length?`<small>${label} · ${copy('Spaces','Leerzeichen')}: ${runs.join(', ')}</small>`:'';
+    return runs.length?`${label} · ${tr('Spaces','Leerzeichen')}: ${runs.join(', ')}`:'';
   }
-  return hint('Name',name)+hint(copy('Dose','Dosis'),dose);
+  return [hint('Name',name),hint(tr('Dose','Dosis'),dose)].filter(Boolean);
+}
+function medicationSpacing(entry){
+  return medicationSpaceHints(entry,copy).map(text=>`<small>${esc(text)}</small>`).join('');
 }
 function doseRow({date,key,entry}){
   return `<button class="attack-row" type="button" data-dose="${esc(key)}" data-date="${esc(date)}">
