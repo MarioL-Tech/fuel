@@ -15,6 +15,15 @@ This check does not pin schedules to a zone: their clock times continue
 to follow the diary setting. After changing that setting, review your
 schedules. Editing a schedule never changes past logs.
 
+From v151, the signed-in recurring meal list checks the displayed schedule
+and diary zone against this tab's loaded data before opening an existing
+schedule or logging it. Log checks after earlier writes finish and also
+stops if that occurrence is already loaded. Reload and review the date,
+portions and recorded meals before trying again. This is not a fresh
+server check of the schedule. A change on another device may not yet be
+visible. Already queued meals and encrypted confirmations keep their
+original portions; the first occurrence still wins while present.
+
 From shell v96 the signed-in recurring meal form also lets you adjust
 individual portions in grams when creating or editing a schedule.
 Use 0.1–100,000 g in steps of 0.1 g. The editor uses the saved numeric

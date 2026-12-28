@@ -3187,6 +3187,40 @@ test('expanded routine compares recorded portions by ID without revealing notes 
   }
 });
 
+test('recurring meal actions reject stale portions, removal and zone changes before logging or editing',async()=>{
+  for(const language of ['en','de'])for(const change of [
+    'DATA.routines.a.items[0].kcal=0','delete DATA.routines.a',"DATA.settings.timezone='UTC'"
+  ]){
+    const {ctx,run,pending}=offlineApp(language),warnings=[],opened=[];
+    run("DATA.settings.timezone='Europe/Vienna';DATA.routines={a:{name:'Oats',time:'07:00',items:[{name:'Oats'}],weekdays:[4]}}");
+    const edit={dataset:{editRoutine:'a'},isConnected:true},log={dataset:{logRoutine:'a'},isConnected:true};
+    ctx.showToast=t=>warnings.push(t);
+    ctx.routineEditor=(...args)=>opened.push(args);
+    ctx.mountRoutines({querySelector:()=>null,querySelectorAll:s=>s==='[data-edit-routine]'?[edit]:[log]},'2026-01-01');
+    run(change);
+    edit.onclick();
+    await log.onclick();
+    assert.deepEqual(opened,[]);
+    assert.deepEqual(pending(),[]);
+    assert.equal(warnings.length,2);
+    for(const text of warnings)assert.match(text,language==='de'?/Neu laden/:/Reload/);
+  }
+});
+
+test('recurring Log checks the loaded occurrence after queued writes without retargeting the date',async()=>{
+  const {ctx,run,pending}=offlineApp();
+  run("DATA.routines={a:{name:'Oats',time:'07:00',items:[{name:'Oats'}],weekdays:[4]}}");
+  const edit={dataset:{editRoutine:'a'},isConnected:true},log={dataset:{logRoutine:'a'},isConnected:true};
+  ctx.mountRoutines({querySelector:()=>null,querySelectorAll:s=>s==='[data-edit-routine]'?[edit]:[log]},'2026-01-01');
+  run("writeQueue=Promise.resolve().then(()=>{DATA.days[current]={meals:[routineMeal('a',DATA.routines.a)]}})");
+  await log.onclick();
+  assert.deepEqual(pending(),[]);
+  assert.equal(run('DATA.days[current].meals.length'),1);
+  run("DATA.days[current].meals=[];current='2026-01-02';DATA.routines=structuredClone(DATA.routines)");
+  await Promise.all([log.onclick(),log.onclick()]);
+  assert.deepEqual(pending().map(op=>[op.date,op.value.name]),[['2026-01-01','Oats']]);
+});
+
 test('weekly schedules use the selected calendar date and clone exact portions',()=>{
   const {ctx,run}=app('de');
   run("DATA.routines={first:{name:'<Brot>',time:'08:15',weekdays:[7],items:[{name:'Brot',qty:'100 g',per100:{kcal:200}}]}}");

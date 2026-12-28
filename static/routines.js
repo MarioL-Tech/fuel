@@ -414,16 +414,35 @@ function routineEditor(date,key){
 }
 function mountRoutines(host,date){
   host.querySelector('#newRoutine')?.addEventListener('click',()=>routineEditor(date));
-  host.querySelectorAll('[data-edit-routine]').forEach(button=>button.onclick=()=>routineEditor(date,button.dataset.editRoutine));
+  // A note or symptom response can replace DATA without redrawing this list.
+  const editors=host.querySelectorAll('[data-edit-routine]');
+  if(!editors.length)return;
+  const displayed=structuredClone(DATA.routines),zone=DATA.settings.timezone;
+  const changed=id=>zone!==DATA.settings.timezone||!sameSavedRecord(displayed[id],DATA.routines?.[id]);
+  const review=()=>copy('Recurring meal changed. Reload and check the diary.',
+    'Regelmäßige Mahlzeit geändert. Neu laden und Tagebuch prüfen.');
+  editors.forEach(button=>{
+    const id=button.dataset.editRoutine;
+    button.onclick=()=>{
+      if(!button.isConnected)return;
+      if(changed(id))return showToast(review());
+      routineEditor(date,id);
+    };
+  });
   host.querySelectorAll('[data-log-routine]').forEach(button=>{
-    const id=button.dataset.logRoutine,routine=DATA.routines[id];
+    const id=button.dataset.logRoutine;
     button.onclick=async()=>{
       if(button.disabled||!button.isConnected)return;
       const epoch=authEpoch;
       button.disabled=true;
       try{
-        const meal=routineMeal(id,routine);
-        const result=await apiPost('/api/meals',{date,meal});
+        const meal=routineMeal(id,displayed[id]);
+        const result=await apiPost('/api/meals',()=>{
+          // Check after earlier writes finish, before sending or queuing.
+          if(changed(id)||DATA.days[date]?.meals?.some(m=>m.routineId===id))
+            throw Object.assign(new Error(review()),{status:409});
+          return {date,meal};
+        });
         if(epoch===authEpoch)showToast(result.queued?queuedMessage():
           sameRoutineOccurrence(result.days[date],meal)?copy('In diary','Im Tagebuch'):
           copy('Meal differs or is missing. Check the diary.','Mahlzeit weicht ab oder fehlt. Tagebuch prüfen.'));

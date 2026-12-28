@@ -794,6 +794,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    zone to UTC in another session. Require 409 and no change. Repeat
    create, edit and delete for recurring meals and medication schedules;
    verify a fresh UTC review succeeds and no intake records change.
+   Leave a recurring breakfast visible. Change its portions in another
+   tab, then finish a note save in the first tab without redrawing the
+   list. Verify Edit and Log both ask for a reload and neither opens a
+   new form nor adds a meal. Reload, review and log the updated portions once.
    In the signed-in weekly meal form combine a multi-item diary meal with
    a Favorite. Adjust grams independently, verify a hand override stays
    fixed and uncheck an invalid portion group. Confirm the saved totals
