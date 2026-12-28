@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Refuse diary file links at server startup
+
+- The server no longer starts through a symbolic link to a diary file. Such paths prevented manual and scheduled snapshots and could create an empty diary through a dangling link. Verify the actual database path before upgrading.
+
 ## [Unreleased] - Explain sleep selection in Fuel Bridge
 
 - Android Bridge 0.8 shows the number of usable sleep records and distinguishes skipped records with insufficient staged sleep from invalid intervals or durations. Only the longest usable duration is transferred. No change to permissions or file format.

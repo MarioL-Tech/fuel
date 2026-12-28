@@ -2121,6 +2121,11 @@ def main() -> None:
         validate_server_config(args.host, args.port, config)
     except ValueError:
         parser.error("invalid server configuration; check loopback host, port, HTTPS origin and local vision model name")
+    # Snapshot reads require the diary itself to be a regular file. Do
+    # not serve a path that cannot be backed up or create a missing link
+    # target as a new diary. Operators must keep parent paths stable.
+    if args.db.is_symlink():
+        parser.error("diary file is a symbolic link; verify the database and use its real path")
     with ExitStack() as locks:
         try:
             locks.enter_context(backups.writer_lock(args.db))
