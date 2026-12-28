@@ -5,7 +5,7 @@ const trackingModules=[
     side:date=>routinePanel(date),mount:(host,date)=>mountRoutines(host,date)},
   {id:'weight',label:()=>copy('Weight entry & trend','Gewichtseintrag und Verlauf'),
     analysis:()=>weightEntryPanel()+weightTrendPanel(),
-    mount:host=>host.querySelector('#weightForm')?.addEventListener('submit',logWeight)},
+    mount:(host,date)=>wireWeight(host,date)},
   {id:'attacks',chronic:true,label:()=>copy('Migraine attacks','Migräneattacken'),
     diary:date=>attackPanel(date),analysis:date=>attackPanel(date,true),
     mount:host=>host.querySelectorAll('[data-attack]').forEach(button=>{

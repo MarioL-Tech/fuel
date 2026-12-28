@@ -1156,7 +1156,7 @@ for(const field of ['sleep','wellbeing','weight','note','symptoms','dose','attac
 
 test('use mine compares the reviewed value again; session changes stop retries',async()=>{
   const {ctx,run,pending}=offlineApp();
-  await ctx.setWeight(70);
+  await ctx.setWeight(70,{date:'2026-01-01',expected:null});
   ctx.navigator.onLine=true;
   ctx.fetch=async(_,options)=>JSON.parse(options.body).start?generationReply():
     {ok:false,status:409,json:async()=>({error:'changed',current:75})};
@@ -1774,6 +1774,40 @@ test('old search success, error and clear cannot overwrite a newer query', async
   assert.equal(host.innerHTML, '');
 });
 
+test('weight form keeps the original reading across silent refresh and repeated tab sync',async()=>{
+  for(const tab of [false,true]){
+    const a=tab?offlineApp():app('de'),{ctx,run,element,elements}=a;
+    const messages=[];
+    ctx.showToast=t=>messages.push(t);
+    ctx.render=()=>{
+      delete elements.weightInput;
+      const input=element('weightInput'),form=element('weightForm');
+      input.isConnected=true;
+      input.setCustomValidity=()=>{};
+      input.value=input.defaultValue=String(run('DATA.days[current].weight'));
+      form.querySelector=()=>input;
+      ctx.wireWeight({querySelector:()=>form},run('current'));
+    };
+    run('DATA.days[current]={weight:71.275}');
+    ctx.render();
+    element('weightInput').value='72';
+    run('DATA.days[current].weight=72');
+    ctx.renderAfterSync();
+    run('DATA.days[current].weight=73.25');
+    ctx.renderAfterSync();
+    assert.equal(element('weightInput').value,'72');
+    await element('weightForm').submit({preventDefault(){}});
+    if(tab){
+      assert.deepEqual(a.pending().map(op=>[op.field,op.expected,op.value]),[['weight',71.275,72]]);
+    }else{
+      assert.match(messages[0],/Gewicht geändert/);
+      assert.equal(run('DATA.days[current].weight'),73.25);
+      assert.equal(element('weightInput').disabled,false);
+    }
+    assert.deepEqual(a.writes,[]);
+  }
+});
+
 test('imported fractional kg stay valid in weight and profile forms and exact on resave',()=>{
   for(const language of ['en','de']){
     const {ctx,element,run}=app(language);
@@ -1789,7 +1823,8 @@ test('imported fractional kg stay valid in weight and profile forms and exact on
       assert.match(profile,/name="weight_kg"[^>]+min="1" max="500" step="any"/);
       assert.equal(Number(profile.match(/name="weight_kg"[^>]+value="([^"]+)"/)[1]),kg);
       input.value=log.match(/id="weightInput"[^>]+value="([^"]+)"/)[1];
-      ctx.logWeight({preventDefault(){}});
+      Object.assign(input,{isConnected:true,disabled:false,review:{date:'2026-03-29',expected:kg}});
+      ctx.logWeight({preventDefault(){}},input);
       assert.equal(logged,kg);
       const reading=(Number.isInteger(kg)?kg.toFixed(1):String(kg)).replace('.',language==='de'?',':'.');
       const history=ctx.weightTrendPanel();

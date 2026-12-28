@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect weight entries from stale forms
+
+- Analysis checks the original reading before saving a weight, including when tab sync redraws the form around an unsaved edit. A stale form can no longer replace a newer measurement or undo its target changes.
+
 ## [Unreleased] - Protect daily notes from stale edits
 
 - Editing or clearing a daily note no longer replaces a newer note after a background refresh or concurrent save. Keep the draft visible on conflict. Preserve a leading newline when opening a saved note.
