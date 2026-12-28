@@ -1165,6 +1165,16 @@ the current diary instead of forcing the update. A correction does not
 change the weekly schedule or create a new meal. Resolve pending drafts
 before rollback: `pending:v11.` requires v70 or newer. Never clear storage.
 
+From v172 a time or portion correction preserves the exact saved meal
+name when the single-line field is unchanged. For names with outer
+whitespace or beyond the editor limit, the correction includes
+`keepName: true` alongside the original name. Upgrade Fuel before
+sending these drafts: older servers reject this flag. Existing readers
+already display the supplied name and forward the full operation, so
+the encrypted format is unchanged. Pending corrections created earlier
+retain their original intent and may already contain altered names.
+Check both names before sending. This does not repair earlier changes.
+
 From shell v86, **Correct a logged meal** also offers gram fields for
 retained portions whose saved per-100 g values exactly reproduce their
 logged nutrients. Change the quantity (0.1–100000 g in 0.1 g steps)

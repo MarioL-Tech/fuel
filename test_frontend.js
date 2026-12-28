@@ -3345,6 +3345,27 @@ test('medication effects respect the selected 30 days and stay out of default re
   }
 });
 
+test('encrypted logged meal corrections retain the original name unless renamed',()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder});
+  for(const name of ['  Oats\r\n& fruit ', 'A'.repeat(121), '\u0085Rice', 'Pear', 'A\nB']){
+    const date='2026-03-29',meal={name,time:'08:15',items:[{name:'Oats'}]};
+    const data={editMeals:true,days:[{date,originalMeals:[meal]}],pending:[]};
+    const [choice]=ctx.mealCorrectionChoices(data);
+    const draft=(text,time='09:17')=>ctx.mealCorrectionDraft(data,choice,text,time,[0]);
+    const shown=name.replace(/[\r\n]/g,'');
+    const row=draft(shown);
+    assert.equal(ctx.correctedMeal(row).name,name);
+    assert.equal(row.value.keepName,['Pear','A\nB'].includes(name)?undefined:true);
+    assert.throws(()=>draft(shown,meal.time));
+    assert.throws(()=>draft('B'.repeat(121)));
+    const rename=draft(' \u0085 Lunch \u001c ');
+    assert.throws(()=>draft('\u0085'));
+    assert.equal(rename.value.name,'Lunch');
+    assert.equal(rename.value.keepName,undefined);
+  }
+});
+
 test('time-only routine edits preserve the exact saved name in both schedule editors',()=>{
   const {ctx,run,element}=app();
   ctx.crypto=require('node:crypto').webcrypto;

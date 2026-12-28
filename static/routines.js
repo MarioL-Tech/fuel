@@ -126,7 +126,7 @@ function samePrivateRoutine(snapshot,row){
 }
 // Single-line inputs strip line breaks. Editing a time or portion should
 // not silently rename a schedule imported with line breaks or outer spaces.
-function routineName(value,saved){
+function editedMealName(value,saved){
   return saved!=null&&value===saved.replace(/[\r\n]/g,'')?saved:value.trim();
 }
 function savedRoutineEditor(data){
@@ -184,7 +184,7 @@ function wireSavedRoutine(form,data,save){
   const checked=name=>Array.from(form.querySelectorAll('[name="'+name+'"]:checked'),box=>Number(box.value));
   form.onsubmit=event=>{
     event.preventDefault();
-    const name=routineName(f.planName.value,data.routines[f.key.value]?.name);
+    const name=editedMealName(f.planName.value,data.routines[f.key.value]?.name);
     draft({name,time:f.clock.value,weekdays:checked('weekday'),keep:checked('keep')});
   };
   form.querySelector('[data-remove-routine]').onclick=()=>draft(null);
@@ -405,7 +405,7 @@ function routineEditor(date,key){
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    const name=routineName(form.elements.title.value,previous?.name),time=form.elements.clock.value;
+    const name=editedMealName(form.elements.title.value,previous?.name),time=form.elements.clock.value;
     const weekdays=selected('weekday'),items=portions();
     if(!items){error.textContent=checkGrams;return}
     if(!name||!weekdays.length||!items.length||items.length>100){

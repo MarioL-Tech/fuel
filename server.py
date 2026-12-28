@@ -1705,7 +1705,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 elif field == "mealCorrection":
                     if (not isinstance(value, dict) or
                             (set(value) != {"index", "meal"} and
-                             set(value) - {"add", "resize"} != {"index", "name", "time", "keep"})
+                             set(value) - {"add", "resize", "keepName"} != {"index", "name", "time", "keep"})
                             or type(value["index"]) is not int or value["index"] < 0):
                         raise ValueError("invalid meal correction")
                     expected = validate_meal(payload["expected"])
@@ -1723,9 +1723,14 @@ class FuelHandler(BaseHTTPRequestHandler):
                         current = meals[index]
                         items = current.get("items", [])
                         validate_clock(value["time"])
-                        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
+                        if "keepName" in value:
+                            if value["keepName"] is not True or name != current["name"]:
+                                raise ValueError("invalid meal correction")
+                        elif not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
                             raise ValueError("invalid meal correction")
-                        meal = dict(current, name=name.strip(), time=value["time"], items=selected_portions(items, value))
+                        else:
+                            name = name.strip()
+                        meal = dict(current, name=name, time=value["time"], items=selected_portions(items, value))
                     else:
                         meal = value["meal"]
                     self._update_meals(data, {"date": date, "action": "update", "index": index, "meal": meal})
