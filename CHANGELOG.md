@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Offline recurring meal history
+
+- Distinguish matching and different logged meals in the encrypted schedule picker. Older copies show an unknown version rather than implying the scheduled portions were logged. All logged occurrences remain disabled.
+
 ## [Unreleased] - Preserve conflicting SQLite rows
 
 - Refuse conflicting or non-text metadata keys and non-object profile, settings or target records before assembling a diary. This prevents unrelated edits or snapshots from silently dropping stored data. Missing legacy objects still receive defaults.

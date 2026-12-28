@@ -27,11 +27,13 @@ function privateRoutines(routines){
     name:r.name,time:r.time,weekdays:[...r.weekdays],items:r.items.map(privateRoutinePortion)
   }]));
 }
+function sameRoutineMeal(saved,meal){
+  const key=m=>mealKey({...m,items:(m.items||[]).map(privateRoutinePortion)});
+  return key(saved)===key(meal);
+}
 function sameRoutineOccurrence(day,meal){
   const found=day?.meals?.filter(m=>m.routineId===meal.routineId)||[];
-  if(found.length!==1)return false;
-  const key=m=>mealKey({...m,items:(m.items||[]).map(privateRoutinePortion)});
-  return key(found[0])===key(meal);
+  return found.length===1&&sameRoutineMeal(found[0],meal);
 }
 function privatePlanEligible(row){
   return row.field==='meal'&&!row.sent&&!row.conflict&&!row.value.routineId;
@@ -186,11 +188,14 @@ function privateMealPlans(data){
   return plans;
 }
 function privateRoutineChoices(data,date){
-  const logged=new Set((data.days.find(day=>day.date===date)?.meals||[]).map(m=>m.routineId));
+  const logged=new Map();
+  for(const meal of data.days.find(day=>day.date===date)?.meals||[]){
+    if(meal.routineId)logged.set(meal.routineId,logged.has(meal.routineId)?false:meal.routineMatches);
+  }
   const pending=new Set(data.pending.filter(row=>row.date===date&&row.field==='meal').map(row=>row.value.routineId));
   return Object.entries(privateMealPlans(data)).filter(([,r])=>r.weekdays.includes(routineWeekday(date)))
     .sort((a,b)=>a[1].time.localeCompare(b[1].time)).map(([id,routine])=>({
-      id,routine,logged:logged.has(id),pending:pending.has(id)
+      id,routine,logged:logged.has(id),matches:logged.get(id),pending:pending.has(id)
     }));
 }
 function privateRoutineEntry(fields,data){
@@ -204,8 +209,11 @@ function wirePrivateRoutines(form,data){
   const choices=privateRoutineChoices(data,f.date.value);
   const preview=form.querySelector('#privateRoutinePreview');
   select.replaceChildren(new Option(choices.length?tr('Choose','Auswählen'):tr('None scheduled','Nicht geplant'),''));
-  for(const {id,routine,logged,pending} of choices){
-    const state=pending?tr('Pending','Ausstehend'):logged?tr('In diary','Im Tagebuch'):'';
+  for(const {id,routine,logged,matches,pending} of choices){
+    const state=pending?tr('Pending','Ausstehend'):!logged?'':
+      matches===true?tr('In diary','Im Tagebuch'):
+      matches===false?tr('Different version in diary','Andere Version im Tagebuch'):
+      tr('Logged · version unknown','Erfasst · Version unbekannt');
     const option=new Option([state,routine.time,routine.name].filter(Boolean).join(' · '),id);
     option.disabled=logged||pending;
     select.add(option);

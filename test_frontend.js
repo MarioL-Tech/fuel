@@ -2184,6 +2184,47 @@ test('signed-in routines resize copies using the original reference, not the cur
   assert.deepEqual(ctx.routinePortions(items,{}),before);
 });
 
+test('offline weekly picker distinguishes changed, matching and older logged versions without copying private details',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  ctx.Option=class {constructor(text){this.text=text}};
+  const id='a'.repeat(32),date='2026-03-29';
+  const plan={name:'Oats',time:'08:00',weekdays:[7],items:[{name:'Oats',qty:'75 g',kcal:210}]};
+  const meal=ctx.routineMeal(id,plan);
+  const day={meals:[meal]},data={days:{[date]:day},routines:{[id]:plan}};
+  const capture=()=>({...ctx.vaultSnapshot(data,date,['routine']),pending:[]});
+  const matching=capture();
+  plan.items[0].qty='150 g';
+  const changed=capture();
+  const legacy=structuredClone(changed);
+  delete legacy.days[0].meals[0].routineMatches;
+  const duplicate=structuredClone(matching);
+  duplicate.days[0].meals.push(duplicate.days[0].meals[0]);
+  const fields={date:{value:date},routine:{value:id},consumed:{checked:true}};
+  for(const [copy,want] of [[matching,true],[changed,false],[legacy,undefined],[duplicate,false]]){
+    const saved=await ctx.readDiary(await ctx.sealDiary(copy,'fixture passphrase'),'fixture passphrase');
+    const [choice]=ctx.privateRoutineChoices(saved,date);
+    assert.equal(choice.logged,true);
+    assert.equal(choice.matches,want);
+    const select={replaceChildren(){},add(option){this.option=option}};
+    ctx.wirePrivateRoutines({elements:{date:fields.date,routine:select,consumed:{}},querySelector:()=>({})},saved);
+    assert.equal(select.option.disabled,true);
+    const label=want===undefined?'Logged · version unknown':want?'In diary':'Different version in diary';
+    assert.equal(select.option.text,label+' · 08:00 · Oats');
+    assert.throws(()=>ctx.privateRoutineEntry(fields,saved));
+  }
+  plan.items[0].qty='75 g';
+  // The display projection alone cannot detect a change of time or reference.
+  meal.time='07:30';
+  assert.equal(ctx.privateRoutineChoices(capture(),date)[0].matches,false);
+  meal.time=plan.time;
+  meal.items[0].foodId='custom:private-reference';
+  assert.equal(ctx.privateRoutineChoices(capture(),date)[0].matches,false);
+  meal.notes='private-note';
+  assert.doesNotMatch(JSON.stringify(capture()),/private-reference|private-note/);
+  assert.doesNotMatch(JSON.stringify(ctx.vaultSnapshot(data,date)),/routineId|routineMatches/);
+});
+
 test('encrypted routines require a scheduled day and explicit confirmation; freeze each portion',()=>{
   const {ctx}=app('de');
   ctx.crypto=require('node:crypto').webcrypto;
