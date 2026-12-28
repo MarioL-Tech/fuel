@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compare medication records and schedules
+
+- In Diary, show differences between recorded and currently scheduled medication details for the selected date. Keep the existing record and avoid a second prompt.
+
 ## [Unreleased] - Daily symptom answers
 
 - Distinguish Yes, No and Not recorded in Diary, including after encrypted offline sync. This does not change how answers are saved or which symptoms appear in reports.

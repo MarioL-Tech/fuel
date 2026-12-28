@@ -387,6 +387,8 @@ html[data-theme="light"] .stars {display:none}
 .medication .section-head {gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .medication summary,.medication button,#medForm button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .medication summary {cursor:pointer;padding:12px 0}
+.dose-comparison {padding:0 12px 4px;border-inline-start:3px solid var(--accent);overflow-wrap:anywhere}
+.dose-comparison bdi {white-space:pre-wrap}
 .effect-history section {padding:12px 0;border-bottom:1px solid var(--line-subtle);overflow-wrap:anywhere}
 .effect-history h3 {font-size:1rem;margin:0 0 6px;white-space:pre-wrap}
 .effect-history dl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:10px 0 0}

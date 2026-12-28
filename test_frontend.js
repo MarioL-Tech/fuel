@@ -2012,6 +2012,39 @@ test('signed-in schedule editors keep the time zone displayed on opening',async(
   }
 });
 
+test('Diary compares only applicable linked schedules, without another dose prompt or changing history',()=>{
+  for(const language of ['de','en']){
+    const {ctx,run}=app(language);
+    const date='2026-03-29';
+    const plan={name:'Sample',dose:'1 unit',time:'08:00',start:date,end:date,weekdays:[7]};
+    const entry={name:'Sample',dose:'1 unit',scheduled:'08:00',time:'08:47',timezone:'UTC',
+      status:'taken',effect:'helped',note:'private'};
+    ctx.plan=plan;ctx.entry=entry;
+    run("DATA.profile={chronic_illness:true};DATA.settings.timezone='UTC';DATA.medicationPlans={a:plan};DATA.days['2026-03-29']={doses:{a:entry}}");
+    const panel=()=>ctx.medicationPanel(date);
+    const compare=()=>ctx.doseScheduleComparison({date,key:'a',entry});
+    assert.equal(compare(),''); // Actual time need not match planned time.
+    for(const [key,value] of [['time','13:00'],['dose','1  unit'],['name','<Second>']]){
+      const original=plan[key];plan[key]=value;
+      assert.match(compare(),language==='de'?/weicht vom Zeitplan ab/:/differs from schedule/);
+      assert.ok(compare().includes(key==='name'?'&lt;Second&gt;':value));
+      assert.doesNotMatch(compare(),/08:47|private|<Second>/);
+      assert.equal((panel().match(/data-dose=/g)||[]).length,1);
+      assert.doesNotMatch(ctx.medicationPanel(date,true),/dose-comparison|13:00|Second/);
+      plan[key]=original;
+    }
+    Object.assign(entry,{status:'skipped',effect:null,time:null});
+    run("DATA.settings.timezone='Europe/Vienna'");
+    assert.match(compare(),/UTC[\s\S]*Europe\/Vienna/);
+    assert.doesNotMatch(ctx.reportContent(date,30,false,false,true),/Europe\/Vienna|private/);
+    plan.weekdays=[1];assert.equal(compare(),'');
+    plan.weekdays=[7];plan.start='2026-03-30';assert.equal(compare(),'');
+    plan.start=date;entry.scheduled=null;assert.equal(compare(),'');
+    entry.scheduled='08:00';run('DATA.medicationPlans={b:plan}');assert.equal(compare(),'');
+    run('DATA.profile.chronic_illness=false');assert.equal(panel(),'');
+  }
+});
+
 test('medication schedule is not an intake; history and report are independently gated',()=>{
   const {ctx,run}=app();
   const date='2026-03-29';

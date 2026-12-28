@@ -461,6 +461,15 @@ dose has its own counts: helped, some relief, no relief, unsure and effect
 not recorded. A skipped dose is not an outcome. These are counts of diary
 entries, not days, treatment comparisons or evidence of effectiveness.
 
+In Diary → Medication, **Record differs from schedule** compares a
+scheduled entry with its linked schedule if that schedule still applies
+on the selected date. Expand to see only differences in name, dose,
+planned time or time zone. The comparison uses the loaded diary, not
+unsent encrypted schedule drafts. An actual intake later than planned
+does not by itself count as a difference. A difference does not tell
+you which was edited or what to take. Fuel keeps the original entry
+and does not prompt again for that schedule on that date.
+
 History, offline dose reviews and opt-in dose reports use the time zone
 saved with each record, even if the diary zone has changed. For skipped
 doses a displayed time is the planned time only, never an intake time.
