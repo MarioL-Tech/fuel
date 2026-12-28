@@ -22,6 +22,14 @@ function vaultEnergy(day,tr){
   const kcal=loggedAmount(day,'kcal');
   return kcal===null?tr('Calories incomplete','Kalorien unvollständig'):vaultAmount(kcal)+' kcal';
 }
+// Compare before reducing logged meals to display fields. Keep only the
+// result, not a second copy of the original meal, notes or references.
+function vaultRoutineLink(data,meal){
+  const id=meal.routineId;
+  if(typeof id!=='string')return {};
+  const plan=Object.hasOwn(data.routines||{},id)?data.routines[id]:null;
+  return plan?{routineId:id,routineMatches:sameRoutineMeal(meal,routineMeal(id,plan))}:{routineId:id};
+}
 function vaultSnapshot(data,through,requested=[],includeFoods=false,editMeals=false){
   const scope=vaultScope(data,requested);
   const cursor=new Date(through+'T12:00Z'),days=[];
@@ -31,7 +39,7 @@ function vaultSnapshot(data,through,requested=[],includeFoods=false,editMeals=fa
     const day=data.days[date];
     if(!day)continue;
     const meals=(day.meals||[]).map(meal=>({
-      ...(scope.includes('routine')&&typeof meal.routineId==='string'?{routineId:meal.routineId}:{}),
+      ...(scope.includes('routine')?vaultRoutineLink(data,meal):{}),
       name:String(meal.name??''),items:(meal.items||[]).map(item=>({
         name:String(item.name??''),qty:String(item.qty??''),
         kcal:nutrientAmount(item.kcal),protein:nutrientAmount(item.protein),
