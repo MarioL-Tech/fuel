@@ -40,6 +40,14 @@ discard and recreate an unsent plan. If delivery was attempted, check
 the diary and pending entries before discarding anything or logging
 again. Retrying sends the same text.
 
+From shell v129, changing only a reported effect or a schedule time keeps
+the untouched medication name and dose exactly as saved, including outer
+spaces from older imports. This also applies to encrypted edits and to
+recording a dose from a schedule. Untouched dose notes keep their original
+line endings. New or edited text still has outer whitespace trimmed.
+Check older drafts before sending: this does not restore text already
+changed by earlier editors.
+
 From shell v81, **Analysis → Medication → Reported effects by dose**
 uses the loaded diary. Sync pending work and reload to include changes
 from other devices. The section appears only with taken entries in the

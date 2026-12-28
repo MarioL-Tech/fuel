@@ -693,6 +693,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the same name. Check all four effects plus a blank and a skipped entry.
    Only taken entries count. Edit a blank in Review history, check the
    changed counts and confirm the default report still omits medication.
+   Seed two synthetic taken records differing only by outer spaces in
+   the medication name and dose. Include a note with a leading newline
+   and CRLF. Change only the effect: verify two groups remain, no new
+   schedule mismatch appears, and the note is byte-for-byte unchanged.
+   Change just the schedule time. Repeat offline and compare the saved
+   names, doses, original planned times and notes after sync and reload.
    Expand **Entries counted** in each group. Match the list against the
    taken records, including two at the same time and a different recorded
    zone. Verify the edited effect, actual and planned times, no notes or

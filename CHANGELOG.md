@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve medication text during unrelated edits
+
+- Changing a reported effect no longer merges exact-text groups by stripping spaces from unchanged names or doses. Signed-in and encrypted edits preserve untouched dose notes and schedule text.
+
 ## [Unreleased] - Optional negative answers in health reports
 
 - Include symptoms explicitly marked No in a report preview or PDF, separately from sleep and medication. Unanswered symptoms stay omitted. The default report still lists only positive symptom flags.
