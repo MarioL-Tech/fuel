@@ -614,7 +614,10 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the server and the local draft remains for comparison without a retry.
    Save a daily symptom check-in with zero pain, one explicit No and an
    unanswered flag. Change dates, restart, and verify all three states after
-   sync. Confirm a concurrent change on another day is not overwritten.
+   sync. In Diary check the visible labels and accessible descriptions
+   distinguish No from Not recorded, even though neither toggle is
+   pressed. Toggle one answer and check the other stays unrecorded.
+   Confirm a concurrent change on another day is not overwritten.
    Repeat with optional weight, notes, sleep and energy
    fields. Change a note in another session before sending: the newer server
    value must survive. With medication opted in, record a synthetic skipped

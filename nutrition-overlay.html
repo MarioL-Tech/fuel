@@ -1669,6 +1669,15 @@ function syncNavigation(route){
   document.getElementById('jumpLog').setAttribute('aria-label',i18n('logFood'));
 }
 const symptomDrafts=new Map();
+function symptomAnswer(value){
+  return value===true?copy('Yes','Ja'):value===false?copy('No','Nein'):copy('Not recorded','Nicht erfasst');
+}
+function symptomToggle(key,label,value){
+  const title=i18n(label);
+  return `<button type="button" class="symptom-toggle ${value===true?'active':''}" data-symptom="${key}"
+    aria-label="${esc(title)}" aria-describedby="answer-${key}" aria-pressed="${value===true}">
+    ${esc(title)} <small id="answer-${key}">${symptomAnswer(value)}</small></button>`;
+}
 function wireSymptoms(){
   const card=document.querySelector('.symptoms-card');
   if(!card)return;
@@ -1719,6 +1728,7 @@ function wireSymptoms(){
     values[key]=!values[key];
     button.classList.toggle('active',values[key]);
     button.setAttribute('aria-pressed',String(values[key]));
+    button.querySelector('small').textContent=symptomAnswer(values[key]);
     change(false);
   }));
   const setPain=value=>{
@@ -1817,7 +1827,7 @@ const diary=`<div class="page diary-page" data-page="diary">
       ${trackingSlot('side',current)}
       ${favoritesPanel()}
       ${chronic?`<section class="glass section timeline-card"><details id="mealTime"><summary>${i18n('mealTimeline')}</summary><div class="timeline">${timeline}</div></details></section>
-<section class="glass section symptoms-card enter"><div class="section-head"><div><div class="eyebrow">${i18n('health')}</div><h2>${i18n('symptoms')}</h2></div></div><div class="symptom-toggles" role="group" aria-label="${i18n('symptoms')}">${symptomFlags.map(([key,label])=>`<button type="button" class="symptom-toggle ${symptoms[key]?'active':''}" data-symptom="${key}" aria-pressed="${symptoms[key]?'true':'false'}">${i18n(label)}</button>`).join('')}</div><div class="symptom-pain"><span class="symptom-pain-label" id="painLabel">${i18n('painLevel')}</span><div class="regulator-main"><button class="regulator-step" type="button" data-pain-step="-1" aria-label="${copy('Decrease','Verringern')} ${i18n('painLevel')}">−</button><output class="regulator-value" for="painRange" id="painValue">${painSet?symptoms.pain:'—'}</output><button class="regulator-step" type="button" data-pain-step="1" aria-label="${copy('Increase','Erhöhen')} ${i18n('painLevel')}">+</button></div><input class="regulator-range" id="painRange" type="range" min="0" max="10" step="1" value="${painSet?symptoms.pain:0}" aria-labelledby="painLabel"><small class="regulator-hint">${i18n('painHint')}</small></div><div class="symptom-state" id="symptomState" role="status" aria-live="polite">${i18n('symptomsSaved')}</div></section>`:''}
+<section class="glass section symptoms-card enter"><div class="section-head"><div><div class="eyebrow">${i18n('health')}</div><h2>${i18n('symptoms')}</h2></div></div><div class="symptom-toggles" role="group" aria-label="${i18n('symptoms')}">${symptomFlags.map(([key,label])=>symptomToggle(key,label,symptoms[key])).join('')}</div><div class="symptom-pain"><span class="symptom-pain-label" id="painLabel">${i18n('painLevel')}</span><div class="regulator-main"><button class="regulator-step" type="button" data-pain-step="-1" aria-label="${copy('Decrease','Verringern')} ${i18n('painLevel')}">−</button><output class="regulator-value" for="painRange" id="painValue">${painSet?symptoms.pain:'—'}</output><button class="regulator-step" type="button" data-pain-step="1" aria-label="${copy('Increase','Erhöhen')} ${i18n('painLevel')}">+</button></div><input class="regulator-range" id="painRange" type="range" min="0" max="10" step="1" value="${painSet?symptoms.pain:0}" aria-labelledby="painLabel"><small class="regulator-hint">${i18n('painHint')}</small></div><div class="symptom-state" id="symptomState" role="status" aria-live="polite">${i18n('symptomsSaved')}</div></section>`:''}
     </div>
   </div>
 </div>`;

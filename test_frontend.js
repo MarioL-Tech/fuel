@@ -1094,12 +1094,34 @@ function symptomCard({ctx,element}){
   const card=element('symptomCard'),flag=element('flag');
   flag.dataset={symptom:'nausea'};
   flag.setAttribute=()=>{};
+  flag.querySelector=selector=>selector==='small'?element('flagAnswer'):null;
   card.querySelectorAll=selector=>selector==='[data-symptom]'?[flag]:[];
   card.querySelector=selector=>element(selector.slice(1));
   ctx.document.querySelector=selector=>selector==='.symptoms-card'?card:null;
   ctx.wireSymptoms();
   return value=>element('painRange').input({currentTarget:{value}});
 }
+
+test('daily symptom toggles distinguish unanswered, No and Yes across drafts and saves',async()=>{
+  for(const language of ['en','de']){
+    const a=app(language),{ctx,run,element,days}=a;
+    const [blank,no,yes]=language==='de'?['Nicht erfasst','Nein','Ja']:['Not recorded','No','Yes'];
+    for(const [value,text] of [[undefined,blank],[false,no],[true,yes]]){
+      const html=ctx.symptomToggle('nausea','nausea',value);
+      assert.ok(html.includes('aria-describedby="answer-nausea"'));
+      assert.ok(html.includes('aria-pressed="'+(value===true)+'"'));
+      assert.ok(html.includes('<small id="answer-nausea">'+text+'</small>'));
+    }
+    run("DATA.profile={chronic_illness:true};DATA.days[current]={symptoms:{pain:0,fatigue:false}}");
+    symptomCard(a);
+    for(const [answer,text] of [[true,yes],[false,no]]){
+      element('flag').click();
+      assert.equal(element('flagAnswer').textContent,text);
+      await run('writeQueue');
+      assert.deepEqual(days['2026-01-01'].symptoms,{pain:0,fatigue:false,nausea:answer});
+    }
+  }
+});
 
 function copySetup(language,scope){
   const a=app(language),{ctx,run,element}=a;
