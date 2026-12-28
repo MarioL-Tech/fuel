@@ -1541,6 +1541,34 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request("GET", "/api/data")[2]["days"][date],
                          {"note": "keep", "water": 550, "meals": []})
 
+    def test_daily_changes_check_destination_before_mutating_matching_records(self):
+        date = "2026-03-11"
+        meal = {"name": "Pear", "items": [{"name": "Pear", "kcal": 50}]}
+        data = server.default_data()
+        data["days"][date] = dict(meals=[meal], water=100, weight=70, note="Original")
+        old = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        db.write_data(self.db_path, data, reset_sync=True)
+        _, headers, before = self.request("GET", "/api/data")
+        fresh = headers["X-Fuel-Generation"]
+        self.assertNotEqual(old, fresh)
+        for path, body in [
+                ("/api/data", dict(day=date, set=dict(note="New", symptoms=dict(pain=0), weight=71.25))),
+                ("/api/data", dict(targets=dict(kcal=2300), favorites=[meal])),
+                ("/api/diary/water", dict(date=date, delta=250)),
+                ("/api/diary/delete", dict(date=date, kind="meal", expected=meal, index=0)),
+                ("/api/diary/delete", dict(date=date, kind="weight", expected=71.25))]:
+            with self.subTest(path=path, kind=body.get("kind")):
+                for generation, status in [(None, 400), (old, 409)]:
+                    reply = self.request("POST", path, dict(body, generation=generation))
+                    self.assertEqual(reply[0], status)
+                    if status == 409:
+                        self.assertEqual(reply[2], {"error": "diary changed"})
+                    self.assertEqual(self.request("GET", "/api/data")[2], before)
+                self.assertEqual(self.request("POST", path, dict(body, generation=fresh))[0], 200)
+                before = self.request("GET", "/api/data")[2]
+        self.assertEqual(before["days"][date], dict(meals=[], water=350, note="New", symptoms=dict(pain=0)))
+        self.assertEqual(before["favorites"], [meal])
+
     def test_water_buttons_adjust_the_latest_total(self):
         path, date = "/api/diary/water", "2026-03-11"
         glass = {"date": date, "delta": 250}

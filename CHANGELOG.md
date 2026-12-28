@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Daily diary changes after a restore
+
+- Stop stale tabs from changing daily notes, symptoms, weight, water, Favorites and nutrition targets or removing a matching meal or weight after restoring a backup.
+
 ## [Unreleased] - Health entries and schedules after a restore
 
 - Check the destination diary before sending and saving sleep, check-ins, attacks, doses and both kinds of weekly schedules. Keep unsaved form values visible when a changed diary blocks a save.

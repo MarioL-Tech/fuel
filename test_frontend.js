@@ -134,7 +134,7 @@ function app(language='en') {
     classList: {toggle() {}},
   };
   const ctx = vm.createContext({
-    structuredClone, navigator: {language}, window: {addEventListener() {}},
+    structuredClone, AbortSignal, navigator: {language}, window: {addEventListener() {}},
     MutationObserver: class {observe() {}},
     document: {
       getElementById: element, querySelector: () => null,
@@ -151,10 +151,15 @@ function app(language='en') {
   run(fs.readFileSync(__dirname+'/static/offline-doses.js','utf8'));
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
-  run("csrfToken='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
+  run("csrfToken='fixture'; loadedGeneration='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
   ctx.refreshSelect = ctx.render = () => {};
   const writes = [], days = {};
   ctx.fetch = async (path, options) => {
+    if(path==='/api/diary/sync'){
+      assert.deepEqual(JSON.parse(options.body),{start:true});
+      return {ok:true,json:async()=>({generation:'fixture'})};
+    }
+    assert.equal(JSON.parse(options.body).generation,'fixture');
     if(path==='/api/diary/water'){
       const {date,delta}=JSON.parse(options.body);
       writes.push({date,delta});
@@ -1246,7 +1251,10 @@ test('health review does not retry failed saves or show stale ratings',async()=>
     let saves=0;
     const messages=[];
     ctx.showToast=text=>messages.push(text);
-    ctx.fetch=async()=>{saves++;throw Error('offline')};
+    ctx.fetch=async path=>{
+      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+      saves++;throw Error('offline');
+    };
     symptomCard(a)(9);
     const open=()=>ctx.openHealthReview('2026-01-02',{isConnected:true},()=>assert.fail('stale preview'));
     await open();
@@ -1320,6 +1328,29 @@ test('sign-out cancels all delayed pain writes even if an old callback wakes up'
   assert.deepEqual(writes,[]);
 });
 
+test('daily changes send only a destination check after a restore',async()=>{
+  const {ctx,run}=app();
+  const calls=[];
+  ctx.fetch=async(path,options)=>{
+    calls.push([path,JSON.parse(options.body)]);
+    return {ok:true,json:async()=>({generation:'replacement'})};
+  };
+  const date='2026-01-01';
+  for(const [path,body] of [
+    ['/api/data',{day:date,set:{note:'New'}}],
+    ['/api/data',{day:date,set:{symptoms:{pain:0}}}],
+    ['/api/data',{day:date,set:{weight:71.25}}],
+    ['/api/data',{favorites:[]}],['/api/data',{targets:{kcal:2300}}],
+    ['/api/diary/water',{date,delta:250}],
+    ['/api/diary/delete',{date,kind:'weight',expected:70}],
+    ['/api/diary/delete',{date,kind:'meal',index:0,expected:{name:'Pear'}}]
+  ]){
+    await assert.rejects(ctx.apiPost(path,body),e=>e.diaryChanged&&e.status===409);
+    assert.deepEqual(calls.splice(0),[['/api/diary/sync',{start:true}]]);
+  }
+  assert.equal(run('loadedGeneration'),'fixture');
+});
+
 test('rapid hydration writes accumulate and stay on the selected date', async () => {
   const {ctx, run, writes,days} = app();
   days['2026-01-01']={water:500};
@@ -1351,10 +1382,14 @@ test('uncertain water change warns instead of repeating or falling back to repla
   const {ctx}=app();
   const calls=[];
   let warning='';
-  ctx.fetch=async path=>{calls.push(path);throw Error()};
+  ctx.fetch=async path=>{
+    calls.push(path);
+    if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+    throw Error();
+  };
   ctx.showToast=text=>{warning=text};
   await ctx.adjustWater('2026-01-01',250);
-  assert.deepEqual(calls,['/api/diary/water']);
+  assert.deepEqual(calls,['/api/diary/sync','/api/diary/water']);
   assert.match(warning,/not confirmed/);
 });
 
@@ -1556,8 +1591,9 @@ for (const language of ['en', 'de']) {
     element('dismissUndo').setAttribute = () => {};
     ctx.fetch = async (path,options) => {
       const request = JSON.parse(options.body);
+      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
       if (path === '/api/diary/delete') {
-        assert.deepEqual(request,{date:'2026-01-01',kind:'meal',index:0,expected:{name:'Example'}});
+        assert.deepEqual(request,{date:'2026-01-01',kind:'meal',index:0,expected:{name:'Example'},generation:'fixture'});
       } else {
         assert.equal(path, '/api/diary/undo');
         assert.deepEqual(request,{id:'example'});
