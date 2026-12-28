@@ -1483,7 +1483,24 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
-            if not meals and ("noteEdit" in payload or "weightEdit" in payload):
+            if not meals and "targetEdit" in payload:
+                edit = payload["targetEdit"]
+                if (set(payload) - {"generation"} != {"targetEdit"} or not isinstance(edit, dict)
+                        or set(edit) != {"expected", "values"}):
+                    raise ValueError("invalid target edit")
+                # Reset compares every defaulted field, even those shown at
+                # their default. The optional weight goal has no default.
+                values = DEFAULT_TARGETS if edit["values"] is None else edit["values"]
+                expected = edit["expected"]
+                if (not isinstance(values, dict) or not values or not isinstance(expected, dict)
+                        or values.keys() != expected.keys()
+                        or not values.keys() <= DEFAULT_TARGETS.keys() | {"weightGoal"}):
+                    raise ValueError("invalid target edit")
+                if not same_json_record({k: data["targets"].get(k) for k in values}, expected):
+                    self._error(HTTPStatus.CONFLICT, "targets changed")
+                    return
+                self._update_data(data, {"targets": values})
+            elif not meals and ("noteEdit" in payload or "weightEdit" in payload):
                 field = "weight" if "weightEdit" in payload else "note"
                 key = field + "Edit"
                 edit = payload[key]

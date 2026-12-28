@@ -1774,6 +1774,22 @@ test('old search success, error and clear cannot overwrite a newer query', async
   assert.equal(host.innerHTML, '');
 });
 
+test('target form sends only edited goals and checks every reset field except weight',()=>{
+  const {ctx,run}=app();
+  const original=Object.fromEntries(run("['kcal','protein','carbs','fat','water',...MICRO.map(x=>x[0])]").map(k=>[k,10]));
+  Object.assign(original,{water:2500,iron_mg:14,vitamin_b12_ug:2.4});
+  const elements=Object.fromEntries(Object.entries({...original,weightGoal:''}).map(([key,v])=>
+    [key,{defaultValue:String(v),value:String(v)}]));
+  const change=reset=>structuredClone(ctx.targetChange({elements},original,reset));
+  assert.equal(change(false),null);
+  elements.iron_mg.value='14.0';
+  elements.water.value='2750';
+  assert.deepEqual(change(false),{expected:{water:2500},values:{water:2750}});
+  elements.weightGoal.value='70.5';
+  assert.deepEqual(change(false),{expected:{water:2500,weightGoal:null},values:{water:2750,weightGoal:70.5}});
+  assert.deepEqual(change(true),{expected:original,values:null});
+});
+
 test('profile saves keep the reviewed profile and latest weight, not a silent refresh',async()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language),sent=[];

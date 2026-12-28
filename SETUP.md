@@ -293,6 +293,18 @@ save, the draft stays in the open tab for review. A lost response
 does not prove a save was blocked. Check for unsaved work before
 reloading.
 
+From v144 the target form sends only changed positive values via
+`POST /api/data` with `{generation,targetEdit:{expected,values}}`.
+Both maps have the same keys; an absent weight goal compares as null.
+Blank optional inputs do not delete targets. Reset sends null for
+`values` and compares all defaulted goals, even unchanged ones. It
+does not touch the weight goal. A mismatch under the diary lock returns
+409 `targets changed` without applying any part of the edit. Review
+your inputs before reloading. A successful save refreshes the form
+from the returned targets. Older servers reject this operation;
+legacy `targets` updates remain unchecked. Profile and weight changes
+still recalculate calories and macros.
+
 From v143 Settings and first-time setup include
 `expected:{profile,latestWeight}` on `POST /api/profile`. This includes
 the original profile (including its sensitive condition note) and the

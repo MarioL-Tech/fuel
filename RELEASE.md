@@ -613,6 +613,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    in the other. Editing or clearing the stale note must leave the saved
    text intact. Copy the draft before reloading. Check typing through a
    delayed save and verify the final text after reload.
+   Edit only water after a second session changes iron. Both should
+   survive. Change iron in both sessions and check that a stale combined
+   water and iron save changes neither. Repeat with Reset. A fresh Reset
+   must leave the saved weight goal alone.
    Open the profile in two sessions. Disable chronic tracking in one,
    then edit only age in the other. Expect refusal, no change to targets
    and tracking still off. Repeat after a new latest weight. Check two
