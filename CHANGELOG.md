@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Corrected foods in photo review
+
+- Refresh a photo suggestion when a displayed My foods match changes. Require a fresh choice instead of adding outdated nutrients. Keep edited grams and leave portions already on the plate unchanged.
+
 ## [Unreleased] - MCP review after a restore
 
 - Check the loaded diary before showing or deciding MCP requests. An old tab could previously approve a new request while still displaying the previous diary.

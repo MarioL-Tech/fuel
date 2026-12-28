@@ -92,6 +92,17 @@ function visionAlternative(indexes,query){
   return simple;
 }
 
+// A retained photo logger can outlive a My foods edit or a full diary reload.
+// Compare the saved correction, not object identity after a JSON round trip.
+function visionChoiceChanged({food,personal}){
+  const id=food.foodId||(food.code?'barcode:'+food.code:null);
+  const current=mine().find(item=>item.foodId===id);
+  return personal?!sameSavedRecord(food,current):!!current;
+}
+function refreshVisionChoices(){
+  document.querySelectorAll('.vision-food').forEach(row=>row.refreshChoices?.());
+}
+
 async function visionFoods(host,foods,tools,active){
   if(!foods.length){
     host.textContent=copy('No clear match. Use search or manual entry.','Kein eindeutiger Treffer. Suche oder manuelle Eingabe verwenden.');
@@ -106,6 +117,7 @@ async function visionFoods(host,foods,tools,active){
     row.className='vision-food';
     row.innerHTML=`<summary></summary>
       <label>${copy('Find a match locally','Lokal suchen')}<input class="logger-input" type="search" value="${esc(name)}" maxlength="80"></label>
+      <div class="vision-change" role="status"></div>
       <div class="vision-options"></div>
       <div class="vision-portion" hidden>
         <label>${copy('Portion (g)','Portion (g)')}<input class="logger-input" type="number" min="0.1" max="100000" step="0.1" required value="${grams}"></label>
@@ -118,11 +130,19 @@ async function visionFoods(host,foods,tools,active){
     const add=review.querySelector('[data-add]'),more=review.querySelector('[data-review]');
     const title=name+' · ≈ '+grams+' g';
     summary.textContent=title;
-    let selected=null,added=false,loaded=false;
+    const changeNotice=row.querySelector('.vision-change');
+    let selected=null,added=false,loaded=false,choices=[];
+    row.refreshChoices=()=>{
+      if(added||!choices.some(visionChoiceChanged))return false;
+      suggest();
+      changeNotice.textContent=copy('My foods changed. Choose a match again.',
+        'Meine Lebensmittel wurden geändert. Bitte erneut auswählen.');
+      return true;
+    };
     function portion(){
       if(added||!selected||!amount.validity.valid)return null;
-      const source=mine().includes(selected)?'My foods':foodSource(selected);
-      return localFoodPortion({...selected,source},amount.valueAsNumber);
+      const source=selected.personal?'My foods':foodSource(selected.food);
+      return localFoodPortion({...selected.food,source},amount.valueAsNumber);
     }
     function update(){
       const item=portion();
@@ -134,16 +154,22 @@ async function visionFoods(host,foods,tools,active){
     function suggest(){
       selected=null;
       review.hidden=true;
+      add.disabled=more.disabled=true;
+      preview.textContent='';
+      changeNotice.textContent='';
       const query=input.value.trim(),matches=visionMatches(indexes,query);
-      list.innerHTML=matches.map((food,i)=>{
-        const source=mine().includes(food)?personalLabel():foodSource(food);
+      choices=matches.map(food=>({food,personal:mine().includes(food)}));
+      list.innerHTML=choices.map(({food,personal},i)=>{
+        const source=personal?personalLabel():foodSource(food);
         const label=[food.name,food.brand,source,food.code].filter(Boolean).join(' · ');
         return `<button type="button" class="small-btn" data-choice="${i}" aria-pressed="false">${esc(label)} · ${searchNutrient(food.per100.kcal,0)} kcal / 100 g</button>`;
       }).join('');
       if(!matches.length)list.textContent=copy('Try a different search.','Anderen Suchbegriff versuchen.');
       const buttons=list.querySelectorAll('button');
       buttons.forEach(button=>button.onclick=()=>{
-        selected=matches[button.dataset.choice];
+        if(!button.isConnected||row.refreshChoices())return;
+        selected=choices[button.dataset.choice];
+        changeNotice.textContent='';
         buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
         review.hidden=false;
         update();
@@ -169,21 +195,22 @@ async function visionFoods(host,foods,tools,active){
       if(row.open&&!loaded){loaded=true;suggest()}
     };
     more.onclick=()=>{
-      if(!portion())return;
-      showFoodPicker(selected);
+      if(row.refreshChoices()||!portion())return;
+      showFoodPicker(selected.food);
       const picker=document.getElementById('portionGrams');
       picker.value=amount.value;
       picker.dispatchEvent(new Event('input'));
       const toPlate=document.getElementById('toPlate');
-      if(toPlate)toPlate.onclick=()=>addSelectedFood(tools,stage);
+      const choice=selected;
+      if(toPlate)toPlate.onclick=()=>addSelectedFood(tools,item=>choice===selected&&stage(item));
     };
     function stage(item){
-      if(added||!item||!row.isConnected)return false;
+      if(added||!item||!row.isConnected||row.refreshChoices()||!selected)return false;
       if(!tools.addPortion(item,()=>{
         if(!row.isConnected)return;
         input.disabled=amount.disabled=list.hidden=added=false;
         summary.textContent=title;
-        update();
+        if(!row.refreshChoices())update();
       }))return false;
       input.disabled=amount.disabled=list.hidden=added=true;
       amount.value=parseFloat(item.qty);

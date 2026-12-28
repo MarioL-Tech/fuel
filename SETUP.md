@@ -570,6 +570,13 @@ They do not change the API or revalidate existing drafts on delivery.
 
 Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use. Label results are null if no usable per-100 g table was reported, otherwise `label` includes `kcal`, `protein`, `carbs`, `fat` and optionally `sugars`, `sat_fat`, `fiber`, `salt_g`, `sodium_mg`. Missing readings may be null. All quantities except kcal and sodium are grams. The API returns printed amounts, not converted sodium.
 
+From v120, a changed or removed My foods match or a new correction
+to a displayed catalog item resets the choice in that photo suggestion.
+Check the refreshed list and select again. This uses the loaded diary,
+not a live check for edits on another device. The search and inline
+grams stay in place. Portions already on the plate are snapshots;
+remove and add them again to use updated values.
+
 Both tasks require a complete model reply of at most 64,000 bytes.
 Fuel accepts one valid Content-Length, chunked transfer or a body
 delimited by connection close. It rejects conflicting framing or a
