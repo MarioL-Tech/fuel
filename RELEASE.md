@@ -680,6 +680,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    nothing was sent before review. Confirm each entry and verify exact dates,
    quantities and counts. With Food search enabled, check a saved correction,
    an Austrian barcode and an edited portion after an offline restart.
+   For v153 simulate a browser that no longer recognizes the copy's
+   time zone. Unlock offline and verify saved days and pending entries
+   remain readable without editing or discard actions. Lock and reopen
+   with zone support restored. Expect unchanged drafts, normal editing
+   and no delivery before signed-in confirmation.
    With the server stopped and Food search included, try a single
    barcode photo in Find food offline. If the picker hides Fuel, verify
    lock and manual fallback. Otherwise check the digits before Search

@@ -2601,6 +2601,30 @@ test('expired private editor cannot replace ciphertext after waiting for a Web L
   assert.equal(stored,'prior');
 });
 
+test('unsupported saved zones allow private reading without substituting device time',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    const date='2026-03-29',value={name:'Rice',time:'12:00',items:[{name:'Rice',qty:'100 g'}]};
+    const meal={date,field:'meal',value};
+    const data={days:[],scope:['routine','dose'],routines:{test:{}},foods:[],
+      pending:[meal,meal,{...meal,portions:[{},{}]},{date,field:'water',value:125,sent:true}]};
+    const host={isConnected:true,querySelector:()=>({}),querySelectorAll:()=>[]};
+    assert.equal(ctx.vaultZoneAvailable('Europe/Vienna'),true);
+    for(const zone of [undefined,null,'','Missing/<Zone>']){
+      const copy={...data,zone},before=structuredClone(copy);
+      ctx.mountVaultEditor(host,copy,'fixture','original',false,()=>true);
+      assert.match(host.innerHTML,language==='de'?/Nur Lesen/:/Read only/);
+      assert.match(host.innerHTML,/125 ml/);
+      assert.match(host.innerHTML,/2026-03-29/);
+      assert.doesNotMatch(host.innerHTML,/<Zone>|<button|<form|<input/);
+      assert.deepEqual(copy,before);
+      ctx.mountVaultEditor(host,copy,'fixture','original',true,()=>true);
+      assert.match(host.innerHTML,/data-send="3"/);
+      assert.doesNotMatch(host.innerHTML,/privateEntry/);
+    }
+  }
+});
+
 test('editing an encrypted draft cannot replace it with a different entry type',()=>{
   for(const language of ['en','de']){
     const {ctx}=app(language);
@@ -2648,7 +2672,7 @@ test('moving an encrypted draft keeps edited answers while refreshing the destin
     const host={isConnected:true,querySelector:s=>({
       '[role=status]':{},'#privateEntry':form,'#privateBase':base,'#cancelPrivateEdit':{}
     })[s],querySelectorAll:s=>s==='[data-edit]'?[edit]:[]};
-    const data={scope:['dailySymptoms'],days:[{date:next,water:333,dailySymptoms:{pain:8,nausea:true}}],
+    const data={zone:'UTC',scope:['dailySymptoms'],days:[{date:next,water:333,dailySymptoms:{pain:8,nausea:true}}],
       pending:[{field,date,value,expected}]};
     ctx.mountVaultEditor(host,data,'fixture','original',false,()=>true);
     edit.onclick();

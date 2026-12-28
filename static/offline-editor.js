@@ -494,6 +494,10 @@ function vaultFields(zone,scope=[],search=false){
   </form>`;
 }
 
+function vaultZoneAvailable(zone){
+  if(typeof zone!=='string'||!zone)return false; // undefined would silently use device time
+  try{attackNow(zone);return true}catch{return false}
+}
 function mountVaultEditor(host,data,password,record,online,readerActive){
   const tr=vaultText,epoch=authEpoch;
   let busy=false,catalogs;
@@ -567,9 +571,15 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
   }
   function draw(message=''){
     const rows=data.pending;
-    const combine=!online&&rows.filter(vaultSingleMeal).length>=2;
-    const choices=online?[]:mealCorrectionChoices(data);
-    host.innerHTML=`<p>${online?tr('Send one entry at a time. New meals and glasses are added. Corrections replace only matching records.',
+    // Signed-in review uses the original dates; only new edits need a local clock.
+    const readOnly=!online&&!vaultZoneAvailable(data.zone);
+    const editingAllowed=!online&&!readOnly;
+    const combine=editingAllowed&&rows.filter(vaultSingleMeal).length>=2;
+    const choices=editingAllowed?mealCorrectionChoices(data):[];
+    host.innerHTML=`<p class="vault-value">${readOnly?tr(
+      'Read only. Saved time zone unavailable. Sign in to review pending entries. Do not enter them again.',
+      'Nur Lesen. Gespeicherte Zeitzone nicht verfügbar. Zum Prüfen offener Einträge anmelden. Nicht erneut erfassen.')
+      +' '+esc(data.zone||'—'):online?tr('Send one entry at a time. New meals and glasses are added. Corrections replace only matching records.',
       'Einzeln senden. Neue Mahlzeiten und Gläser werden hinzugefügt. Korrekturen ersetzen nur unveränderte Einträge.'):
       tr('Saved locally. Sign in later and review these entries in Settings → Private offline startup.',
         'Lokal gespeichert. Später anmelden und unter Einstellungen → Privater Offline-Start prüfen.')}</p>
@@ -582,7 +592,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         const editable=!plan&&!correction&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
         <b>${plan?tr('Schedule','Zeitplan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
-        ${!online&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i,data.zone):''}
+        ${editingAllowed&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i,data.zone):''}
         ${!plan&&!correction&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
         ${entry.conflict==='waterChanged'?`<p>${tr('Correction processed. Water total changed again. Check the diary; do not retry.',
@@ -604,9 +614,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
           'Zustellung unklar. Diesen Eintrag erneut senden, nicht neu erfassen.')}</p>`:''}
         ${online&&!disabled&&!entry.conflict?`<button class="small-btn" data-send="${i}">${entry.sent?tr('Retry','Erneut senden'):tr('Send once','Einmal senden')}</button>`:''}
         ${combine&&vaultSingleMeal(entry)?`<label class="vault-join"><input type="checkbox" data-join="${i}">${tr('Combine','Kombinieren')} · ${esc(entry.value.name)}</label>`:''}
-        ${!online&&entry.portions&&!entry.sent?`<button class="small-btn" data-split="${i}">${tr('Split to edit portions','Zum Bearbeiten aufteilen')}</button>`:''}
-        ${!online&&editable?`<button class="small-btn" data-edit="${i}">${tr('Edit','Ändern')}</button>`:''}
-        <button class="small-btn" data-discard="${i}">${tr('Discard local entry','Lokalen Eintrag verwerfen')}</button>
+        ${editingAllowed&&entry.portions&&!entry.sent?`<button class="small-btn" data-split="${i}">${tr('Split to edit portions','Zum Bearbeiten aufteilen')}</button>`:''}
+        ${editingAllowed&&editable?`<button class="small-btn" data-edit="${i}">${tr('Edit','Ändern')}</button>`:''}
+        ${readOnly?'':`<button class="small-btn" data-discard="${i}">${tr('Discard local entry','Lokalen Eintrag verwerfen')}</button>`}
       </section>`}).join('')}</div>
       ${combine?`<form id="privateCombine" autocomplete="off">
         <p>${tr('Check 2–20 portions from one date above.','Oben 2–20 Portionen desselben Tages auswählen.')}</p>
@@ -615,9 +625,10 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         <button class="small-btn" type="submit">${tr('Combine into one meal','Zu einer Mahlzeit kombinieren')}</button>
       </form>`:''}
       ${choices.length?mealCorrectionForm(choices):''}
-      ${!online&&data.scope?.includes('routine')&&Object.keys(data.routines||{}).length?savedRoutineEditor(data):''}
-      ${!online&&data.scope?.includes('dose')?vaultPlanForm(data):''}
-      ${online?'':vaultFields(data.zone,data.scope,Array.isArray(data.foods))}`;
+      ${editingAllowed&&data.scope?.includes('routine')&&Object.keys(data.routines||{}).length?savedRoutineEditor(data):''}
+      ${editingAllowed&&data.scope?.includes('dose')?vaultPlanForm(data):''}
+      ${editingAllowed?vaultFields(data.zone,data.scope,Array.isArray(data.foods)):''}`;
+    if(readOnly)return;
     const status=host.querySelector('[role=status]');
     async function change(action){
       if(busy||!currentCopy())return;

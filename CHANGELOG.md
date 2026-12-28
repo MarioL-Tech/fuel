@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Read private copies when the saved time zone is unavailable
+
+- Shell v153 shows the saved diary and pending entries read-only rather than reporting an unlock failure or defaulting to the device clock. Signed-in review stays available.
+
 ## [Unreleased] - Show the Health Connect day boundaries
 
 - Bridge 0.7 displays the phone's start and exclusive end times with UTC offsets before export. Sleep selection explains wake-date grouping. No additional file fields or permissions.
