@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Migraine history
+
+- Show each attack’s original time zone in Diary and Analysis so identical local times in different zones are distinguishable before editing. Dates and counts are unchanged.
+
 ## [Unreleased] - Private offline copy
 
 - Wait for pending daily notes and pain ratings before copying selected fields. Keep the previous encrypted copy if a selected edit fails and show the date to check.

@@ -175,6 +175,7 @@ html .app .timeline-card {padding-block:10px}
 .attacks .small-btn,.attacks summary {min-height:44px}
 .attack-row {width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;
   min-height:50px;border:0;border-top:1px solid var(--line-subtle);color:var(--text);background:none;text-align:left}
+.attacks .attack-row {overflow-wrap:anywhere}
 .attack-row span:last-child,.attacks summary {color:var(--action);font-weight:650}
 .attack-row small,.attack-summary small {display:block;color:var(--muted);margin:5px 0;line-height:1.45}
 .attack-summary {grid-column:1/-1}

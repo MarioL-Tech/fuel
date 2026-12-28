@@ -24,7 +24,7 @@ function attackHistory(){
 }
 function attackRow({date,key,entry}){
   const end=entry.end?(entry.end.startsWith(date+'T')?entry.end.slice(11):entry.end.replace('T',' ')):copy('Ongoing','Laufend');
-  const facts=[entry.pain===null?null:copy('Pain ','Schmerz ')+entry.pain+'/10',
+  const facts=[entry.timezone,entry.pain===null?null:copy('Pain ','Schmerz ')+entry.pain+'/10',
     entry.aura===true?'Aura':entry.aura===false?copy('No aura','Keine Aura'):null,
     entry.medication?copy('Medication noted','Medikation notiert'):null].filter(Boolean);
   return `<button class="attack-row" type="button" data-attack="${esc(key)}" data-date="${esc(date)}">

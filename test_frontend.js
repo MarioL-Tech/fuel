@@ -518,6 +518,24 @@ for(const language of ['en','de']){
     assert.doesNotMatch(ctx.reportContent(end,30,true),/hint/);
     assert.match(ctx.reportContent(end,30,false,true),/&lt;hint&gt;/);
   });
+  test(language+': diary and analysis distinguish identical attack times in different recorded zones',()=>{
+    const {ctx,run}=app(language);
+    ctx.attack={start:'22:30',end:'2026-03-02T03:00',pain:null,aura:null,medication:'',triggers:'private'};
+    run(`DATA.profile={chronic_illness:true};DATA.settings.timezone='UTC';
+      DATA.days={'2026-03-01':{attacks:{
+        a:{...attack,timezone:'Europe/Vienna'},
+        b:{...attack,timezone:'America/Argentina/ComodRivadavia'}
+      }}}`);
+    for(const history of [false,true]){
+      const panel=ctx.attackPanel('2026-03-02',history);
+      const rows=panel.split('</button>');
+      assert.match(rows.find(row=>row.includes('data-attack="a"')),/Europe\/Vienna/);
+      assert.match(rows.find(row=>row.includes('data-attack="b"')),/America\/Argentina\/ComodRivadavia/);
+      assert.doesNotMatch(panel,/UTC|private/);
+    }
+    const ongoing=ctx.attackRow({key:'c',date:'2026-03-01',entry:{...ctx.attack,end:null,timezone:'<zone>'}});
+    assert.match(ongoing,/&lt;zone&gt;/);
+  });
   test(language+': attacks are gated, span midnight and count only starts in the selected window',()=>{
     const {ctx,run}=app(language);
     const entry={start:'22:30',end:'2026-03-02T03:00',pain:0,aura:true,timezone:'Europe/Vienna',medication:'<private>',triggers:''};
