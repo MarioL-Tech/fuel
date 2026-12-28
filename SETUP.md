@@ -154,6 +154,14 @@ sleep compares minutes only. Bridge supplies no sleep quality. An equal
 value does not identify its source or confirm a previous import. Reload
 before checking again if the diary may have changed elsewhere.
 
+From web shell v132, **Nothing imported this time** means the server
+refused the entire selection because a selected measurement was already
+present or sleep logging was disabled. This says nothing about earlier
+attempts. Reload, check the displayed date and reopen the same file to
+review missing measurements. **Import not confirmed** is different:
+the server may already have saved the selection. Check before retrying.
+Fuel does not automatically retry either outcome.
+
 Selecting another file cancels the previous review, not an already submitted
 import. If a local file cannot be read, select it again. If an import is
 unconfirmed, reload and check the date before retrying.

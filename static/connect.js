@@ -63,6 +63,27 @@ function bridgeChoice(key,incoming,day){
     <span>${esc(name)} · ${copy('File','Datei')}: ${esc(display(value))}
     ${note?`<br><strong>${esc(note)}</strong>`:''}</span></label>`;
 }
+function bridgeImportError(date,error){
+  // Only a known refusal establishes that this attempt applied no fields.
+  let message;
+  if(error.status===409&&error.message==='diary changed'){
+    message=copy('Diary changed or not verified. Nothing imported. Reload and check the diary.',
+      'Tagebuch geändert oder nicht bestätigt. Nichts importiert. Neu laden und Tagebuch prüfen.');
+  }else if(error.status===409&&error.message==='diary time zone changed'){
+    message=copy('Diary time zone changed. Nothing imported. Reload Fuel and check the date.',
+      'Tagebuch-Zeitzone geändert. Nichts importiert. Fuel neu laden und Datum prüfen.');
+  }else if(error.status===409&&error.message==='measurement already present'){
+    message=copy('A selected measurement is already in the diary. Nothing imported this time. Reload, reopen the file and select only missing measurements.',
+      'Ein ausgewählter Messwert ist bereits im Tagebuch. Diesmal nichts importiert. Neu laden, Datei erneut öffnen und nur fehlende Messwerte auswählen.');
+  }else if(error.status===403&&error.message==='sleep disabled'){
+    message=copy('Sleep logging is disabled. Nothing imported this time. Reload and review the other measurements.',
+      'Schlaferfassung deaktiviert. Diesmal nichts importiert. Neu laden und andere Messwerte prüfen.');
+  }else{
+    message=copy('Import not confirmed. Reload and check the date before retrying.',
+      'Import nicht bestätigt. Neu laden und Tag vor erneutem Versuch prüfen.');
+  }
+  return date+' · '+message;
+}
 function wireConnect(){
   const file=document.getElementById('connectFile'),host=document.getElementById('connectReview');
   if(!file)return;
@@ -118,14 +139,7 @@ function wireConnect(){
           await apiPost('/api/diary/connect',{date,values:selected,timezone,generation:reviewedDiary});
           showToast(copy('Imported · ','Importiert · ')+date);
         }catch(error){
-          if(currentReview())host.textContent=error.status===409&&error.message==='diary changed'
-            ?copy('Diary changed or not verified. Nothing imported. Reload and check the diary.',
-              'Tagebuch geändert oder nicht bestätigt. Nichts importiert. Neu laden und Tagebuch prüfen.')
-            :error.status===409&&error.message==='diary time zone changed'
-            ?copy('Diary time zone changed. Nothing imported. Reload Fuel and check the date.',
-              'Tagebuch-Zeitzone geändert. Nichts importiert. Fuel neu laden und Datum prüfen.')
-            :copy('Import not confirmed. Reload and check the date before retrying.',
-              'Import nicht bestätigt. Neu laden und Tag vor erneutem Versuch prüfen.');
+          if(currentReview())host.textContent=bridgeImportError(date,error);
         }finally{host.inert=file.disabled=false}
       };
     }catch{
