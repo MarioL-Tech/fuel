@@ -237,6 +237,11 @@ Only unadjusted gram portions with matching saved per-100 g nutrients
 can be resized. The server recalculates those amounts, not the serving
 reference or metadata. Older servers reject this operation.
 This form compares JSON numbers by value (1.0 equals 1, not true).
+From v172, leaving the displayed name unchanged keeps the original,
+including hidden line breaks. When the original would be trimmed or
+exceeds the editor limit, the browser also sends `keepName: true`.
+This requires an exact match with the stored name. Older servers
+reject this field; do not remove it or re-enter the meal.
 Review after login. The weekly schedule
 and other days are unchanged.
 

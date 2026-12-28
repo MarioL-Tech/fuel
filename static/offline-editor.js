@@ -133,14 +133,20 @@ function mealCorrectionDraft(data,choice,name,time,keep,move=[],resize={}){
   const add=move.flatMap(row=>row.value.items.map(privateRoutinePortion));
   const count=keep.length+add.length;
   const changes=Object.keys(resize);
-  name=name.trim();
+  name=editedMealName(name,meal.name);
+  // Python strip also recognizes U+001C–1F and U+0085. Preview renames as
+  // saved, but never silently normalize the original on a portion edit.
+  const rename=name.length>120?'':name.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g,'');
+  const keepName=name===meal.name&&name!==rename;
+  if(!keepName)name=rename;
   if(!mealCorrectionChoices(data).some(c=>c.date===date&&c.index===index&&c.meal===meal)||
-     !name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||count<1||count>100||
+     !name||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||count<1||count>100||
      keep.some((i,j)=>!Number.isInteger(i)||!meal.items[i]||(j&&keep[j-1]>=i))||
      !validResizes(meal.items,keep,resize)||
      (!changes.length&&!add.length&&name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
   const row={field:'mealCorrection',date,id:crypto.randomUUID().replaceAll('-',''),
     expected:structuredClone(meal),value:{index,name,time,keep}};
+  if(keepName)row.value.keepName=true;
   if(add.length)row.value.add=add;
   if(changes.length)row.value.resize={...resize};
   if(new TextEncoder().encode(JSON.stringify(vaultOperation(data,row))).length>1000000)throw Error();

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve logged meal names during offline corrections
+
+- Correcting times or portions in an encrypted copy keeps the original meal name, including line breaks, outer spaces and names longer than the rename field allows. Review existing drafts separately.
+
 ## [Unreleased] - Keep recurring meal names during schedule edits
 
 - Changing times, weekdays or portions no longer strips spaces or line breaks from an untouched schedule name. The encrypted editor also accepts saved names with up to 120 Unicode code points, matching the server.

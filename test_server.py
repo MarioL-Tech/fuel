@@ -1015,6 +1015,36 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(send(dict(op, value=dict(index=1)))[0], 409)
         self.assertEqual(send(op)[2]["data"]["days"][date]["meals"], [other, meal])
 
+    def test_meal_correction_can_keep_only_the_exact_saved_name(self):
+        date = "2026-03-29"
+        original = dict(name="  Hot\r\nOats " + "A"*120, time="08:30", items=[dict(name="Rice")])
+        self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=original))[0], 200)
+
+        def send(body):
+            return self.request("POST", "/api/diary/sync", body)
+
+        value = dict(index=0, name=original["name"], keepName=True, time="09:30", keep=[0])
+        op = dict(send({"start": True})[2], id="a"*32, date=date, field="mealCorrection",
+                  expected=original, value=value)
+        for bad in (dict(name="Lunch"), dict(keepName=1), dict(keepName=False), dict(name=None)):
+            self.assertEqual(send(dict(op, value=dict(value, **bad)))[0], 400)
+        stale = dict(original, name=original["name"].strip())
+        self.assertEqual(send(dict(op, expected=stale, value=dict(value, name=stale["name"])))[0], 409)
+        self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+        updated = dict(original, time="09:30")
+        for _ in range(2):
+            status, _, reply = send(op)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply["data"]["days"][date]["meals"], [updated])
+        # A legacy rename still trims and cannot introduce an oversized name.
+        rename = dict(op, id="b"*32, expected=updated, value=value.copy())
+        value = rename["value"]
+        del value["keepName"]
+        self.assertEqual(send(rename)[0], 400)
+        value["name"] = "  Lunch  "
+        self.assertEqual(send(rename)[2]["data"]["days"][date]["meals"][0]["name"], "Lunch")
+        self.assertEqual(send(op)[2]["data"]["days"][date]["meals"][0]["name"], "Lunch")
+
     def test_offline_meal_selection_keeps_original_metadata(self):
         date, key = "2026-03-29", "d"*32
         items = [dict(name="Pear", kcal=70.0, extra={"rating": True}), dict(name="Rice")]
