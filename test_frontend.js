@@ -464,6 +464,59 @@ test('photo preparation alternatives keep the search terms and require local res
   }
 });
 
+test('switching photo match pages clears the choice, keeps grams and requires a fresh selection',async()=>{
+  const {ctx,run}=app();
+  const foods=Array.from({length:7},(_,i)=>({foodId:'custom:'+i,name:'Demo '+i,per100:{kcal:100+i}}));
+  run('DATA.myFoods='+JSON.stringify(foods));
+  ctx.loadCore=ctx.loadAustria=async()=>null;
+  const amount={value:'75',valueAsNumber:75,validity:{valid:true}},preview={},add={},more={};
+  const review={querySelector:s=>({input:amount,p:preview,'[data-add]':add,'[data-review]':more})[s]};
+  let nav,buttons;
+  const list={
+    querySelectorAll(){return buttons=Array.from(this.innerHTML.matchAll(/data-choice="(\d+)"/g),m=>
+      ({dataset:{choice:m[1]},isConnected:true,focus(){this.focused=true},setAttribute(){}}))},
+    querySelector:()=>buttons[0],append(node){nav=node.children}
+  };
+  const row={isConnected:true,open:true,querySelector:s=>({
+    summary:{focus(){}},input:{value:'Demo'},'.vision-options':list,'.vision-change':{},'.vision-portion':review
+  })[s]};
+  ctx.document.createElement=tag=>tag==='details'?row:{isConnected:true,append(...children){this.children=children}};
+  const staged=[];
+  await ctx.visionFoods({append(){}},[{name:'Demo',grams:120}],{
+    addPortion(item){staged.push(item);return true}
+  },()=>true);
+  row.ontoggle();
+  assert.equal(buttons.length,6);
+  assert.ok(nav[0].disabled&&!nav[2].disabled);
+  buttons[0].onclick();
+  nav[2].onclick();
+  assert.equal(buttons.length,1);
+  assert.ok(buttons[0].focused&&nav[2].disabled&&!nav[0].disabled);
+  assert.ok(review.hidden&&add.disabled&&more.disabled);
+  add.onclick();
+  assert.equal(staged.length,0);
+  buttons[0].onclick();
+  add.onclick();
+  assert.equal(staged[0].name,'Demo 6');
+  assert.equal(staged[0].qty,'75 g');
+});
+
+test('photo pages keep the first product without dropping the displaced match or saved foods',()=>{
+  const {ctx,run}=app('en');
+  const indexes=[ctx.indexCore(reference),ctx.indexAustria(austria)];
+  const all=ctx.localFoodMatches(indexes,[],'rice','en');
+  const ranked=ctx.visionMatches(indexes,'rice');
+  assert.equal(all.length,32);
+  const ids=rows=>Array.from(rows,x=>x.foodId);
+  assert.deepEqual(ids(ranked.slice(0,5)),ids(all.slice(0,5)));
+  assert.equal(ranked[5].market,'AT');
+  assert.equal(ranked[6].foodId,all[5].foodId);
+  assert.deepEqual(ids(ranked).sort(),ids(all).sort());
+  const saved=Array.from({length:7},(_,i)=>({foodId:'custom:'+i,name:'Rice '+i,brand:'',code:''}));
+  run('DATA.myFoods='+JSON.stringify(saved));
+  assert.deepEqual(ids(ctx.visionMatches(indexes,'rice').slice(0,7)),ids(saved));
+});
+
 test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
   const {ctx,run}=app('en');
   const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);

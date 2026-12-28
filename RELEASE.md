@@ -514,6 +514,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    plate analysis, change grams and check that an empty reply preserves
    the correction. Stage it. Reframe and verify that the review clears
    while the staged portion remains, with no diary write.
+   Simulate “rice” at 120 g. Choose a match, change to 75 g, then
+   browse the local matches. Check the first choice clears, focus moves
+   to the first result and no request is sent. Check both page limits
+   and a new search. Stage a later-page match and verify the saved food,
+   75 g amount and scaled nutrients. Repeat in German on a narrow phone.
    For a simulated label, type `04184189` and check for a digit warning.
    Correct to `04184188`. Check the portion, then save to My foods.
    Verify no product lookup, new analysis or meal write. Try that code
