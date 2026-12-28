@@ -452,6 +452,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    plate analysis, change grams and check that an empty reply preserves
    the correction. Stage it. Reframe and verify that the review clears
    while the staged portion remains, with no diary write.
+   In a simulated photo suggestion search for `gekochter Reis`. Select a
+   match, edit grams and choose **Search instead: gekocht Reis**. Check
+   that the selection clears, the edited grams survive a fresh choice
+   and no upload or diary write occurs. Repeat in German with
+   `gekochte Nudeln` (no initial match in the bundled reference).
    For a known two-food plate, record the suggested
    names and gram errors before correction. Check a saved correction, change
    a search, adjust grams, remove and re-add one portion. Verify no premature

@@ -84,6 +84,14 @@ function visionMatches(indexes,query){
   return top;
 }
 
+// Offer a second local query, never change the model reading or pick a food.
+function visionAlternative(indexes,query){
+  const simple=query.replace(/(^|[^\p{L}\p{M}\p{N}])(roh|gekocht|gebraten)e[mnrs]?(?![\p{L}\p{M}\p{N}])/giu,
+    (_,prefix,base)=>prefix+base.toLowerCase());
+  if(simple===query||!visionMatches(indexes,simple).length)return '';
+  return simple;
+}
+
 async function visionFoods(host,foods,tools,active){
   if(!foods.length){
     host.textContent=copy('No clear match. Use search or manual entry.','Kein eindeutiger Treffer. Suche oder manuelle Eingabe verwenden.');
@@ -126,7 +134,7 @@ async function visionFoods(host,foods,tools,active){
     function suggest(){
       selected=null;
       review.hidden=true;
-      const matches=visionMatches(indexes,input.value.trim());
+      const query=input.value.trim(),matches=visionMatches(indexes,query);
       list.innerHTML=matches.map((food,i)=>{
         const source=mine().includes(food)?personalLabel():foodSource(food);
         const label=[food.name,food.brand,source,food.code].filter(Boolean).join(' · ');
@@ -140,6 +148,20 @@ async function visionFoods(host,foods,tools,active){
         review.hidden=false;
         update();
       });
+      const alternate=visionAlternative(indexes,query);
+      if(alternate){
+        const change=document.createElement('button');
+        change.type='button';
+        change.className='small-btn';
+        change.dataset.alternative='';
+        change.textContent=copy('Search instead: ','Stattdessen suchen: ')+alternate;
+        change.onclick=()=>{
+          input.value=alternate;
+          suggest();
+          input.focus();
+        };
+        list.append(change);
+      }
     }
     amount.oninput=update;
     input.oninput=()=>{loaded=true;suggest()};

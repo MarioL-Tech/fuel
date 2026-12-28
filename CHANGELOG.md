@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - German photo search alternatives
+
+- Offer a second local search for inflected German preparation words in photo review. Choose it explicitly and review a fresh match without losing edited grams.
+
 ## [Unreleased] - Fractional weight readings
 
 - Accept readings such as 71.25 kg without blocking profile edits or rounding on resave. Show recorded precision in individual weight history entries and chart labels.
