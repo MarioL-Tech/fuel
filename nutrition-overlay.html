@@ -931,13 +931,20 @@ function loadAustria(){
     return response.json();
   }).then(indexAustria).catch(error=>{austriaPromise=null;throw error});
 }
+// Match explicit preparation words as tokens: "strawberry" is not "raw".
+function matchesPreparation(words,tokens){
+  return words.every(word=>!['roh','raw','gekocht','cooked','fried','gebraten'].includes(word)||tokens.includes(word));
+}
+function matchesFoodTerms(words,terms){
+  return !words.length||words.every(word=>terms.includes(word))&&matchesPreparation(words,terms.split(' '));
+}
 function austrianMatches(catalog,query,market){
   const words=foldFood(query).split(' ').filter(Boolean);
   if(query&&!words.length)return [];
   const hits=[];
   for(const {food,terms} of catalog.entries){
     if(market&&market!=='AT'&&!food.stores.includes(market))continue;
-    if(!words.every(word=>terms.includes(word)))continue;
+    if(!matchesFoodTerms(words,terms))continue;
     const rank=food.code===query?0:terms.startsWith(words.join(' '))?1:2;
     hits.push({food,rank});
   }
@@ -967,8 +974,7 @@ function coreMatches(core,query,language=lang()){
     const exact=entry.aliases?.includes(normalized);
     if(!exact&&!words.every(word=>entry.terms.includes(word)))continue;
     const tokens=entry.terms.split(' ');
-    // Preparation qualifiers must be real words, not substrings (e.g. "strawberry").
-    if(words.some(word=>['roh','raw','gekocht','cooked','fried','gebraten'].includes(word)&&!tokens.includes(word)))continue;
+    if(!matchesPreparation(words,tokens))continue;
     const boost=entry.foodId==='bls:'+prefer[normalized]?50:0;
     const score=boost+(exact?100:0)+words.reduce((s,w)=>s+(tokens.includes(w)?8:tokens.some(t=>t.startsWith(w))?4:0),0);
     hits.push({entry,score});
@@ -998,7 +1004,7 @@ function spellingHint(core,query){
 }
 function mergeFoods(query,items,market='',saved=mine()){
   const words=foldFood(query).split(' ');
-  const personal=market?[]:saved.filter(food=>words.every(w=>foldFood(food.name+' '+food.brand+' '+food.code).includes(w)));
+  const personal=market?[]:saved.filter(food=>matchesFoodTerms(words,foldFood(food.name+' '+food.brand+' '+food.code)));
   const byKey=new Map(saved.map(f=>[f.foodId,f]));
   const results=new Map();
   for(const item of [...personal,...items]){

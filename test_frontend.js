@@ -345,6 +345,32 @@ test('inline photo and encrypted portions preserve the reference serving across 
   assert.equal(ctx.localFoodPortion(unknown,30).serving.g,null);
 });
 
+test('photo, Austrian and private food searches require whole preparation words',()=>{
+  const {ctx,run}=app();
+  const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);
+  const saved=[
+    {name:'Strawberry rice',foodId:'custom:1',brand:'',code:''},
+    {name:'House grain',foodId:'bls:C352000',brand:'',code:''}
+  ];
+  ctx.saved=saved;
+  run('DATA.myFoods=saved');
+  for(const query of ['raw rice','Rice, RAW']){
+    const photo=ctx.visionMatches([core,market],query);
+    const offline=ctx.localFoodMatches([core,market],saved,query,'de');
+    for(const rows of [photo,offline]){
+      assert.equal(rows[0],saved[1]);
+      assert.ok(!rows.some(food=>/strawberry/i.test(food.name)));
+    }
+    assert.ok(!ctx.austrianMatches(market,query,'AT').some(food=>/strawberry/i.test(food.name)));
+  }
+  assert.ok(ctx.austrianMatches(market,'strawberry rice','AT').length);
+  assert.equal(ctx.visionMatches([null,null],'strawb')[0],saved[0]);
+  for(const word of ['raw','cooked','fried','roh','gekocht','gebraten']){
+    assert.equal(ctx.matchesFoodTerms([word],'prefix'+word),false);
+    assert.equal(ctx.matchesFoodTerms([word],'rice '+word),true);
+  }
+});
+
 test('photo matches use both local catalogs and retain corrected references and portion nutrients',()=>{
   const {ctx,run}=app('en');
   const core=ctx.indexCore(reference),market=ctx.indexAustria(austria);

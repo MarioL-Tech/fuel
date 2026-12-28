@@ -67,6 +67,10 @@ def _generic(query, language):
     return [dict(item, name=item[language]) for _, _, item in hits[:20]]
 
 
+def _matches_terms(words, terms):
+    return all(word in terms for word in words) and PREPARATIONS.intersection(words).issubset(terms.split())
+
+
 def _market(query):
     try:
         catalog = products.austria()
@@ -79,11 +83,9 @@ def _market(query):
     hits = []
     for item in catalog.values():
         terms = fold(" ".join([item["name"], item["brand"], *item["stores"], item["code"]]))
-        if not all(word in terms for word in words):
+        if not _matches_terms(words, terms):
             continue
         if not stores.issubset(store.lower() for store in item["stores"]):
-            continue
-        if any(word not in terms.split() for word in PREPARATIONS.intersection(words)):
             continue
         hits.append((not terms.startswith(query), len(item["name"]), item["code"], item))
     hits.sort(key=lambda hit: hit[:3])
@@ -115,7 +117,7 @@ def search(query, language, saved, targets):
     personal = []
     for food in saved:
         terms = fold(" ".join((food["name"], food["brand"], food["code"])))
-        if all(word in terms for word in words):
+        if _matches_terms(words, terms):
             personal.append(food)
     generic = [] if RETAILERS.intersection(words) else _generic(normalized, language)
     market = _market(normalized)

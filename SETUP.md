@@ -334,6 +334,15 @@ The default runtime directory contains `fuel.db` (plus possible SQLite WAL and S
 
 ### Food databases
 
+In Core, the Austrian catalog and My foods, the search words `raw`,
+`cooked`, `fried`, `roh`, `gekocht` and `gebraten` must match whole
+words. This also applies to photo suggestions, encrypted food search
+and local MCP search. For compounds or inflected names, try the actual
+word (e.g. `Rohschinken` or `gebratene`). Other partial terms still work.
+Saved corrections still replace matching catalog IDs, even when renamed.
+This is a text filter, not a guarantee of how a food was prepared. Check
+the result, especially with external searches or an optional product index.
+
 **Core** is bundled, requires no API key or build step, and is searchable in the signed-in tab once the PWA shell is installed. Only the public food reference and source notice enter the shell cache. The browser searches both languages and displays the selected one. Names and preparation variants come from [BLS 4.0](https://doi.org/10.25826/Data20251217-134202-0) via a third-party conversion; 50 records missing protein or fat are excluded. Values are estimates per 100 g of edible portion. Sodium is estimated from salt, not a second measured value. The older USDA-based staples retain their original portions and may differ from BLS values. Missing nutrient values are not proof of zero.
 
 Maintainers can reproduce `static/foods.json` with `python3 -B build_foods.py /path/to/inputs` using `waistline_bls_de.json` and `waistline_bls_en.json` from [the pinned conversion](https://github.com/mafeu/waistline-bls/tree/ca25a3056e4cb74db21e4da9e34e83171d024c50). This checks both hashes and matches IDs, portions and nutrients across languages. Review units, IDs, attribution and test results before changing versions. Rebuild the shell cache version when updating the file. See [attribution and transformations](static/food-sources.txt).
