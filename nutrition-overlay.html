@@ -550,17 +550,46 @@ function streak(){
 function favorites(){const value=DATA?.favorites;return Array.isArray(value)?value:[]}
 function mealKey(m){const clean={name:m?.name||'',time:m?.time||'',source:m?.source||'',notes:m?.notes||'',items:Array.isArray(m?.items)?m.items:[]};return JSON.stringify(clean)}
 function cleanMeal(m){return JSON.parse(mealKey(m))}
-function isFavorite(m){const key=mealKey(m);return favorites().some(x=>mealKey(x)===key)}
+function favoriteChanged(){
+  return copy('Favorites changed. Reload and check the list.','Favoriten geändert. Neu laden und Liste prüfen.');
+}
 async function saveDiaryListOrTargets(change){
   const epoch=authEpoch;
   try{await apiPost('/api/data',change)}
   catch(error){
     if(epoch===authEpoch)showToast(error.diaryChanged?error.message:
+      change.favorite&&error.status===409?favoriteChanged():
       copy('Save not confirmed. Reload to check.','Nicht bestätigt. Bitte neu laden.'));
   }
 }
-async function toggleFavorite(m){const key=mealKey(m),list=favorites().map(cleanMeal),index=list.findIndex(x=>mealKey(x)===key);if(index>=0)list.splice(index,1);else list.push(cleanMeal(m));closeDrawer();await saveDiaryListOrTargets({favorites:list})}
-async function logFavorite(index){const meal=favorites()[index];if(!meal)return;await apiPost('/api/meals',{date:current,meal:{...cleanMeal(meal),time:mealTime(),source:'favorite re-log'}})}
+async function changeFavorite(expected,action){
+  if(!sameSavedRecord(expected,favorites()))return showToast(favoriteChanged());
+  await saveDiaryListOrTargets({favorite:{expected,...action}});
+}
+async function logFavorite(meal,date){
+  await apiPost('/api/meals',{date,meal:{...cleanMeal(meal),time:mealTime(),source:'favorite re-log'}});
+}
+function wireFavorites(host,date){
+  const buttons=host.querySelectorAll('[data-log-fav],[data-unstar]');
+  if(!buttons.length)return;
+  const expected=structuredClone(favorites());
+  buttons.forEach(button=>{
+    const log=button.dataset.logFav!==undefined;
+    const index=Number(button.dataset.logFav??button.dataset.unstar);
+    button.addEventListener('click',async()=>{
+      if(button.disabled||!button.isConnected)return;
+      const epoch=authEpoch;
+      button.disabled=true;
+      try{
+        if(!log)return await changeFavorite(expected,{remove:index});
+        if(!sameSavedRecord(expected[index],favorites()[index]))return showToast(favoriteChanged());
+        await logFavorite(expected[index],date);
+      }catch(error){
+        if(epoch===authEpoch)showToast(error.message);
+      }finally{button.disabled=false}
+    });
+  });
+}
 let undoTimer, pendingUndo=null;
 function dismissUndo(){
   clearTimeout(undoTimer);
@@ -1940,9 +1969,20 @@ root.querySelectorAll('[data-count]').forEach(x=>animatedNumber(x,n(x.dataset.co
 root.querySelectorAll('[data-meal]').forEach(b=>b.addEventListener('click',()=>openMeal(meals[n(b.dataset.meal)])));
 root.querySelectorAll('[data-water]').forEach(b=>b.addEventListener('click',()=>adjustWater(current,n(b.dataset.water))));
 root.querySelectorAll('[data-delete-weight],[data-delete-meal]').forEach(wireDeletion);
-root.querySelectorAll('[data-log-fav]').forEach(b=>b.addEventListener('click',()=>logFavorite(n(b.dataset.logFav)).catch(error=>showToast(error.message))));
-root.querySelectorAll('[data-unstar]').forEach(b=>b.addEventListener('click',async()=>{const list=favorites().map(cleanMeal);list.splice(n(b.dataset.unstar),1);await saveDiaryListOrTargets({favorites:list})}));mountTrackers(root,current);wireDailyNote();wireTrendTooltip();wireWaterTooltip();wireSymptoms();updateWater();wireView(route);wireCredentials()}
-function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;const t=reviewMacros(m.items),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${isFavorite(m)?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${isFavorite(m)?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${t.kcal}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${t.protein}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${t.carbs}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${t.fat}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${searchNutrient(i.kcal,0)} kcal<div class="item-macros">P ${searchNutrient(i.protein,0)} · C ${searchNutrient(i.carbs,0)} · F ${searchNutrient(i.fat,0)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;document.getElementById('drawerStar').addEventListener('click',()=>toggleFavorite(OPEN_MEAL));presentDrawer()}
+wireFavorites(root,current);
+mountTrackers(root,current);wireDailyNote();wireTrendTooltip();wireWaterTooltip();wireSymptoms();updateWater();wireView(route);wireCredentials()}
+function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;
+  const expected=structuredClone(favorites()),meal=cleanMeal(m);
+  const index=expected.findIndex(item=>sameSavedRecord(cleanMeal(item),meal));
+  const t=reviewMacros(m.items),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${index>=0?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${index>=0?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${t.kcal}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${t.protein}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${t.carbs}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${t.fat}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${searchNutrient(i.kcal,0)} kcal<div class="item-macros">P ${searchNutrient(i.protein,0)} · C ${searchNutrient(i.carbs,0)} · F ${searchNutrient(i.fat,0)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;const star=document.getElementById('drawerStar');
+  star.addEventListener('click',()=>{
+    if(!star.isConnected||star.disabled)return;
+    star.disabled=true;
+    closeDrawer();
+    changeFavorite(expected,index>=0?{remove:index}:{add:meal});
+  });
+  presentDrawer();
+}
 let drawerTrigger=null;
 function presentDrawer(){
   stopScanner();

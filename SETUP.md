@@ -301,6 +301,20 @@ the expected value when applying the request. This compares a weight
 on its date or a meal at its original position, not a permanent ID.
 An identical replacement cannot be distinguished.
 
+From shell v138, **Favorites** → **Log** uses the displayed meal, not
+whatever now occupies that position. If the loaded row changed, reload
+and check the list. Logging copies portions; it does not fetch the latest
+Favorite from another device. A queued meal stays independent of the list.
+
+Adding or removing a star sends one checked change to `POST /api/data`:
+`{generation,favorite:{expected:[...],add:meal}}` or
+`{generation,favorite:{expected:[...],remove:index}}`. The zero-based
+index refers to the complete reviewed list. Under the diary lock, a
+different list returns 409 `favorites changed` without applying the
+change. Reload and review; do not retry as an unchecked replacement.
+Older clients can still replace the entire list via `{favorites:[...]}`.
+Upgrade both components together; older servers reject the new operation.
+
 From v118 profile changes, settings and My foods also check the
 destination. If Fuel cannot verify the diary, the language chosen
 at sign-in can still be used locally, with a warning that it was

@@ -1483,7 +1483,25 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
-            (self._update_meals if meals else self._update_data)(data, payload)
+            if not meals and "favorite" in payload:
+                # Apply one change to the reviewed list, never a stale replacement.
+                change = payload["favorite"]
+                if (set(payload) - {"generation"} != {"favorite"} or not isinstance(change, dict)
+                        or set(change) not in ({"expected", "add"}, {"expected", "remove"})
+                        or not isinstance(change["expected"], list)):
+                    raise ValueError("invalid favorite change")
+                if not same_json_record(data["favorites"], change["expected"]):
+                    self._error(HTTPStatus.CONFLICT, "favorites changed")
+                    return
+                if "add" in change:
+                    data["favorites"].append(validate_meal(change["add"]))
+                else:
+                    index = change["remove"]
+                    if type(index) is not int or not 0 <= index < len(data["favorites"]):
+                        raise ValueError("invalid favorite index")
+                    data["favorites"].pop(index)
+            else:
+                (self._update_meals if meals else self._update_data)(data, payload)
             db.write_data(self.config.db_path, data)
         self._json(HTTPStatus.OK, data)
 
