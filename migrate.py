@@ -54,8 +54,8 @@ def migrate(json_path: Path, db_path: Path, force: bool = False) -> dict[str, An
     if backup_path.exists() and (backup_path.stat().st_nlink != 1 or backup_path.samefile(json_path)):
         raise ValueError("use a separate, regular backup file without links")
     # SQLite can modify or unlink its sidecars as soon as it opens the DB.
-    if db_path.is_symlink() or db_path.name.endswith(backups.SIDECARS):
-        raise ValueError("choose a separate database, not a link or SQLite sidecar")
+    if db_path.is_symlink() or db_path.name.endswith(backups.RESERVED_TARGETS):
+        raise ValueError("choose a separate database, not a link, writer lock or SQLite sidecar")
     database = db_path.resolve()
     inputs = (json_path.resolve(), backup_path.resolve())
     for suffix in ("", *backups.SIDECARS):

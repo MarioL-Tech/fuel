@@ -22,7 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, closing, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from http import HTTPStatus
@@ -2051,6 +2051,18 @@ def main() -> None:
         if not args.db.exists():
             db.initialize_database(args.db)
         locks.enter_context(backups.database_lock(args.db))
+        try:
+            if not args.db.stat().st_size:
+                # The writer lock already ruled out orphan sidecars. Prepare
+                # a pre-created empty file before the backup worker can run.
+                db.initialize_database(args.db)
+            else:
+                # Reject misplaced snapshots before binding or enabling WAL.
+                with closing(sqlite3.connect(args.db.absolute().as_uri() + "?mode=rw", uri=True)) as conn:
+                    db.require_diary(conn)
+        except (OSError, sqlite3.Error):
+            parser.error("cannot open live diary; check the database path and permissions. "
+                         "For a Fuel snapshot use --check-backup and restore to a separate path")
         httpd = make_server(args.host, args.port, config)
         stop = threading.Event()
         worker = threading.Thread(target=backup_worker, args=(httpd, args.db, args.backup_keep, stop), daemon=True)

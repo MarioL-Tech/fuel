@@ -230,6 +230,11 @@ The delete and undo endpoints return HTTP 409 for stale deletions or unavailable
 
 Fuel stores runtime data in SQLite (`~/fuel-data/fuel.db` by default). `db.py` enables WAL mode and a 5-second `busy_timeout`; it stores metadata, the singleton profile, and date-keyed days separately while preserving the JSON-compatible API document below. Override the path with `FUEL_DB_FILE` or `--db`.
 
+Never point `--db` or `FUEL_DB_FILE` at a backup to inspect it. Use
+`--check-backup`, then restore to a separate, fresh database if needed.
+Fuel refuses to serve a file with the snapshot marker, even if renamed.
+Older versions could change it simply by opening the diary.
+
 JSON request bodies and legacy imports must have unique field names at every
 level. Fuel rejects non-finite numbers and nonzero numeric literals that
 would be stored as zero. Ordinary decimal values still use floating-point

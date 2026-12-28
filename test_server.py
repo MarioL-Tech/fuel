@@ -2742,6 +2742,86 @@ class BackupTests(unittest.TestCase):
         self.data["days"] = {"2026-01-03": {"note": "Äpfel", "meals": [{"name": "Fruit"}]}}
         db.write_data(self.path, self.data)
 
+    def test_writer_lock_is_never_a_diary_destination(self):
+        lock = self.root / "sample.db.server.lock"
+        alias = self.root / "renamed.db"
+        alias.symlink_to(lock)
+        incoming = self.root / "sample.json"
+        incoming.write_text('{"days":{}}', encoding="utf-8")
+        snapshot = backups.create(self.path, self.validate)
+        for exists in (False, True):
+            if exists:
+                with backups.writer_lock(self.path):
+                    pass
+            for path in (lock, alias):
+                with self.assertRaises(ValueError), backups.writer_lock(path):
+                    self.fail("reserved name accepted")
+                with self.assertRaises(ValueError):
+                    backups.restore(path, snapshot, self.validate)
+                for force in (False, True):
+                    with self.assertRaises(ValueError):
+                        migrate.migrate(incoming, path, force)
+            self.assertEqual(lock.exists(), exists)
+            if exists:
+                self.assertEqual(lock.read_bytes(), b"")
+        with backups.writer_lock(self.path):
+            self.assertEqual(db.read_data(self.path), self.data)
+
+    def test_precreated_empty_diary_is_ready_for_backup_before_listening(self):
+        target = self.root / "empty.db"
+        target.touch()
+
+        def check_ready(*args):
+            self.assertIsNone(backups.daily(target, self.validate, 7))
+            snapshot = backups.create(target, self.validate)
+            self.assertEqual(backups.read(snapshot, self.validate, snapshot=True)["days"], {})
+            return Mock(server_port=8123)
+
+        with patch("sys.argv", ["server.py", "--db", str(target), "--backup-keep", "0"]), \
+                patch("server.make_server", side_effect=check_ready) as make:
+            server.main()
+            make.assert_called_once()
+
+    def test_renamed_snapshot_is_not_a_live_diary_even_before_first_request(self):
+        source = backups.create(self.path, self.validate).rename(self.root / "renamed #1?.db")
+        alias = self.root / "alias.db"
+        alias.symlink_to(source)
+        original = source.read_bytes()
+        for path in (source, alias):
+            with self.subTest(path=path), patch("sys.argv", ["server.py", "--db", str(path)]), \
+                    patch("sys.stderr", io.StringIO()) as stderr, patch("server.make_server") as make:
+                with self.assertRaises(SystemExit) as failure:
+                    server.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn("--check-backup", stderr.getvalue())
+                make.assert_not_called()
+                self.assertEqual(source.read_bytes(), original)
+                backups.check_sidecars(source, standalone=True)
+        target = self.root / "restored.db"
+        backups.restore(target, source, self.validate)
+        self.assertEqual(db.read_data(target), self.data)
+        self.assertTrue(db.sync_state(target)[0])
+        self.assertEqual(source.read_bytes(), original)
+
+    def test_diary_connections_preserve_snapshots_before_wal_or_sync_setup(self):
+        incoming = self.root / "input.json"
+        incoming.write_text('{"days":{}}', encoding="utf-8")
+        for empty in (False, True):
+            if empty:
+                self.path = self.root / "empty.db"
+                db.initialize_database(self.path)
+            source = backups.create(self.path, self.validate)
+            original = source.read_bytes()
+            for operation in (db.initialize_database, db.has_data, db.read_data, db.sync_state,
+                              lambda path: db.write_data(path, self.data),
+                              lambda path: migrate.migrate(incoming, path)):
+                with self.subTest(empty=empty, operation=operation):
+                    with self.assertRaisesRegex(sqlite3.DatabaseError, "snapshot"):
+                        operation(source)
+                    self.assertEqual(source.read_bytes(), original)
+                    backups.check_sidecars(source, standalone=True)
+            backups.read(source, self.validate, snapshot=True)
+
     def test_snapshot_and_fresh_restore_publish_with_one_name(self):
         probe = self.root / "probe"
         probe.touch()

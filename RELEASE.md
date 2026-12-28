@@ -388,6 +388,15 @@ candidate cannot validate the previous version's latest backup.
   before sign-out. After sign-out neither old download link should work.
   Repeat with a server-side sign-out followed by a 401 in the exporting tab.
   Check existing files separately and remove them with the disposable profile.
+- In a private scratch directory rename a disposable snapshot to a
+  diary filename. Check that startup refuses it before listening, with
+  scheduled backups on and off. Verify unchanged bytes, no SQLite
+  companions, successful `--check-backup` and a fresh-path restore.
+  Separately start with a zero-byte file and no companions. Verify an
+  immediate manual backup succeeds before the first diary request.
+  Point the test server, restore and JSON migration at a disposable
+  `.server.lock` destination. Verify all refuse it, the lock remains
+  empty, and the original diary can still start.
 - In separate scratch databases with no logged days, seed only a personal
   food, a meal schedule or a medication schedule. Start Fuel with scheduled
   backups enabled. Check for verified status, restore the daily snapshot
