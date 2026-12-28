@@ -4758,6 +4758,7 @@ test('reviewed labels keep typed EANs local and never substitute a saved food',(
     for(const key of ['sat_fat','fiber','sodium_mg'])fields[key]={value:''};
     let focused=false;
     fields.product={value:'Test'};
+    fields.servingGrams={value:'',reportValidity:()=>true};
     fields.barcode={value:'',focus(){focused=true},addEventListener(){}};
     fields.barcodePhoto={};
     const warning={},form={elements:fields,querySelector:()=>warning},picked=[];
@@ -4780,6 +4781,7 @@ test('reviewed labels keep typed EANs local and never substitute a saved food',(
       const food=picked.pop();
       assert.equal(food.code,code);
       assert.equal(food.foodId,'barcode:'+code);
+      assert.equal(food.serving.g,null);
       assert.equal(food.per100.sodium_mg,500);
       assert.equal(food.per100.sugars,0);
       assert.ok(!('fiber' in food.per100));
