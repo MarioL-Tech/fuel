@@ -978,7 +978,7 @@ test('plate preflight blocks unverified destinations, detached previews and chan
 
 test('offline outbox records only selected edits and waits for review after reload', async()=>{
   const {ctx,run,pending,element}=offlineApp('de');
-  run("DATA.profile={private:'not in queue'}");
+  run("DATA.settings.timezone='UTC'; DATA.profile={private:'not in queue'}");
   await ctx.adjustWater('2026-01-01',250);
   await ctx.adjustWater('2026-01-01',250);
   await ctx.logFoodItem({name:'<b>Fruit</b>',kcal:100});
@@ -2040,6 +2040,34 @@ test('Recent foods follow the displayed record across reordering and require a n
   }
 });
 
+test('ordinary meals and Favorites need a diary clock before sending or queuing',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,pending}=offlineApp(language);
+    const item={name:'Oats',kcal:100},meal={name:'Breakfast',items:[item]};
+    const message=language==='en'?'Diary time zone unavailable. Meal not logged.':
+      'Tagebuchzeitzone nicht verfügbar. Mahlzeit nicht eingetragen.';
+    let requests=0;
+    ctx.fetch=async()=>{requests++;throw Error('unexpected request')};
+    for(const mode of [null,'fixture-generation']){
+      ctx.mode=mode;
+      run('generation=mode');
+      for(ctx.zone of [undefined,null,'','Missing/Zone']){
+        run('DATA.settings.timezone=zone');
+        await assert.rejects(ctx.logFoodItem(item),{message});
+        await assert.rejects(ctx.logFavorite(meal,'2026-01-02'),{message});
+      }
+    }
+    assert.equal(requests,0);
+    assert.deepEqual(pending(),[]);
+    run(`DATA.settings.timezone='Asia/Kathmandu';
+      Date=class extends Date {constructor(){super('2026-01-01T18:15:00Z')}}`);
+    await ctx.logFoodItem(item);
+    await ctx.logFavorite(meal,'2026-01-02');
+    assert.deepEqual(pending().map(op=>[op.date,op.value.time]),
+      [['2026-01-01','00:00'],['2026-01-02','00:00']]);
+  }
+});
+
 test('Favorites controls never retarget after a silent refresh or replace a newer list',async()=>{
   const {ctx,run,element}=app();
   const log=element('log'),remove=element('remove'),calls=[],messages=[];
@@ -2048,7 +2076,7 @@ test('Favorites controls never retarget after a silent refresh or replace a newe
   remove.dataset={unstar:'0'};
   const oats={name:'Oats',items:[{name:'Oats',qty:'75 g'}]},bread={name:'Bread',items:[]};
   ctx.original=[oats,bread];
-  run('DATA.favorites=structuredClone(original)');
+  run("DATA.settings.timezone='UTC'; DATA.favorites=structuredClone(original)");
   ctx.wireFavorites({querySelectorAll:()=>[log,remove]},'2026-03-29');
   ctx.showToast=text=>messages.push(text);
   ctx.apiPost=async(path,payload)=>calls.push([path,structuredClone(payload)]);
@@ -2075,7 +2103,7 @@ test('Favorites controls never retarget after a silent refresh or replace a newe
 test('direct meal saves check the original diary before sending any portions',async()=>{
   for(const mode of ['missing','queued','changed','during','server']){
     const {ctx,run,pending}=offlineApp('de');
-    run('generation=null; DATA.favorites=[{name:"Pear",items:[{name:"Pear"}]}]');
+    run('generation=null; DATA.settings.timezone="UTC"; DATA.favorites=[{name:"Pear",items:[{name:"Pear"}]}]');
     if(mode==='missing')run('loadedGeneration=null');
     const calls=[];
     ctx.fetch=async(path,options)=>{
@@ -2100,7 +2128,7 @@ test('direct meal saves check the original diary before sending any portions',as
 
 test('food writes use the selected date, even across a queued date change', async () => {
   const {ctx, run} = offlineApp();
-  run('generation=null');
+  run("generation=null; DATA.settings.timezone='UTC'");
   ctx.showToast = () => {};
   let date;
   ctx.fetch = async (path,options) => {
