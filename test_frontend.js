@@ -845,6 +845,25 @@ test('intake comparisons tie split portions without hiding small readings or rou
   }
 });
 
+test('comparison windows never report a source or outcome in year zero',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    run('DATA.profile={chronic_illness:true};DATA.days={"0001-01-01":{sleep:{minutes:0}}}');
+    for(const days of [30,90])for(const lag of [0,1]){
+      const gaps=[];
+      ctx.patternPairs('0001-01-02',days,'sleep','fatigue',lag,gaps);
+      assert.equal(gaps.length,2-lag);
+      assert.equal(gaps.at(-1).source,'0001-01-01');
+      assert.equal(gaps.at(-1).missingInput,false);
+      const html=ctx.patternResult('0001-01-01',days,'sleep','fatigue',lag);
+      assert.doesNotMatch(html,/0000-/);
+      assert.ok(html.includes('0 / '+(1-lag)+'</div>'));
+      assert.match(html,language==='de'?/Kalendergrenze/:/Calendar limit/);
+      assert.doesNotMatch(ctx.patternResult('0001-04-01',days,'sleep','fatigue',lag),/Calendar limit|Kalendergrenze/);
+    }
+  }
+});
+
 test('comparison gaps explain both calendar dates without changing ranked pairs',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language),end='2024-03-01';

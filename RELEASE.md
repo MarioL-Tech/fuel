@@ -350,6 +350,12 @@ including excluded dates and which side was missing, and both scores
 against a separate pairwise rank calculation. It does not exercise
 MCP permissions, a rendered chart or any real health records.
 
+Separately, check the first 15 dates of year 0001 with complete,
+varying sleep and calorie entries. For both window lengths expect
+14 prior-day pairs ending January 15, but only 13 and no score ending
+January 14. Check that the browser lists no year-zero exclusions and
+MCP returns a summary even for January 1 with lag 1 (zero matches).
+
 On each supported Python version, check that an attack starting at
 23:59 and ending at 00:00 the following day stays on its start date.
 Require rejection of 24:00 for either timestamp on both import and write.

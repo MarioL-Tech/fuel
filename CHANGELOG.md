@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Respect the earliest diary date in comparisons
+
+- Diary patterns no longer list year-zero dates as missing. MCP comparisons near the start of year 0001 return a summary instead of failing when the requested window extends beyond the calendar.
+
 ## [Unreleased] - Keep unrelated offline edits when health tracking is disabled
 
 - When disabled tracking blocks a sleep, Energy & PEM, dose or attack change, the tab can discard just that record’s queued edits instead of the entire queue.
