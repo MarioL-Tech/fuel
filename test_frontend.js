@@ -3376,6 +3376,32 @@ test('private attacks preserve start date, original comparison, timezone and mis
   assert.equal(add().expected,null);
 });
 
+test('unsupported historical attack zones lock the exact times without blocking other corrections',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    ctx.crypto=require('node:crypto').webcrypto;
+    const date='2026-03-28',key='c'.repeat(32),timezone='Missing/Test';
+    const previous={start:'22:30',end:null,timezone,pain:4,aura:false,triggers:'',medication:''};
+    const data={days:[{date,attacks:{[key]:previous}}],scope:['attack'],zone:'UTC'};
+    const fields=Object.fromEntries(Object.entries({date,start:'22:30',end:'',attackChoice:key,
+      pain:'0',aura:'yes',triggers:'',medication:''}).map(([k,value])=>[k,{value}]));
+    const html=ctx.attackFields(date,ctx.attackClock(timezone),previous,ctx.vaultText);
+    assert.match(html,language==='de'?/schreibgeschützt/:/read-only/);
+    assert.doesNotMatch(html,/id="attackNow"/);
+    assert.equal(html.match(/readonly/g).length,2);
+    const draft=ctx.newVaultAttack(fields,data);
+    assert.deepEqual({...draft.value.entry},{...previous,pain:0,aura:true});
+    fields.end.value='2026-03-29T04:30';
+    assert.throws(()=>ctx.newVaultAttack(fields,data,draft));
+    fields.end.value='';
+    fields.start.value='22:31';
+    assert.throws(()=>ctx.newVaultAttack(fields,data));
+    assert.equal(ctx.attackTimesValid(date,'22:30',null,timezone,null),false);
+    assert.equal(ctx.attackTimesValid(date,'22:30','2026-03-29T02:30','Europe/Vienna',null),false);
+    assert.equal(ctx.attackTimesValid(date,'22:30','2026-03-29T03:30','Europe/Vienna',null),true);
+  }
+});
+
 test('ending an attack preserves untouched notes and compares draft edits with the displayed version',()=>{
   const {ctx}=app();
   ctx.crypto=require('node:crypto').webcrypto;

@@ -750,6 +750,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    overnight end, then edit peak pain. Check the original notes exactly
    after reload. Repeat offline, re-edit the draft and send. Switching
    to New attack before drafting must show two empty note fields.
+   In v154 repeat with an attack whose recorded zone is unsupported
+   by the browser but accepted by the server, keeping the current diary
+   zone supported. Check both ongoing and finished attacks. Expect
+   read-only times and no Set end to now. Correct pain and aura, review
+   and send offline drafts, then verify exact timestamps and original
+   zone after reload. A new attack should use the current diary zone.
    Edit a pending symptom draft with pain zero and nausea No. Move it
    to a date with pain 8 and nausea Yes. Only the replacement summary
    should show 8 and Yes. Save, reopen, send and reload. Check the new

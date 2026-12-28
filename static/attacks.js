@@ -5,6 +5,16 @@ function attackNow(zone,instant=new Date()){
   const get=key=>parts.find(p=>p.type===key).value;
   return get('year')+'-'+get('month')+'-'+get('day')+'T'+get('hour')+':'+get('minute');
 }
+function attackClock(zone){
+  if(typeof zone!=='string'||!zone)return null; // undefined substitutes the device clock
+  try{return attackNow(zone)}catch{return null}
+}
+function attackTimesValid(date,start,end,zone,previous){
+  if(end&&end<=date+'T'+start)return false;
+  // An unrecognized historical zone permits only the exact displayed times.
+  if(attackClock(zone)===null)return !!previous&&previous.timezone===zone&&previous.start===start&&previous.end===end;
+  return validAttackTime(date+'T'+start,zone)&&(!end||validAttackTime(end,zone));
+}
 function validAttackTime(stamp,zone){
   // Try the offsets either side of a daylight-saving transition. A skipped
   // wall minute has no matching instant; a repeated minute may have two.
@@ -57,10 +67,13 @@ function attackPanel(date,summary=false){
 }
 function attackFields(date,now,previous,copy){
   const unknown=copy('Not recorded','Nicht erfasst');
+  const locked=now===null?'readonly':'';
   return `
-    <label class="field">${copy('Start time','Beginn')}<input type="time" name="start" required value="${esc(previous?.start??(now.startsWith(date)?now.slice(11):''))}"></label>
-    <label class="field">${copy('End · leave blank if ongoing','Ende · bei laufender Attacke leer lassen')}<input type="datetime-local" name="end" value="${esc(previous?.end||'')}"></label>
-    <button class="small-btn" id="attackNow" type="button">${copy('Set end to now','Jetzt als Ende setzen')}</button>
+    ${locked?`<p>${copy('Recorded time zone unavailable. Start and end are read-only.',
+      'Erfasste Zeitzone nicht verfügbar. Beginn und Ende sind schreibgeschützt.')}</p>`:''}
+    <label class="field">${copy('Start time','Beginn')}<input type="time" name="start" ${locked} required value="${esc(previous?.start??(now?.startsWith(date)?now.slice(11):''))}"></label>
+    <label class="field">${locked?(previous?.end?copy('End','Ende'):copy('Ongoing','Laufend')):copy('End · leave blank if ongoing','Ende · bei laufender Attacke leer lassen')}<input type="datetime-local" name="end" ${locked} value="${esc(previous?.end||'')}"></label>
+    ${locked?'':`<button class="small-btn" id="attackNow" type="button">${copy('Set end to now','Jetzt als Ende setzen')}</button>`}
     <div class="attack-pair">
       <label class="field">${copy('Peak pain','Max. Schmerz')}<select name="pain">
       <option value="">${unknown}</option>${Array.from({length:11},(_,n)=>`<option value="${n}" ${previous?.pain===n?'selected':''}>${n} / 10</option>`).join('')}</select></label>
@@ -108,10 +121,10 @@ function wireVaultAttack(form,data,original){
     const host=form.querySelector('#privateAttack'),previous=records[select.value];
     host.replaceChildren();
     if(!select.value)return;
-    const zone=previous?.timezone||data.zone;
-    host.innerHTML='<b>'+esc(date)+' · '+esc(zone)+'</b>'+attackFields(date,attackNow(zone),previous,tr);
+    const zone=previous?previous.timezone:data.zone,now=attackClock(zone);
+    host.innerHTML='<b>'+esc(date)+' · '+esc(zone)+'</b>'+attackFields(date,now,previous,tr);
     fillAttackNotes(f,previous);
-    host.querySelector('#attackNow').onclick=()=>{f.end.value=attackNow(zone)};
+    if(now!==null)host.querySelector('#attackNow').onclick=()=>{f.end.value=attackNow(zone)};
   };
   select.onchange();
 }
@@ -122,9 +135,9 @@ function newVaultAttack(f,data,original){
       (editing&&(date!==original.date||choice!==original.value.key)))throw Error();
   const key=choice==='new'?crypto.randomUUID().replaceAll('-',''):choice;
   const previous=editing?original.value.entry:expected;
-  const zone=previous?.timezone||data.zone;
-  const entry=attackValues(f,zone,previous),start=date+'T'+entry.start;
-  if(!validAttackTime(start,zone)||entry.end&&(entry.end<=start||!validAttackTime(entry.end,zone)))throw Error();
+  const zone=previous?previous.timezone:data.zone;
+  const entry=attackValues(f,zone,previous);
+  if(!attackTimesValid(date,entry.start,entry.end,zone,previous))throw Error();
   return {id:crypto.randomUUID().replaceAll('-',''),date,field:'attack',value:{key,entry},expected};
 }
 function editAttack(date,key){
@@ -132,8 +145,10 @@ function editAttack(date,key){
   const previous=key?DATA.days[date]?.attacks?.[key]:null;
   if(key&&!previous)return;
   const id=key||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  const timezone=previous?.timezone||DATA.settings.timezone;
-  const now=attackNow(timezone);
+  const timezone=previous?previous.timezone:DATA.settings.timezone;
+  const now=attackClock(timezone);
+  if(!previous&&now===null)return showToast(copy('Diary time zone unavailable. Cannot log an attack.',
+    'Tagebuchzeitzone nicht verfügbar. Attacke kann nicht erfasst werden.'));
   const host=document.getElementById('drawerContent');
   const title=previous?copy('Edit attack','Attacke bearbeiten'):copy('Log attack','Attacke erfassen');
   host.innerHTML=`<form id="attackForm">
@@ -146,7 +161,7 @@ function editAttack(date,key){
   </form>`;
   const form=host.querySelector('form'),fields=form.elements,error=host.querySelector('#attackError');
   fillAttackNotes(fields,previous);
-  host.querySelector('#attackNow').onclick=()=>{fields.end.value=attackNow(timezone)};
+  if(now!==null)host.querySelector('#attackNow').onclick=()=>{fields.end.value=attackNow(timezone)};
   let busy=false;
   async function save(entry){
     if(busy)return;
@@ -174,7 +189,7 @@ function editAttack(date,key){
       error.textContent=copy('End must be after start.','Das Ende muss nach dem Beginn liegen.');
       return;
     }
-    if(!validAttackTime(date+'T'+start,timezone)||(end&&!validAttackTime(end,timezone))){
+    if(!attackTimesValid(date,start,end,timezone,previous)){
       error.textContent=copy('Check the local time. That minute does not exist in this time zone.','Ortszeit prüfen. Diese Minute gibt es in dieser Zeitzone nicht.');
       return;
     }

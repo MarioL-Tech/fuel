@@ -1090,6 +1090,13 @@ date moves the draft, not a saved diary record. Dose and attack edits
 keep their original dates. This does not recover drafts already replaced
 in older versions.
 
+From v154, an editable copy may contain an attack from a different
+time zone that this browser cannot use. As in signed-in editing, you
+can correct pain, aura and notes without changing the saved times.
+**Set end to now** is unavailable. The server still checks the exact
+original and validates the times on delivery. This does not resolve
+conflicting clock rules or enable editing a read-only copy.
+
 From shell v127, changing the date while editing a symptom draft or a
 water total correction keeps the values you typed. Check **Would replace**
 for the selected date. **Load saved value** explicitly replaces your
