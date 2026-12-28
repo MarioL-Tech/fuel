@@ -61,6 +61,28 @@ public final class DayTest {
         }
     }
 
+    private static void windowChecks() {
+        String[][] cases = {
+            {"Europe/Vienna", "2026-03-29T00:00+01:00", "2026-03-30T00:00+02:00"},
+            {"Europe/Vienna", "2026-10-25T00:00+02:00", "2026-10-26T00:00+01:00"},
+            {"Australia/Lord_Howe", "2026-10-04T00:00+10:30", "2026-10-05T00:00+11:00"},
+            {"America/Sao_Paulo", "2018-11-04T01:00-02:00", "2018-11-05T00:00-02:00"},
+            {"UTC", "2026-12-31T00:00Z", "2027-01-01T00:00Z"}
+        };
+        for (String[] row : cases) {
+            LocalDate date = LocalDate.parse(row[1].substring(0, 10));
+            Day day = new Day(date, ZoneId.of(row[0]), Set.of(READ_WEIGHT, READ_SLEEP));
+            day.weigh(day.start, 71);
+            day.weigh(day.end, 72);
+            day.night(day.start, Duration.ofMinutes(421));
+            day.night(day.end, Duration.ofMinutes(480));
+            assert day.preview(false).contains("\nDay starts: " + row[1] + "\nUntil (exclusive): " + row[2] + "\n");
+            assert day.preview(true).contains("\nTagesbeginn: " + row[1] + "\nBis (exklusiv): " + row[2] + "\n");
+            assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"" + date
+                + "\",\"weight\":71.0,\"minutes\":421}");
+        }
+    }
+
     private static void previewChecks(ZoneId zone) throws IOException {
         LocalDate date = LocalDate.parse("2026-03-29");
         String[] permissions = {READ_WEIGHT, READ_STEPS, READ_SLEEP};
@@ -79,6 +101,8 @@ public final class DayTest {
             day.countSteps(0L);
             day.night(day.start, Duration.ofMinutes(398));
             String en = day.preview(false), de = day.preview(true);
+            assert en.contains("wake time") == ((mask & 4) != 0);
+            assert de.contains("Aufwachen") == ((mask & 4) != 0);
             assert en.contains("Weight: 72.5 kg") == ((mask & 1) != 0);
             assert de.contains("Gewicht: 72.5 kg") == ((mask & 1) != 0);
             assert en.contains("Steps: 0") == ((mask & 2) != 0);
@@ -177,6 +201,7 @@ public final class DayTest {
         storageFailures(zone);
         invalidSamples(zone);
         stageChecks(zone);
+        windowChecks();
         previewChecks(zone);
         Set<String> fields = new HashSet<>(Arrays.asList(READ_WEIGHT, READ_STEPS, READ_SLEEP));
         Day day = new Day(LocalDate.parse("2026-03-29"), zone, fields);

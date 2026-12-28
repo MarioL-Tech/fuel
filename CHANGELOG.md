@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Show the Health Connect day boundaries
+
+- Bridge 0.7 displays the phone's start and exclusive end times with UTC offsets before export. Sleep selection explains wake-date grouping. No additional file fields or permissions.
+
 ## [Unreleased] - Preserve unknown serving sizes in MCP meals
 
 - Reviewed food proposals no longer invent a 100 g package serving when none is listed. Grams eaten and nutrient calculations are unchanged. Existing records are not rewritten.
