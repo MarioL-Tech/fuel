@@ -376,6 +376,12 @@ On the same preview, cancelling a second analysis, a failed request or
 an empty result leaves your previous review intact. New suggestions
 replace those edits. Portions already on the plate stay there.
 
+If you correct a displayed match in **My foods**, choose the match
+again before adding it. The photo review keeps your gram amount.
+For example, after changing 200 to 300 kcal per 100 g, a 75 g
+portion should show 225 kcal. If you already added the portion,
+remove it from the plate first. No new photo analysis is needed.
+
 The label form uses **per 100 g** values. The portion picker uses
 **the selected weight**. For example, 12 g protein per 100 g becomes
 6 g for a 50 g portion. If you edit a macro, the picker checks the

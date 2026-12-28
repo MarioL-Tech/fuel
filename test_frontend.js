@@ -376,6 +376,65 @@ test('photo, Austrian and private food searches require whole preparation words'
   }
 });
 
+test('photo choices follow corrections, not refreshed object identity',()=>{
+  const {ctx,run}=app();
+  const original={foodId:'bls:C352000',name:'Rice',per100:{kcal:200},serving:{g:100}};
+  const catalog={food:original,personal:false},personal={food:original,personal:true};
+  assert.equal(ctx.visionChoiceChanged(catalog),false);
+  assert.equal(ctx.visionChoiceChanged(personal),true);
+  run('DATA.myFoods='+JSON.stringify([original]));
+  assert.equal(ctx.visionChoiceChanged(catalog),true);
+  assert.equal(ctx.visionChoiceChanged(personal),false);
+  run('DATA.myFoods[0].per100.kcal=300');
+  assert.equal(ctx.visionChoiceChanged(personal),true);
+  run('DATA.myFoods=[{foodId:"barcode:04184188"}]');
+  assert.equal(ctx.visionChoiceChanged({food:{code:'04184188'},personal:false}),true);
+});
+
+test('edited photo match must be chosen again before staging, with grams preserved',async()=>{
+  const {ctx,run}=app();
+  const food={foodId:'custom:demo',name:'Demo',brand:'',code:'',per100:{kcal:200}};
+  run('DATA.myFoods='+JSON.stringify([food]));
+  ctx.loadCore=ctx.loadAustria=async()=>null;
+  const amount={value:'75',valueAsNumber:75,validity:{valid:true}},notice={},preview={},add={},more={};
+  const review={querySelector:s=>({input:amount,p:preview,'[data-add]':add,'[data-review]':more})[s]};
+  const input={value:'Demo'},summary={focus(){}};
+  let choice;
+  const list={querySelectorAll:()=>[choice={dataset:{choice:0},isConnected:true,setAttribute(){}}]};
+  const row={isConnected:true,open:true,querySelector:s=>({
+    summary,input,'.vision-options':list,'.vision-change':notice,'.vision-portion':review
+  })[s]};
+  ctx.document.createElement=()=>row;
+  ctx.document.querySelectorAll=()=>[row];
+  const staged=[];
+  await ctx.visionFoods({append(){}},[{name:'Demo',grams:120}],{
+    addPortion(item,remove){staged.push({item,remove});return true}
+  },()=>true);
+  row.ontoggle();
+  choice.onclick();
+  assert.match(preview.textContent,/150/);
+  run('DATA.myFoods=structuredClone(DATA.myFoods); DATA.myFoods[0].per100.kcal=300');
+  ctx.refreshVisionChoices();
+  assert.ok(review.hidden&&add.disabled&&more.disabled);
+  assert.equal(preview.textContent,'');
+  assert.match(notice.textContent,/again/);
+  assert.equal(amount.value,'75');
+  add.onclick();
+  assert.equal(staged.length,0);
+  choice.onclick();
+  run('DATA.myFoods=structuredClone(DATA.myFoods)');
+  ctx.refreshVisionChoices();
+  add.onclick();
+  assert.equal(staged[0].item.kcal,225);
+  assert.equal(staged[0].item.source,'My foods');
+  run('DATA.myFoods=[]');
+  ctx.refreshVisionChoices();
+  assert.equal(staged[0].item.per100.kcal,300);
+  staged[0].remove();
+  assert.ok(review.hidden&&add.disabled);
+  assert.match(list.textContent,/different search/);
+});
+
 test('photo preparation alternatives keep the search terms and require local results',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language);

@@ -1162,6 +1162,7 @@ async function searchFoods(remote=false){
 async function savePersonal(foodId,food,expected){
   try{
     await apiPost('/api/my-foods',{foodId,food,expected},false);
+    refreshVisionChoices();
     showToast(food?copy('Saved to My foods','Lebensmittel gespeichert'):copy('Removed from My foods','Lebensmittel entfernt'));
     return true;
   }catch(error){
@@ -1878,6 +1879,7 @@ if(route==='diary'){
       wireRecentFoods(recent);
     }
     fresh.replaceWith(previous);
+    refreshVisionChoices();
   }else{
     wireFoodLogger();
     wireLogModes();

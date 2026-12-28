@@ -498,6 +498,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    plate analysis, change grams and check that an empty reply preserves
    the correction. Stage it. Reframe and verify that the review clears
    while the staged portion remains, with no diary write.
+   In a simulated plate review select a personal food with 200 kcal
+   per 100 g. Set 75 g, open **More options**, change 150 to 225 kcal
+   for that portion and update My foods. Check the original suggestion
+   requires a fresh choice, keeps 75 g and then shows 225 kcal. Stage
+   it, change the food again and verify the staged portion stays fixed.
+   Remove it and check the new choices. Confirm no second image request.
    In a simulated photo suggestion search for `gekochter Reis`. Select a
    match, edit grams and choose **Search instead: gekocht Reis**. Check
    that the selection clears, the edited grams survive a fresh choice
