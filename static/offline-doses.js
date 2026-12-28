@@ -72,6 +72,7 @@ function wireVaultPlan(form,data,save){
   }
   form.onsubmit=event=>{
     event.preventDefault();
+    if(!checkMedicationText(f,error,tr))return;
     draft({name:f.medicine.value.trim(),dose:f.dose.value.trim(),time:f.clock.value,start:f.start.value,end:f.end.value||null,
       weekdays:Array.from(f.weekday).filter(box=>box.checked).map(box=>Number(box.value))});
   };
@@ -114,6 +115,7 @@ function vaultDoseFields(){
         </select></label>
       </div>
       <label>${tr('Optional note','Optionale Notiz')}<textarea name="doseNote" maxlength="1000" rows="2" spellcheck="false"></textarea></label>
+      <p role="alert" id="doseTextError"></p>
     </div>
   </div>`;
 }
@@ -138,6 +140,7 @@ function wireVaultDose(form,data,original){
   };
   select.onchange=()=>{
     const choice=choices.find(row=>row.key===select.value),entry=choice?.entry;
+    form.querySelector('#doseTextError').textContent='';
     form.querySelector('#doseInputs').hidden=!select.value;
     for(const input of form.querySelectorAll('#doseInputs input,#doseInputs select,#doseInputs textarea'))input.disabled=!select.value;
     f.medicine.value=entry?.name||'';

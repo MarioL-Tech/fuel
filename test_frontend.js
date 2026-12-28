@@ -945,6 +945,33 @@ test('use mine compares the reviewed value again; session changes stop retries',
   assert.equal(run('outbox.length'),0);
 });
 
+for(const language of ['en','de']){
+  test(language+': medication forms select unsupported text without changing a copied dose',()=>{
+    const {ctx,run}=app(language);
+    const input=value=>({value,focus(){this.focused=true},setSelectionRange(a,b){this.selection=[a,b]}});
+    for(const key of ['medicine','dose']){
+      for(const char of ['\u00a0','\u202f','\u200b','\u2028','\t','\u{e0001}']){
+        const fields={medicine:input('Ärzte'),dose:input('½ µg')},error={};
+        const original='💊10'+char+'mg';
+        fields[key].value=original;
+        assert.equal(ctx.checkMedicationText(fields,error,ctx.copy),false);
+        assert.equal(fields[key].value,original);
+        assert.equal(fields[key].focused,true);
+        assert.deepEqual(fields[key].selection,[4,4+char.length]);
+        assert.ok(error.textContent.includes('U+'+char.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')));
+        assert.match(error.textContent,language==='de'?/Leerzeichen/:/ordinary spaces/);
+        fields[key].value='💊10 mg';
+        assert.equal(ctx.checkMedicationText(fields,error,ctx.copy),true);
+        assert.equal(error.textContent,'');
+      }
+    }
+    run('DATA=null;authLanguage=navigator.language');
+    const fields={medicine:input('Example'),dose:input('10\u202fmg')},error={};
+    assert.equal(ctx.checkMedicationText(fields,error,ctx.vaultText),false);
+    assert.match(error.textContent,language==='de'?/^Dosis · U\+202F/:/^Dose · U\+202F/);
+  });
+}
+
 test('new scheduled doses compare the displayed plan, but independent and historical doses do not',()=>{
   const {ctx}=app(),key='a'.repeat(32);
   const plan={name:'Example',dose:'1 unit',time:'09:00',weekdays:[1]};

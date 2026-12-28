@@ -95,6 +95,25 @@ function doseChange(key,entry,previous,plan){
   // History remains editable even after its original schedule disappears.
   return !previous&&plan?{key,entry,plan:structuredClone(plan)}:{key,entry};
 }
+// Python's isprintable() excludes Unicode separators and control/format
+// characters except ordinary space. Don't silently rewrite copied doses.
+function checkMedicationText(fields,error,tr){
+  error.textContent='';
+  for(const field of [fields.medicine,fields.dose]){
+    const bad=/(?! )[\p{C}\p{Z}]/u.exec(field.value);
+    if(!bad)continue;
+    const label=field===fields.dose?tr('Dose','Dosis'):tr('Medication','Medikament');
+    const code=bad[0].codePointAt(0).toString(16).toUpperCase().padStart(4,'0');
+    const message=label+' · U+'+code+' · '+tr(
+      'Retype the selected character. Use ordinary spaces. Check the name, dose and unit.',
+      'Markiertes Zeichen neu eingeben. Normale Leerzeichen verwenden. Name, Dosis und Einheit prüfen.');
+    error.textContent=message;
+    field.focus();
+    field.setSelectionRange(bad.index,bad.index+bad[0].length);
+    return false;
+  }
+  return true;
+}
 function editMedication(date,key,planMode){
   if(DATA?.profile?.chronic_illness!==true)return;
   const plan=key?DATA.medicationPlans?.[key]:null;
@@ -170,6 +189,7 @@ function editMedication(date,key,planMode){
   }
   form.onsubmit=event=>{
     event.preventDefault();
+    if(!checkMedicationText(fields,error,copy))return;
     const name=fields.medicine.value.trim(),dose=fields.dose.value.trim();
     if(!name||!dose){error.textContent=copy('Enter name and dose.','Name und Dosis eingeben.');return}
     if(planMode){
