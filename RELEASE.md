@@ -603,6 +603,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the latter option should reveal the first date and negative answers.
    The rating must stay 6. Unanswered symptoms must not appear as No.
    Reopen the preview and verify both options reset.
+   In two sessions, start with a blank symptom card. Save pain 7 and
+   nausea Yes in one. In the other, let a daily note save finish without
+   redrawing the card, then tap fatigue. Expect a warning and no change
+   to the saved answers. Repeat without the note to check server refusal.
+   Review the draft before reloading. Check a fresh fatigue edit retains
+   pain and nausea. Test rapid toggles and zero pain separately.
    Adjust pain on two dates and immediately open the report through
    the Analysis button. Verify both saved ratings (including zero) in
    the preview and PDF. Open comparisons through both Energy & PEM and

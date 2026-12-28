@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect daily symptoms from stale saves
+
+- Fixed a stale pain slider or symptom button replacing newer answers after a background refresh. Direct saves compare the entire original check-in again on the server. Tab logging keeps the original comparison when queuing changes.
+
 ## [Unreleased] - Keep Recent foods selections on the displayed food
 
 - Fixed a background refresh shifting a different food under a Recent foods button. If the displayed record changed or disappeared, Fuel refreshes the buttons and asks for a new selection.

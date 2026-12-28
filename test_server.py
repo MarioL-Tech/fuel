@@ -1609,6 +1609,37 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(before["days"][date], dict(meals=[], water=350, note="New", symptoms=dict(pain=0)))
         self.assertEqual(before["favorites"], [meal])
 
+    def test_checked_symptom_card_compares_all_answers_before_save(self):
+        date, path = "2026-03-29", "/api/data"
+        data = server.default_data()
+        data["profile"]["chronic_illness"] = True
+        db.write_data(self.db_path, data)
+        generation = self.request("GET", path)[1]["X-Fuel-Generation"]
+
+        def save(expected, value, **extra):
+            payload = dict(generation=generation, symptomEdit=dict(date=date, expected=expected, value=value))
+            return self.request("POST", path, {**payload, **extra})
+
+        first = {"pain": 0, "nausea": False}
+        self.assertEqual(save(None, first)[0], 200)
+        before = self.request("GET", path)[2]
+        for stale in (None, {}, {"pain": 0}, {"pain": False, "nausea": False},
+                      {"pain": 0, "nausea": 0}, {"pain": 0, "nausea": True}):
+            status, _, reply = save(stale, {"fatigue": True})
+            self.assertEqual((status, reply), (409, {"error": "symptoms changed"}))
+        for bad in (None, {}, {"pain": None}, {"pain": 11}, {"nausea": 1}, {"unknown": True}):
+            self.assertEqual(save(first, bad)[0], 400)
+        self.assertEqual(save(first, first, targets={"kcal": 2200})[0], 400)
+        self.assertEqual(save(first, first, generation="bad")[0], 400)
+        self.assertEqual(self.request("GET", path)[2], before)
+        updated = {**first, "fatigue": True}
+        saved = save({"nausea": False, "pain": 0.0}, updated)[2]
+        self.assertEqual(saved["days"][date]["symptoms"], updated)
+        saved["profile"]["chronic_illness"] = False
+        db.write_data(self.db_path, saved)
+        self.assertEqual(save(updated, first)[0], 403)
+        self.assertEqual(self.request("GET", path)[2], saved)
+
     def test_checked_favorite_changes_preserve_concurrent_edits_and_metadata(self):
         path = "/api/data"
         generation = self.request("GET", path)[1]["X-Fuel-Generation"]
