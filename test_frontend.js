@@ -4455,6 +4455,25 @@ test('private medication options distinguish spacing in the unlock language and 
   assert.equal(nodes['#doseSpacing'].textContent,'');
 });
 
+test('medication schedule dates must fit the diary calendar before saving or sealing',()=>{
+  const {ctx}=app();
+  ctx.crypto=require('node:crypto').webcrypto;
+  const data={scope:['dose'],zone:'UTC',pending:[]};
+  const draft=(start,end)=>ctx.vaultPlanEntry(data,'',{
+    name:'Example',dose:'1 unit',weekdays:[7],time:'09:15',start,end
+  });
+  for(const date of ['20266-03-29','02026-03-29','0000-01-01','2026-02-29','2026-04-31','2026-3-29','']){
+    assert.throws(()=>draft(date,null),'invalid start: '+date);
+    assert.throws(()=>draft('0001-01-01',date),'invalid end: '+date);
+  }
+  for(const date of ['0001-01-01','2000-02-29','9999-12-31']){
+    assert.equal(draft(date,null).date,date);
+    assert.equal(draft(date,date).value.plan.end,date);
+  }
+  assert.throws(()=>draft('2026-04-01','2026-03-31'));
+  assert.equal(ctx.vaultPlanForm(data).match(/min="0001-01-01" max="9999-12-31"/g).length,2);
+});
+
 test('offline medication schedule changes are separate from dose history and keep the original comparison',async()=>{
   const {ctx}=app('de');
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

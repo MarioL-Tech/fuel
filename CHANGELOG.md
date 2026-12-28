@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check medication schedule dates before saving
+
+- Both signed-in and encrypted offline schedules now refuse dates outside the diary calendar, including five-digit years that some browsers allowed but the server rejected.
+
 ## [Unreleased] - Preserve logged meal names during offline corrections
 
 - Correcting times or portions in an encrypted copy keeps the original meal name, including line breaks, outer spaces and names longer than the rename field allows. Review existing drafts separately.

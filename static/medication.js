@@ -4,6 +4,9 @@ function doseEffects(tr=copy){
   return {none:tr('No relief','Keine Besserung'),partial:tr('Some relief','Etwas besser'),
     helped:tr('Helped','Geholfen'),unsure:tr('Unsure','Unsicher')};
 }
+function validPlanDates(start,end){
+  return validDiaryDate(start)&&(end===null||(validDiaryDate(end)&&end>=start));
+}
 function planApplies(plan,date){
   return plan.start<=date&&(!plan.end||date<=plan.end)&&plan.weekdays.includes(routineWeekday(date));
 }
@@ -203,8 +206,8 @@ function editMedication(date,key,planMode){
       <fieldset><legend>${copy('Weekdays','Wochentage')}</legend>
         ${routineWeek().map((day,i)=>`<label><input type="checkbox" name="weekday" value="${i+1}" ${(previous?.weekdays||[routineWeekday(date)]).includes(i+1)?'checked':''}>${day}</label>`).join('')}
       </fieldset>
-      ${label('Start','Beginn','start','type="date" required',previous?.start||date)}
-      ${label('Last day (optional)','Letzter Tag (optional)','end','type="date"',previous?.end)}
+      ${label('Start','Beginn','start','type="date" min="0001-01-01" max="9999-12-31" required',previous?.start||date)}
+      ${label('Last day (optional)','Letzter Tag (optional)','end','type="date" min="0001-01-01" max="9999-12-31"',previous?.end)}
     `:`
       ${scheduled?`<small>${copy('Planned time','Geplante Uhrzeit')}: ${esc(scheduled)}</small>`:''}
       ${locked?`<p>${doseClockNotice(copy)}</p>`:''}
@@ -267,7 +270,7 @@ function editMedication(date,key,planMode){
     if(planMode){
       const weekdays=Array.from(form.querySelectorAll('[name=weekday]:checked'),box=>Number(box.value));
       const start=fields.start.value,end=fields.end.value||null;
-      if(!weekdays.length||end&&end<start){
+      if(!weekdays.length||!validPlanDates(start,end)){
         error.textContent=copy('Check weekdays and date range.','Wochentage und Zeitraum prüfen.');
         return;
       }
