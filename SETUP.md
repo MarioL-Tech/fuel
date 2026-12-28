@@ -1478,6 +1478,14 @@ This is **off by default**. On a private device, sign in while online and select
   disabling tracking does not undo a save. Previously queued `symptoms`
   requests keep their original payload and do not have this profile
   check. Review pending entries before disabling tracking or upgrading.
+- From v163, the same targeted discard is available when the server
+  refuses a sleep, Energy & PEM, medication dose or migraine attack
+  change because tracking is disabled. Compare the listed edits first.
+  Discarding drops all queued changes to that record on that date,
+  including a later deletion. Other dates, other dose or attack IDs
+  and unrelated edits stay pending for **Send all**. **Retry** instead
+  resumes the whole queue if tracking is enabled again. Other failures
+  can still offer **Discard queue**, which removes all pending edits.
 - From shell v94, **First edit processed** means a receipt was confirmed
   but the returned record differs from what that edit would have saved.
   This includes a record present again after deletion. For sleep, daily

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep unrelated offline edits when health tracking is disabled
+
+- When disabled tracking blocks a sleep, Energy & PEM, dose or attack change, the tab can discard just that record’s queued edits instead of the entire queue.
+
 ## [Unreleased] - Check chronic tracking before syncing tab symptoms
 
 - New tab symptom edits pause if chronic tracking is disabled before delivery. Discard that date’s symptom edits without losing unrelated entries, or retry after re-enabling tracking. Existing queued operations are not rewritten.

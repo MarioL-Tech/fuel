@@ -307,7 +307,7 @@ function showSync(){
   const labels={sleep:sleepLabel(),dose:copy('Medication','Medikamente'),wellbeing:copy('Energy & PEM','Energie & PEM'),meal:copy('Meal','Mahlzeit'),water:copy('Water','Wasser'),weight:copy('Weight','Gewicht'),note:copy('Note','Notiz'),symptoms:copy('Symptoms','Symptome'),attack:copy('Migraine attack','Migräneattacke')};
   const dose=syncIssue==='doseConflict',mealConflict=syncIssue?.error==='mealConflict';
   labels.dailySymptoms=labels.symptoms;
-  const disabledSymptoms=syncIssue==='symptomsDisabled';
+  const healthDisabled=syncIssue==='healthDisabled';
   const processed=syncIssue?.error==='processed';
   const guarded=dose||mealConflict||processed,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
@@ -317,19 +317,19 @@ function showSync(){
     'Erste Änderung verarbeitet. Das Tagebuch weicht jetzt ab. Vor dem Verwerfen der lokalen Änderungen vergleichen.');
   else if(dose)message=copy('Schedule changed or dose already recorded. Check your records. These edits were not applied.',
     'Zeitplan geändert oder Einnahme bereits erfasst. Einträge prüfen. Diese Änderungen wurden nicht übernommen.');
-  else if(disabledSymptoms)message=copy('Health tracking disabled. Symptoms not saved. Retry resumes the queue if enabled.',
-    'Gesundheitserfassung deaktiviert. Symptome nicht gespeichert. Bei Aktivierung setzt ein neuer Versuch den Abgleich fort.');
+  else if(healthDisabled)message=copy('Health tracking disabled. First change not applied. Retry resumes the queue if enabled.',
+    'Gesundheitserfassung deaktiviert. Erste Änderung nicht übernommen. Bei Aktivierung setzt ein neuer Versuch den Abgleich fort.');
   else if(syncIssue==='generation')message=copy('Diary changed or not verified. Queue paused. Check the original diary.',
     'Tagebuch geändert oder nicht bestätigt. Abgleich pausiert. Ursprüngliches Tagebuch prüfen.');
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=dose||conflict||processed||disabledSymptoms?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
+  const details=dose||conflict||processed||healthDisabled?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
   if(conflict&&details.length>1)message=copy(
     'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
     'Konflikt – Serverversion verwirft alle angezeigten Änderungen. Meine Version setzt die Liste der Reihe nach fort.');
   const discard=mealConflict?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
-    processed||disabledSymptoms?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
+    processed||healthDisabled?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
     conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
   const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
@@ -353,7 +353,7 @@ async function requestSync(action='',op=outbox[0]){
   syncBusy=true;
   try{
     if(action==='skip'){
-      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='symptomsDisabled';
+      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='healthDisabled';
       const dose=syncIssue==='doseConflict';
       // Discard dependent edits too: a queued deletion could otherwise
       // match another device's identical record and delete it on resume.
@@ -401,8 +401,9 @@ async function requestSync(action='',op=outbox[0]){
       const {res,body}=await syncPost(op,epoch);
       if(epoch!==authEpoch)return;
       if(!res.ok){
-        if(res.status===403&&op.field==='dailySymptoms'&&body.error==='health logging disabled'){
-          syncIssue='symptomsDisabled';
+        if(res.status===403&&body.error==='health logging disabled'&&
+           (op.field==='dailySymptoms'||healthWrites.has('/api/diary/'+op.field))){
+          syncIssue='healthDisabled';
         }else if(res.status===409&&op.field==='dose'&&op.value.plan&&['changed','schedule changed'].includes(body.error)){
           syncIssue='doseConflict';
         }else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
