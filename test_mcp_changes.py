@@ -264,6 +264,21 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(db.read_data(self.db_path)['days'][DATE][field], expected)
         self.assertNotEqual(server.read_data(self.db_path)['targets']['kcal'], targets['kcal'])
 
+    def test_refused_profile_toggle_keeps_pending_health_review(self):
+        self.client('sleep:write')
+        self.profile(True)
+        sleep = dict(date=DATE, requestId='c'*32, minutes=420, quality=3)
+        self.assertEqual(self.state(sleep, 'propose_sleep'), 'pending')
+        pending = self.pending()
+        profile = server.read_data(self.db_path)['profile']
+        expected = dict(profile={**profile, 'age': 31}, latestWeight=None)
+        change = dict(expected=expected, weight_kg=72, chronic_illness=False)
+        self.assertEqual(self.request('POST', '/api/profile', change)[0], 409)
+        self.assertEqual(self.pending(), pending)
+        expected['profile'] = profile
+        self.assertEqual(self.request('POST', '/api/profile', change)[0], 200)
+        self.assertEqual(self.pending(), [])
+
     def test_profile_toggle_and_competing_sleep(self):
         self.client('sleep:write', 'weight:write')
         sleep = dict(date=DATE, requestId='c'*32, minutes=420, quality=3)

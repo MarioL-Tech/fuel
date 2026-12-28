@@ -1807,10 +1807,55 @@ function wireWeightChange(form){
   sync(hidden.value);
 }
 function targetResults(targets){return `<div class="results-grid">${[['kcal','Energy','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],...MICRO].map(([key,label,unit])=>`<div class="result-tile"><b>${fmt(targets[key],n(targets[key])<10?1:0)}</b><span>${esc(label)} · ${unit}</span></div>`).join('')}</div>`}
-function showOnboarding(){document.getElementById('onboarding')?.remove();const overlay=document.createElement('div');overlay.className='onboarding';overlay.id='onboarding';overlay.innerHTML=`<section class="glass onboarding-shell"><button type="button" class="small-btn" id="onboardingLogout">${i18n('signOut')}</button><div id="onboardingFormStep"><div class="eyebrow">First-time setup</div><h1>Build your nutrition targets</h1><p class="onboarding-copy">Tell Fuel about your baseline. Your targets are calculated securely and can be changed later in Settings.</p><form id="onboardingForm">${profileFields({},'', 'onboard')}<div class="profile-actions"><button class="primary-btn" type="submit">Calculate my targets</button><span class="form-message" id="onboardingMessage">All fields are required except the condition note.</span></div></form></div><div id="onboardingResults" hidden></div></section>`;document.body.appendChild(overlay);document.getElementById('onboardingLogout').addEventListener('click',logout);document.body.style.overflow='hidden';const form=document.getElementById('onboardingForm');wireIllness(form);wireWeightChange(form);form.addEventListener('submit',async e=>{e.preventDefault();const msg=document.getElementById('onboardingMessage'),button=form.querySelector('button[type="submit"]');msg.classList.remove('error');msg.textContent='Calculating…';button.disabled=true;try{const body=await apiPost('/api/profile',profilePayload(form),false);const results=document.getElementById('onboardingResults');document.getElementById('onboardingFormStep').hidden=true;results.hidden=false;results.innerHTML=`<div class="eyebrow">Your starting point</div><h1>Based on your profile</h1><p class="onboarding-copy">These computed daily targets are a practical baseline. You can fine-tune micronutrients and recalculate after weight changes.</p>${targetResults(body.targets)}<button class="primary-btn" id="startTracking">Start tracking</button>`;document.getElementById('startTracking').addEventListener('click',()=>{overlay.remove();document.body.style.overflow='';current=todayKey();render()})}catch(err){msg.textContent=err.message;msg.classList.add('error');button.disabled=false}})}
+function profileComparison(){
+  return {profile:structuredClone(DATA.profile||{}),latestWeight:weightEntries().at(-1)?.value??null};
+}
+function profileSaveError(error){
+  return error.message==='profile or weight changed'?
+    copy('Profile or latest weight changed. Not saved. Review your edits before reloading.',
+      'Profil oder letztes Gewicht geändert. Nicht gespeichert. Vor dem Neuladen Änderungen prüfen.'):error.message;
+}
+function saveReviewedProfile(form,expected){
+  const values=profilePayload(form),note=expected.profile.chronic_illness_note;
+  // Browsers normalize textarea line endings. Keep unchanged text byte for byte.
+  if(typeof note==='string'&&values.chronic_illness_note===note.replace(/\r\n?/g,'\n')){
+    values.chronic_illness_note=note;
+  }
+  return apiPost('/api/profile',()=>{
+    if(!sameSavedRecord(expected,profileComparison()))throw Error('profile or weight changed');
+    return {...values,expected};
+  },false);
+}
+function showOnboarding(){document.getElementById('onboarding')?.remove();const overlay=document.createElement('div');overlay.className='onboarding';overlay.id='onboarding';overlay.innerHTML=`<section class="glass onboarding-shell"><button type="button" class="small-btn" id="onboardingLogout">${i18n('signOut')}</button><div id="onboardingFormStep"><div class="eyebrow">First-time setup</div><h1>Build your nutrition targets</h1><p class="onboarding-copy">Tell Fuel about your baseline. Your targets are calculated securely and can be changed later in Settings.</p><form id="onboardingForm">${profileFields({},'', 'onboard')}<div class="profile-actions"><button class="primary-btn" type="submit">Calculate my targets</button><span class="form-message" id="onboardingMessage">All fields are required except the condition note.</span></div></form></div><div id="onboardingResults" hidden></div></section>`;document.body.appendChild(overlay);document.getElementById('onboardingLogout').addEventListener('click',logout);document.body.style.overflow='hidden';const form=document.getElementById('onboardingForm'),expected=profileComparison();wireIllness(form);wireWeightChange(form);form.addEventListener('submit',async e=>{e.preventDefault();const msg=document.getElementById('onboardingMessage'),button=form.querySelector('button[type="submit"]');msg.classList.remove('error');msg.textContent='Calculating…';button.disabled=true;try{const body=await saveReviewedProfile(form,expected);const results=document.getElementById('onboardingResults');document.getElementById('onboardingFormStep').hidden=true;results.hidden=false;results.innerHTML=`<div class="eyebrow">Your starting point</div><h1>Based on your profile</h1><p class="onboarding-copy">These computed daily targets are a practical baseline. You can fine-tune micronutrients and recalculate after weight changes.</p>${targetResults(body.targets)}<button class="primary-btn" id="startTracking">Start tracking</button>`;document.getElementById('startTracking').addEventListener('click',()=>{overlay.remove();document.body.style.overflow='';current=todayKey();render()})}catch(err){msg.textContent=profileSaveError(err);msg.classList.add('error');button.disabled=false}})}
 function profileSettingsMarkup(){const latestWeight=weightEntries().at(-1)?.value??DATA.profile?.weight_kg??'';return `<div class="settings-panel-head"><div class="eyebrow">Calculated baseline</div><h2>Nutrition profile</h2><div class="drawer-sub">Update the baseline Fuel uses to calculate your daily targets.</div></div><form class="settings-sheet" id="profileSettingsForm">${profileFields(DATA.profile||{},latestWeight,'settings')}<div class="auto-recalc-note">Targets automatically recalculate whenever you log a new weight. You can also save here to recalculate now.</div><div class="profile-actions"><button class="primary-btn" type="submit">Save & recalculate</button><span class="form-message" id="profileSettingsMessage"></span></div></form><div id="profileSettingsResults"></div>`}
 function targetSettingsMarkup(){const sg=settings();return `<div class="settings-panel-head"><div class="eyebrow">Preferences</div><h2>Nutrition & micronutrient targets</h2><div class="drawer-sub">Fine-tune your daily macro, hydration, weight, and micronutrient goals.</div></div><form class="settings-sheet" id="settingsForm"><div class="settings-grid"><label class="field">Kcal goal<input name="kcal" type="number" min="1" step="1" value="${n(sg.kcal)||''}"></label><label class="field">Protein goal (g)<input name="protein" type="number" min="1" step="1" value="${n(sg.protein)||''}"></label><label class="field">Carbs goal (g)<input name="carbs" type="number" min="1" step="1" value="${n(sg.carbs)||''}"></label><label class="field">Fat goal (g)<input name="fat" type="number" min="1" step="1" value="${n(sg.fat)||''}"></label><label class="field">Water goal (ml)<input name="water" type="number" min="50" step="50" value="${n(sg.water)||''}"></label><label class="field">Weight goal (kg)<input name="weightGoal" type="number" min="1" step="0.1" value="${n(sg.weightGoal)||''}"></label>${MICRO.map(([key,label,unit])=>`<label class="field">${translateText(label)} · ${i18n("goal")} (${unit})<input name="${key}" type="number" min="0.1" step="0.1" value="${n(sg[key])||''}" required></label>`).join('')}</div><p class="settings-note">${copy('Saved on your server.','Auf deinem Server gespeichert.')}</p><div class="settings-actions"><button class="small-btn danger-btn" id="settingsReset" type="button">Reset to defaults</button><button class="small-btn" type="submit">Save settings</button></div></form>`}
-function wireProfileSettings(){const form=document.getElementById('profileSettingsForm');if(!form)return;wireIllness(form);wireWeightChange(form);form.addEventListener('submit',async e=>{e.preventDefault();const msg=document.getElementById('profileSettingsMessage');msg.classList.remove('error');msg.textContent='Recalculating…';try{const body=await apiPost('/api/profile',profilePayload(form),false);msg.textContent='Profile saved and targets recalculated.';msg.classList.add('settings-success');document.getElementById('profileSettingsResults').innerHTML=targetResults(body.targets)}catch(err){msg.textContent=err.message;msg.classList.add('error')}})}
+function wireProfileSettings(){
+  const form=document.getElementById('profileSettingsForm');
+  if(!form)return;
+  const expected=profileComparison(),button=form.querySelector('button[type="submit"]');
+  const msg=document.getElementById('profileSettingsMessage'),results=document.getElementById('profileSettingsResults');
+  form.elements.chronic_illness_note.value=expected.profile.chronic_illness_note??'';
+  wireIllness(form);
+  wireWeightChange(form);
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(button.disabled||!form.isConnected)return;
+    button.disabled=true;
+    msg.classList.remove('error','settings-success');
+    results.replaceChildren();
+    msg.textContent=copy('Recalculating…','Neuberechnung…');
+    try{
+      const body=await saveReviewedProfile(form,expected);
+      expected.profile=structuredClone(body.profile);
+      msg.textContent=copy('Profile saved and targets recalculated.','Profil gespeichert und Ziele neu berechnet.');
+      msg.classList.add('settings-success');
+      results.innerHTML=targetResults(body.targets);
+    }catch(err){
+      msg.textContent=profileSaveError(err);
+      msg.classList.add('error');
+    }finally{button.disabled=false}
+  });
+}
 function wireTargetSettings(){const form=document.getElementById('settingsForm');if(!form)return;form.addEventListener('submit',async e=>{e.preventDefault();const values={};['kcal','protein','carbs','fat','water','weightGoal',...MICRO.map(x=>x[0])].forEach(k=>{const v=Number(e.currentTarget.elements[k].value);if(Number.isFinite(v)&&v>0)values[k]=v});await saveDiaryListOrTargets({targets:values})});document.getElementById('settingsReset')?.addEventListener('click',()=>saveDiaryListOrTargets({targets:{kcal:2000,protein:150,carbs:200,fat:65,water:2500,fiber:30,sodium_mg:2300,sugars:50,sat_fat:20,cholesterol_mg:300,potassium_mg:3500,calcium_mg:1000,iron_mg:14,magnesium_mg:400,zinc_mg:11,vitamin_c_mg:100,vitamin_d_ug:15,vitamin_b12_ug:2.4}}))}
 function openSettingsPanel(kind){const drawer=document.getElementById('drawer'),backdrop=document.getElementById('drawerBackdrop');drawer.classList.add('settings-drawer');backdrop.setAttribute('aria-label',kind==='profile'?'Nutrition profile':'Nutrition targets');document.getElementById('drawerContent').innerHTML=kind==='profile'?profileSettingsMarkup():targetSettingsMarkup();if(kind==='profile')wireProfileSettings();else wireTargetSettings();presentDrawer()}
 const ROUTES=['diary','analysis','settings'];function currentRoute(){const value=location.hash.slice(1).toLowerCase();if(ROUTES.includes(value))return value;history.replaceState(null,'','#diary');return 'diary'}

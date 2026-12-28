@@ -1879,7 +1879,7 @@ class FuelHandler(BaseHTTPRequestHandler):
             data["recalculated"] = True
 
     def _update_profile(self, payload: dict[str, Any]) -> None:
-        allowed = PROFILE_FIELDS | {"weight_kg", "created", "updated", "generation"}
+        allowed = PROFILE_FIELDS | {"weight_kg", "created", "updated", "generation", "expected"}
         if not set(payload) <= allowed:
             raise ValueError("invalid profile fields")
         with DATA_LOCK:
@@ -1887,6 +1887,15 @@ class FuelHandler(BaseHTTPRequestHandler):
                 return
             data = read_data(self.config.db_path)
             existing = data["profile"]
+            if "expected" in payload:
+                expected = payload["expected"]
+                if (not isinstance(expected, dict) or set(expected) != {"profile", "latestWeight"}
+                        or not isinstance(expected["profile"], dict)):
+                    raise ValueError("invalid profile comparison")
+                if (not same_json_record(existing, expected["profile"])
+                        or not same_json_record(latest_weight(data["days"]), expected["latestWeight"])):
+                    self._error(HTTPStatus.CONFLICT, "profile or weight changed")
+                    return
             merged = {key: value for key, value in existing.items() if key in PROFILE_FIELDS}
             merged.update({key: value for key, value in payload.items() if key in PROFILE_FIELDS})
             profile = validate_profile(merged)

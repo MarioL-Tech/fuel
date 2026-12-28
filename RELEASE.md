@@ -613,6 +613,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    in the other. Editing or clearing the stale note must leave the saved
    text intact. Copy the draft before reloading. Check typing through a
    delayed save and verify the final text after reload.
+   Open the profile in two sessions. Disable chronic tracking in one,
+   then edit only age in the other. Expect refusal, no change to targets
+   and tracking still off. Repeat after a new latest weight. Check two
+   competing first-time setups and two successive fresh Settings saves.
    Open Analysis with 71.275 kg saved. From a second session replace
    it with 73.25 kg. Submit the first form unchanged. Expect a warning,
    with 73.25 kg and its targets intact. Repeat with a blank form and
