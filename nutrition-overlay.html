@@ -446,7 +446,7 @@ window.addEventListener('beforeunload',event=>{
   if(outbox.length){event.preventDefault();event.returnValue=true}
 });
 function apiPost(path,payload,rerender=true,base=undefined){
-  const epoch=authEpoch;
+  const epoch=authEpoch,mealGeneration=loadedGeneration;
   const snapshot=typeof payload==='function'?payload:structuredClone(payload);
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
@@ -469,7 +469,7 @@ function apiPost(path,payload,rerender=true,base=undefined){
       showToast(message);
       throw new Error(message);
     }
-    return sendPost(path,body,rerender);
+    return sendPost(path,path==='/api/meals'?{...body,generation:mealGeneration}:body,rerender);
   });
   writeQueue=pending.catch(()=>{});
   return pending;
@@ -477,10 +477,13 @@ function apiPost(path,payload,rerender=true,base=undefined){
 async function sendPost(path,payload,rerender){
   const epoch=authEpoch,token=csrfToken;
   if(!token)throw new Error('Not authenticated');
-  if(path==='/api/diary/connect'){
+  const changed=()=>Object.assign(new Error(path==='/api/meals'?
+    copy('Diary changed or not verified. Meal not saved. Reload and check the diary.',
+      'Tagebuch geändert oder nicht bestätigt. Mahlzeit nicht gespeichert. Neu laden und Tagebuch prüfen.'):
+    'diary changed'),{status:409});
+  if(path==='/api/diary/connect'||path==='/api/meals'){
     // Inside the write queue: verify the reviewed destination before
-    // sending measurements. The server checks again under DATA_LOCK.
-    const changed=()=>Object.assign(new Error('diary changed'),{status:409});
+    // sending entries. The server checks again under DATA_LOCK.
     if(!matchesLoadedDiary(payload))throw changed();
     const check=await syncPost({start:true},epoch);
     if(epoch!==authEpoch||!check.res.ok||!matchesLoadedDiary(check.body)||
@@ -492,6 +495,7 @@ async function sendPost(path,payload,rerender){
   const body=await res.json();
   if(epoch!==authEpoch)throw new Error('Session changed');
   if(!res.ok){
+    if(path==='/api/meals'&&res.status===409&&body.error==='diary changed')throw changed();
     const error=new Error(body.error||`Request failed (${res.status})`);
     error.status=res.status;
     throw error;

@@ -1391,14 +1391,23 @@ class FuelHandler(BaseHTTPRequestHandler):
             routines[key] = value
         return True
 
+    def _matches_generation(self, payload):
+        """Check under DATA_LOCK before mutation. Older callers omit the field."""
+        if "generation" not in payload:
+            return True
+        generation = payload["generation"]
+        if not isinstance(generation, str) or not re.fullmatch("[0-9a-f]{32}", generation):
+            raise ValueError("invalid diary generation")
+        if generation != db.sync_state(self.config.db_path)[0]:
+            self._error(HTTPStatus.CONFLICT, "diary changed")
+            return False
+        return True
+
     def _connect_day(self, payload):
         """One reviewed day. Never replace a measurement, even on a delayed retry."""
         date = validate_date(payload.get("date"))
         values = payload.get("values")
         fields = set(payload) - {"generation"}
-        if "generation" in payload and (not isinstance(payload["generation"], str)
-                                        or not re.fullmatch("[0-9a-f]{32}", payload["generation"])):
-            raise ValueError("invalid diary generation")
         remove = fields == {"date", "removeSteps"}
         if remove:
             validate_steps(payload["removeSteps"])
@@ -1418,8 +1427,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 if values["sleep"]["quality"] is not None or not values["sleep"]["minutes"]:
                     raise ValueError("expected recorded sleep minutes only")
         with DATA_LOCK:
-            if "generation" in payload and payload["generation"] != db.sync_state(self.config.db_path)[0]:
-                self._error(HTTPStatus.CONFLICT, "diary changed")
+            if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
             if "timezone" in payload and payload["timezone"] != data["settings"]["timezone"]:
@@ -1452,6 +1460,8 @@ class FuelHandler(BaseHTTPRequestHandler):
 
     def _save_diary(self, payload, *, meals):
         with DATA_LOCK:
+            if meals and not self._matches_generation(payload):
+                return
             data = read_data(self.config.db_path)
             (self._update_meals if meals else self._update_data)(data, payload)
             db.write_data(self.config.db_path, data)

@@ -399,8 +399,9 @@ function mountRoutines(host,date){
         if(epoch===authEpoch)showToast(result.queued?queuedMessage():
           sameRoutineOccurrence(result.days[date],meal)?copy('In diary','Im Tagebuch'):
           copy('Meal differs or is missing. Check the diary.','Mahlzeit weicht ab oder fehlt. Tagebuch prüfen.'));
-      }catch{
-        if(epoch===authEpoch)showToast(copy('Not confirmed. Reload to check.','Nicht bestätigt. Bitte neu laden.'));
+      }catch(error){
+        if(epoch===authEpoch)showToast(error.status===409?error.message:
+          copy('Not confirmed. Reload to check.','Nicht bestätigt. Bitte neu laden.'));
         button.disabled=false;
       }
     };

@@ -212,6 +212,14 @@ logging, saving an encrypted copy and sending offline entries. Check the
 proxy and backend version, then reload the original diary. Keep pending
 edits intact. Unlocking an existing encrypted copy offline needs no header.
 
+From v115 the header is also required for direct meal logging, including
+manual foods, search results, Favorites and recurring meal confirmations.
+Fuel checks the destination before sending the meal and again on the
+server before saving. If the diary changed, reload and check the date
+and portions before logging. This cannot prevent transmission during a
+mid-request restore or detect copies with the same generation. Upgrade
+the server with the shell; older servers ignore the new meal field.
+
 From shell v54, if a public shell file is evicted, the worker tries to
 cache it again on its next online request. It checks the release marker
 and requires a Content-Security-Policy header for HTML. An online load

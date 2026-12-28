@@ -298,6 +298,26 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(reply['days']['2026-03-29']['meals'], [meal])
 
+    def test_meal_writes_check_generation_before_changing_diary_or_recent_foods(self):
+        path, date = "/api/meals", "2026-03-29"
+        meal = {"name": "Pear", "items": [{"name": "Pear", "qty": "50 g", "kcal": 25}]}
+        old = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        db.write_data(self.db_path, server.default_data(), reset_sync=True)
+        new = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        self.assertNotEqual(new, old)
+        def post(**fields):
+            return self.request("POST", path, dict(date=date, **fields))
+        for bad in (None, True, 1, "", "x"*32, new+"0"):
+            self.assertEqual(post(meal=meal, generation=bad)[0], 400)
+        for change in (dict(meal=meal), dict(action="update", index=0, meal=meal),
+                       dict(action="delete", index=0)):
+            before = self.request("GET", "/api/data")[2]
+            status, _, reply = post(**change, generation=old)
+            self.assertEqual((status, reply), (409, {"error": "diary changed"}))
+            self.assertEqual(self.request("GET", "/api/data")[2], before)
+            self.assertEqual(post(**change, generation=new)[0], 200)
+        self.assertEqual(post(meal=meal)[0], 200)  # older callers
+
     def test_connect_after_restore_refuses_old_generation_even_in_same_zone(self):
         path, date = "/api/diary/connect", "2026-03-29"
         data = server.default_data()
