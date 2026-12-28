@@ -585,6 +585,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    names and gram errors before correction. Check a saved correction, change
    a search, adjust grams, remove and re-add one portion. Verify no premature
    diary entry and exactly two portions in one saved meal.
+   For v156 select 2026-03-29 with diary zone Europe/Vienna before
+   choosing the photo. After staging a portion enable Set meal time.
+   Verify blank and 02:30 leave the plate intact without a write.
+   Log at 00:00 and check the time survives a lost reply and retry.
+   Repeat with a queued plate at 21:15, reconnect and check after reload.
+   Check replacing the photo resets the choice. Never use EXIF as meal time.
    With tab logging off, drop the response after the plate commits.
    Check for no automatic retry. Tap Retry twice: expect a single new
    preflight and an identical meal operation, no photo upload and no

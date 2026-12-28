@@ -4342,6 +4342,42 @@ test('offline diary Web Crypto round trip is separate from application login',as
   assert.equal(run('Object.keys(DATA.days).length'),0);
 });
 
+test('plate time uses the selected diary date and never substitutes now for a rejected choice',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    run("DATA.settings.timezone='Europe/Vienna'");
+    const nodes={};
+    const querySelector=s=>nodes[s]??={querySelector,focus(){},reportValidity(){return !!this.value}};
+    const clock=ctx.wirePlateTime({querySelector},'2026-03-29');
+    const choose=nodes['#choosePlateTime'],input=nodes['input[type=time]'],error=nodes['[role=alert]'];
+    clock.reset();
+    assert.match(clock.read(),/^\d\d:\d\d$/);
+    choose.checked=true;choose.onchange();
+    assert.equal(nodes.span.textContent,'2026-03-29 · Europe/Vienna');
+    assert.equal(input.disabled,false);
+    assert.equal(clock.read(),null);
+    for(const time of ['02:30','24:00','12:00:30']){
+      input.value=time;
+      assert.equal(clock.read(),null);
+      assert.ok(error.textContent);
+    }
+    input.value='00:00';
+    assert.equal(clock.read(),'00:00');
+    run("DATA.settings.timezone='UTC'");
+    assert.equal(clock.read(),null);
+    assert.match(error.textContent,language==='de'?/Zeitzone geändert/:/Time zone changed/);
+    clock.reset();
+    assert.equal(input.value,'');
+    assert.equal(input.disabled,true);
+    choose.checked=true;choose.onchange();
+    input.value='02:30';
+    assert.equal(clock.read(),'02:30');
+    clock.reset();
+    run("DATA.settings.timezone='Missing/Test'");
+    assert.equal(clock.read(),null);
+  }
+});
+
 test('photo crop draws the reviewed rectangle directly from the oriented file decode',async()=>{
   const {ctx}=app();
   const nodes=new Map();

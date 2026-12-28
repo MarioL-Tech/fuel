@@ -33,6 +33,13 @@ function photoPanel(){
       <p>${copy('Search for each food, set grams and choose “Add to plate”. Leaving this day or replacing the photo clears the draft.',
         'Jedes Lebensmittel suchen, Gramm einstellen und „Auf den Teller“ wählen. Beim Verlassen des Tages oder Fotoaustausch wird der Entwurf gelöscht.')}</p>
       <div id="plateItems"></div>
+      <div id="plateTime" hidden>
+        <label><input type="checkbox" id="choosePlateTime"> ${copy('Set meal time','Uhrzeit festlegen')}</label>
+        <small data-default>${copy('Otherwise uses the time you log the plate.','Sonst gilt die Uhrzeit beim Eintragen.')}</small>
+        <label hidden data-clock>${copy('Meal time','Uhrzeit der Mahlzeit')} · <span></span>
+          <input type="time" required disabled autocomplete="off"></label>
+        <div role="alert"></div>
+      </div>
       <button type="button" class="logger-add" id="savePlate" hidden></button>
       <button type="button" class="small-btn" data-photo-mode="search">${i18n('search')}</button>
       <button type="button" class="small-btn" data-photo-mode="manual">${copy('Enter label','Etikett eingeben')}</button>
@@ -169,6 +176,50 @@ function submitPlate(attempt,active){
   writeQueue=work.catch(()=>{});
   return work;
 }
+function wirePlateTime(host,date){
+  const choose=host.querySelector('#choosePlateTime'),label=host.querySelector('[data-clock]');
+  const input=label.querySelector('input[type=time]'),error=host.querySelector('[role=alert]');
+  let zone;
+  function reset(){
+    choose.checked=false;
+    choose.onchange();
+  }
+  choose.onchange=()=>{
+    zone=choose.checked?DATA.settings.timezone:null;
+    error.textContent='';
+    label.hidden=input.disabled=!choose.checked;
+    host.querySelector('[data-default]').hidden=choose.checked;
+    label.querySelector('span').textContent=choose.checked?date+' · '+zone:'';
+    input.value='';
+    if(choose.checked)input.focus();
+  };
+  input.oninput=()=>{error.textContent=''};
+  function read(){
+    error.textContent='';
+    const currentZone=DATA.settings.timezone;
+    if(choose.checked&&zone!==currentZone){
+      error.textContent=copy('Time zone changed. Turn Set meal time off and on to review.',
+        'Zeitzone geändert. Uhrzeit festlegen aus- und wieder einschalten und prüfen.');
+      choose.focus();
+      return null;
+    }
+    const now=attackClock(currentZone);
+    if(now===null){
+      error.textContent=copy('Diary time zone unavailable. Plate not logged.',
+        'Tagebuchzeitzone nicht verfügbar. Teller nicht eingetragen.');
+      return null;
+    }
+    if(!choose.checked)return now.slice(11);
+    if(!input.reportValidity())return null;
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.value)||!validAttackTime(date+'T'+input.value,zone)){
+      error.textContent=copy('Check the local time for this date.','Ortszeit für dieses Datum prüfen.');
+      input.focus();
+      return null;
+    }
+    return input.value;
+  }
+  return {read,reset};
+}
 function wirePhoto(host){
   const panel=host.querySelector('.meal-photo');
   if(!panel||panel.dataset.ready)return;
@@ -178,6 +229,7 @@ function wirePhoto(host){
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const resetVision=wireVision(tools,canvas);
   const items=[],date=current,save=tools.querySelector('#savePlate'),list=tools.querySelector('#plateItems');
+  const timing=tools.querySelector('#plateTime'),clock=wirePlateTime(timing,date);
   const removed=new WeakMap();
   function drawPlate(){
     list.innerHTML=items.map((item,i)=>`<div>${esc(item.name)} · ${esc(item.qty)} · ${searchNutrient(item.kcal,0)} kcal
@@ -187,7 +239,7 @@ function wirePhoto(host){
       removed.get(item)?.();
       drawPlate();
     });
-    save.hidden=!items.length;
+    timing.hidden=save.hidden=!items.length;
     save.textContent=copy('Log plate','Teller eintragen')+' · '+reviewEnergy(items)+' · '+date;
   }
   tools.addPortion=(item,onRemove)=>{
@@ -213,6 +265,8 @@ function wirePhoto(host){
   save.onclick=retry.onclick=async()=>{
     if(busy||!items.length||current!==date||!panel.isConnected)return;
     const epoch=authEpoch,repeating=!!attempt;
+    const time=repeating?attempt.op.value.time:clock.read();
+    if(!time)return;
     busy=true;
     recovery.hidden=true;
     status.textContent='';
@@ -221,7 +275,7 @@ function wirePhoto(host){
     save.disabled=true;
     try{
       if(!attempt){
-        const meal={name:copy('Plate','Teller'),time:mealTime(),source:'manual entry',items:items.slice()};
+        const meal={name:copy('Plate','Teller'),time,source:'manual entry',items:items.slice()};
         attempt={epoch,op:{id:diaryOperationId(),generation:loadedGeneration,
           field:'meal',date,expected:null,value:structuredClone(meal)}};
       }
@@ -366,6 +420,7 @@ function wirePhoto(host){
     framing(false);
     resetVision();
     items.length=0;
+    clock.reset();
     drawPlate();
     canvas.width=canvas.height=1;
     tools.hidden=true;

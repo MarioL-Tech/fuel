@@ -442,6 +442,10 @@ html[data-theme="light"] .stars {display:none}
 .vision-options[hidden],.vision-portion[hidden] {display:none}
 .meal-photo {border-bottom:1px solid var(--border);margin-bottom:14px}
 .meal-photo input {width:100%;max-width:100%;padding-block:12px}
+#plateTime {margin-block:10px;overflow-wrap:anywhere}
+#plateTime label:not([hidden]) {display:block;min-height:44px;padding-block:10px}
+#plateTime input[type=checkbox] {width:20px;height:20px;vertical-align:middle}
+#plateTime input[type=time] {display:block;min-height:44px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--border);border-radius:8px}
 .meal-photo [hidden] {display:none!important}
 #photoStatus {white-space:pre-line;overflow-wrap:anywhere}
 .photo-frame {position:relative;width:fit-content;max-width:100%;margin:10px auto;overflow:hidden}
