@@ -1157,6 +1157,12 @@ and known nutrients for later portion edits; search text is not synced.
 Confirmed sync refreshes the opted-in food list without rewriting pending
 portions. If search is unavailable, manual entry still works.
 
+From shell v139, a Recent foods button opens the displayed food even
+if a background save moved it down the list. If the full record no
+longer matches, the buttons refresh without opening a different food.
+Choose again or search. Saved My foods corrections still take priority
+in the picker. Check the serving and nutrients before logging.
+
 From shell v102, new offline food selections and inline photo suggestions
 keep the reference serving separate from the grams eaten. For example,
 logging 75 g from a product with a 150 g serving scales nutrients to
