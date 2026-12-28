@@ -359,6 +359,8 @@ html[data-theme="light"] .stars {display:none}
   .app .nav-link span {max-width:none}
   .day-heading .streak-label {font-size:11px}
 }
+.symptom-toggle {overflow-wrap:anywhere}
+.symptom-toggle small {display:block;margin-top:3px;font-size:13px;font-weight:600}
 .checkin .section-head {flex-wrap:wrap;gap:8px;margin:0}
 .checkin .section-head h2 {margin:0}
 .checkin small,#healthReport small,.report-controls small {display:block;margin-top:8px;color:var(--muted)}

@@ -50,6 +50,15 @@ notes and does not change the report or assistant permissions.
 
 ## Daily pain
 
+From shell v113, each daily symptom button in Diary shows **Yes**,
+**No** or **Not recorded**. No is an explicit negative answer; an
+unanswered question is not evidence that the symptom was absent.
+The first tap on an unanswered symptom sets Yes. Later taps switch
+between Yes and No. These labels reflect local edits immediately;
+check the save status separately. The printable report continues to
+list only symptoms marked Yes. The daily fatigue flag is separate
+from the fatigue rating used in sleep comparisons.
+
 From web shell v91, daily pain changes wait 350 ms after the last
 adjustment **on that date**. Changing dates does not cancel the save.
 Until saved or queued, changes exist only in this page, not in the

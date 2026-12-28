@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Daily symptom answers
+
+- Distinguish Yes, No and Not recorded in Diary, including after encrypted offline sync. This does not change how answers are saved or which symptoms appear in reports.
+
 ## [Unreleased] - Camera photo crop alignment
 
 - Fix shifted crops on JPEGs with rotation metadata. A crop could include unintended edges in the applied preview and therefore in a confirmed image upload. Check the full preview before sending.
