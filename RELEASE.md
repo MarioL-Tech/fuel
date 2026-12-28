@@ -599,6 +599,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    requires a fresh choice, keeps 75 g and then shows 225 kcal. Stage
    it, change the food again and verify the staged portion stays fixed.
    Remove it and check the new choices. Confirm no second image request.
+   For v161 open a saved barcode food in the portion picker. Refresh
+   the diary via a note save without closing the picker. Log and verify
+   the source stays My foods. Repeat after changing the food elsewhere:
+   expect a warning and no log, plate or recipe addition. Check that the
+   original grams remain visible. Reopen and verify the corrected amount.
+   Repeat with a correction newly added for a reviewed label barcode.
    In a simulated photo suggestion search for `gekochter Reis`. Select a
    match, edit grams and choose **Search instead: gekocht Reis**. Check
    that the selection clears, the edited grams survive a fresh choice

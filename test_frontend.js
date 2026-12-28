@@ -379,19 +379,70 @@ test('photo, Austrian and private food searches require whole preparation words'
   }
 });
 
-test('photo choices follow corrections, not refreshed object identity',()=>{
+test('photo and picker choices follow corrections, not refreshed object identity',()=>{
   const {ctx,run}=app();
   const original={foodId:'bls:C352000',name:'Rice',per100:{kcal:200},serving:{g:100}};
   const catalog={food:original,personal:false},personal={food:original,personal:true};
-  assert.equal(ctx.visionChoiceChanged(catalog),false);
-  assert.equal(ctx.visionChoiceChanged(personal),true);
+  assert.equal(ctx.foodChoiceChanged(catalog),false);
+  assert.equal(ctx.foodChoiceChanged(personal),true);
   run('DATA.myFoods='+JSON.stringify([original]));
-  assert.equal(ctx.visionChoiceChanged(catalog),true);
-  assert.equal(ctx.visionChoiceChanged(personal),false);
+  assert.equal(ctx.foodChoiceChanged(catalog),true);
+  assert.equal(ctx.foodChoiceChanged(personal),false);
   run('DATA.myFoods[0].per100.kcal=300');
-  assert.equal(ctx.visionChoiceChanged(personal),true);
+  assert.equal(ctx.foodChoiceChanged(personal),true);
   run('DATA.myFoods=[{foodId:"barcode:04184188"}]');
-  assert.equal(ctx.visionChoiceChanged({food:{code:'04184188'},personal:false}),true);
+  assert.equal(ctx.foodChoiceChanged({food:{code:'04184188'},personal:false}),true);
+});
+
+test('picker keeps the personal source on refresh and refuses changed portions before staging',async()=>{
+  const {ctx,run,element}=app();
+  const food={foodId:'barcode:04184188',code:'04184188',name:'Pesto',per100:{kcal:200}};
+  ctx.original=food;
+  run('DATA.myFoods=structuredClone([original]);SELECTED_FOOD=original');
+  const button=element('addFoodButton'),portion=element('portionGrams'),staged=[],warnings=[];
+  button.review={food,personal:true};
+  portion.value='75';
+  portion.reportValidity=()=>true;
+  ctx.showToast=t=>warnings.push(t);
+  const plate={addPortion:item=>{staged.push(item);return false}};
+  await ctx.addSelectedFood(plate);
+  assert.equal(staged[0].source,'My foods');
+  run('DATA.myFoods[0].per100.kcal=300');
+  await ctx.addSelectedFood(plate);
+  run('DATA.myFoods=[]');
+  await ctx.addSelectedFood(plate);
+  button.review.personal=false;
+  run('DATA.myFoods=[original]');
+  await ctx.addSelectedFood(plate);
+  assert.equal(staged.length,1);
+  assert.equal(warnings.length,3);
+  assert.equal(portion.value,'75');
+});
+
+test('queued picker logs recheck corrections without moving to the newly selected date',async()=>{
+  for(const direct of [false,true]){
+    const {ctx,run,pending}=offlineApp('de');
+    const food={name:'House',foodId:'custom:a',per100:{kcal:200}};
+    const review={food,personal:true};
+    ctx.original=food;
+    run("DATA.settings.timezone='UTC'; DATA.myFoods=[original]");
+    if(direct)run('generation=null');
+    let requests=0;
+    ctx.fetch=async()=>{requests++;throw Error('unexpected request')};
+    run("writeQueue=Promise.resolve().then(()=>{DATA.myFoods=[]})");
+    const save=ctx.logFoodItem({...food,source:'My foods'},review);
+    run("current='2026-01-02'");
+    await assert.rejects(save,/Meine Lebensmittel wurden geändert/);
+    assert.equal(requests,0);
+    assert.deepEqual(pending(),[]);
+    if(!direct){
+      run('DATA.myFoods=structuredClone([original])');
+      const fresh=ctx.logFoodItem({...food,source:'My foods'},review);
+      run("current='2026-01-03'");
+      await fresh;
+      assert.equal(pending()[0].date,'2026-01-02');
+    }
+  }
 });
 
 test('edited photo match must be chosen again before staging, with grams preserved',async()=>{
