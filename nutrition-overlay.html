@@ -577,14 +577,25 @@ function showUndo(){
   document.getElementById('undoButton').textContent=copy('Undo','Rückgängig');
   document.getElementById('dismissUndo').setAttribute('aria-label',copy('Dismiss','Schließen'));
 }
-async function deleteEntry(button){
-  if(button.disabled)return;
-  const epoch=authEpoch,weightDate=button.dataset.deleteWeight;
+function wireDeletion(button){
+  // A note save can replace DATA without redrawing this button. Freeze the
+  // raw record (not the decorated meal card) while it still matches the UI.
+  const weightDate=button.dataset.deleteWeight;
   const date=weightDate||current,kind=weightDate?'weight':'meal';
   const index=Number(button.dataset.deleteMeal);
-  const expected=weightDate?DATA.days[date].weight:DATA.days[date].meals[index];
+  const expected=weightDate?DATA.days[date].weight:structuredClone(DATA.days[date].meals[index]);
   const request={date,kind,expected};
   if(!weightDate)request.index=index;
+  button.addEventListener('click',()=>deleteEntry(button,request));
+}
+async function deleteEntry(button,request){
+  if(button.disabled||!button.isConnected)return;
+  const epoch=authEpoch,{date,kind,expected,index}=request,day=DATA.days[date];
+  const changed=copy('Entry changed. Reload the diary.','Eintrag geändert. Tagebuch neu laden.');
+  if(!sameSavedRecord(expected,kind==='weight'?day?.weight:day?.meals?.[index])){
+    showToast(changed);
+    return;
+  }
   button.disabled=true;
   try{
     const result=await apiPost('/api/diary/delete',request);
@@ -595,8 +606,7 @@ async function deleteEntry(button){
     showUndo();
     undoTimer=setTimeout(dismissUndo,result.undo.seconds*1000);
   }catch(error){
-    if(epoch===authEpoch)showToast(error.diaryChanged?error.message:error.status===409?
-      copy('Entry changed. Reload the diary.','Eintrag geändert. Tagebuch neu laden.'):
+    if(epoch===authEpoch)showToast(error.diaryChanged?error.message:error.status===409?changed:
       copy('Deletion not confirmed. Reload to check.','Löschen nicht bestätigt. Bitte neu laden.'));
   }finally{button.disabled=false}
 }
@@ -1929,7 +1939,7 @@ if(route==='diary'){
 root.querySelectorAll('[data-count]').forEach(x=>animatedNumber(x,n(x.dataset.count),'',n(x.dataset.digits)));
 root.querySelectorAll('[data-meal]').forEach(b=>b.addEventListener('click',()=>openMeal(meals[n(b.dataset.meal)])));
 root.querySelectorAll('[data-water]').forEach(b=>b.addEventListener('click',()=>adjustWater(current,n(b.dataset.water))));
-root.querySelectorAll('[data-delete-weight],[data-delete-meal]').forEach(b=>b.addEventListener('click',()=>deleteEntry(b)));
+root.querySelectorAll('[data-delete-weight],[data-delete-meal]').forEach(wireDeletion);
 root.querySelectorAll('[data-log-fav]').forEach(b=>b.addEventListener('click',()=>logFavorite(n(b.dataset.logFav)).catch(error=>showToast(error.message))));
 root.querySelectorAll('[data-unstar]').forEach(b=>b.addEventListener('click',async()=>{const list=favorites().map(cleanMeal);list.splice(n(b.dataset.unstar),1);await saveDiaryListOrTargets({favorites:list})}));mountTrackers(root,current);wireDailyNote();wireTrendTooltip();wireWaterTooltip();wireSymptoms();updateWater();wireView(route);wireCredentials()}
 function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;const t=reviewMacros(m.items),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${isFavorite(m)?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${isFavorite(m)?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${t.kcal}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${t.protein}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${t.carbs}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${t.fat}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${searchNutrient(i.kcal,0)} kcal<div class="item-macros">P ${searchNutrient(i.protein,0)} · C ${searchNutrient(i.carbs,0)} · F ${searchNutrient(i.fat,0)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;document.getElementById('drawerStar').addEventListener('click',()=>toggleFavorite(OPEN_MEAL));presentDrawer()}

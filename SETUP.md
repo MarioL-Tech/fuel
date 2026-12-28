@@ -293,6 +293,14 @@ save, the draft stays in the open tab for review. A lost response
 does not prove a save was blocked. Check for unsaved work before
 reloading.
 
+From v137 a meal or weight delete button keeps the original value
+from when it was displayed. If a background save refreshed the diary
+and that value is different or missing, Fuel stops before sending the
+deletion. Check unsaved work before reloading. The server still checks
+the expected value when applying the request. This compares a weight
+on its date or a meal at its original position, not a permanent ID.
+An identical replacement cannot be distinguished.
+
 From v118 profile changes, settings and My foods also check the
 destination. If Fuel cannot verify the diary, the language chosen
 at sign-in can still be used locally, with a warning that it was

@@ -1812,6 +1812,43 @@ test('food writes use the selected date, even across a queued date change', asyn
   assert.equal(run('current'),'2026-01-02');
 });
 
+test('delete controls keep the displayed meal or weight through silent diary refreshes',async()=>{
+  const {ctx,element,run}=app();
+  const messages=[],sent=[];
+  ctx.showToast=text=>messages.push(text);
+  ctx.apiPost=async(path,payload)=>{
+    sent.push(structuredClone(payload));
+    throw Object.assign(Error(),{status:409});
+  };
+  const original={name:'Apple',items:[{qty:'75 g'}]},other={name:'Pear'};
+  for(const kind of ['meal','weight']){
+    const button=element(kind);
+    button.isConnected=true;
+    button.dataset=kind==='meal'?{deleteMeal:'0'}:{deleteWeight:'2026-01-01'};
+    ctx.day={meals:[structuredClone(original),other],weight:71.275};
+    run('DATA.days[current]=day');
+    ctx.wireDeletion(button);
+    ctx.day.meals[0].items[0].qty='150 g';
+    ctx.day.weight=73.25;
+    await button.click();
+    run('DATA.days[current]={meals:[{name:"Pear"}],weight:73.25}');
+    await button.click();
+    run('DATA.days={}');
+    await button.click();
+    assert.equal(sent.length,0);
+    assert.deepEqual(messages.splice(0),Array(3).fill('Entry changed. Reload the diary.'));
+    run('DATA.days[current]={weight:71.275,meals:[{items:[{qty:"75 g"}],name:"Apple"}]}');
+    button.isConnected=false;
+    await button.click();
+    assert.equal(sent.length,0);
+    button.isConnected=true;
+    await button.click();
+    assert.deepEqual(sent.splice(0),[{date:'2026-01-01',kind,...(kind==='meal'?
+      {index:0,expected:original}:{expected:71.275})}]);
+    assert.deepEqual(messages.splice(0),['Entry changed. Reload the diary.']);
+  }
+});
+
 for (const language of ['en', 'de']) {
   test(language + ': undo stays bound to the deleted meal, not the selected date', async () => {
     const {ctx, element, run} = app(language);
@@ -1833,7 +1870,11 @@ for (const language of ['en', 'de']) {
         data:{days:{},settings:{language}},undo:{id:'example',seconds:30},
       })};
     };
-    await ctx.deleteEntry({dataset:{deleteMeal:'0'}});
+    const button=element('delete');
+    button.isConnected=true;
+    button.dataset={deleteMeal:'0'};
+    ctx.wireDeletion(button);
+    await button.click();
     assert.equal(element('undoButton').textContent,language === 'de' ? 'Rückgängig' : 'Undo');
     assert.equal(run('DATA.undo'),undefined);
     run("current='2026-01-02'");

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect displayed meal and weight deletions
+
+- Fixed a stale delete button that could remove a different meal or a revised weight after a background note save refreshed the diary. The button now checks the record shown when it was drawn. Earlier deletions are not automatically repaired.
+
 ## [Unreleased] - Compare a processed photo plate with the diary
 
 - When a direct plate save returns no matching meal, the photo panel shows the submitted date, time and portions for review. The photo and retry controls are cleared.
