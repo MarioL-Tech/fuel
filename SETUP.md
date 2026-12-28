@@ -72,6 +72,19 @@ reported effect (including missing answers). Dates and clock times are
 not converted to the current zone. The list is read-only and uses the
 same loaded records as the totals, not a new server request.
 
+## Reviewing unrated nights
+
+From shell v148, **Analysis → Sleep → Unrated nights** lists wake dates
+with recorded sleep but no quality rating in the selected 30 days.
+The rating count excludes missing entries and zero sleep; the duration
+average still includes recorded zero. Health Connect supplies minutes
+only. Rate a night only if you remember it. The rating form keeps the
+displayed minutes and saves the whole sleep entry with the usual check
+against the original. If tab logging shows a conflict, **Use mine**
+replaces the whole record, including duration. To keep newer minutes,
+choose **Keep server**, review the date again and rate separately.
+Use **Wake dates** to correct or clear an existing rating.
+
 ## Checking gaps in diary comparisons
 
 From shell v126, **Analysis → Sleep → Compare sleep** and the comparisons

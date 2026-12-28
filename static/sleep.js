@@ -12,6 +12,24 @@ function sleepHistory(end){
   }
   return rows;
 }
+function canRateSleep(entry){
+  return entry?.quality===null&&Number.isInteger(entry.minutes)&&entry.minutes>0&&entry.minutes<=1440;
+}
+function sleepRatings(rows){
+  const unrated=rows.filter(canRateSleep);
+  const rated=rows.filter(sleep=>loggedAmount({sleep},'sleepQuality')!==null).length;
+  if(!rated&&!unrated.length)return '';
+  return `<p>${copy('Sleep quality rated','Schlafqualität bewertet')}: ${rated}/${rated+unrated.length}
+    · ${copy('Only nights with sleep','Nur Nächte mit Schlaf')}</p>
+    ${unrated.length?`<details class="unrated-sleep">
+      <summary>${copy('Unrated nights','Unbewertete Nächte')} (${unrated.length})</summary>
+      <small>${copy('Wake dates. Rate only nights you remember. Duration stays unchanged.',
+        'Aufwachdatum. Nur Nächte bewerten, an die du dich erinnerst. Die Dauer bleibt unverändert.')}</small>
+      ${unrated.map(row=>`<button type="button" class="attack-row" data-rate-sleep="${esc(row.date)}">
+        <span><b>${esc(row.date)}</b><small>${sleepDuration(row.minutes)}</small></span>
+        <span>${copy('Rate quality','Qualität bewerten')}</span></button>`).join('')}
+    </details>`:''}`;
+}
 function sleepPanel(date,summary=false){
   if(DATA?.profile?.chronic_illness!==true)return '';
   const row=DATA.days[date]?.sleep;
@@ -26,30 +44,33 @@ function sleepPanel(date,summary=false){
     <div class="section-head"><h2>${copy('Sleep · 30 days','Schlaf · 30 Tage')}</h2>
     <button class="small-btn" id="sleepCompare" type="button">${copy('Compare sleep','Schlaf vergleichen')}</button></div>
     <p><b>${mean}</b> · ${copy('Average of recorded nights','Durchschnitt erfasster Nächte')} (${rows.length}/30)</p>
+    ${sleepRatings(rows)}
     ${rows.length?`<details><summary>${copy('Wake dates','Aufwachdatum')}</summary>
       ${rows.map(r=>`<button type="button" class="attack-row" data-sleep="${esc(r.date)}">
       <span><b>${esc(r.date)}</b><small>${detail(r)}</small></span><span>${copy('Edit','Ändern')}</span></button>`).join('')}</details>`:''}
     </section>`;
 }
-function editSleep(date){
+function editSleep(date,ratingOnly=false){
   if(DATA?.profile?.chronic_illness!==true)return;
   const expected=DATA.days[date]?.sleep??null,host=document.getElementById('drawerContent');
+  if(ratingOnly&&!canRateSleep(expected))return;
   host.innerHTML=`<form id="sleepForm">
     <h2>${sleepLabel()}</h2>
     <b>${copy('Wake date','Aufwachdatum')}: ${esc(date)}</b>
+    ${ratingOnly?`<p>${sleepDuration(expected.minutes)} · ${copy('Duration stays unchanged.','Die Dauer bleibt unverändert.')}</p>`:`
     <p>${copy('Enter time asleep, not time in bed. Enter 0 h 0 min only for a sleepless night.',
       'Schlafdauer statt Bettzeit eintragen. 0 h 0 min nur für eine schlaflose Nacht.')}</p>
     <div class="attack-pair">
       <label class="field">${copy('Hours','Stunden')}<input class="logger-input" type="number" name="hours" min="0" max="24" step="1" required value="${expected?Math.floor(expected.minutes/60):''}"></label>
       <label class="field">${copy('Minutes','Minuten')}<input class="logger-input" type="number" name="minutes" min="0" max="59" step="1" required value="${expected?expected.minutes%60:0}"></label>
-    </div>
+    </div>`}
     <label class="field">${copy('Quality · 1 poor to 5 excellent','Qualität · 1 schlecht bis 5 sehr gut')}
-      <select name="quality"><option value="">${copy('Not recorded','Nicht erfasst')}</option>
+      <select name="quality" ${ratingOnly?'required':''}><option value="">${copy('Not recorded','Nicht erfasst')}</option>
       ${[1,2,3,4,5].map(q=>`<option value="${q}" ${expected?.quality===q?'selected':''}>${q}</option>`).join('')}</select>
     </label>
     <div role="alert"></div>
-    <button class="logger-add" type="submit">${copy('Save sleep','Schlaf speichern')}</button>
-    ${expected?`<button class="small-btn" id="deleteSleep" type="button">${copy('Delete','Löschen')}</button>`:''}
+    <button class="logger-add" type="submit">${ratingOnly?copy('Save rating','Bewertung speichern'):copy('Save sleep','Schlaf speichern')}</button>
+    ${expected&&!ratingOnly?`<button class="small-btn" id="deleteSleep" type="button">${copy('Delete','Löschen')}</button>`:''}
   </form>`;
   const form=host.querySelector('form'),fields=form.elements,error=form.querySelector('[role=alert]');
   async function save(value){
@@ -68,21 +89,33 @@ function editSleep(date){
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    const minutes=fields.hours.valueAsNumber*60+fields.minutes.valueAsNumber;
+    const minutes=ratingOnly?expected.minutes:fields.hours.valueAsNumber*60+fields.minutes.valueAsNumber;
     const quality=Number(fields.quality.value)||null;
+    if(ratingOnly&&!quality)return;
     if(minutes>1440||!minutes&&quality){
       error.textContent=copy('Maximum 24 hours. Leave quality blank for zero sleep.','Maximal 24 Stunden. Ohne Schlaf Qualität frei lassen.');
       return;
     }
     save({minutes,quality});
   };
-  if(expected)host.querySelector('#deleteSleep').onclick=()=>{
+  if(expected&&!ratingOnly)host.querySelector('#deleteSleep').onclick=()=>{
     if(confirm(copy('Permanently delete this sleep entry?','Schlafeintrag endgültig löschen?')))save(null);
   };
   document.getElementById('drawerBackdrop').setAttribute('aria-label',sleepLabel());
   presentDrawer();
+  if(ratingOnly)fields.quality.focus();
 }
 function mountSleep(host,date){
+  host.querySelectorAll('[data-rate-sleep]').forEach(button=>{
+    const wake=button.dataset.rateSleep,original=structuredClone(DATA.days[wake]?.sleep);
+    button.onclick=()=>{
+      if(!button.isConnected)return;
+      if(!sameSavedRecord(original,DATA.days[wake]?.sleep)){
+        return showToast(copy('Sleep entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'));
+      }
+      editSleep(wake,true);
+    };
+  });
   host.querySelectorAll('[data-sleep]').forEach(button=>button.onclick=()=>editSleep(button.dataset.sleep));
   host.querySelector('#sleepCompare')?.addEventListener('click',e=>openHealthReview(date,e.currentTarget,end=>showPatterns(end,true)));
 }

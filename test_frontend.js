@@ -2708,6 +2708,57 @@ test('Fuel Bridge filters sleep locally and rejects malformed or extra data',()=
     assert.throws(()=>ctx.connectDay({...sample,...bad}));
 });
 
+test('unrated nights use only positive durations in the selected window, without inventing ratings',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    run(`DATA.profile={chronic_illness:true};DATA.days={
+      '2026-02-27':{sleep:{minutes:1,quality:null}},
+      '2026-02-28':{sleep:{minutes:1440,quality:null}},
+      '2026-03-26':{sleep:{minutes:0,quality:null}},
+      '2026-03-27':{sleep:{minutes:430,quality:1}},
+      '2026-03-28':{sleep:{minutes:450,quality:5}},
+      '2026-03-29':{sleep:{minutes:421,quality:null}},
+      '2026-03-30':{sleep:{minutes:20,quality:null}}
+    }`);
+    const view=ctx.sleepPanel('2026-03-29',true);
+    assert.match(view,language==='de'?/Schlafqualität bewertet: 2\/4/:/Sleep quality rated: 2\/4/);
+    assert.match(view,/5\/30/);
+    assert.deepEqual([...view.matchAll(/data-rate-sleep="([^"]+)"/g)].map(m=>m[1]),['2026-03-29','2026-02-28']);
+    assert.doesNotMatch(ctx.sleepPanel('2026-03-29'),/data-rate-sleep/);
+    assert.equal(ctx.sleepRatings([{minutes:0,quality:null}]),'');
+    assert.doesNotMatch(ctx.sleepRatings([{minutes:1,quality:1}]),/details/);
+    run('DATA.profile.chronic_illness=false');
+    assert.equal(ctx.sleepPanel('2026-03-29',true),'');
+  }
+});
+
+test('rating a night preserves the displayed duration and original wake date even on silent refresh',()=>{
+  const {ctx,run}=app();
+  const wake='2026-03-29',button={dataset:{rateSleep:wake},isConnected:true};
+  run("DATA.profile={chronic_illness:true};DATA.days={'2026-03-29':{sleep:{minutes:421,quality:null}}}");
+  const host=ctx.document.getElementById('drawerContent'),quality={value:'',focus(){}};
+  ctx.document.getElementById('drawerBackdrop').setAttribute=()=>{};
+  const form={elements:{quality},querySelector:()=>({})};
+  host.querySelector=()=>form;
+  const calls=[];
+  ctx.presentDrawer=()=>{};
+  ctx.showToast=()=>{};
+  ctx.apiPost=(path,payload)=>{calls.push(JSON.parse(JSON.stringify({path,payload})));return new Promise(()=>{})};
+  ctx.mountSleep({querySelectorAll:s=>s==='[data-rate-sleep]'?[button]:[],querySelector:()=>null},'2026-04-04');
+  run("DATA.days['2026-03-29'].sleep={minutes:410,quality:null}");
+  button.onclick();
+  assert.equal(form.onsubmit,undefined);
+  run("DATA.days['2026-03-29'].sleep={minutes:421,quality:null}");
+  button.onclick();
+  assert.doesNotMatch(host.innerHTML,/deleteSleep|name="hours"|name="minutes"/);
+  form.onsubmit({preventDefault(){}});
+  assert.equal(calls.length,0);
+  run("DATA.days['2026-03-29'].sleep={minutes:415,quality:1}");
+  quality.value='4';
+  form.onsubmit({preventDefault(){}});
+  assert.deepEqual(calls,[{path:'/api/diary/sleep',payload:{date:wake,expected:{minutes:421,quality:null},value:{minutes:421,quality:4}}}]);
+});
+
 test('sleep pairs use reported minutes, wake dates and adjacent nutrition across DST',()=>{
   const {ctx,run}=app();
   const end='2026-03-29';
