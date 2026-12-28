@@ -48,6 +48,13 @@ separate groups. Editing a schedule does not relabel past entries. Use
 **Review history** to check individual records. This summary excludes
 notes and does not change the report or assistant permissions.
 
+From shell v123, expand **Entries counted** under an exact name and dose
+to see which taken records contributed. Each row shows the recorded date,
+actual local time and time zone, planned time or as-needed status, and
+reported effect (including missing answers). Dates and clock times are
+not converted to the current zone. The list is read-only and uses the
+same loaded records as the totals, not a new server request.
+
 ## Daily pain
 
 From shell v113, each daily symptom button in Diary shows **Yes**,

@@ -2181,10 +2181,34 @@ test('reported effects count taken records by exact name and dose, including unk
     row('helped','Demo','B'),row('none','demo'),row(null,'Demo · A','B'),row(null,'Demo','A · B')];
   const groups=ctx.reportedEffects(rows);
   assert.equal(groups.length,5);
-  assert.deepEqual({...groups[0]},{name:'Demo',dose:'A',taken:5,helped:1,none:1,partial:1,unsure:1,missing:1});
+  const {entries,...counts}=groups[0];
+  assert.deepEqual(counts,{name:'Demo',dose:'A',helped:1,none:1,partial:1,unsure:1,missing:1});
+  assert.deepEqual(Array.from(entries,e=>e.outcome),['helped','none','partial','unsure','missing']);
   assert.equal(groups[1].helped,1);
   assert.equal(groups[2].none,1);
   assert.equal(ctx.effectHistory([rows[5]]),'');
+});
+
+test('each medication summary lists just its counted times, without notes or controls',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    const row=(time,effect,scheduled=null,dose='A',status='taken')=>({
+      date:'2026-03-29',key:'private key',
+      entry:{time,effect,scheduled,dose,status,name:'Demo',timezone:'Europe/Vienna',note:'private note'}
+    });
+    const rows=[row('14:20','none','13:30'),row('14:20',null),row('12:45','helped',null,'B'),
+      row(null,null,'10:10','A','skipped')];
+    const groups=ctx.reportedEffects(rows);
+    assert.doesNotMatch(JSON.stringify(groups),/private|10:10/);
+    const [a,b]=ctx.effectHistory(rows).split('<section>').slice(1);
+    assert.equal(a.match(/2026-03-29 · 14:20/g).length,2);
+    assert.equal(a.match(/Europe\/Vienna/g).length,2);
+    assert.match(a,language==='de'?/Geplant 13:30\s+· Keine Besserung/:/Planned 13:30\s+· No relief/);
+    assert.match(a,language==='de'?/Bei Bedarf\s+· Wirkung nicht erfasst/:/As needed\s+· Effect not recorded/);
+    assert.doesNotMatch(a,/private|12:45|10:10|button|data-dose/);
+    assert.match(b,/12:45/);
+    assert.doesNotMatch(b,/14:20|13:30|private/);
+  }
 });
 
 test('medication effects respect the selected 30 days and stay out of default reports',()=>{

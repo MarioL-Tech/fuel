@@ -654,6 +654,13 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the same name. Check all four effects plus a blank and a skipped entry.
    Only taken entries count. Edit a blank in Review history, check the
    changed counts and confirm the default report still omits medication.
+   Expand **Entries counted** in each group. Match the list against the
+   taken records, including two at the same time and a different recorded
+   zone. Verify the edited effect, actual and planned times, no notes or
+   skipped doses, and no new request when expanding. At 320 and 1366 px
+   in both languages, open the histories in Analysis. Check Medication,
+   Sleep, Steps (with a recorded count) and the health summary each span
+   the grid, with readable controls and no horizontal clipping.
    Open a signed-in schedule editor in Europe/Vienna and change the diary
    zone to UTC in another session. Require 409 and no change. Repeat
    create, edit and delete for recurring meals and medication schedules;

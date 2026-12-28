@@ -54,13 +54,14 @@ function doseScheduleComparison({date,key,entry}){
 function reportedEffects(rows){
   // Match recorded text exactly. Never merge by plan, normalize units or infer intake.
   const groups=new Map();
-  for(const {entry} of rows){
+  for(const {date,entry} of rows){
     if(entry.status!=='taken')continue;
     const {name,dose,effect}=entry,key=JSON.stringify([name,dose]);
-    if(!groups.has(key))groups.set(key,{name,dose,taken:0,helped:0,partial:0,none:0,unsure:0,missing:0});
+    if(!groups.has(key))groups.set(key,{name,dose,entries:[],helped:0,partial:0,none:0,unsure:0,missing:0});
     const group=groups.get(key);
-    group.taken++;
-    group[effect??'missing']++;
+    const outcome=effect??'missing';
+    group.entries.push({date,time:entry.time,timezone:entry.timezone,scheduled:entry.scheduled,outcome});
+    group[outcome]++;
   }
   return [...groups.values()];
 }
@@ -76,8 +77,16 @@ function effectHistory(rows){
       'Nur als eingenommen erfasst, nach exaktem Namen und Dosis gruppiert. Mit planmäßigen und Bedarfseinnahmen. Die Zahlen belegen keine Wirksamkeit.')}</small>
     ${groups.map(group=>`<section>
       <h3><bdi>${esc(group.name)}</bdi><br>${copy('Dose','Dosis')}: <bdi>${esc(group.dose)}</bdi></h3>
-      <b>${copy('Taken','Eingenommen')}: ${group.taken}</b>
+      <b>${copy('Taken','Eingenommen')}: ${group.entries.length}</b>
       <dl>${Object.entries(counts).map(([key,label])=>`<dt>${label}</dt><dd>${group[key]}</dd>`).join('')}</dl>
+      <details class="effect-entries">
+        <summary>${copy('Entries counted','Gezählte Einträge')}</summary>
+        <ol>${group.entries.map(row=>`<li>
+          <b>${esc(row.date)} · ${esc(row.time)}</b> (${esc(row.timezone)})<br>
+          ${row.scheduled?copy('Planned ','Geplant ')+esc(row.scheduled):copy('As needed','Bei Bedarf')}
+          · ${counts[row.outcome]}
+        </li>`).join('')}</ol>
+      </details>
     </section>`).join('')}
   </details>`;
 }
