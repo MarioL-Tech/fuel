@@ -1251,6 +1251,22 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(self.request("POST", "/api/routines", payload)[0], 400)
         self.assertNotIn("routines", self.request("GET", "/api/data")[2])
 
+    def test_vision_generation_checked_before_model_and_never_forwarded(self):
+        self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture")
+        previous = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        db.write_data(self.db_path, server.default_data(), reset_sync=True)
+        current = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        for task in ("plate", "label"):
+            photo = {"task": task, "confirmed": True, "language": "en",
+                     "model": "fixture", "image": "/9j/AP/Z"}
+            with patch.object(vision, "analyze", return_value={}) as analyze:
+                for generation, status in ((None, 400), ("bad", 400), (previous, 409)):
+                    result = self.request("POST", "/api/vision", dict(photo, generation=generation))
+                    self.assertEqual(result[0], status)
+                analyze.assert_not_called()
+                self.assertEqual(self.request("POST", "/api/vision", dict(photo, generation=current))[0], 200)
+                analyze.assert_called_once_with("fixture", photo)
+
     def test_vision_opt_in_auth_confirmation_and_no_diary_writes(self):
         path = "/api/vision"
         request = {"task": "plate", "confirmed": True, "language": "de",

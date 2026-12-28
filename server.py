@@ -1199,6 +1199,13 @@ class FuelHandler(BaseHTTPRequestHandler):
                 if not model:
                     self._error(HTTPStatus.FORBIDDEN, "photo analysis disabled")
                     return
+                if "generation" in payload:
+                    # Check the browser's destination, but never pass this
+                    # identifier to the adapter or hold DATA_LOCK during inference.
+                    with DATA_LOCK:
+                        if not self._matches_generation(payload):
+                            return
+                    payload = {k: v for k, v in payload.items() if k != "generation"}
                 try:
                     vision.validate_request(model, payload)
                 except ValueError:

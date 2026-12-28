@@ -821,6 +821,17 @@ prove which entry survived.
 
 ### Optional server vision
 
+From shell v170, after confirmation and local JPEG preparation, Fuel
+checks the loaded diary with a start-only sync request. Preserve
+`X-Fuel-Generation` on diary loads and allow `POST /api/diary/sync`.
+The browser adds `generation` to the photo request described below.
+The server checks it before model dispatch and removes it before
+calling the adapter. A mismatch returns 409 `diary changed`. The photo
+has already reached Fuel in this case. No check can recall an image
+already sent, or detect a copy retaining the same generation. Close
+tabs before restoring. Legacy requests without this field lack the
+check; older servers reject the new field. Do not retry without it.
+
 **Review the applied crop before sending.** Some phones store JPEGs
 sideways with a rotation tag. In older shells, applying a crop could
 include material outside the selection and cut off the opposite edge.

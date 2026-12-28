@@ -94,6 +94,11 @@ still reveal eating patterns across dates.
 
 Server vision is separate. Only an operator configuration enables it. A signed-in user can then explicitly send a preview to the Fuel server and its loopback model. No stored provider credential is read. This requires a trusted local-only model service and a review of its data handling. Fuel rejects short replies with a declared length and ambiguous model JSON such as repeated portion weights or label fields. A well-formed response can still be wrong; review every suggestion.
 
+From v170, both photo tasks check the loaded diary before upload.
+**No photo sent** means the check stopped this attempt. If the diary
+changed after the check, Fuel can receive the upload but refuse analysis.
+Reload and verify the diary before sending again.
+
 ## Optional NixOS flake
 
 Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules.default`, and set `services.fuel.enable = true;` in your NixOS configuration. A complete example and options are in [SETUP.md](SETUP.md#optional-nixos-flake). The module is off by default, listens on loopback, and opens no firewall ports. Its package uses Fuel's locked nixpkgs input rather than requiring Python on the host.

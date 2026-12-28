@@ -351,6 +351,7 @@ async function visionJpeg(canvas,active){
 }
 
 function wireVision(tools,canvas){
+  const destination=loadedGeneration;
   const section=tools.querySelector('.vision'),status=section.querySelector('.vision-state');
   const panel=tools.closest('.meal-photo');
   const reviewing=()=>panel.open&&section.open&&!document.hidden;
@@ -425,13 +426,30 @@ function wireVision(tools,canvas){
         status.textContent=copy('Cannot prepare image. Crop it and try again.','Bild nicht verwendbar. Bitte zuschneiden und erneut versuchen.');
         return;
       }
+      // Check after confirmation and encoding. Never send the image as
+      // part of the check, or revive a cancelled review while it runs.
+      status.textContent=copy('Checking diary…','Tagebuch wird geprüft…');
+      const verified=destination&&destination===loadedGeneration&&
+        await syncPost({start:true},epoch).then(({res,body})=>res.ok&&body?.generation===destination,()=>false);
+      if(!ready())return;
+      if(!verified||destination!==loadedGeneration){
+        status.textContent=copy('Diary changed or not verified. No photo sent. Reload and check the diary.',
+          'Tagebuch geändert oder nicht bestätigt. Kein Foto gesendet. Neu laden und Tagebuch prüfen.');
+        return;
+      }
       unwatch();
       status.textContent=copy('Reading image…','Bild wird gelesen…');
       const response=await fetch('/api/vision',{method:'POST',redirect:'error',cache:'no-store',
         headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
-        signal:request.signal,body:JSON.stringify({model,task,language:lang(),image,confirmed:true})});
+        signal:request.signal,body:JSON.stringify({model,task,language:lang(),image,confirmed:true,generation:destination})});
       if(!active())return;
       if(response.status===401){expireSession();return}
+      if(response.status===409&&(await response.json())?.error==='diary changed'){
+        if(!active())return;
+        status.textContent=copy('Photo uploaded. Diary changed. Analysis refused. Reload and check the diary.',
+          'Foto hochgeladen. Tagebuch geändert. Analyse abgelehnt. Neu laden und Tagebuch prüfen.');
+        return;
+      }
       if(!response.ok)throw Error();
       const answer=await response.json();
       if(!active())return;

@@ -5095,6 +5095,7 @@ test('a cancelled, failed or empty analysis preserves edits on the same photo on
   const tools={isConnected:true,querySelector:()=>section,closest:()=>({open:true})};
   const reset=ctx.wireVision(tools,{});
   ctx.apiGet=async()=>({model:'fixture'});
+  ctx.syncPost=async()=>({res:{ok:true},body:{generation:'fixture'}});
   ctx.visionJpeg=async()=>'abc';
   let calls=0,mode='decline';
   ctx.confirm=message=>{assert.match(message,/replace the review/);return mode!=='decline'};
@@ -5194,11 +5195,27 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
     assert.equal(result.firstElementChild,edited);
     assert.equal(result.inert,false);
   }
+  for(const mode of ['unavailable','mismatch','changed','closed']){
+    ctx.syncPost=async payload=>{
+      assert.deepEqual({...payload},{start:true});
+      if(mode==='unavailable')throw Error();
+      if(mode==='changed')run("loadedGeneration='next'");
+      if(mode==='closed')panel.open=false;
+      return {res:{ok:true},body:{generation:mode==='mismatch'?'next':'fixture'}};
+    };
+    await button.onclick();
+    assert.equal(sent,0);
+    assert.match(status.textContent,mode==='closed'?/Cancelled before sending/:/No photo sent/);
+    assert.equal(result.firstElementChild.grams,70);
+    panel.open=true;
+    run("loadedGeneration='fixture'");
+  }
+  ctx.syncPost=async()=>({res:{ok:true},body:{generation:'fixture'}});
   ctx.fetch=(path,options)=>{
     sent++;
     assert.equal(path,'/api/vision');
     assert.equal(options.redirect,'error');
-    assert.deepEqual(JSON.parse(options.body),{model:'fixture',task:'plate',language:'en',image:'abc',confirmed:true});
+    assert.deepEqual(JSON.parse(options.body),{model:'fixture',task:'plate',language:'en',image:'abc',confirmed:true,generation:'fixture'});
     return new Promise(resolve=>finish=resolve);
   };
   const pending=button.onclick();
