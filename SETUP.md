@@ -794,6 +794,15 @@ They do not change the API or revalidate existing drafts on delivery.
 
 Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use. Label results are null if no usable per-100 g table was reported, otherwise `label` includes `kcal`, `protein`, `carbs`, `fat` and optionally `sugars`, `sat_fat`, `fiber`, `salt_g`, `sodium_mg`. Missing readings may be null. All quantities except kcal and sodium are grams. The API returns printed amounts, not converted sodium.
 
+From v157, enter **Printed serving** manually in grams (0.1–100,000
+in 0.1 g steps) or leave it blank. This is not a model reading or a
+conversion from a per-serving nutrition table. The picker starts at
+the serving weight or defaults to 100 g. Logging a portion directly
+or adding it to a plate preserves the reference serving separately
+from grams eaten. **Save to My foods** sets your personal serving to
+the selected grams instead. Earlier entries may still show 100 g
+as a serving; check the package before reusing them.
+
 From v121, label review accepts a manually entered EAN-8 or EAN-13.
 From v147 you can also choose a separate JPEG, PNG or WebP up to
 12 MiB in the label review while the barcode field is empty. This

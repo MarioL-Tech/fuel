@@ -4535,6 +4535,35 @@ test('encrypted retries compare exact daily answers and individual health record
   assert.equal(differs(undefined,{field:'meal',value:{items:[]}}),false);
 });
 
+test('label review separates the per-100 g basis from an optional printed serving',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    run(fs.readFileSync(__dirname+'/static/barcode.js','utf8'));
+    ctx.wireLabelCode=()=>()=>{};
+    const fields={product:{value:'Fixture'},barcode:{value:'04184188'}};
+    const label={kcal:208,protein:12,carbs:22,fat:8,salt_g:1.25};
+    for(const key of [...Object.keys(label),'sodium_mg','sugars','sat_fat','fiber']){
+      fields[key]={value:label[key]==null?'':String(label[key]),valueAsNumber:label[key]};
+    }
+    const form={elements:fields,querySelector:()=>({})},host={querySelector:()=>form};
+    let selected;
+    ctx.showFoodPicker=food=>{selected=food};
+    ctx.visionLabel(host,label);
+    assert.match(host.innerHTML,/name="servingGrams"/);
+    for(const g of [null,32.5,100]){
+      fields.servingGrams={value:g==null?'':String(g),valueAsNumber:g??NaN,reportValidity:()=>true};
+      form.onsubmit({preventDefault(){}});
+      assert.equal(selected.serving.g,g);
+      assert.equal(selected.per100.kcal,208);
+      assert.equal(selected.per100.sodium_mg,500);
+      const item=ctx.localFoodPortion(selected,75);
+      assert.equal(item.serving.g,g);
+      assert.equal(item.kcal,156);
+      assert.equal(item.sodium_mg,375);
+    }
+  }
+});
+
 test('label review checks printed sub-totals and converts salt exactly once',()=>{
   const {ctx}=app();
   const basic={kcal:208,protein:12,carbs:22,fat:8};
@@ -4729,6 +4758,7 @@ test('reviewed labels keep typed EANs local and never substitute a saved food',(
     for(const key of ['sat_fat','fiber','sodium_mg'])fields[key]={value:''};
     let focused=false;
     fields.product={value:'Test'};
+    fields.servingGrams={value:'',reportValidity:()=>true};
     fields.barcode={value:'',focus(){focused=true},addEventListener(){}};
     fields.barcodePhoto={};
     const warning={},form={elements:fields,querySelector:()=>warning},picked=[];
@@ -4751,6 +4781,7 @@ test('reviewed labels keep typed EANs local and never substitute a saved food',(
       const food=picked.pop();
       assert.equal(food.code,code);
       assert.equal(food.foodId,'barcode:'+code);
+      assert.equal(food.serving.g,null);
       assert.equal(food.per100.sodium_mg,500);
       assert.equal(food.per100.sugars,0);
       assert.ok(!('fiber' in food.per100));

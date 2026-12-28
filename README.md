@@ -405,6 +405,12 @@ The label form uses **per 100 g** values. The portion picker uses
 portion weight and allows up to 2% for rounding in the combined protein,
 carbs and fat. Check the original label even if these checks pass.
 
+**Printed serving** is optional. If a package lists 32.5 g per serving,
+enter 32.5 here and keep the nutrients per 100 g. In the picker, change
+the portion to what you ate. When no serving is given, leave it blank:
+the picker starts at 100 g without a **Use serving** shortcut. Saving to
+**My foods** uses the portion you choose as your personal serving.
+
 To find a reviewed label by barcode later, type the package’s 8 or 13
 digits (including leading zeros) in **Barcode**. Check them against the
 package: Fuel checks the last digit, not the product. Choose **Check
