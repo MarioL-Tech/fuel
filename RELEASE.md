@@ -578,6 +578,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    reopen each panel, then test switching tabs. Release the encoder and
    verify zero image requests until a fresh confirmation. Separately test
    leaving the page after dispatch; never assume the upload was recalled.
+   From v170 use synthetic photos and a local test model. Restore a
+   disposable diary before upload: require only a start check after
+   confirmation, no photo POST. Repeat between that check and upload:
+   expect 409 and no model call. Close the panel during the check and
+   verify no upload. Check both tasks, retained edits, and a fresh
+   approved send after reload. Never forward generation to the model.
    Edit a label name and protein value, then decline a plate analysis.
    Verify both fields remain editable. Simulate an unavailable model and
    an empty reading; neither should replace the edits. Accept a successful
