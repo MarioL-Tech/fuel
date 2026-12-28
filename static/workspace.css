@@ -407,8 +407,11 @@ html[data-theme="light"] .stars {display:none}
 .routines .section-head {gap:8px;flex-wrap:wrap;margin-bottom:4px}
 .routines summary,.routines button,#routineForm button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .routines summary {cursor:pointer;padding:12px 0}
-.routine-row {display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid var(--border)}
-.routine-row details {flex:1;min-width:0;overflow-wrap:anywhere}
+.routine-row {display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid var(--border)}
+.routine-row details {flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
+.routine-row button {max-width:100%}
+.routine-versions {display:grid;gap:12px;margin:12px 0}
+.routine-versions ul {margin:4px 0 0;padding-inline-start:1.25rem}
 #routineForm {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-top:16px}
 #routineForm fieldset {display:grid;min-width:0;border:1px solid var(--border);border-radius:14px}
 #routineForm fieldset.routine-week {grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}

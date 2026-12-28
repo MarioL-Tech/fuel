@@ -613,6 +613,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    both earlier drafts still show Vienna.
    In v59, let a second session log different portions for the same
    schedule and day. Verify the signed-in diary flags the difference.
+   At 320 px in German and English, expand the schedule. For a saved
+   75 g portion and a current 150 g portion, verify both names, times,
+   quantities and energy readings fit and are attributed correctly.
+   Opening the comparison must not send a request or reveal meal notes.
+   Edit the time, then check the original entry and disabled Log button.
    Repeat with a queued confirmation followed by water. Compare both
    portions, cancel, discard only the local meal, then send the water.
    Test receipt replay after deletion without recreating the meal.
