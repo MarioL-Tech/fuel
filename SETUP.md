@@ -713,6 +713,16 @@ the column headings and units. Reframing while encoding cancels the send.
 
 ### Saving a photo-assisted plate
 
+From shell v156, **Set meal time** appears after adding a portion.
+Enter a local time on the selected date. Empty or skipped clock times
+are refused. A repeated minute during a clock change does not identify
+which occurrence you meant. Turning the option off clears the time and
+uses the diary clock at logging. Removing or replacing the photo clears
+the choice. Retrying the same save or sending a queued plate keeps the
+original date and time. Only the local time is saved, not the zone or
+an offset. Fuel checks the displayed zone against the loaded settings
+when you log, not against a fresh server read.
+
 From shell v84, direct **Log plate** uses the generation header from the
 loaded diary and a start-only check before each online meal submission to
 `/api/diary/sync`. Preserve the header and support sync even without tab

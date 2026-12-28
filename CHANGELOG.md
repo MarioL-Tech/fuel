@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Set a meal time for a photo plate
+
+- Shell v156 lets you specify when you ate on the selected date. The time stays with the portions on retry or tab sync. No photo metadata is used.
+
 ## [Unreleased] - Correct reported effects when the recorded zone is unavailable
 
 - Shell v155 keeps the original medication status and intake time fixed in unsupported zones. Taken records can still receive effect updates. Notes remain editable on taken and skipped records, including encrypted drafts.

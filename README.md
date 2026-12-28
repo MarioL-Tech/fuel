@@ -383,6 +383,12 @@ that can erase the encrypted offline copy.
 
 ## Checking photo portions
 
+Logging an earlier meal? Select the day before choosing the photo.
+After adding a portion, choose **Set meal time** and enter the time
+you ate in the displayed diary zone. Otherwise **Log plate** uses
+the current clock time, even on a past date. Fuel does not read the
+meal time from your photo.
+
 On the same preview, cancelling a second analysis, a failed request or
 an empty result leaves your previous review intact. New suggestions
 replace those edits. Portions already on the plate stay there.
