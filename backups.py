@@ -20,6 +20,8 @@ import db
 AUTO = re.compile(r"daily-\d{4}-\d\d-\d\d\.sqlite3")
 TABLES = {"meta", "profile", "days"}
 SIDECARS = ("-wal", "-shm", "-journal")
+WRITER_SUFFIX = ".server.lock"
+RESERVED_TARGETS = (*SIDECARS, WRITER_SUFFIX)
 
 
 def check_sidecars(path, *, standalone):
@@ -53,10 +55,12 @@ def private_directory(database):
 def writer_lock(path):
     """One cooperating server per diary. Manual backups still share database_lock."""
     database = path.resolve()
+    if path.name.endswith(RESERVED_TARGETS) or database.name.endswith(RESERVED_TARGETS):
+        raise ValueError("do not serve an SQLite sidecar or writer lock as a diary")
     if database.exists() and (not database.is_file() or database.stat().st_nlink != 1):
         raise ValueError("expected a regular, singly linked database")
     database.parent.mkdir(parents=True, exist_ok=True)
-    lock = database.with_name(database.name + ".server.lock")
+    lock = database.with_name(database.name + WRITER_SUFFIX)
     flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
     fd = os.open(lock, flags, 0o600)
     try:
@@ -68,8 +72,6 @@ def writer_lock(path):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         # Opening a new SQLite database can discard files left by the old
         # one. Check the actual target before the first SQLite connection.
-        if path.name.endswith(SIDECARS) or database.name.endswith(SIDECARS):
-            raise ValueError("do not serve an SQLite sidecar as a diary")
         check_sidecars(database, standalone=not database.exists() or not database.stat().st_size)
         yield
     finally:
@@ -234,8 +236,8 @@ def restore(database, source, validate):
     # Opening the destination can change or unlink its sidecars, even
     # during the pre-restore safety copy. Keep both main files out of
     # SQLite's reserved names, including sidecars of unrelated databases.
-    if source.name.endswith(SIDECARS) or database.name.endswith(SIDECARS):
-        raise ValueError("do not restore from or to an SQLite sidecar path")
+    if source.name.endswith(SIDECARS) or database.name.endswith(RESERVED_TARGETS):
+        raise ValueError("avoid SQLite sidecars and writer lock destinations")
     if database.is_symlink() or source.resolve() == database.resolve():
         raise ValueError("choose a separate, non-symlink database")
     data = read(source, validate, snapshot=True)

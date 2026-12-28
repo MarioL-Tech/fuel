@@ -367,6 +367,12 @@ This only coordinates cooperating server launches sharing the same lock
 file. Stop older versions and unrelated writers first; it is not a
 distributed lock or a substitute for backups.
 
+Names ending in `.server.lock` are reserved. Do not select one as a
+server, restore or migration destination, even when it is empty.
+If you previously used such a name for a real diary, stop all writers,
+preserve the directory and use a verified snapshot to restore to a fresh
+ordinary filename. Never remove a lock to work around this check.
+
 The server checks the resolved diary path before opening SQLite. Do not
 use a database name ending in `-wal`, `-shm` or `-journal`. If the main
 file is missing or empty, any of these companion files blocks startup,
@@ -1186,6 +1192,21 @@ snapshot=/tmp/fuel-test/fuel.db.backups/manual-REPLACE.sqlite3
 python3 server.py --check-backup "$snapshot"
 python3 server.py --db /tmp/fuel-test/recovered.db --restore-backup "$snapshot" --confirm-restore
 ```
+
+Do not use a snapshot as the live diary, including for a temporary
+preview. The server checks for the `fuel_snapshot` schema marker before
+listening. Diary connections reject it before switching to WAL, creating
+tables or recording sync state. A refused start can still leave the
+normal adjacent writer lock. This check is not snapshot validation and
+cannot identify a file whose marker was removed. Use `--check-backup`
+on a trusted standalone snapshot and restore to a fresh path. If an
+older version opened the snapshot as a diary, preserve the whole
+directory and check an independent copy. Never remove the marker or
+companion files to bypass a refusal.
+
+An existing zero-byte diary file without companion files is initialized
+before the server listens or starts scheduled backups. Verify the path
+and mount first: an empty file is not evidence of a successful restore.
 
 Manual backups can run while serving requests. **Stop Fuel and all other writers before restoring.** First restore to a fresh test path and verify the data. A restore always requires both an explicit `--db` and `--confirm-restore`. A running server of this version holds an advisory lock that blocks replacement; older versions and unrelated tools may not respect that lock.
 

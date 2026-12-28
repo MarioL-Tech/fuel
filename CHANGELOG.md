@@ -4,6 +4,12 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep snapshots separate from live diaries
+
+- Refuse marked snapshots as live databases before listening or enabling WAL. Use the backup check and restore commands instead.
+- Initialize a pre-created empty diary without SQLite companions before the first backup check.
+- Reserve `.server.lock` destinations for Fuel's writer locks during startup, restore and JSON migration.
+
 ## [Unreleased] - Explain gaps in diary comparisons
 
 - Show which dates were excluded and why, including missing sleep ratings, incomplete food totals and days without a recorded migraine peak. Scoring is unchanged.

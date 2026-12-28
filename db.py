@@ -34,15 +34,30 @@ CREATE TABLE IF NOT EXISTS days (
 """
 
 
+def require_diary(connection: sqlite3.Connection) -> None:
+    """A snapshot is a restore source, never a writable diary, even if renamed."""
+    if connection.execute(
+        "SELECT 1 FROM sqlite_schema WHERE name = 'fuel_snapshot' COLLATE NOCASE"
+    ).fetchone():
+        raise sqlite3.DatabaseError("restore the Fuel snapshot to a separate diary first")
+
+
 def connect(path: Path) -> sqlite3.Connection:
     """Open one short-lived connection configured for concurrent HTTP threads."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=5, check_same_thread=False)
-    connection.execute("PRAGMA busy_timeout = 5000")
-    connection.execute("PRAGMA journal_mode = WAL")
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
+    try:
+        # WAL mode alone changes a standalone snapshot's header. Check before
+        # configuring it, including on read paths that initialize sync state.
+        require_diary(connection)
+        connection.execute("PRAGMA busy_timeout = 5000")
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+    except BaseException:
+        connection.close()
+        raise
 
 
 @contextmanager
