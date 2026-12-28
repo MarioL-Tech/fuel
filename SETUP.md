@@ -899,6 +899,13 @@ date moves the draft, not a saved diary record. Dose and attack edits
 keep their original dates. This does not recover drafts already replaced
 in older versions.
 
+From shell v127, changing the date while editing a symptom draft or a
+water total correction keeps the values you typed. Check **Would replace**
+for the selected date. **Load saved value** explicitly replaces your
+inputs with those saved values. A water correction still requires a saved
+total for that date. Check any drafts moved in older shells before
+sending: those editors could substitute the other day's symptoms.
+
 From shell v93 the encrypted editor checks the returned diary after
 processing a weight, note, daily symptom group, sleep record, wellbeing
 check-in, dose or migraine attack. A retry can confirm the original write
