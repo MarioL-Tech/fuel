@@ -51,6 +51,13 @@ instead queues the displayed meal. Queued and encrypted confirmations
 keep their original portions; the first occurrence wins while present.
 Older clients using ordinary appends lack the direct schedule check.
 
+From v171, editing a recurring schedule without changing its displayed
+name preserves the original name, including outer spaces and line
+breaks. New or renamed schedules still trim outer whitespace. When
+editing offline, saved names are checked against the server's 120
+Unicode code point limit. Browser typing limits can be stricter.
+Existing drafts and previously saved changes are not rewritten.
+
 From shell v96 the signed-in recurring meal form also lets you adjust
 individual portions in grams when creating or editing a schedule.
 Use 0.1–100,000 g in steps of 0.1 g. The editor uses the saved numeric

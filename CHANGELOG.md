@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep recurring meal names during schedule edits
+
+- Changing times, weekdays or portions no longer strips spaces or line breaks from an untouched schedule name. The encrypted editor also accepts saved names with up to 120 Unicode code points, matching the server.
+
 ## [Unreleased] - Verify the diary before photo analysis
 
 - Both meal suggestions and label reading check the diary before upload. A restore after this check can still receive the photo, but Fuel rejects a mismatched diary before contacting the model.
