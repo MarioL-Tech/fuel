@@ -129,6 +129,21 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.pending(), [])
         self.assertEqual(db.read_data(self.db_path)['days'][DATE]['water'], 340)
 
+    def test_meal_preserves_unknown_and_known_package_servings_through_approval(self):
+        args = dict(MEAL, items=[dict(foodId='barcode:' + code, grams=75)
+                                for code in ('0001459814712', '0015840001643')])
+        self.assertEqual(self.state(args, 'propose_meal'), 'pending')
+        row, = self.pending()
+        items = row['value']['items']
+        self.assertEqual([item['serving'] for item in items], [{'g': None}, {'g': 150}])
+        self.assertEqual([item['qty'] for item in items], ['75 g', '75 g'])
+        self.assertEqual([item['kcal'] for item in items], [177, 361.5])
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=True))[0], 200)
+        self.assertEqual(self.state(args, 'propose_meal'), 'approved')
+        data = db.read_data(self.db_path)
+        self.assertEqual(data['days'][DATE]['meals'], [row['value']])
+        self.assertEqual([item['serving'] for item in data['recent']], [{'g': 150}, {'g': None}])
+
     def test_meal_is_frozen_corrected_and_has_no_client_supplied_totals(self):
         data = db.read_data(self.db_path)
         data['myFoods'] = [dict(foodId='barcode:04184188', code='04184188', name='<sauce>', brand='',
@@ -139,6 +154,7 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
         rice, sauce = row['value']['items']
         self.assertEqual(rice['kcal'], 175.5)
         self.assertEqual(sauce['name'], '<sauce>')
+        self.assertEqual(sauce['serving'], {'g': 70})
         self.assertEqual(sauce['kcal'], 210)
         self.assertEqual(sauce['sugars'], 0)
         data['myFoods'] = []

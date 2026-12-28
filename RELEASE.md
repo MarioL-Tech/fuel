@@ -248,6 +248,10 @@ fresh decision and check the actual water total and client receipt.
 Send an otherwise valid synthetic proposal with an unpaired JSON escape
 (`\ud800`) as its RPC ID. Require parse error -32700, no pending proposal,
 and a successful valid request on the same connection.
+For a food proposal, select one product without a package serving and one
+with a 150 g serving. Propose 75 g of each. After approval, open each in
+Recent foods. Only the second should offer a serving shortcut. Check the
+logged amounts and totals, then replay the request and verify one meal.
 For both meal proposal tools, open a Vienna review and change the diary
 zone to UTC in another tab without editing the schedule. Confirm the
 original review still shows Vienna and approval returns 409 without a

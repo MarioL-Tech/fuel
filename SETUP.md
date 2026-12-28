@@ -872,6 +872,13 @@ alter the score, stored ratings or the information returned over MCP.
 
 Only issue write grants to a trusted client. Each permits **proposals**, not approval, browsing diary contents or editing existing records. No client receives these grants by default. Use a fresh credential. The browser's MCP preference is not an access switch.
 
+For `propose_meal`, the reported grams eaten are independent of any
+package serving. A missing `serving_g` in the food projection now stays
+unknown (`serving.g: null`) in the meal and Recent foods. The picker may
+still start at 100 g for convenience, without a serving shortcut. Older
+MCP entries can show 100 g even if no serving was listed. Check the
+package before reusing one. Existing entries and receipts are unchanged.
+
 For water alone use `--grant hydration:write`. This allows only a reviewed
 water addition, not a read. Add `--grant hydration:read` only if the client
 may also retrieve daily amounts. Even with `foods:read`, hydration grants

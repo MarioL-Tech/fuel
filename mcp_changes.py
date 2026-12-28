@@ -190,7 +190,8 @@ def _meal(args, data, targets):
         item = mcp_foods._project(food, key in saved, set(targets) - {"water"})
         if item.get("foodId") != key or not {"kcal", "protein", "carbs", "fat"} <= item["per100"].keys():
             raise ValueError
-        item["serving"] = {"g": item.pop("serving_g", 100)}
+        # A per-100 g reference does not imply a package serving size.
+        item["serving"] = {"g": item.pop("serving_g", None)}
         item["qty"] = str(grams) + " g"
         for field, amount in item["per100"].items():
             item[field] = amount * (grams / 100)

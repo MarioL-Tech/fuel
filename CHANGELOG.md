@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve unknown serving sizes in MCP meals
+
+- Reviewed food proposals no longer invent a 100 g package serving when none is listed. Grams eaten and nutrient calculations are unchanged. Existing records are not rewritten.
+
 ## [Unreleased] - Test JPEG barcode reading on this device
 
 - Device check now generates a test barcode, encodes it with the photo preview encoder and checks the digits using the local reader. It needs no personal image, camera permission, lookup or model.
