@@ -106,16 +106,11 @@ function editSleep(date,ratingOnly=false){
   if(ratingOnly)fields.quality.focus();
 }
 function mountSleep(host,date){
-  host.querySelectorAll('[data-rate-sleep]').forEach(button=>{
-    const wake=button.dataset.rateSleep,original=structuredClone(DATA.days[wake]?.sleep);
-    button.onclick=()=>{
-      if(!button.isConnected)return;
-      if(!sameSavedRecord(original,DATA.days[wake]?.sleep)){
-        return showToast(copy('Sleep entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'));
-      }
-      editSleep(wake,true);
-    };
-  });
-  host.querySelectorAll('[data-sleep]').forEach(button=>button.onclick=()=>editSleep(button.dataset.sleep));
+  function bind(button,wake,ratingOnly){
+    bindHealthEdit(button,()=>DATA.days[wake]?.sleep??null,()=>editSleep(wake,ratingOnly),
+      copy('Sleep entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'));
+  }
+  host.querySelectorAll('[data-rate-sleep]').forEach(button=>bind(button,button.dataset.rateSleep,true));
+  host.querySelectorAll('[data-sleep]').forEach(button=>bind(button,button.dataset.sleep,false));
   host.querySelector('#sleepCompare')?.addEventListener('click',e=>openHealthReview(date,e.currentTarget,end=>showPatterns(end,true)));
 }

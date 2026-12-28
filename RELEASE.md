@@ -658,6 +658,13 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the latter option should reveal the first date and negative answers.
    The rating must stay 6. Unanswered symptoms must not appear as No.
    Reopen the preview and verify both options reset.
+   For v160 keep a Diary or Analysis card visible. In a second session
+   change sleep minutes, an Energy & PEM answer or a migraine note.
+   Finish a daily note save in the first without redrawing the card.
+   Check that the stale button warns without opening a form. Repeat
+   with an empty sleep or check-in slot filled elsewhere. Reopen fresh
+   controls and check the original wake date or attack start date.
+   A change after opening should still prevent a stale direct save.
    In two sessions, start with a blank symptom card. Save pain 7 and
    nausea Yes in one. In the other, let a daily note save finish without
    redrawing the card, then tap fatigue. Expect a warning and no change

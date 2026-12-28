@@ -2922,6 +2922,72 @@ test('unrated nights use only positive durations in the selected window, without
   }
 });
 
+test('sleep and check-in buttons keep the displayed entry or empty slot after silent refresh',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),wake='2026-03-29',end='2026-04-04';
+    const sleep={dataset:{sleep:wake},isConnected:true};
+    const energy={isConnected:true,addEventListener(_,fn){this.onclick=fn}};
+    const host={querySelectorAll:s=>s==='[data-sleep]'?[sleep]:[],
+      querySelector:s=>s==='#editCheckIn'?energy:null};
+    const opened=[],warnings=[];
+    ctx.editSleep=(date,rating)=>opened.push(['sleep',date,!!rating]);
+    ctx.editCheckIn=date=>opened.push(['energy',date]);
+    ctx.showToast=text=>warnings.push(text);
+    run("DATA.profile={chronic_illness:true}");
+    const mount=()=>{
+      ctx.mountSleep(host,end);
+      run("trackingModules.find(m=>m.id==='energy').mount")(host,end);
+    };
+    const click=()=>{sleep.onclick();energy.onclick()};
+    mount();
+    run("DATA.days={'2026-03-29':{sleep:{minutes:421,quality:null}},'2026-04-04':{wellbeing:{fatigue:0}}}");
+    click();
+    mount();
+    run("DATA.days['2026-03-29'].sleep.quality=4;DATA.days['2026-04-04'].wellbeing.fatigue=1");
+    click();
+    mount();
+    run("DATA.days={}");
+    click();
+    assert.deepEqual(opened,[]);
+    assert.equal(warnings.length,6);
+    for(const text of warnings)assert.match(text,language==='de'?/geändert/:/changed/);
+    mount();
+    run("DATA.days['2026-03-29']={note:'unrelated'}");
+    click();
+    sleep.isConnected=energy.isConnected=false;
+    click();
+    assert.deepEqual(opened,[['sleep',wake,false],['energy',end]]);
+  }
+});
+
+test('attack buttons bind the full start-date record, not another attack or a refreshed note',()=>{
+  const {ctx,run}=app(),date='2026-03-29',opened=[],warnings=[];
+  const row={dataset:{date,attack:'one'},isConnected:true};
+  const add={dataset:{date,attack:''},isConnected:true};
+  ctx.editAttack=(...args)=>opened.push(args);
+  ctx.showToast=text=>warnings.push(text);
+  run("DATA.profile={chronic_illness:true};DATA.settings.timezone='UTC'");
+  const attacks=run("DATA.days['2026-03-29']={attacks:{one:{start:'23:55',triggers:'old'},two:{pain:0}}}").attacks;
+  run("trackingModules.find(m=>m.id==='attacks').mount")({querySelectorAll:()=>[row,add]},'2026-03-30');
+  attacks.one.triggers='new';
+  row.onclick();
+  delete attacks.one;
+  row.onclick();
+  assert.deepEqual(opened,[]);
+  attacks.one={triggers:'old',start:'23:55'};
+  attacks.two.pain=5;
+  run("DATA.settings.timezone='Europe/Vienna'");
+  row.onclick();
+  add.onclick();
+  assert.deepEqual(opened,[[date,'one']]);
+  assert.equal(warnings.length,3);
+  run("DATA.settings.timezone='UTC'");
+  add.onclick();
+  run("DATA.profile.chronic_illness=false");
+  row.onclick();
+  assert.deepEqual(opened,[[date,'one'],[date,'']]);
+});
+
 test('rating a night preserves the displayed duration and original wake date even on silent refresh',()=>{
   const {ctx,run}=app();
   const wake='2026-03-29',button={dataset:{rateSleep:wake},isConnected:true};
