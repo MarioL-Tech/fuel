@@ -458,6 +458,10 @@ or leave the barcode blank to save a separate food.
 
 ## Adjusting a recurring meal
 
+If two schedules look alike, expand them before logging. Check the
+brand and barcode where available. The numbers identify rows in the
+current list only and can change when you switch days.
+
 In **Diary → Recurring meals**, choose **+ New** or expand a meal and
 select **Edit schedule & foods**. Select a diary meal or Favorite to copy
 it. Where a gram field appears, adjust the portion for this schedule.

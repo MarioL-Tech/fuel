@@ -51,6 +51,12 @@ instead queues the displayed meal. Queued and encrypted confirmations
 keep their original portions; the first occurrence wins while present.
 Older clients using ordinary appends lack the direct schedule check.
 
+From v176 the signed-in list numbers recurring meal schedules and
+associates Log and Edit with the current row heading. Expand to verify
+each saved portion, including brand and barcode when available. The
+editor repeats those details beside gram controls. Positions are not
+stored; logging and editing still use the original schedule ID.
+
 From v171, editing a recurring schedule without changing its displayed
 name preserves the original name, including outer spaces and line
 breaks. New or renamed schedules still trim outer whitespace. When

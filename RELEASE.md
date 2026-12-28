@@ -946,6 +946,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    zone to UTC in another session. Require 409 and no change. Repeat
    create, edit and delete for recurring meals and medication schedules;
    verify a fresh UTC review succeeds and no intake records change.
+   Create two lunch schedules at the same time with identical calories
+   but different products. Check both numbered Log and Edit actions,
+   expand to compare brands and barcodes, and resize just one product.
+   Log it and verify the saved barcode, grams and unchanged sibling.
    Leave a recurring breakfast visible. Change its portions in another
    tab, then finish a note save in the first tab without redrawing the
    list. Verify Edit and Log both ask for a reload and neither opens a
