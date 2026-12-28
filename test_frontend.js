@@ -1767,6 +1767,46 @@ test('direct health and schedule saves distinguish diary replacement from a chan
   }
 });
 
+test('Recent foods follow the displayed record across reordering and require a new choice after changes',()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language);
+    const picked=[],messages=[],search=element('foodSearchInput');
+    let focused=0;
+    search.focus=()=>focused++;
+    ctx.showFoodPicker=item=>picked.push(structuredClone(item));
+    ctx.showToast=message=>messages.push(message);
+    const oats={name:'Oats',qty:'75 g',per100:{kcal:120},serving:{g:150}};
+    const other={name:'<Bread>',qty:'50 g'};
+    ctx.oats=oats;
+    ctx.other=other;
+    run('DATA.recent=[structuredClone(oats)]');
+    const button={dataset:{recentFood:'0'},isConnected:true,closest:()=>strip,
+      addEventListener(event,action){this[event]=action}};
+    const strip={querySelectorAll:()=>[button],remove(){this.removed=true}};
+    ctx.wireRecentFoods(strip);
+    run('DATA.recent=[other,{serving:oats.serving,per100:oats.per100,qty:oats.qty,name:oats.name}]');
+    button.click();
+    assert.deepEqual(picked,[oats]);
+    run('DATA.recent[1].serving={g:100}');
+    button.click();
+    assert.equal(picked.length,1);
+    assert.match(strip.innerHTML,/&lt;Bread&gt;/);
+    assert.match(messages[0],language==='de'?/erneut auswählen/:/Choose a food again/);
+    assert.equal(focused,1);
+    button.click();
+    assert.deepEqual(picked,[oats,other]);
+    button.isConnected=false;
+    button.click();
+    assert.equal(picked.length,2);
+    button.isConnected=true;
+    run('DATA.recent=[]');
+    button.click();
+    assert.equal(strip.removed,true);
+    assert.equal(focused,2);
+    assert.equal(picked.length,2);
+  }
+});
+
 test('Favorites controls never retarget after a silent refresh or replace a newer list',async()=>{
   const {ctx,run,element}=app();
   const log=element('log'),remove=element('remove'),calls=[],messages=[];

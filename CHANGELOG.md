@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep Recent foods selections on the displayed food
+
+- Fixed a background refresh shifting a different food under a Recent foods button. If the displayed record changed or disappeared, Fuel refreshes the buttons and asks for a new selection.
+
 ## [Unreleased] - Bind Favorites actions to the displayed meals
 
 - Fixed stale Log and remove buttons acting on a different Favorite after a background refresh. Star changes now check the reviewed list on the server and preserve unrelated meal metadata.

@@ -925,6 +925,9 @@ function statsPanel(){
   const weights=weightEntries(),vals=weights.map(x=>x.value),w=vals.length?`<div class="stats-card"><h3>${copy('Weight · all entries','Gewicht · alle Einträge')}</h3><div class="stat-line"><span>minimum</span><b>${fmt(Math.min(...vals),1)} kg</b></div><div class="stat-line"><span>maximum</span><b>${fmt(Math.max(...vals),1)} kg</b></div><div class="stat-line"><span>${copy('average','Durchschnitt')}</span><b>${fmt(vals.reduce((a,b)=>a+b,0)/vals.length,1)} kg</b></div></div>`:`<div class="stats-card"><h3>${copy('Weight · all entries','Gewicht · alle Einträge')}</h3><div class="empty" style="min-height:100px">${i18n("noWeight")}</div></div>`;return `<section class="glass section stats enter"><div class="section-head"><div><div class="eyebrow">${i18n('stats')}</div><h2>${i18n('rollingAverages')}</h2></div><div class="mini-note">${i18n('serverData')}</div></div><div class="stats-grid">${card(7)}${card(30)}${w}</div></section>`}
 function favoritesPanel(){const list=favorites();return `<section class="glass section favorites enter"><div class="section-head"><h2>${i18n("favorites")}</h2><span class="star" aria-hidden="true">★</span></div><div class="fav-list">${list.length?list.map((m,i)=>{const t=reviewMacros(m.items);return `<div class="fav-row"><div><b>${esc(m.name||'Meal')}</b><span>${t.kcal} kcal · ${t.protein}g ${i18n("protein")}</span></div><button class="small-btn" data-log-fav="${i}">Log</button><button class="small-btn star-btn" data-unstar="${i}" aria-label="${copy('Remove favorite','Favorit entfernen')}: ${esc(m.name)}">★</button></div>`}).join(''):`<div class="empty" style="min-height:90px">${copy('Open a meal and tap the star to save it here.','Öffne eine Mahlzeit und tippe auf den Stern.')}</div>`}</div></section>`}
 function recentItems(){return Array.isArray(DATA?.recent)?DATA.recent:[]}
+function recentButtons(items){
+  return items.map((item,i)=>`<button class="recent-chip" type="button" data-recent-food="${i}">${esc(item.name)}</button>`).join('');
+}
 function foodLoggerPanel(){
   const recent=recentItems();
   const modes=[['search',i18n('search')],['barcode',i18n('barcode')],['manual',copy('Manual','Manuell')]];
@@ -949,7 +952,7 @@ function foodLoggerPanel(){
       </div>
       <div class="logger-results" id="foodResults"></div>
       <div class="market-pages" id="marketPages"></div>
-      ${recent.length?`<div class="recent-strip" aria-label="${i18n('recentFoods')}">${recent.map((item,i)=>`<button class="recent-chip" data-recent-food="${i}">${esc(item.name)}</button>`).join('')}</div>`:''}
+      ${recent.length?`<div class="recent-strip" aria-label="${i18n('recentFoods')}">${recentButtons(recent)}</div>`:''}
     </div>
     <div data-log-panel="barcode" hidden><form class="barcode-row" id="barcodeForm"><input class="logger-input" id="barcodeInput" inputmode="numeric" pattern="[0-9]+" placeholder="Barcode" aria-label="Barcode"><button class="small-btn" type="submit">Lookup</button></form>
       <button type="button" class="small-btn" id="scanBarcode" aria-pressed="false">${copy('Scan with camera','Mit Kamera scannen')}</button>
@@ -1675,7 +1678,25 @@ function wireFoodLogger(){const search=document.getElementById('foodSearchInput'
   wireRecentFoods(document);
 }
 function wireRecentFoods(host){
-  host.querySelectorAll('[data-recent-food]').forEach(button=>button.addEventListener('click',()=>showFoodPicker(recentItems()[n(button.dataset.recentFood)])));
+  // Background saves can replace DATA without redrawing the logger.
+  const displayed=structuredClone(recentItems());
+  host.querySelectorAll('[data-recent-food]').forEach(button=>{
+    const item=displayed[Number(button.dataset.recentFood)];
+    button.addEventListener('click',()=>{
+      if(!button.isConnected)return;
+      const recent=recentItems();
+      const match=recent.find(food=>sameSavedRecord(food,item));
+      if(match)return showFoodPicker(match);
+      const strip=button.closest('.recent-strip');
+      if(recent.length){
+        strip.innerHTML=recentButtons(recent);
+        wireRecentFoods(strip);
+      }else strip.remove();
+      document.getElementById('foodSearchInput').focus();
+      showToast(copy('Recent foods changed. Choose a food again.',
+        'Zuletzt verwendete Lebensmittel geändert. Bitte erneut auswählen.'));
+    });
+  });
 }
 function waterHistory(){
   const rows=Array.from({length:7},(_,i)=>{
