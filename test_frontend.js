@@ -1328,6 +1328,43 @@ test('sign-out cancels all delayed pain writes even if an old callback wakes up'
   assert.deepEqual(writes,[]);
 });
 
+test('profile, settings and My foods guard their original destination and do not retry',async()=>{
+  for(const path of ['/api/profile','/api/settings','/api/my-foods']){
+    for(const mode of ['missing','early','late']){
+      const {ctx,run}=app();
+      if(mode==='missing')run('loadedGeneration=null');
+      const calls=[];
+      ctx.fetch=async(url,options)=>{
+        const payload=JSON.parse(options.body);
+        calls.push(url);
+        if(url==='/api/diary/sync'){
+          assert.deepEqual(payload,{start:true});
+          return {ok:true,json:async()=>({generation:mode==='early'?'other':'fixture'})};
+        }
+        assert.equal(payload.generation,'fixture');
+        return {ok:false,status:409,json:async()=>({error:'diary changed'})};
+      };
+      await assert.rejects(ctx.apiPost(path,{example:true}),e=>e.diaryChanged&&e.status===409);
+      assert.deepEqual(calls,mode==='missing'?[]:mode==='early'?['/api/diary/sync']:['/api/diary/sync',path]);
+    }
+  }
+});
+
+test('a refused language change restores the visible choice and leaves the diary alone',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),warnings=[];
+    const select={value:language==='de'?'en':'de'};
+    ctx.showToast=text=>warnings.push(text);
+    ctx.fetch=async()=>({ok:true,json:async()=>({generation:'other'})});
+    await ctx.changeLanguage({currentTarget:select});
+    assert.equal(select.value,language);
+    assert.equal(select.disabled,false);
+    assert.equal(run('DATA.settings.language'),language);
+    assert.equal(warnings.length,1);
+    assert.match(warnings[0],language==='de'?/Tagebuch geändert/:/Diary changed/);
+  }
+});
+
 test('daily changes send only a destination check after a restore',async()=>{
   const {ctx,run}=app();
   const calls=[];

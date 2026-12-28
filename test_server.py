@@ -1541,6 +1541,40 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request("GET", "/api/data")[2]["days"][date],
                          {"note": "keep", "water": 550, "meals": []})
 
+    def test_profile_settings_and_personal_food_guard_restored_diary(self):
+        old = self.request("GET", "/api/data")[1]["X-Fuel-Generation"]
+        db.write_data(self.db_path, server.default_data(), reset_sync=True)
+        _, headers, before = self.request("GET", "/api/data")
+        fresh = headers["X-Fuel-Generation"]
+        self.assertNotEqual(old, fresh)
+        profile = dict(age=35, sex="other", height_cm=170, activity=1.55,
+                       goal="maintain", weight_kg=72, chronic_illness=True)
+        food = dict(foodId="custom:test", name="Bowl", code="", brand="", serving={"g": 250},
+                    per100=dict(kcal=300, protein=15, fat=6, carbs=40))
+        revised = dict(food, name="Morning bowl")
+        for path, body in [
+                ("/api/profile", profile),
+                ("/api/settings", dict(timezone="UTC", language="de", theme="light")),
+                ("/api/my-foods", dict(foodId=food["foodId"], expected=None, food=food)),
+                ("/api/my-foods", dict(foodId=food["foodId"], expected=food, food=revised)),
+                ("/api/my-foods", dict(foodId=food["foodId"], expected=revised, food=None))]:
+            with self.subTest(path=path):
+                for generation, status in [(None, 400), (old, 409)]:
+                    reply = self.request("POST", path, dict(body, generation=generation))
+                    self.assertEqual(reply[0], status)
+                    if status == 409:
+                        self.assertEqual(reply[2], {"error": "diary changed"})
+                    self.assertEqual(self.request("GET", "/api/data")[2], before)
+                self.assertEqual(self.request("POST", path, dict(body, generation=fresh))[0], 200)
+                before = self.request("GET", "/api/data")[2]
+                self.assertNotIn("generation", before["settings"])
+                self.assertNotIn("generation", before["profile"])
+                if path == "/api/my-foods":
+                    self.assertEqual(before["myFoods"], [body["food"]] if body["food"] else [])
+        self.assertEqual(before["settings"]["timezone"], "UTC")
+        self.assertEqual(before["profile"]["age"], 35)
+        server.validate_snapshot(before)
+
     def test_daily_changes_check_destination_before_mutating_matching_records(self):
         date = "2026-03-11"
         meal = {"name": "Pear", "items": [{"name": "Pear", "kcal": 50}]}

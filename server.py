@@ -1340,7 +1340,7 @@ class FuelHandler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, result)
 
     def _save_food(self, payload):
-        if set(payload) != {"foodId", "expected", "food"} or not isinstance(payload["foodId"], str):
+        if set(payload) - {"generation"} != {"foodId", "expected", "food"} or not isinstance(payload["foodId"], str):
             raise ValueError("invalid food update")
         key, food = payload["foodId"], payload["food"]
         if food is not None:
@@ -1348,6 +1348,8 @@ class FuelHandler(BaseHTTPRequestHandler):
             if key != food["foodId"]:
                 raise ValueError("food identity changed")
         with DATA_LOCK:
+            if not self._matches_generation(payload):
+                return
             data = read_data(self.config.db_path)
             foods = data.setdefault("myFoods", [])
             previous = next((f for f in foods if f["foodId"] == key), None)
@@ -1815,10 +1817,12 @@ class FuelHandler(BaseHTTPRequestHandler):
             data["recalculated"] = True
 
     def _update_profile(self, payload: dict[str, Any]) -> None:
-        allowed = PROFILE_FIELDS | {"weight_kg", "created", "updated"}
+        allowed = PROFILE_FIELDS | {"weight_kg", "created", "updated", "generation"}
         if not set(payload) <= allowed:
             raise ValueError("invalid profile fields")
         with DATA_LOCK:
+            if not self._matches_generation(payload):
+                return
             data = read_data(self.config.db_path)
             existing = data["profile"]
             merged = {key: value for key, value in existing.items() if key in PROFILE_FIELDS}
@@ -1845,12 +1849,15 @@ class FuelHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.OK, {"profile": profile, "targets": data["targets"]})
 
     def _update_settings(self, payload: dict[str, Any]) -> None:
-        if not set(payload) <= set(DEFAULT_SETTINGS):
+        changes = {key: value for key, value in payload.items() if key != "generation"}
+        if not set(changes) <= set(DEFAULT_SETTINGS):
             raise ValueError("invalid settings fields")
-        validate_settings(payload)
+        validate_settings(changes)
         with DATA_LOCK:
+            if not self._matches_generation(payload):
+                return
             data = read_data(self.config.db_path)
-            data["settings"].update(payload)
+            data["settings"].update(changes)
             db.write_data(self.config.db_path, data)
             self._json(HTTPStatus.OK, data["settings"])
 

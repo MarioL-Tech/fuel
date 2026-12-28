@@ -348,6 +348,12 @@ candidate cannot validate the previous version's latest backup.
   Check stale saves leave days, Favorites, profile and targets untouched.
   After reload check fresh changes persist and both fresh deletions can
   be undone. Check the original date and values, not just status codes.
+  In v118 repeat for a profile edit, timezone, language, theme, inert
+  integration preferences and My foods. Check the restored profile,
+  targets, settings and foods remain unchanged. Confirm language and
+  theme selectors revert. With the generation header stripped, choose
+  a different sign-in language: expect a warning, local display only
+  and no settings write. Restore forwarding and check persistence.
   Do not rewrite or minify the dashboard:
   the script hashes must match its inline script bytes. Disable proxy caching
   and logging of request bodies, cookies, credentials and query strings.
