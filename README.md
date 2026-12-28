@@ -529,6 +529,10 @@ dose has its own counts: helped, some relief, no relief, unsure and effect
 not recorded. A skipped dose is not an outcome. These are counts of diary
 entries, not days, treatment comparisons or evidence of effectiveness.
 
+An effect-only edit keeps the saved name and dose, including any leading
+or trailing spaces. Records that differ only by spacing can belong to
+different groups even when they look alike.
+
 Open **Entries counted** under a dose to check the dates, times and
 reported effects behind its totals. For example, two taken doses on
 the same day appear separately. Use **Review history** to edit a record

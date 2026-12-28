@@ -3197,6 +3197,34 @@ test('keyed removal targets only a saved dose or attack and never a schedule',as
   assert.deepEqual(JSON.parse(JSON.stringify(restored)),JSON.parse(JSON.stringify(data)));
 });
 
+test('effect edits preserve exact medication groups, plan text and untouched note line endings',()=>{
+  const {ctx}=app();
+  ctx.crypto=require('node:crypto').webcrypto;
+  const date='2026-03-29',key='a'.repeat(32),zone='UTC';
+  const plan={name:' Example ',dose:' 1 unit ',weekdays:[7],time:'09:00',start:date,end:null};
+  const entry={name:plan.name,dose:plan.dose,status:'taken',scheduled:plan.time,timezone:zone,
+    time:'09:14',effect:null,note:'\n first\rsecond\r\n '};
+  const data={scope:['dose'],days:[{date,doses:{[key]:entry}}],zone,plans:{[key]:plan}};
+  const fields={date:{value:date},doseChoice:{value:key},medicine:{value:entry.name},dose:{value:entry.dose},
+    doseState:{value:'taken'},doseClock:{value:entry.time},doseEffect:{value:'partial'},
+    doseNote:{value:'\n first\nsecond\n '}};
+  const draft=ctx.newVaultDose(fields,data);
+  assert.deepEqual({...draft.value.entry},{...entry,effect:'partial'});
+  const other={...entry,name:'Example',dose:'1 unit'};
+  assert.equal(ctx.reportedEffects([{date,entry:other},{date,entry:draft.value.entry}]).length,2);
+  fields.doseEffect.value='helped';
+  const revision=ctx.newVaultDose(fields,data,draft);
+  assert.deepEqual({...revision.value.entry},{...entry,effect:'helped'});
+  data.days=[];
+  fields.doseNote.value=' new note ';
+  const scheduled=ctx.newVaultDose(fields,data);
+  assert.deepEqual({...scheduled.value.entry},{...entry,note:'new note',effect:'helped'});
+  fields.dose.value=' 2 units ';
+  assert.equal(ctx.newVaultDose(fields,data).value.entry.dose,'2 units');
+  fields.doseChoice.value='new';
+  assert.equal(ctx.newVaultDose(fields,data).value.entry.name,'Example');
+});
+
 test('private dose drafts keep record identity, enforce local times and exclude skipped effects',()=>{
   const {ctx,run}=app();
   ctx.crypto=require('node:crypto').webcrypto;
