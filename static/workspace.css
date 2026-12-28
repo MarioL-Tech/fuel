@@ -198,7 +198,8 @@ html .app .timeline-card {padding-block:10px}
 .analysis-flow .weight-entry {grid-column:1/-1;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .analysis-flow .weight-entry .section-head,.analysis-flow .weight-log {margin:0;flex:1}
 .analysis-flow .weight-entry .weight-note {display:none}
-.analysis-flow .weight-trend,.analysis-flow .stats {grid-column:1/-1}
+.analysis-flow .weight-trend,.analysis-flow .stats,
+.analysis-flow > :is(.medication,.checkin) {grid-column:1/-1}
 .analysis-flow .weekly {grid-row:1;grid-column:7/-1}
 .analysis-flow .axis-label,.analysis-flow .target-label {font-size:15px}
 .trend-svg [data-tip]:is(:focus-visible,:hover) {fill:var(--text);fill-opacity:.07;stroke:var(--text);stroke-width:2}
@@ -394,6 +395,8 @@ html[data-theme="light"] .stars {display:none}
 .effect-history section {padding:12px 0;border-bottom:1px solid var(--line-subtle);overflow-wrap:anywhere}
 .effect-history h3 {font-size:1rem;margin:0 0 6px;white-space:pre-wrap}
 .effect-history dl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:10px 0 0}
+.effect-entries ol {margin:0;padding-inline-start:1.75rem}
+.effect-entries li {padding:6px 0}
 .effect-history dd {margin:0;text-align:end;font-weight:650;font-variant-numeric:tabular-nums}
 #medForm {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:18px}
 #medForm h2 {hyphens:auto;overflow-wrap:anywhere}

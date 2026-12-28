@@ -511,6 +511,11 @@ dose has its own counts: helped, some relief, no relief, unsure and effect
 not recorded. A skipped dose is not an outcome. These are counts of diary
 entries, not days, treatment comparisons or evidence of effectiveness.
 
+Open **Entries counted** under a dose to check the dates, times and
+reported effects behind its totals. For example, two taken doses on
+the same day appear separately. Use **Review history** to edit a record
+or check skipped doses.
+
 In Diary → Medication, **Record differs from schedule** compares a
 scheduled entry with its linked schedule if that schedule still applies
 on the selected date. Expand to see only differences in name, dose,
