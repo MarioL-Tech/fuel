@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep diary dates independent of device time changes
+
+- Previous and Next now visit consecutive calendar dates even when the device time zone skipped a day. Date labels, seven-day hydration and weight chart spacing use the same calendar. Saved dates and the diary time zone are unchanged.
+
 ## [Unreleased] - Faster Diary with long weight histories
 
 - Count the streak by reading consecutive diary dates instead of sorting the entire weight history for every day. Use the diary calendar even when the device time zone skipped a date.

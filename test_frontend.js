@@ -1915,6 +1915,39 @@ test('device checks report blocked storage and missing capabilities without prom
   assert.equal(prompts,0);
 });
 
+test('calendar keys survive a skipped device date and DST without changing the diary zone',()=>{
+  const before=process.env.TZ;
+  try{
+    for(const [zone,dates] of [
+      ['Pacific/Apia',['2011-12-29','2011-12-30','2011-12-31']],
+      ['Europe/Vienna',['2026-03-28','2026-03-29','2026-03-30']],
+      ['Pacific/Kiritimati',['2024-02-28','2024-02-29','2024-03-01']],
+    ]){
+      process.env.TZ=zone;
+      const {ctx,run}=app();
+      ctx.scrollTo=()=>{};
+      ctx.end=dates[2];
+      run("DATA.settings.timezone='UTC';current=end");
+      ctx.shiftDay(-1);
+      assert.equal(run('current'),dates[1],zone);
+      ctx.shiftDay(1);
+      assert.equal(run('current'),dates[2]);
+      const keys=Array.from(ctx.waterHistory().matchAll(/data-water-date="([^"]+)"/g),m=>m[1]);
+      assert.deepEqual(keys.slice(-3),dates);
+      const html=ctx.weightSvg(dates.map((key,i)=>({key,value:71+i})));
+      const [a,b,c]=Array.from(html.matchAll(/class="weight-dot" cx="([^"]+)"/g),m=>Number(m[1]));
+      assert.ok(a<b&&b<c);
+      assert.equal(b,(a+c)/2);
+      if(zone==='Pacific/Apia'){
+        assert.match(ctx.dateLabel(dates[1]),/Friday.*December 30/);
+        assert.equal(ctx.shortDay(dates[1]),'Fr');
+      }
+    }
+  }finally{
+    if(before===undefined)delete process.env.TZ;else process.env.TZ=before;
+  }
+});
+
 test('streak reads consecutive diary dates without enumerating weight history or copying portions',()=>{
   const {ctx,run}=app();
   ctx.todayKey=()=>'2026-03-29';
