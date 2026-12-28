@@ -156,12 +156,16 @@ function visionAlternative(indexes,query){
   return simple;
 }
 
-// A retained photo logger can outlive a My foods edit or a full diary reload.
+// Both the portion picker and photo logger can outlive a My foods edit.
 // Compare the saved correction, not object identity after a JSON round trip.
-function visionChoiceChanged({food,personal}){
+function foodChoiceChanged({food,personal}){
   const id=food.foodId||(food.code?'barcode:'+food.code:null);
   const current=mine().find(item=>item.foodId===id);
   return personal?!sameSavedRecord(food,current):!!current;
+}
+function foodChoiceWarning(){
+  return copy('My foods changed. Choose a match again.',
+    'Meine Lebensmittel wurden geändert. Bitte erneut auswählen.');
 }
 function refreshVisionChoices(){
   document.querySelectorAll('.vision-food').forEach(row=>row.refreshChoices?.());
@@ -197,10 +201,9 @@ async function visionFoods(host,foods,tools,active){
     const changeNotice=row.querySelector('.vision-change');
     let selected=null,added=false,loaded=false,choices=[];
     row.refreshChoices=()=>{
-      if(added||!choices.some(visionChoiceChanged))return false;
+      if(added||!choices.some(foodChoiceChanged))return false;
       suggest();
-      changeNotice.textContent=copy('My foods changed. Choose a match again.',
-        'Meine Lebensmittel wurden geändert. Bitte erneut auswählen.');
+      changeNotice.textContent=foodChoiceWarning();
       return true;
     };
     function portion(){

@@ -858,6 +858,14 @@ not a live check for edits on another device. The search and inline
 grams stay in place. Portions already on the plate are snapshots;
 remove and add them again to use updated values.
 
+From v161 the portion picker checks the same saved food before logging,
+adding to a plate or recipe, and saving or removing a personal entry.
+If a background save brings in a new, changed or removed correction,
+check your edits before closing the picker. Select the food again and
+review the current values. A diary log also checks after earlier tab
+writes finish. This checks loaded records, not changes the browser has
+not received. It does not update earlier meals or staged portions.
+
 Both tasks require a complete model reply of at most 64,000 bytes.
 Fuel accepts one valid Content-Length, chunked transfer or a body
 delimited by connection close. It rejects conflicting framing or a
