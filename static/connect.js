@@ -43,6 +43,26 @@ function parseBridgeFile(raw){
   }
   return {...day,hasSleep:'minutes' in record};
 }
+// Compare the measurement only. Bridge supplies no sleep quality or source identity.
+function bridgeChoice(key,incoming,day){
+  const weight=key==='weight',sleep=key==='sleep';
+  const name=weight?copy('Weight','Gewicht'):sleep?copy('Sleep duration','Schlafdauer'):copy('Steps','Schritte');
+  const display=value=>weight?weightReading(value)+' kg':sleep?sleepDuration(value):String(value);
+  const value=sleep?incoming.minutes:incoming;
+  const locked=key in day;
+  let note='';
+  if(locked){
+    const saved=sleep?day.sleep?.minutes:day[key];
+    const usable=weight?Number.isFinite(saved)&&saved>0:
+      Number.isInteger(saved)&&saved>=0&&saved<=(sleep?1440:1000000);
+    note=!usable?copy('Already logged · cannot compare','Bereits erfasst · kein Vergleich möglich'):
+      saved===value?copy('Same value in diary','Gleicher Wert im Tagebuch'):
+      copy('Different · diary: ','Abweichend · Tagebuch: ')+display(saved);
+  }
+  return `<label><input type="checkbox" value="${key}" ${locked?'disabled':''}>
+    <span>${esc(name)} · ${copy('File','Datei')}: ${esc(display(value))}
+    ${note?`<br><strong>${esc(note)}</strong>`:''}</span></label>`;
+}
 function wireConnect(){
   const file=document.getElementById('connectFile'),host=document.getElementById('connectReview');
   if(!file)return;
@@ -76,16 +96,14 @@ function wireConnect(){
         return;
       }
       const day=DATA.days[date]||{};
-      const labels={weight:copy('Weight','Gewicht')+' · '+values.weight+' kg',
-        steps:copy('Steps','Schritte')+' · '+values.steps,
-        sleep:sleepLabel()+' · '+sleepDuration(values.sleep?.minutes||0)};
       host.innerHTML=`<h3>${esc(date)}</h3>
         <p>${copy('Diary time zone','Tagebuch-Zeitzone')}: <b>${esc(timezone)}</b></p>
         <p>${copy('Check the date against the phone preview. The file has no time zone. Fuel will not convert the date.',
           'Datum mit der Vorschau am Handy vergleichen. Die Datei enthält keine Zeitzone. Fuel rechnet das Datum nicht um.')}</p>
         ${hasSleep&&!values.sleep?`<p>${copy('Sleep disabled · omitted','Schlaf deaktiviert · ausgelassen')}</p>`:''}
-        ${Object.keys(values).map(key=>`<label><input type="checkbox" value="${key}" ${key in day?'disabled':''}>
-          ${esc(labels[key])} ${key in day?copy('(already logged)','(bereits erfasst)'):''}</label>`).join('')}
+        ${Object.keys(values).some(key=>key in day)?`<p>${copy('Compared with the loaded diary. Existing entries stay unchanged.',
+          'Vergleich mit dem geladenen Tagebuch. Bestehende Einträge bleiben unverändert.')}</p>`:''}
+        ${Object.keys(values).map(key=>bridgeChoice(key,values[key],day)).join('')}
         ${values.weight?`<p>${copy('Weight may recalculate targets. Steps do not affect calories.',
           'Gewicht kann Ziele neu berechnen. Schritte ändern keine Kalorienziele.')}</p>`:''}
         <button type="button" class="small-btn" disabled>${copy('Import selected','Auswahl importieren')}</button>

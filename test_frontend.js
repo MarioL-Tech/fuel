@@ -1828,6 +1828,41 @@ test('Bridge imports and step removals check the loaded diary inside the write q
   }
 });
 
+test('Bridge review distinguishes saved values from file values without offering replacement',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language);
+    const de=language==='de';
+    const file=element('connectFile'),host=element('connectReview');
+    host.isConnected=true;
+    host.replaceChildren=()=>{host.textContent=host.innerHTML=''};
+    host.querySelector=()=>({});
+    run(`DATA.settings.timezone='UTC';DATA.profile={chronic_illness:true};
+      DATA.days={'2026-03-29':{weight:71.275,steps:0,sleep:{minutes:420,quality:4}}}`);
+    ctx.wireConnect();
+    async function read(weight,steps,minutes){
+      file.files=[{size:90,text:async()=>JSON.stringify({format:'fuel.day.1',date:'2026-03-29',weight,steps,minutes})}];
+      await file.onchange();
+      return host.innerHTML;
+    }
+    const different=await read(71.25,12,421);
+    assert.equal(different.split(de?'Abweichend':'Different').length-1,3);
+    assert.match(different,de?/Datei: 71,25 kg.*Tagebuch: 71,275 kg/s:/File: 71\.25 kg.*diary: 71\.275 kg/s);
+    assert.match(different,de?/Tagebuch: 0</:/diary: 0</);
+    assert.match(different,/7 h 01 min.*7 h 00 min/s);
+    assert.equal(different.match(/type="checkbox" value="\w+" disabled/g).length,3);
+    const same=await read(71.275,0,420);
+    assert.equal(same.split(de?'Gleicher Wert':'Same value').length-1,3);
+    assert.doesNotMatch(same,/quality|Qualität|4\/5/);
+    run(`DATA.profile.chronic_illness=false;
+      DATA.days['2026-03-29']={weight:'<invalid>',sleep:{minutes:420,quality:4}}`);
+    const mixed=await read(71.275,0,420);
+    assert.match(mixed,de?/kein Vergleich möglich/:/cannot compare/);
+    assert.doesNotMatch(mixed,/invalid|7 h|value="sleep"|value="steps" disabled/);
+    assert.match(mixed,/value="weight" disabled/);
+    assert.match(mixed,/value="steps"/);
+  }
+});
+
 test('Bridge import uses the diary zone displayed at review, never a later setting',async()=>{
   const {ctx,element,run}=app();
   const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};

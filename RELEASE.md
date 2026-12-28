@@ -186,6 +186,12 @@ summed. Record any malformed fixtures rejected by Android separately from
 Bridge validation. In the browser replace a valid preview with synthetic
 duplicate fields or fractional step counts. Verify the review is cleared,
 no entries are sent and selecting the original file works again.
+At 320 px in both languages check that the entire review fits. Use a
+file with 71.25 kg, 12 steps and 421 minutes against a day with 71.275 kg,
+zero steps and 420 minutes (quality 4). Verify all three differences and
+disabled checkboxes. With matching values check that all three remain
+locked. On another day with no steps, import zero steps only. Confirm
+that weight, sleep duration and quality survive unchanged after reload.
 Delay reading a first file, then choose a second and check a measurement.
 Neither late success nor failure of the first read should replace the
 second review. A failed current read must clear all actions. Check that

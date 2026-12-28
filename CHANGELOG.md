@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compare Health Connect imports
+
+- Show how file measurements compare with existing diary values without allowing replacements. Keep the review and import controls inside narrow phone screens.
+
 ## [Unreleased] - Reuse reviewed labels by barcode
 
 - Optionally type an EAN-8 or EAN-13 when reviewing a nutrition label. Check digits locally and save to My foods for future scans without overwriting an existing personal correction.

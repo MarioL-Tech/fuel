@@ -104,6 +104,13 @@ transmission in that interval or confusion with a clone retaining the
 same generation. Reload and verify the intended diary before reviewing
 again. Do not retry without the guard.
 
+From v122, compare each file value with the diary loaded in this tab.
+Existing fields stay disabled even when they differ or cannot be compared.
+Weights are compared without rounding, recorded zero steps count, and
+sleep compares minutes only. Bridge supplies no sleep quality. An equal
+value does not identify its source or confirm a previous import. Reload
+before checking again if the diary may have changed elsewhere.
+
 Selecting another file cancels the previous review, not an already submitted
 import. If a local file cannot be read, select it again. If an import is
 unconfirmed, reload and check the date before retrying.
