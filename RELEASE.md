@@ -370,6 +370,13 @@ candidate cannot validate the previous version's latest backup.
   Check stale saves leave days, Favorites, profile and targets untouched.
   After reload check fresh changes persist and both fresh deletions can
   be undone. Check the original date and values, not just status codes.
+  For v137, display two different meals. Remove the first elsewhere,
+  then save a note in the original tab without redrawing the meal list.
+  The original first delete button must warn without sending a deletion
+  or removing the second meal. Repeat with a changed weight by opening
+  Analysis while the note save is pending. Also change each record
+  after the delete preflight: expect a conflict, not a deletion.
+  Reload, confirm the new values and check a fresh delete and Undo.
   In v118 repeat for a profile edit, timezone, language, theme, inert
   integration preferences and My foods. Check the restored profile,
   targets, settings and foods remain unchanged. Confirm language and
