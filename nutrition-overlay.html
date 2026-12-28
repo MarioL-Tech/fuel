@@ -413,7 +413,12 @@ function renderAfterSync(){
   const range=field==='dailyNote'?[active.selectionStart,active.selectionEnd]:null;
   render();
   const input=document.getElementById('weightInput');
-  if(input&&draft!==null)input.value=draft;
+  if(input&&draft!==null&&weight.review?.date===current){
+    // Keep the original comparison through repeated background syncs.
+    input.review=weight.review;
+    input.defaultValue=weight.defaultValue;
+    input.value=draft;
+  }
   if(range||field==='weightInput'||field==='painRange'){
     const replacement=document.getElementById(field);
     replacement?.focus({preventScroll:true});
@@ -465,9 +470,9 @@ function apiPost(path,payload,rerender=true,base=undefined){
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
     const body=typeof snapshot==='function'?snapshot():snapshot;
-    if(path==='/api/data'&&(body.symptomEdit||body.noteEdit)){
-      const field=body.noteEdit?'note':'symptoms';
-      const {date,expected,value}=body.noteEdit||body.symptomEdit;
+    if(path==='/api/data'&&(body.symptomEdit||body.noteEdit||body.weightEdit)){
+      const field=body.weightEdit?'weight':body.noteEdit?'note':'symptoms';
+      const {date,expected,value}=body.weightEdit||body.noteEdit||body.symptomEdit;
       if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{[field]:value}},expected,rerender);
       if(!sameSavedRecord(DATA.days[date]?.[field]??null,expected))throw new Error(field+' changed');
     }
@@ -728,8 +733,35 @@ function weightEntries(){
     return /^\d{4}-\d{2}-\d{2}$/.test(key)&&value!==null?[{key,value}]:[];
   }).sort((a,b)=>a.key.localeCompare(b.key));
 }
-async function setWeight(value){try{await apiPost('/api/data',{day:current,set:{weight:value}})}catch(error){showToast(error.message)}}
-function logWeight(e){e.preventDefault();const input=document.getElementById('weightInput'),value=Number(input?.value);if(!Number.isFinite(value)||value<=0){input?.setCustomValidity(copy('Enter a valid weight above 0 kg.','Gib ein Gewicht über 0 kg ein.'));input?.reportValidity();return}input.setCustomValidity('');setWeight(value)}
+function wireWeight(host,date){
+  const form=host.querySelector('#weightForm');
+  if(!form)return;
+  const input=form.querySelector('#weightInput');
+  input.review={date,expected:DATA.days[date]?.weight??null};
+  form.addEventListener('submit',e=>logWeight(e,input));
+}
+async function setWeight(value,{date,expected}){
+  const epoch=authEpoch;
+  try{await apiPost('/api/data',{weightEdit:{date,expected,value}})}
+  catch(error){
+    if(epoch===authEpoch)showToast(error.message==='weight changed'?
+      copy('Weight changed. Not saved. Reload and check the date.',
+        'Gewicht geändert. Nicht gespeichert. Neu laden und Datum prüfen.'):error.message);
+  }
+}
+async function logWeight(e,input){
+  e.preventDefault();
+  if(!input.isConnected||input.review.date!==current||input.disabled)return;
+  const value=Number(input.value);
+  if(!Number.isFinite(value)||value<=0){
+    input.setCustomValidity(copy('Enter a valid weight above 0 kg.','Gib ein Gewicht über 0 kg ein.'));
+    input.reportValidity();
+    return;
+  }
+  input.setCustomValidity('');
+  input.disabled=true;
+  try{await setWeight(value,input.review)}finally{input.disabled=false}
+}
 // Keep individual readings distinct even when summary statistics round to tenths.
 function weightReading(kg){
   return Number.isInteger(kg)?fmt(kg,1):String(kg).replace('.',copy('.',','));

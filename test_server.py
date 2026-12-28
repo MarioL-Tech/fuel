@@ -1609,6 +1609,27 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(before["days"][date], dict(meals=[], water=350, note="New", symptoms=dict(pain=0)))
         self.assertEqual(before["favorites"], [meal])
 
+    def test_weight_edit_checks_original_before_recalculating_targets(self):
+        date, path = "2026-03-29", "/api/data"
+        generation = self.request("GET", path)[1]["X-Fuel-Generation"]
+
+        def save(expected, value, **extra):
+            payload = dict(generation=generation, weightEdit=dict(date=date, expected=expected, value=value))
+            return self.request("POST", path, {**payload, **extra})
+
+        self.assertEqual(save(None, 71.275)[0], 200)
+        before = self.request("GET", path)[2]
+        for stale in (None, 71.27500000000002, 71.3, "71.275"):
+            status, _, reply = save(stale, 72)
+            self.assertEqual((status, reply), (409, {"error": "weight changed"}))
+        for bad in (None, "", 0, -1, True, "72", []):
+            self.assertEqual(save(71.275, bad)[0], 400)
+        self.assertEqual(save(71.275, 72, generation="bad")[0], 400)
+        self.assertEqual(save(71.275, 72, noteEdit={})[0], 400)
+        self.assertEqual(self.request("GET", path)[2], before)
+        self.assertEqual(save(71.275, 73.25)[2]["days"][date]["weight"], 73.25)
+        self.assertEqual(save(71.275, 71.275)[0], 409)
+
     def test_checked_note_edits_compare_exact_text_including_on_clear(self):
         path, date = "/api/data", "2026-03-29"
         original = "\nÄpfel\r\n "

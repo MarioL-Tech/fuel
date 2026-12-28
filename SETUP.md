@@ -293,6 +293,17 @@ save, the draft stays in the open tab for review. A lost response
 does not prove a save was blocked. Check for unsaved work before
 reloading.
 
+From v142 the Analysis weight form keeps the selected date and original
+reading with your input through background tab sync. Direct saves use
+`POST /api/data` with `{generation,weightEdit:{date,expected,value}}`.
+The original is null if absent. Fuel compares without rounding under
+the diary lock before changing the weight or recalculating targets.
+On 409 `weight changed`, note your intended reading before reloading
+and check that date. Tab logging uses its existing conflict review.
+Use the deletion control for removals. Older servers reject this form;
+legacy day/set writes still lack the comparison. No earlier entries
+are repaired.
+
 From v141 direct daily note saves use `POST /api/data` with
 `{generation,noteEdit:{date,expected,value}}`. The server compares the
 exact original string (null if absent) under the diary lock before

@@ -613,6 +613,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    in the other. Editing or clearing the stale note must leave the saved
    text intact. Copy the draft before reloading. Check typing through a
    delayed save and verify the final text after reload.
+   Open Analysis with 71.275 kg saved. From a second session replace
+   it with 73.25 kg. Submit the first form unchanged. Expect a warning,
+   with 73.25 kg and its targets intact. Repeat with a blank form and
+   an intervening Bridge import. With tab logging, edit the weight,
+   sync another field, then submit and check conflict review.
    Adjust pain on two dates and immediately open the report through
    the Analysis button. Verify both saved ratings (including zero) in
    the preview and PDF. Open comparisons through both Energy & PEM and

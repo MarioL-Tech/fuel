@@ -1483,17 +1483,24 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
-            if not meals and "noteEdit" in payload:
-                edit = payload["noteEdit"]
-                if (set(payload) - {"generation"} != {"noteEdit"} or not isinstance(edit, dict)
-                        or set(edit) != {"date", "expected", "value"}
-                        or not isinstance(edit["expected"], (str, type(None)))):
+            if not meals and ("noteEdit" in payload or "weightEdit" in payload):
+                field = "weight" if "weightEdit" in payload else "note"
+                key = field + "Edit"
+                edit = payload[key]
+                if (set(payload) - {"generation"} != {key} or not isinstance(edit, dict)
+                        or set(edit) != {"date", "expected", "value"}):
+                    raise ValueError(f"invalid {field} edit")
+                if field == "weight":
+                    # Deletions must still use the separate checked undo route.
+                    if type(edit["value"]) not in (int, float):
+                        raise ValueError("invalid weight edit")
+                elif not isinstance(edit["expected"], (str, type(None))):
                     raise ValueError("invalid note edit")
                 date = validate_date(edit["date"])
-                if data["days"].get(date, {}).get("note") != edit["expected"]:
-                    self._error(HTTPStatus.CONFLICT, "note changed")
+                if not same_json_record(data["days"].get(date, {}).get(field), edit["expected"]):
+                    self._error(HTTPStatus.CONFLICT, f"{field} changed")
                     return
-                self._update_data(data, {"day": date, "set": {"note": edit["value"]}})
+                self._update_data(data, {"day": date, "set": {field: edit["value"]}})
             elif not meals and "symptomEdit" in payload:
                 edit = payload["symptomEdit"]
                 if (set(payload) - {"generation"} != {"symptomEdit"} or not isinstance(edit, dict)
