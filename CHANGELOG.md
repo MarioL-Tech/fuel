@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check chronic tracking before syncing tab symptoms
+
+- New tab symptom edits pause if chronic tracking is disabled before delivery. Discard that date’s symptom edits without losing unrelated entries, or retry after re-enabling tracking. Existing queued operations are not rewritten.
+
 ## [Unreleased] - Refuse diary file links at server startup
 
 - The server no longer starts through a symbolic link to a diary file. Such paths prevented manual and scheduled snapshots and could create an empty diary through a dangling link. Verify the actual database path before upgrading.

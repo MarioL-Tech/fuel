@@ -526,6 +526,14 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.request("POST", "/api/profile", {**profile, "chronic_illness": False})
         self.assertEqual(self.request("POST", path, {**remove, "id": "e"*32})[0], 403)
         self.assertEqual(self.request("POST", path, {**edit, "id": "c"*32})[0], 403)
+        # A tab retry after a lost response must still get the receipt,
+        # not a false claim that a previously processed entry was blocked.
+        self.assertIsNone(db.sync_state(self.db_path, "c"*32)[1])
+        before = self.request("GET", "/api/data")[2]
+        status, _, receipt = self.request("POST", path, op)
+        self.assertEqual(status, 200)
+        self.assertEqual(receipt, {"id": op["id"], "data": before})
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
 
     def test_sleep_wake_date_sync_compare_and_delete(self):
         path, date = "/api/diary/sleep", "2026-03-29"
