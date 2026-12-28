@@ -619,6 +619,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    to the saved answers. Repeat without the note to check server refusal.
    Review the draft before reloading. Check a fresh fatigue edit retains
    pain and nausea. Test rapid toggles and zero pain separately.
+   With tab logging off, delay the first symptom save and tap again.
+   If the first request never reaches Fuel, the second should save both
+   edits against the original answers. Drop only the first reply after
+   a successful write instead: expect a conflict and a retained draft.
    Reverse the test: save a note in one session and toggle a symptom
    in the other. Editing or clearing the stale note must leave the saved
    text intact. Copy the draft before reloading. Check typing through a

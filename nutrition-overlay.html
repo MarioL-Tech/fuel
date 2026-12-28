@@ -1950,27 +1950,24 @@ function wireSymptoms(){
   const values=draft?{...draft.value}:symptomsFor(date);
   // A background response can replace DATA without redrawing this card.
   // Keep the displayed baseline, advancing it only for our own edits.
-  let displayed=draft?draft.value:structuredClone(DATA.days[date]?.symptoms??null);
+  const baseline=draft?.baseline??{symptoms:structuredClone(DATA.days[date]?.symptoms??null)};
   const change=delay=>{
     const previous=symptomDrafts.get(date);
     clearTimeout(previous?.timer);
-    const edit={value:{...values},base:previous?previous.base:displayed};
-    displayed=edit.value;
+    const edit={value:{...values},baseline};
     symptomDrafts.set(date,edit);
     status(i18n('saving'));
     const save=async()=>{
       if(symptomDrafts.get(date)!==edit)return;
-      const base=edit.base;
-      // A following edit in the serialized tab queue compares against this one.
-      edit.base=edit.value;
       try{
-        const result=await apiPost('/api/data',{symptomEdit:{date,expected:base,value:edit.value}},false);
+        // Resolve inside the write queue: a previous edit may still fail.
+        const result=await apiPost('/api/data',()=>({symptomEdit:{date,expected:baseline.symptoms,value:edit.value}}),false);
+        baseline.symptoms=edit.value;
         if(symptomDrafts.get(date)!==edit)return;
         symptomDrafts.delete(date);
         status(result.queued?queuedMessage():i18n('symptomsSaved'));
       }catch(error){
         if(symptomDrafts.get(date)!==edit)return;
-        edit.base=base;
         edit.error=error.message==='symptoms changed'?
           copy('Symptoms changed. Not saved. Review your edits before reloading.',
             'Symptome geändert. Nicht gespeichert. Vor dem Neuladen Änderungen prüfen.'):

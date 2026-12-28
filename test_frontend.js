@@ -1576,6 +1576,52 @@ test('a silent diary refresh cannot substitute newer answers as the symptom card
   }
 });
 
+test('a failed symptom save is not the comparison for a second edit across redraws',async()=>{
+  for(const changed of [false,true]){
+    const a=app(),{ctx,run,element}=a,fetch=ctx.fetch,calls=[];
+    ctx.showToast=()=>{};
+    run('DATA.days[current]={symptoms:{pain:6}}');
+    ctx.fetch=async(path,options)=>{
+      if(path==='/api/data'){
+        const {symptomEdit}=JSON.parse(options.body);
+        calls.push(symptomEdit);
+        if(calls.length===1)return {ok:false,status:503,json:async()=>({error:'unavailable'})};
+        if(changed)return {ok:false,status:409,json:async()=>({error:'symptoms changed'})};
+      }
+      return fetch(path,options);
+    };
+    symptomCard(a)(0);
+    element('flag').click();
+    symptomCard(a);
+    element('flag').click();
+    await run('writeQueue');
+    assert.deepEqual(calls.map(op=>[op.expected,op.value]),[
+      [{pain:6},{pain:0,nausea:true}],[{pain:6},{pain:0,nausea:false}]
+    ]);
+    assert.equal(run('symptomDrafts.has(current)'),changed);
+    if(changed)assert.match(element('symptomState').textContent,/Symptoms changed/);
+    else assert.deepEqual(structuredClone(run('DATA.days[current].symptoms')),{pain:0,nausea:false});
+  }
+});
+
+test('a lost symptom reply cannot silently authorize an overlapping follow-up',async()=>{
+  const a=app(),{ctx,run,element}=a,fetch=ctx.fetch,calls=[];
+  ctx.showToast=()=>{};
+  ctx.fetch=async(path,options)=>{
+    if(path!=='/api/data')return fetch(path,options);
+    calls.push(JSON.parse(options.body).symptomEdit);
+    if(calls.length===1)throw new TypeError('reply lost');
+    return {ok:false,status:409,json:async()=>({error:'symptoms changed'})};
+  };
+  symptomCard(a)(0);
+  element('flag').click();
+  element('flag').click();
+  await run('writeQueue');
+  assert.deepEqual(calls.map(op=>op.expected),[null,null]);
+  assert.match(element('symptomState').textContent,/Symptoms changed/);
+  assert.deepEqual(structuredClone(run('symptomDrafts.get(current).value')),{pain:0,nausea:false});
+});
+
 test('direct rapid symptom changes compare each saved answer and keep a late conflict for review',async()=>{
   const a=app('de'),{ctx,element,run}=a;
   const calls=[],fetch=ctx.fetch;
@@ -1597,7 +1643,7 @@ test('direct rapid symptom changes compare each saved answer and keep a late con
   const yes={pain:0,nausea:true},no={pain:0,nausea:false};
   assert.deepEqual(calls.map(op=>[op.expected,op.value]),[[null,yes],[yes,no],[no,yes]]);
   assert.match(element('symptomState').textContent,/Symptome geändert/);
-  assert.deepEqual(structuredClone(run('symptomDrafts.get(current).base')),no);
+  assert.deepEqual(structuredClone(run('symptomDrafts.get(current).baseline.symptoms')),no);
 });
 
 test('tab symptoms chain rapid changes from the original answer including explicit zero',async()=>{
