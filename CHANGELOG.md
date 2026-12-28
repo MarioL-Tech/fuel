@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reuse reviewed labels by barcode
+
+- Optionally type an EAN-8 or EAN-13 when reviewing a nutrition label. Check digits locally and save to My foods for future scans without overwriting an existing personal correction.
+
 ## [Unreleased] - Corrected foods in photo review
 
 - Refresh a photo suggestion when a displayed My foods match changes. Require a fresh choice instead of adding outdated nutrients. Keep edited grams and leave portions already on the plate unchanged.

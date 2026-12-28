@@ -420,7 +420,7 @@ html[data-theme="light"] .stars {display:none}
 .vision summary {min-height:44px;padding:12px 0;cursor:pointer}
 .vision input,.vision button {max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .vision-label {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
-.vision-label :is(p,label:first-of-type,button,[role=alert]) {grid-column:1/-1}
+.vision-label :is(p,label:first-of-type,.label-barcode,button,[role=alert]) {grid-column:1/-1}
 .vision-result {overflow-wrap:anywhere}
 .vision-food {border-top:1px solid var(--border);padding:4px 0}
 .vision-options {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0}

@@ -498,6 +498,13 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    plate analysis, change grams and check that an empty reply preserves
    the correction. Stage it. Reframe and verify that the review clears
    while the staged portion remains, with no diary write.
+   For a simulated label, type `04184189` and check for a digit warning.
+   Correct to `04184188`. Check the portion, then save to My foods.
+   Verify no product lookup, new analysis or meal write. Try that code
+   again with different nutrients: require a warning, not a replacement.
+   With the field blank, check the separate portion. Look up the saved
+   code in Barcode and in a refreshed encrypted Food search copy.
+   Repeat with a 13-digit code and a conflicting save from another tab.
    In a simulated plate review select a personal food with 200 kcal
    per 100 g. Set 75 g, open **More options**, change 150 to 225 kcal
    for that portion and update My foods. Check the original suggestion
