@@ -1,3 +1,9 @@
+// Textareas expose CR and CRLF as LF even without a user edit. Preserve
+// untouched notes and the exact names/doses used in medication groups.
+function healthFormText(value,saved){
+  return saved!=null&&(value===saved||value===saved.replace(/\r\n?/g,'\n'))?saved:value.trim();
+}
+
 // Self-reported daily values are separate from symptom flags and calorie goals.
 function ratingNames(){
   return {energy:copy('Energy','Energie'),fatigue:copy('Fatigue','Erschöpfung'),exertion:copy('Exertion','Belastung')};

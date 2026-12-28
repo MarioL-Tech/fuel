@@ -144,11 +144,6 @@ function checkMedicationText(fields,error,tr){
   }
   return true;
 }
-// Effect groups and schedule comparisons use the exact saved text.
-// Textareas expose CR and CRLF as LF even without a user edit.
-function medicationText(value,saved){
-  return saved!=null&&(value===saved||value===saved.replace(/\r\n?/g,'\n'))?saved:value.trim();
-}
 function editMedication(date,key,planMode){
   if(DATA?.profile?.chronic_illness!==true)return;
   const plan=key?DATA.medicationPlans?.[key]:null;
@@ -228,7 +223,7 @@ function editMedication(date,key,planMode){
   form.onsubmit=event=>{
     event.preventDefault();
     if(!checkMedicationText(fields,error,copy))return;
-    const name=medicationText(fields.medicine.value,source?.name),dose=medicationText(fields.dose.value,source?.dose);
+    const name=healthFormText(fields.medicine.value,source?.name),dose=healthFormText(fields.dose.value,source?.dose);
     if(!name||!dose){error.textContent=copy('Enter name and dose.','Name und Dosis eingeben.');return}
     if(planMode){
       const weekdays=Array.from(form.querySelectorAll('[name=weekday]:checked'),box=>Number(box.value));
@@ -245,7 +240,7 @@ function editMedication(date,key,planMode){
         return;
       }
       save({name,dose,status,time,scheduled,timezone:zone,effect:taken?fields.effect.value||null:null,
-        note:medicationText(fields.note.value,previous?.note)});
+        note:healthFormText(fields.note.value,previous?.note)});
     }
   };
   if(previous)host.querySelector('#removeMedication').onclick=()=>{

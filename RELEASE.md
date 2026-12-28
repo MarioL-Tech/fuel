@@ -649,6 +649,11 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the symptoms only, sign in, review and send. Verify both values on
    reload. Check that editing a catalog portion still opens Food search
    and that dose and attack dates remain locked.
+   Seed an ongoing attack with synthetic multiline trigger and medication
+   notes, including a leading newline, outer spaces and CRLF. Set an
+   overnight end, then edit peak pain. Check the original notes exactly
+   after reload. Repeat offline, re-edit the draft and send. Switching
+   to New attack before drafting must show two empty note fields.
    Edit a pending symptom draft with pain zero and nausea No. Move it
    to a date with pain 8 and nausea Yes. Only the replacement summary
    should show 8 and Yes. Save, reopen, send and reload. Check the new

@@ -2660,6 +2660,33 @@ test('private attacks preserve start date, original comparison, timezone and mis
   assert.equal(add().expected,null);
 });
 
+test('ending an attack preserves untouched notes and compares draft edits with the displayed version',()=>{
+  const {ctx}=app();
+  ctx.crypto=require('node:crypto').webcrypto;
+  const date='2026-03-28',key='c'.repeat(32),timezone='Europe/Vienna';
+  const previous={start:'22:30',end:null,timezone,pain:4,aura:false,
+    triggers:' possible\rsecond ',medication:'\n 22:45 </textarea> & sample \r\n'};
+  const data={days:[{date,attacks:{[key]:previous}}],scope:['attack'],zone:'UTC'};
+  const f=Object.fromEntries(Object.entries({date,start:'22:30',end:'2026-03-29T04:30',attackChoice:key,
+    pain:'4',aura:'no',triggers:' possible\nsecond ',medication:'\n 22:45 </textarea> & sample \n'})
+    .map(([k,value])=>[k,{value}]));
+  const draft=ctx.newVaultAttack(f,data);
+  assert.deepEqual({...draft.value.entry},{...previous,end:f.end.value});
+  f.triggers.value='  revised  ';
+  const changed=ctx.newVaultAttack(f,data,draft);
+  assert.equal(changed.value.entry.triggers,'revised');
+  ctx.fillAttackNotes(f,changed.value.entry);
+  assert.equal(f.triggers.value,'revised');
+  assert.equal(f.medication.value,previous.medication);
+  f.pain.value='0';
+  const edited=ctx.newVaultAttack(f,data,changed);
+  assert.deepEqual({...edited.value.entry},{...draft.value.entry,triggers:'revised',pain:0});
+  assert.deepEqual(edited.expected,previous);
+  ctx.fillAttackNotes(f,null);
+  assert.equal(f.triggers.value,'');
+  assert.equal(f.medication.value,'');
+});
+
 test('tab receipt only confirms matching routine portions; keep other edits on mismatch',async()=>{
   for(const outcome of ['same','different','deleted']){
     const {ctx,run,pending,element}=offlineApp();

@@ -25,6 +25,15 @@ meal excludes its portions from the schedule. Missing calories keep
 the total incomplete. If another session changes the schedule, reload
 and check the new portions before editing again.
 
+## Editing an ongoing migraine attack
+
+From shell v130, setting an end time or updating peak pain leaves the
+original trigger and medication notes intact. In the encrypted editor,
+reopening a pending draft uses its latest notes, while sync still checks
+the original diary record. New or deliberately changed notes still have
+outer whitespace trimmed. Check older drafts before sending; this change
+cannot recover formatting already lost.
+
 ## Review medication effects
 
 From shell v109, signed-in and encrypted dose and schedule forms check
