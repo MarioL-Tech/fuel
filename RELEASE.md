@@ -769,6 +769,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    UTC. Check the original zone and planned time in history, an offline
    review and the opt-in PDF, without an actual intake time or effect.
    The default report must still omit the dose.
+   Leave a scheduled Record button visible. Record a skipped entry from
+   another tab, then finish a daily note save without redrawing the first
+   tab. The old button should warn without opening an editor. Repeat in
+   reverse after removing the skipped entry, and after changing the plan.
    Under Analysis → Medication, compare two synthetic dose labels for
    the same name. Check all four effects plus a blank and a skipped entry.
    Only taken entries count. Edit a blank in Review history, check the

@@ -252,6 +252,27 @@ function editMedication(date,key,planMode){
 }
 function mountMedication(host,date){
   host.querySelector('#newDose')?.addEventListener('click',()=>editMedication(date,null,false));
-  host.querySelectorAll('[data-dose]').forEach(b=>b.onclick=()=>editMedication(b.dataset.date,b.dataset.dose,false));
-  host.querySelectorAll('[data-med-plan]').forEach(b=>b.onclick=()=>editMedication(date,b.dataset.medPlan,true));
+  // A silent diary refresh can turn a prompt into history or vice versa.
+  // Historical edits depend on the entry, not today's plan or diary zone.
+  function bind(button,day,key,planMode){
+    const review=()=>{
+      const entry=!planMode&&DATA.days[day]?.doses?.[key];
+      return entry?{entry}:{plan:DATA.medicationPlans?.[key],timezone:DATA.settings.timezone};
+    };
+    const displayed=structuredClone(review());
+    button.onclick=()=>{
+      if(!button.isConnected||DATA?.profile?.chronic_illness!==true)return;
+      if(!sameSavedRecord(displayed,review())){
+        showToast(copy('Medication details changed. Reload and check the date.',
+          'Medikamentendaten geändert. Neu laden und Datum prüfen.'));
+        return;
+      }
+      editMedication(day,key,planMode);
+    };
+  }
+  host.querySelectorAll('[data-dose]').forEach(b=>bind(b,b.dataset.date,b.dataset.dose,false));
+  host.querySelectorAll('[data-med-plan]').forEach(b=>{
+    if(b.dataset.medPlan)bind(b,date,b.dataset.medPlan,true);
+    else b.onclick=()=>editMedication(date,null,true);
+  });
 }
