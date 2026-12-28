@@ -919,7 +919,7 @@ test('a direct plate retries one frozen operation, never as an outbox addition',
   await assert.rejects(ctx.submitPlate(attempt,()=>true),/lost/);
   assert.equal(attempt.sent,true);
   run("generation=loadedGeneration;current='2026-01-02'");
-  await ctx.submitPlate(attempt,()=>true);
+  assert.equal((await ctx.submitPlate(attempt,()=>true)).missing,true);
   assert.deepEqual(calls,[{start:true},op,{start:true},op]);
   assert.deepEqual(pending(),[]);
   assert.deepEqual(run('DATA.days'),{});
@@ -928,6 +928,27 @@ test('a direct plate retries one frozen operation, never as an outbox addition',
   assert.equal(calls.length,4);
   assert.equal(pending().length,1);
   assert.deepEqual(pending()[0].value,value);
+});
+
+test('plate receipt checks the submitted date and shows original portions, not a later edit',async()=>{
+  for(const language of ['de','en']){
+    const {ctx,run}=offlineApp(language);
+    run("generation=null;current='2026-01-02'");
+    const date='2026-01-01',value={name:'Plate',time:'09:15',items:[
+      {name:'<Rice>',brand:'Demo',qty:'75 g',kcal:0},{name:'Beans',qty:'10 g'}
+    ]};
+    const op={generation:'fixture-generation',id:'a'.repeat(32),date,field:'meal',expected:null,value};
+    const data={settings:{language},days:{[date]:{meals:[{...value,time:'12:00',notes:'private change'}]},'2026-01-02':{meals:[value]}}};
+    ctx.syncPost=async payload=>({res:{ok:true},body:payload.start?{generation:op.generation}:{id:op.id,data}});
+    const attempt={epoch:run('authEpoch'),op,sent:true};
+    assert.equal((await ctx.submitPlate(attempt,()=>true)).missing,true);
+    const summary=ctx.plateNotice(op);
+    assert.match(summary,language==='de'?/Nicht doppelt eintragen/:/Do not log twice/);
+    assert.match(summary,/2026-01-01 · 09:15\n<Rice> · Demo · 75 g · 0 kcal\nBeans · 10 g · — kcal/);
+    assert.doesNotMatch(summary,/private change|12:00/);
+    data.days[date].meals.push(structuredClone(value));
+    assert.equal((await ctx.submitPlate(attempt,()=>true)).missing,false);
+  }
 });
 
 test('plate preflight blocks unverified destinations, detached previews and changed sessions',async()=>{

@@ -556,7 +556,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    Check for no automatic retry. Tap Retry twice: expect a single new
    preflight and an identical meal operation, no photo upload and no
    duplicate. Repeat after deleting that meal elsewhere before retry:
-   confirm no resurrection. With tab logging on, save offline and verify
+   confirm no resurrection. Repeat with a changed portion. In both cases
+   check the submitted date, time and original portions remain visible,
+   with no photo, save or retry action. Hide the summary and confirm
+   the file chooser works again. With tab logging on, save offline and verify
    one queued meal instead.
    Add a portion without calories next to one with known calories.
    Verify the plate and weekly schedule show incomplete calories. Check
