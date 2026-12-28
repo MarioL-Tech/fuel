@@ -505,6 +505,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
 3. Deny camera and confirm manual entry still works. Grant camera only for the
    test, scan known EAN-8 and EAN-13 labels, check digits before Lookup and
    confirm camera stops on success, cancel, leaving the view and timeout.
+   Verify each label separately, then test both side by side and stacked
+   across the sampled rows in a photo and camera frame. Competing reads
+   must not replace typed digits or trigger Lookup. Verify the camera
+   stops on ambiguity and a fresh single-label scan works. Record missed
+   labels separately; the decoder cannot rule out unreadable codes.
    Leave permission unanswered for over 30 seconds, then grant it. Verify
    no frames are processed or digits entered, the camera indicator clears,
    and a fresh scan works. Check sleep/resume during scanning separately.

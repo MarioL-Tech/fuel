@@ -40,6 +40,8 @@ const readEAN = (() => {
     }
     if(validEAN(code))return code;
   }
+  // undefined: no read; null: competing codes. A second label can be
+  // farther along the same row or facing the opposite direction.
   return function readEAN(pixels){
     let low=255,high=0;
     for(let i=1;i<pixels.length;i+=4){
@@ -53,12 +55,16 @@ const readEAN = (() => {
       runs[runs.length-1]++;
     }
     if(dark)runs.push(0);
+    let found;
     for(const direction of [0,1]){
       if(direction)runs.reverse();
       for(let i=1;i+43<runs.length;i+=2){
         const code=decode(runs,i,6)||decode(runs,i,4);
-        if(code)return code;
+        if(!code)continue;
+        if(found&&found!==code)return null;
+        found=code;
       }
     }
+    return found;
   };
 })();

@@ -4435,6 +4435,22 @@ test('photo reading rejects isolated lines and competing barcodes',()=>{
   assert.equal(read(()=>a),'04184188');
   assert.equal(read(y=>y===1?a:new Uint8Array(8)),null);
   assert.equal(read(y=>y<30?a:b),null);
+  assert.equal(read(y=>y===32?b:a),null);
+  assert.equal(read(()=>pixels(bars('04184188')+bars('4014500059570','LGLLGG'))),null);
+  assert.equal(ctx.photoBarcode({getImageData:()=>({data:a})},356,1),null);
+});
+
+test('one scan line never chooses between distinct side-by-side codes',()=>{
+  const read=vm.runInNewContext(decoder+';readEAN');
+  const a=bars('04184188'),b=bars('4014500059570','LGLLGG');
+  const directions=s=>[s,[...s].reverse().join('')];
+  for(const left of directions(a)){
+    for(const right of directions(b)){
+      assert.equal(read(pixels(left+right)),null);
+      assert.equal(read(pixels(right+left)),null);
+    }
+    assert.equal(read(pixels(left+a)),'04184188');
+  }
 });
 
 test('EAN scan lines work in both directions and require valid parity, guards and checksums',()=>{
@@ -4449,6 +4465,33 @@ test('EAN scan lines work in both directions and require valid parity, guards an
   assert.equal(read(pixels(bars('4014500059570','GGGGGG'))),undefined);
   assert.equal(read(pixels('0'.repeat(350))),undefined);
 });
+test('camera stops on competing codes even on the last row of the second frame',async()=>{
+  const a=bars('04184188'),b=bars('4014500059570','LGLLGG');
+  for(const language of ['en','de'])for(const competing of [a+b,b]){
+    const {ctx,element,run,timers}=app(language);
+    run(decoder);
+    ctx.performance=performance;
+    ctx.window.isSecureContext=true;
+    const video=element('barcodeVideo');
+    element('barcodeInput').value='manual';
+    element('scanBarcode').setAttribute=()=>{};
+    Object.assign(video,{isConnected:true,play:async()=>{},videoWidth:824,videoHeight:180});
+    let stops=0,reads=0;
+    ctx.navigator.mediaDevices={getUserMedia:async()=>({getVideoTracks:()=>[],getTracks:()=>[{stop(){stops++}}]})};
+    ctx.document.createElement=()=>({getContext:()=>({drawImage(){},getImageData(){
+      return {data:pixels(++reads===6?competing:a)};
+    }})});
+    await ctx.toggleScanner();
+    [...timers].at(-1)();
+    assert.equal(reads,6);
+    assert.equal(element('barcodeInput').value,'manual');
+    assert.match(element('foodStatus').textContent,language==='de'?/Mehrere Codes/:/Multiple codes/);
+    assert.equal(stops,1);
+    assert.equal(timers.size,0);
+    assert.equal(video.srcObject,null);
+  }
+});
+
 test('camera checks the original deadline at permission, playback, frame and result',async()=>{
   for(const phase of ['permission','playback','between','result','timely']){
     const {ctx,element,run,timers}=app();
@@ -4467,7 +4510,7 @@ test('camera checks the original deadline at permission, playback, frame and res
     }};
     ctx.document.createElement=()=>({getContext:()=>({drawImage(){},getImageData(){
       reads++;
-      if(phase==='result'&&reads===2)ms=30000;
+      if(phase==='result'&&reads===6)ms=30000;
       return {data:pixels(bars('04184188'))};
     }})});
     await ctx.toggleScanner();
@@ -4476,7 +4519,7 @@ test('camera checks the original deadline at permission, playback, frame and res
       [...timers].at(-1)();
     }
     assert.equal(plays,phase==='permission'?0:1,phase);
-    assert.equal(reads,({permission:0,playback:0,between:1,result:2,timely:2})[phase]);
+    assert.equal(reads,({permission:0,playback:0,between:3,result:6,timely:6})[phase]);
     assert.equal(element('barcodeInput').value,phase==='timely'?'04184188':undefined,phase);
     assert.equal(stops,1);
     assert.equal(timers.size,0);
