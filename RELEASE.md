@@ -698,6 +698,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    expect pain zero, nausea No and one water addition. Also lose a
    successful first reply before disabling tracking; verify the receipt
    is honored and only the later symptom change is refused.
+   In v163 repeat the disabled-profile check for sleep, Energy & PEM,
+   doses and attacks. Queue an addition, water, deletion of the new
+   entry, then an independent entry of the same kind (another date or
+   another dose or attack ID). Cancel discard first. Confirm it removes
+   only the addition and deletion. Re-enable tracking, review, send and
+   verify water and the independent entry survived.
    With tab logging off, delay the first symptom save and tap again.
    If the first request never reaches Fuel, the second should save both
    edits against the original answers. Drop only the first reply after

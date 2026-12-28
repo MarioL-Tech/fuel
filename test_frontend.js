@@ -1751,6 +1751,46 @@ test('tab symptoms chain rapid changes from the original answer including explic
   assert.deepEqual(pending().map(x=>[x.expected,x.value]),[[first,second],[second,{pain:0,nausea:false}]]);
 });
 
+for(const field of ['sleep','wellbeing','dose','attack']){
+  test('disabled health tracking offers to drop only the blocked record: '+field,async()=>{
+    const {ctx,run,pending,element}=offlineApp();
+    const date='2026-01-01',keyed=['attack','dose'].includes(field);
+    const entry={sleep:{minutes:421,quality:null},wellbeing:{energy:0},dose:{dose:'1 unit'},attack:{pain:1}}[field];
+    const edit=(day,value,key)=>ctx.apiPost('/api/diary/'+field,{
+      date:day,expected:value?null:entry,value:keyed?{key:key.repeat(32),entry:value}:value});
+    await edit(date,entry,'a');
+    await ctx.adjustWater(date,125);
+    await edit(date,null,'a');
+    await edit(keyed?date:'2026-01-02',entry,'b');
+    const rows=pending();
+    ctx.navigator.onLine=true;
+    let error='unrelated',count=0;
+    ctx.syncPost=async op=>{
+      if(op.start)return {res:{ok:true},body:{generation:rows[0].generation}};
+      count++;
+      return {res:{status:403},body:{error}};
+    };
+    await ctx.requestSync();
+    assert.match(element('syncBar').innerHTML,/Discard queue/);
+    error='health logging disabled';
+    await ctx.requestSync('retry');
+    const bar=element('syncBar').innerHTML;
+    assert.match(bar,/Health tracking disabled/);
+    assert.match(bar,/Discard these local edits/);
+    assert.doesNotMatch(bar,/Water: |Use mine|Discard queue/);
+    ctx.confirm=()=>true;
+    ctx.apiGet=async()=>{throw Error('offline')};
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),rows);
+    ctx.apiGet=async()=>({days:{},settings:{language:'en'}});
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),[rows[1],rows[3]]);
+    assert.equal(run('syncIssue'),'resume');
+    await ctx.requestSync();
+    assert.equal(count,2);
+  });
+}
+
 test('disabled symptom sync keeps unrelated entries and compares old and new queue names',async()=>{
   const tab=offlineApp(),{ctx,run,element,pending}=tab;
   symptomCard(tab)(0);
