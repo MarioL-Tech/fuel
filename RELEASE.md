@@ -239,6 +239,12 @@ Keep disabled unless the operator has reviewed the launcher, local account and
 downstream data handling. With synthetic records only, verify no socket by
 default, restricted file permissions, single-scope discovery and denial of
 ungranted calls. Test nutrition-only and food-search-only clients separately.
+With only `nutrition-totals:read` check discovery of just
+`get_nutrition_totals`. Use two portions with 100 and 50 kcal, zero
+fat on both and protein missing on one. Expect 150 kcal, 0 fat and
+null protein. Verify no names, times, water, targets or notes, including
+on an oversized detail day. Check full nutrition, hydration, proposals
+and comparisons remain denied. Revoke and check access stops.
 With only `hydration:read` check missing, zero and positive water, no
 targets or meals. With only `hydration:write` check proposal review and
 revocation without reads. Add food search and verify meals remain denied.

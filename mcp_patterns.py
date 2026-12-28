@@ -55,6 +55,11 @@ def _amount(day, source):
         return _number(day.get("sleep", {}).get("minutes"), 1440)
     if source == "water":
         return _intake(day.get("water")) or None
+    return _intake(food_total(day, source))
+
+
+def food_total(day, source):
+    """Sum logged portions only. Ranking precision belongs to comparisons, not reads."""
     if not day.get("meals"):
         return None
     total = 0.0
@@ -66,7 +71,7 @@ def _amount(day, source):
             if amount is None:
                 return None
             total += amount
-    return _intake(total)
+    return total if math.isfinite(total) else None
 
 
 def _rating(day, outcome):

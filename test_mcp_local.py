@@ -264,8 +264,68 @@ class LocalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.issue('invalid', {'medication-plans:write'})
 
+    def test_daily_totals_are_independent_complete_and_not_rank_rounded(self):
+        client, token = self.store.issue('totals', {'nutrition-totals:read'})
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        self.assertEqual(tools.available(), ['get_nutrition_totals'])
+        self.data['profile'] = {}
+        day = self.data['days'][DATE]
+        empty = dict.fromkeys(DEFAULT_TARGETS.keys() - {'water'})
+        def totals():
+            return tools.call('get_nutrition_totals', DATE)['totals']
+        self.assertEqual(tools.call('get_nutrition_totals', '2026-03-28'), {'totals': empty})
+        day['meals'] = [{'items': [{'kcal': 31, 'protein': 0, 'sodium_mg': 12.34567890123,
+                                  'fat': 4, 'per100': {'carbs': 8}}]},
+                        {'items': [{'kcal': 0, 'protein': 0, 'sodium_mg': 0, 'carbs': 2}]}]
+        expected = dict(empty, kcal=31, protein=0, sodium_mg=12.34567890123)
+        for invalid in [None, -1, True, '1', {}, float('inf')]:
+            day['meals'][1]['items'][0]['fat'] = invalid
+            self.assertEqual(totals(), expected)
+        for meal in day['meals']:
+            meal['items'][0]['fiber'] = 1e308
+        self.assertEqual(totals(), expected)
+        day['meals'].append({'items': []})
+        self.assertEqual(totals(), empty)
+        with patch.object(tools, 'load', side_effect=AssertionError('unexpected load')):
+            with self.assertRaises(PermissionError):
+                tools.call('get_nutrition', DATE)
+            self.store.revoke(client)
+            with self.assertRaises(PermissionError):
+                totals()
+
+    def test_totals_stdio_excludes_identifiers_and_other_scopes(self):
+        credential = self.root / 'summary'
+        cli = [sys.executable, '-B', str(Path(__file__).with_name('mcp_local.py'))]
+        subprocess.run(cli + ['issue', '--auth-dir', self.root / 'auth', '--name', 'summary',
+                              '--grant', 'nutrition-totals:read', '--credential', credential],
+                       capture_output=True, check=True, timeout=10)
+        meal = self.data['days'][DATE]['meals'][0]
+        meal['name'] = 'PRIVATE' * 20000
+        meal['items'][0].update(protein=0, sodium_mg=310, note='PRIVATE')
+        bad = call('get_nutrition_totals')
+        bad['params']['arguments']['includeMeals'] = True
+        with listener(self.root, self.store, lambda: self.data, DEFAULT_TARGETS):
+            proc = subprocess.run(cli + ['stdio', '--runtime-dir', self.root, '--credential', credential],
+                                  input=lines(INIT, READY, LIST, call('get_nutrition_totals'),
+                                              call('get_nutrition'), call('get_hydration'), bad),
+                                  capture_output=True, check=True, timeout=10)
+        self.assertNotIn(b'PRIVATE', proc.stdout)
+        replies = [json.loads(line) for line in proc.stdout.splitlines()]
+        tool, = replies[1]['result']['tools']
+        self.assertEqual(tool['name'], 'get_nutrition_totals')
+        self.assertTrue(tool['annotations']['readOnlyHint'])
+        self.assertEqual(tool['inputSchema']['required'], ['date'])
+        expected = dict.fromkeys(DEFAULT_TARGETS.keys() - {'water'})
+        expected.update(kcal=31, protein=0, sodium_mg=310)
+        self.assertEqual(json.loads(replies[2]['result']['content'][0]['text']),
+                         {'date': DATE, 'day': {'totals': expected}})
+        self.assertTrue(replies[3]['result']['isError'])
+        self.assertTrue(replies[4]['result']['isError'])
+        self.assertEqual(replies[5]['error']['code'], -32602)
+
     def test_scopes_and_projections(self):
         expected = {'nutrition': {'water_ml', 'meals', 'current_targets'}, 'sleep': {'sleep'},
+                    'nutrition-totals': {'totals'},
                     'hydration': {'water_ml'}, 'attacks': {'attacks'},
                     'weight': {'kg'}, 'symptoms': {'symptoms', 'attacks', 'wellbeing'},
                     'medication-plans': {'plans', 'timezone', 'caution'},
