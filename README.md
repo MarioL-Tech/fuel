@@ -388,6 +388,13 @@ The label form uses **per 100 g** values. The portion picker uses
 portion weight and allows up to 2% for rounding in the combined protein,
 carbs and fat. Check the original label even if these checks pass.
 
+To find a reviewed label by barcode later, type the package’s 8 or 13
+digits (including leading zeros) in **Barcode**. Check them against the
+package: Fuel checks the last digit, not the product. Choose **Check
+portion**, then **Save to My foods**. This saves the food, not a meal.
+If the code is already saved, review the existing entry in **My foods**
+or leave the barcode blank to save a separate food.
+
 ## Adjusting a recurring meal
 
 In **Diary → Recurring meals**, choose **+ New** or expand a meal and

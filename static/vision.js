@@ -46,11 +46,31 @@ function visionLabel(host,label){
       'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
     ${Object.entries(extra).map(([key,title])=>`<label>${title}<input class="logger-input" name="${key}" type="number" step="any"
       min="0" max="${key==='sodium_mg'?100000:100}" value="${esc(label[key]??'')}"></label>`).join('')}
+    <label class="label-barcode">${copy('Barcode (optional) · EAN-8 or EAN-13','Barcode (optional) · EAN-8 oder EAN-13')}
+      <input class="logger-input" name="barcode" inputmode="numeric" autocomplete="off" spellcheck="false">
+    </label>
+    <p>${copy('Check the digits on the package. No lookup. Choose Save to My foods in the next step to reuse this label by barcode.',
+      'Ziffern auf der Packung prüfen. Keine Abfrage. Im nächsten Schritt als eigenes Lebensmittel speichern, um das Etikett per Barcode wiederzufinden.')}</p>
     <button type="submit" class="small-btn">${copy('Check portion','Portion prüfen')}</button><div role="alert"></div></form>`;
   const form=host.querySelector('form');
   form.onsubmit=event=>{
     event.preventDefault();
     const name=form.elements.product.value.trim();
+    const barcode=form.elements.barcode,code=barcode.value.trim();
+    const error=form.querySelector('[role=alert]');
+    error.textContent='';
+    if(code&&!validEAN(code)){
+      error.textContent=copy('Check all 8 or 13 digits, including the check digit, or leave the barcode blank.',
+        'Alle 8 oder 13 Ziffern inklusive Prüfziffer prüfen oder den Barcode leer lassen.');
+      barcode.focus();
+      return;
+    }
+    if(code&&mine().some(food=>food.code===code||food.foodId==='barcode:'+code)){
+      error.textContent=copy('This barcode is already in My foods. Check the saved food or clear the barcode to continue separately.',
+        'Dieser Barcode ist bereits unter „Meine Lebensmittel“ gespeichert. Eintrag prüfen oder für einen separaten Eintrag das Barcodefeld leeren.');
+      barcode.focus();
+      return;
+    }
     const values=Object.fromEntries(Object.keys(fields).map(k=>[k,form.elements[k].valueAsNumber]));
     for(const key of Object.keys(extra)){
       if(form.elements[key].value!=='')values[key]=form.elements[key].valueAsNumber;
@@ -60,7 +80,7 @@ function visionLabel(host,label){
       if(!name)throw Error();
       per100=reviewedLabel(values);
     }catch{
-      form.querySelector('[role=alert]').textContent=values.salt_g!=null&&values.sodium_mg!=null?
+      error.textContent=values.salt_g!=null&&values.sodium_mg!=null?
         copy('Clear either salt or sodium.','Entweder Salz oder Natrium löschen.'):
         values.sugars>values.carbs||values.sat_fat>values.fat?
         copy('Sugars cannot exceed total carbs. Saturated fat cannot exceed total fat.',
@@ -68,7 +88,8 @@ function visionLabel(host,label){
         copy('Check the name and totals.','Name und Summen prüfen.');
       return;
     }
-    showFoodPicker({foodId:customId(),name,per100,serving:{g:100},source:copy('Reviewed label','Geprüftes Etikett')});
+    showFoodPicker({foodId:code?'barcode:'+code:customId(),code,name,per100,serving:{g:100},
+      source:copy('Reviewed label','Geprüftes Etikett')});
   };
 }
 

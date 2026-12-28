@@ -1,3 +1,10 @@
+// Keep leading zeros. A valid check digit does not identify the product.
+function validEAN(code){
+  if(typeof code!=='string'||!/^([0-9]{8}|[0-9]{13})$/.test(code)||new Set(code).size===1)return false;
+  const sum=Array.from(code).reverse().reduce((s,d,i)=>s+Number(d)*(i%2?3:1),0);
+  return sum%10===0;
+}
+
 // Decode one horizontal scan line. Widths are in modules, not pixels.
 // No network, external libraries, saved frames or camera access here.
 const readEAN = (() => {
@@ -31,8 +38,7 @@ const readEAN = (() => {
       if(first<0)return;
       code=first+code;
     }
-    const sum=Array.from(code).reverse().reduce((s,d,i)=>s+Number(d)*(i%2?3:1),0);
-    if(sum%10===0&&new Set(code).size>1)return code;
+    if(validEAN(code))return code;
   }
   return function readEAN(pixels){
     let low=255,high=0;

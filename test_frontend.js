@@ -3577,6 +3577,51 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   assert.equal(run('outbox.length'),0);
 });
 
+test('reviewed labels keep typed EANs local and never substitute a saved food',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    run(decoder);
+    const label={kcal:208,protein:12,carbs:22,fat:8,sugars:0,salt_g:1.25};
+    const fields=Object.fromEntries(Object.entries(label).map(([k,v])=>[k,{value:String(v),valueAsNumber:v}]));
+    for(const key of ['sat_fat','fiber','sodium_mg'])fields[key]={value:''};
+    let focused=false;
+    fields.product={value:'Test'};
+    fields.barcode={value:'',focus(){focused=true}};
+    const warning={},form={elements:fields,querySelector:()=>warning},picked=[];
+    ctx.showFoodPicker=food=>picked.push(food);
+    ctx.customId=()=> 'custom:separate';
+    ctx.fetch=()=>assert.fail('unexpected lookup');
+    ctx.visionLabel({querySelector:()=>form},label);
+    const submit=code=>{
+      focused=false;
+      fields.barcode.value=code;
+      form.onsubmit({preventDefault(){}});
+    };
+    for(const invalid of ['04184189','0015840001642','00000000','+4184188','0418 4188','041841880','00158400016433']){
+      submit(invalid);
+      assert.ok(focused&&warning.textContent.includes('13'));
+      assert.equal(picked.length,0);
+    }
+    for(const code of ['04184188','0015840001643']){
+      submit(code);
+      const food=picked.pop();
+      assert.equal(food.code,code);
+      assert.equal(food.foodId,'barcode:'+code);
+      assert.equal(food.per100.sodium_mg,500);
+      assert.equal(food.per100.sugars,0);
+      assert.ok(!('fiber' in food.per100));
+      run('DATA.myFoods='+JSON.stringify([food]));
+      submit(code);
+      assert.ok(focused);
+      assert.match(warning.textContent,language==='de'?/bereits/:/already/);
+      assert.equal(picked.length,0);
+      submit('');
+      assert.equal(warning.textContent,'');
+      assert.equal(picked.pop().foodId,'custom:separate');
+    }
+  }
+});
+
 test('photo reading rejects isolated lines and competing barcodes',()=>{
   const {ctx,run}=app();
   run(decoder);
