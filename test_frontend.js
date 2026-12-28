@@ -2271,13 +2271,66 @@ test('device check exercises a disposable lock and both offline indexes without 
   assert.equal(requests,0);
 });
 
+test('device JPEG check requires exact local barcode recovery, not just API presence',async()=>{
+  const {ctx,run,timers}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  Object.assign(ctx,{Blob,atob,createImageBitmap:async()=>{}});
+  const columns=[],brush={fillRect(x,y,w,h){
+    if(this.fillStyle==='white')columns.length=w/4;
+    else columns[x/4]=true;
+  }};
+  const canvas={getContext:()=>brush};
+  ctx.document.createElement=()=>canvas;
+  ctx.visionJpeg=async frame=>{
+    assert.equal(frame,canvas);
+    assert.equal(Array.from(columns,b=>b?'1':'0').join(''),bars('12345670','LLLL'));
+    return btoa('fixture');
+  };
+  let calls=0;
+  ctx.localPhotoCode=async(file,active)=>{
+    assert.equal(await file.text(),'fixture');
+    assert.equal(file.type,'image/jpeg');
+    assert.ok(active());
+    return ++calls===1?'12345670':'04184188';
+  };
+  assert.equal(await ctx.devicePhotoCheck(),true);
+  assert.equal(await ctx.devicePhotoCheck(),false);
+  assert.equal(calls,2);
+  assert.equal(canvas.width,1);
+  assert.equal(timers.size,0);
+  ctx.visionJpeg=async()=>{throw Error('encoding unsupported')};
+  const checks=Object.fromEntries(await ctx.deviceChecks());
+  assert.equal(checks['Photo decoding API'],true);
+  assert.equal(checks['Local JPEG barcode test'],false);
+  assert.equal(calls,2);
+});
+
+test('a late device photo probe cannot decode after timeout',async()=>{
+  const {ctx,run,timers}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  const canvas={getContext:()=>({fillRect(){}})};
+  ctx.document.createElement=()=>canvas;
+  let finish,active,calls=0;
+  ctx.visionJpeg=(frame,valid)=>{active=valid;return new Promise(ok=>finish=ok)};
+  ctx.localPhotoCode=()=>{calls++};
+  const result=ctx.devicePhotoCheck();
+  for(const fire of timers)fire();
+  assert.equal(await result,false);
+  finish(btoa('fixture'));
+  await Promise.resolve();
+  assert.equal(active(),false);
+  assert.equal(calls,0);
+  assert.equal(canvas.height,1);
+  assert.equal(timers.size,0);
+});
+
 test('device checks report blocked storage and missing capabilities without prompting',async()=>{
   const {ctx,run}=app();
   run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
   let prompts=0;
   ctx.navigator.mediaDevices={getUserMedia(){prompts++}};
   const checks=await ctx.deviceChecks();
-  assert.equal(checks.length,10);
+  assert.equal(checks.length,11);
   assert.deepEqual(Array.from(checks.filter(([,ok])=>ok),r=>r[0]),['Camera API available']);
   assert.equal(prompts,0);
 });
