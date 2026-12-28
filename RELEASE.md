@@ -571,6 +571,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    With the field blank, check the separate portion. Look up the saved
    code in Barcode and in a refreshed encrypted Food search copy.
    Repeat with a 13-digit code and a conflicting save from another tab.
+   For v158 simulate an unsupported diary zone and then a missing zone
+   in the loaded settings. Try a manual meal, a picker portion and a
+   Favorite. Check for a localized refusal without a request or queued
+   meal, and unchanged inputs. Restore a supported zone and verify
+   the diary clock rather than device time on the selected date.
    For v157 use a simulated label with 208 kcal and 1.25 g salt per
    100 g. Leave Printed serving blank, then repeat with a different
    food and a manual 32.5 g serving. Log 75 g of each. Expect 156 kcal

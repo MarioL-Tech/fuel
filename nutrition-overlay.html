@@ -1554,7 +1554,10 @@ function updateFoodPreview(){
   if(preview)preview.textContent=`${values.kcal} kcal · P ${values.protein}g · C ${values.carbs}g · F ${values.fat}g${FOOD_OVERRIDE?' · '+i18n('handAdjusted'):''}`;
 }
 function mealTime(){
-  return new Date().toLocaleTimeString('en-GB',{timeZone:DATA.settings?.timezone||undefined,hour:'2-digit',minute:'2-digit'});
+  const now=attackClock(DATA.settings?.timezone);
+  if(now===null)throw new Error(copy('Diary time zone unavailable. Meal not logged.',
+    'Tagebuchzeitzone nicht verfügbar. Mahlzeit nicht eingetragen.'));
+  return now.slice(11);
 }
 async function logFoodItem(item){
   const meal={name:item.name,time:mealTime(),source:item.source||'manual entry',items:[item]};

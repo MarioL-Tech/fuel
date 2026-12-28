@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check the diary clock before logging food
+
+- Manual entries, food picker and Favorites now explain when the browser cannot use the loaded diary time zone. They no longer substitute device time for a missing zone at logging. No changes to saved meals or pending entries.
+
 ## [Unreleased] - Read daily nutrient totals without meal details
 
 - Optional local MCP clients can request `get_nutrition_totals` with the separate `nutrition-totals:read` grant. Incomplete nutrients return null independently. No change to existing permissions.
