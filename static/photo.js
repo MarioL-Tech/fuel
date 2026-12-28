@@ -5,6 +5,7 @@ function photoPanel(){
       'Vorschau und Barcode bleiben auf diesem Gerät. Serveranalyse nur nach separater Bestätigung.')}</p>
     <label>${copy('Choose photo','Foto wählen')}<input type="file" accept="image/jpeg,image/png,image/webp" id="mealImage"></label>
     <div role="status" id="photoStatus"></div>
+    <button class="small-btn" type="button" id="dismissPlateNotice" aria-describedby="photoStatus" hidden>${copy('Hide summary','Übersicht ausblenden')}</button>
     <div id="plateRecovery" hidden>
       <button class="small-btn" type="button" data-retry>${copy('Retry same save','Speichern erneut versuchen')}</button>
       <button class="small-btn" type="button" data-dismiss>${copy('Discard local preview','Lokale Vorschau verwerfen')}</button>
@@ -73,6 +74,14 @@ function offerPlate(host){
   button.onclick=()=>addSelectedFood(tools);
   host.querySelector('#addFoodButton').before(button);
 }
+function plateNotice({date,value}){
+  const warning=copy('Save processed, but no exact match on this date. Check the diary. Do not log twice.',
+    'Speicherung verarbeitet, aber keine genaue Übereinstimmung an diesem Tag. Tagebuch prüfen. Nicht doppelt eintragen.');
+  const heading=copy('Submitted','Übermittelt')+': '+date+' · '+value.time;
+  return [warning,heading,...value.items.map(item=>
+    [item.name,item.brand,item.code,item.qty,searchNutrient(item.kcal,0)+' kcal'].filter(Boolean).join(' · ')
+  )].join('\n');
+}
 // Online plates use the same atomic receipt as the outbox, but stay in
 // memory only. Never hand a partially delivered save to a new queue.
 function submitPlate(attempt,active){
@@ -92,6 +101,7 @@ function submitPlate(attempt,active){
     DATA=body.data;
     refreshSelect();
     render();
+    return {missing:!returnedMealMatches(body.data.days[op.date],op.value)};
   });
   writeQueue=work.catch(()=>{});
   return work;
@@ -126,6 +136,12 @@ function wirePhoto(host){
     return true;
   };
   const recovery=panel.querySelector('#plateRecovery'),retry=recovery.querySelector('[data-retry]');
+  const dismissNotice=panel.querySelector('#dismissPlateNotice');
+  dismissNotice.onclick=()=>{
+    status.textContent='';
+    dismissNotice.hidden=true;
+    file.focus();
+  };
   let attempt=null,busy=false;
   recovery.querySelector('[data-dismiss]').onclick=()=>{
     if(!busy&&confirm(copy('Discard the preview and retry option? This cannot undo a save.',
@@ -146,8 +162,16 @@ function wirePhoto(host){
         attempt={epoch,op:{id:diaryOperationId(),generation:loadedGeneration,
           field:'meal',date,expected:null,value:structuredClone(meal)}};
       }
+      const {op}=attempt;
       const result=await submitPlate(attempt,()=>panel.isConnected&&current===date);
       clear();
+      if(epoch===authEpoch&&result?.missing&&panel.isConnected){
+        status.textContent=plateNotice(op);
+        dismissNotice.hidden=false;
+        if(panel.open)dismissNotice.focus();
+        showToast(copy('No matching plate. Check the diary.','Kein passender Teller. Tagebuch prüfen.'));
+        return;
+      }
       if(epoch===authEpoch)showToast(result?.queued?queuedMessage():repeating?
         copy('Save processed. Check the diary.','Speicherung verarbeitet. Tagebuch prüfen.'):copy('Plate logged','Teller eingetragen'));
     }catch{
@@ -269,6 +293,7 @@ function wirePhoto(host){
   original.onclick=()=>preview(null,0);
   function clear(){
     attempt=null;
+    dismissNotice.hidden=true;
     recovery.hidden=true;
     file.disabled=save.disabled=false;
     version++;

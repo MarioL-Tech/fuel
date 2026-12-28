@@ -586,6 +586,14 @@ current diary, not proof the meal still exists. Do not retry on a different
 database or fall back to an unchecked append. The recovery controls last
 only in that preview. Opted-in tab logging still uses the normal outbox.
 
+From shell v136, if a processed direct save has no exact match on the
+returned date, the open photo panel clears the picture and retry controls
+but shows the submitted time and portions for comparison. Check the diary
+for edits or deletions before logging anything else. The summary is not a
+new draft. **Hide summary**, choosing another photo or leaving the logger
+removes it. An identical meal could mask a deletion; a match does not
+prove which entry survived.
+
 ### Optional server vision
 
 **Review the applied crop before sending.** Some phones store JPEGs

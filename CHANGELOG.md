@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compare a processed photo plate with the diary
+
+- When a direct plate save returns no matching meal, the photo panel shows the submitted date, time and portions for review. The photo and retry controls are cleared.
+
 ## [Unreleased] - Retain offline meals missing after a processed save
 
 - Tab and encrypted meal retries now warn when the returned date has no exact match for the submitted meal. The local meal stays available for review without another send. Identical replacements cannot be distinguished.
