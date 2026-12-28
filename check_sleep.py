@@ -63,9 +63,12 @@ let count = 0;
 for (const [DATA, jobs] of JSON.parse(fs.readFileSync(0, 'utf8'))) {
   const ctx = vm.createContext({DATA, outbox: []});
   vm.runInContext(script, ctx);
-  for (const [a, expected, rho] of jobs) {
-    const pairs = ctx.patternPairs(a.date, a.days, a.source, a.outcome, a.lag);
+  for (const [a, expected, rho, gaps] of jobs) {
+    const excluded = [];
+    const pairs = ctx.patternPairs(a.date, a.days, a.source, a.outcome, a.lag, excluded);
     assert.deepEqual(JSON.parse(JSON.stringify(pairs)), expected, JSON.stringify(a));
+    assert.deepEqual(JSON.parse(JSON.stringify(excluded)), gaps, JSON.stringify(a));
+    assert.equal(pairs.length + excluded.length, a.days);
     const result = ctx.rankCorrelation(pairs, a.outcome === 'pem');
     if (rho === null) {
       assert.equal(result.reason, 'few');
@@ -105,7 +108,14 @@ class SleepAudit(unittest.TestCase):
                     else:
                         self.assertIsNotNone(result["rho"])
                         self.assertAlmostEqual(result["rho"], rho, delta=1e-12)
-                jobs.append((args, pairs, rho))
+                gaps = []
+                for i in range(window):
+                    missing_input = i + lag >= size or rows[i + lag][x] is None
+                    missing_outcome = i >= size or rows[i][y] is None
+                    if missing_input or missing_outcome:
+                        gaps.append(dict(date=key(i), source=key(i + lag),
+                                         missingInput=missing_input, missingOutcome=missing_outcome))
+                jobs.append((args, pairs, rho, gaps))
             cases.append((data, jobs))
         subprocess.run(["node", "-e", BROWSER_CHECK], cwd=Path(__file__).parent,
                        input=json.dumps(cases), text=True, check=True)

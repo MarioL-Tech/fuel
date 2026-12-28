@@ -46,7 +46,7 @@ function patternRating(day,field){
   const value=field==='pain'?day?.symptoms?.pain:day?.wellbeing?.[field];
   return valid(value)?value:null;
 }
-function patternPairs(end,days,input,outcome,lag){
+function patternPairs(end,days,input,outcome,lag,excluded){
   if(DATA?.profile?.chronic_illness!==true||outbox.length)return [];
   if(sleepMeasure(input)&&sleepMeasure(outcome))return [];
   const cursor=new Date(end+'T12:00Z'),pairs=[];
@@ -56,6 +56,7 @@ function patternPairs(end,days,input,outcome,lag){
     const source=lag?cursor.toISOString().slice(0,10):date;
     const x=patternAmount(DATA.days[source],input),y=patternRating(DATA.days[date],outcome);
     if(x!==null&&y!==null)pairs.push({date,source,x,y});
+    else if(excluded)excluded.push({date,source,missingInput:x===null,missingOutcome:y===null});
   }
   return pairs;
 }
@@ -82,8 +83,34 @@ function rankCorrelation(pairs,binary=false){
   const divisor=Math.sqrt(dot(x,x)*dot(y,y));
   return divisor?{rho:dot(x,y)/divisor}:{reason:'constant'};
 }
+// Explain the gaps from the pairing pass, not a second set of inclusion rules.
+function patternGap(field,date){
+  const day=DATA.days[date];
+  if(field==='sleepQuality'&&day?.sleep)return copy('Sleep quality not rated','Schlafqualität nicht bewertet');
+  if(sleepMeasure(field))return copy('No sleep entry','Kein Schlafeintrag');
+  if(field==='migraine')return copy('No recorded peak for attacks starting this day',
+    'Keine erfasste Schmerzspitze für an diesem Tag begonnene Attacken');
+  if(field==='pem')return copy('No definite PEM answer','Keine eindeutige PEM-Antwort');
+  if(field==='pain')return copy('No daily pain rating','Kein Tagesschmerzwert');
+  if(field==='fatigue')return copy('No fatigue rating','Kein Erschöpfungswert');
+  if(field==='energy')return copy('No energy rating','Kein Energiewert');
+  if(field==='water')return copy('No positive water amount','Keine positive Wassermenge');
+  return day?.meals?.length?copy('Incomplete food total','Unvollständige Nährwertsumme'):
+    copy('No logged meals','Keine Mahlzeiten erfasst');
+}
+function patternExclusions(excluded,input,outcome){
+  if(!excluded.length)return '';
+  return `<details class="pattern-exclusions"><summary>${copy('Why dates were excluded','Warum Tage fehlen')} (${excluded.length})</summary>
+    ${excluded[0].source!==excluded[0].date?`<p>${copy('First measure date → second measure date','Datum des ersten Werts → Datum des zweiten Werts')}</p>`:''}
+    <dl>${excluded.map(({date,source,missingInput,missingOutcome})=>`<div>
+      <dt>${esc(source)}${source===date?'':' → '+esc(date)}</dt>
+      ${missingInput?`<dd>${esc(patternGap(input,source))}</dd>`:''}
+      ${missingOutcome?`<dd>${esc(patternGap(outcome,date))}</dd>`:''}
+    </div>`).join('')}</dl></details>`;
+}
 function patternResult(end,days,input,outcome,lag){
-  const pairs=patternPairs(end,days,input,outcome,lag);
+  const excluded=[];
+  const pairs=patternPairs(end,days,input,outcome,lag,excluded);
   const {reason,rho}=rankCorrelation(pairs,outcome==='pem');
   const messages={
     few:copy('At least 14 matched days needed.','Mindestens 14 passende Tage erforderlich.'),
@@ -116,7 +143,8 @@ function patternResult(end,days,input,outcome,lag){
       'Von −1 bis +1: Positiv bedeutet, dass höhere Werte eher gemeinsam auftreten, negativ, dass höhere Werte eher mit niedrigeren einhergehen. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
     ${pairs.length?`<details><summary>${copy('Inspect matched days','Passende Tage ansehen')}</summary>
       <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${sleepMeasure(input)?displaySleep(input,p.x):intake.format(p.x)+' '+unit}</span>
-        <span>→ ${esc(p.date)} · ${display(p.y)}</span></li>`).join('')}</ol></details>`:''}`;
+        <span>→ ${esc(p.date)} · ${display(p.y)}</span></li>`).join('')}</ol></details>`:''}
+    ${patternExclusions(excluded,input,outcome)}`;
 }
 function showPatterns(end,startWithSleep=false){
   const title=copy('Diary patterns','Muster im Tagebuch');

@@ -491,6 +491,9 @@ html[data-theme="light"] .stars {display:none}
 .pattern-score strong {display:block;font-size:19px;color:var(--action)}
 #patterns summary {padding:12px 0;cursor:pointer}
 #patterns ol {list-style:none;padding:0}
+.pattern-exclusions dl div {border-top:1px solid var(--border);padding:8px 0}
+.pattern-exclusions dt {font-weight:650}
+.pattern-exclusions dd {margin:4px 0 0}
 #patterns li {display:flex;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--border);padding:8px 0}
 #checkInForm,.report-controls {display:grid;gap:14px;padding-top:18px}
 .rating-field {display:grid;grid-template-columns:1fr minmax(0,55%);align-items:center;gap:6px;overflow-wrap:anywhere}
