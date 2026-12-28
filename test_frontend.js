@@ -712,6 +712,40 @@ test('intake comparisons tie split portions without hiding small readings or rou
   }
 });
 
+test('comparison gaps explain both calendar dates without changing ranked pairs',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),end='2024-03-01';
+    const days={
+      '2024-02-26':{meals:[{items:[{kcal:0}]}]},
+      '2024-02-27':{sleep:{minutes:0,quality:null}},
+      '2024-02-28':{sleep:{minutes:421,quality:null},meals:[{items:[{}]}]},
+      '2024-03-01':{sleep:{minutes:390,quality:4},note:'private'}
+    };
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    const excluded=[];
+    const pairs=ctx.patternPairs(end,4,'kcal','sleep',1,excluded);
+    assert.deepEqual(structuredClone(pairs),[{source:'2024-02-26',date:'2024-02-27',x:0,y:0}]);
+    assert.deepEqual(structuredClone(excluded),[
+      {source:'2024-02-29',date:end,missingInput:true,missingOutcome:false},
+      {source:'2024-02-28',date:'2024-02-29',missingInput:true,missingOutcome:true},
+      {source:'2024-02-27',date:'2024-02-28',missingInput:true,missingOutcome:false}
+    ]);
+    const html=ctx.patternResult(end,30,'kcal','sleepQuality',1);
+    assert.match(html,/\(30\)<\/summary>/);
+    assert.match(html,/2024-02-28 → 2024-02-29/);
+    assert.match(html,language==='de'?/Unvollständige Nährwertsumme/:/Incomplete food total/);
+    assert.match(html,language==='de'?/nicht bewertet/:/not rated/);
+    assert.doesNotMatch(html,/private|Spearman/);
+    const migraine=ctx.patternResult(end,90,'sleep','migraine',0);
+    assert.match(migraine,language==='de'?/Keine erfasste Schmerzspitze/:/No recorded peak/);
+    assert.doesNotMatch(migraine,/→/);
+    run('outbox=[{}]');
+    assert.doesNotMatch(ctx.patternResult(end,30,'sleep','pain',0),/pattern-exclusions/);
+    run('outbox=[];DATA.profile.chronic_illness=false');
+    assert.doesNotMatch(ctx.patternResult(end,30,'sleep','fatigue',0),/pattern-exclusions/);
+  }
+});
+
 test('matched sleep dates show distinct fractional daily pain ratings used for ranking',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language);

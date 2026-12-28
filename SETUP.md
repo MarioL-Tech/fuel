@@ -55,6 +55,21 @@ reported effect (including missing answers). Dates and clock times are
 not converted to the current zone. The list is read-only and uses the
 same loaded records as the totals, not a new server request.
 
+## Checking gaps in diary comparisons
+
+From shell v126, **Analysis → Sleep → Compare sleep** and the comparisons
+under **Energy & PEM** can show **Why dates were excluded**. Each excluded
+date in the selected window appears once, with both reasons if neither
+measure was usable. With previous-day comparisons the first date is the
+day before the outcome, even at the start of the window. Zero recorded
+sleep counts for duration but has no quality rating. A missing sleep
+entry and an unrated entry are different.
+
+The list uses the loaded diary. It does not change scoring, contact the
+server, add dates to MCP results or change printable reports. If all dates
+match, there is no list. A score can still be withheld, for example when
+all values are equal.
+
 ## Daily pain
 
 From shell v113, each daily symptom button in Diary shows **Yes**,

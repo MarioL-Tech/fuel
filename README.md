@@ -553,6 +553,12 @@ Unrated nights, including imported sleep without a rating, do not count
 toward quality comparisons. They still count for duration. Compare only
 one sleep measure at a time.
 
+Open **Why dates were excluded** to see which measurements were missing
+or unusable, even when there are too few pairs for a score. For example,
+**Prior food & sleep** can exclude a night because the previous day's
+calories were incomplete. An arrow shows the first date and then the
+second. A missing migraine peak does not mean you had no attack.
+
 - The selected date ends a 30- or 90-day window of **second-measure dates**. Compare the first measure on each such date or the preceding calendar date (which can fall just before the window). Gaps are never bridged. Sleep uses the wake date; these calendar dates do not prove which event occurred first.
 - For food, every logged meal must contain items and each item must have a nonnegative numeric value for the selected nutrient. This cannot detect omitted meals or distinguish recorded zeros from default zeros. Water requires a positive numeric log. Ratings of zero count. PEM uses explicit yes/no only. Migraine uses the highest recorded peak among attacks starting on that date, not occurrence risk. No entry does not mean no attack.
 - Spearman’s rank correlation uses average ranks for ties, with PEM yes ranked above no. Scores require 14 matched days, variation on both sides and, for PEM, at least five of each response. These display rules do **not** establish statistical significance. Repeated observations, incomplete logging, symptoms affecting intake and trying many comparisons can produce misleading patterns. A score does not establish a trigger or guide treatment.

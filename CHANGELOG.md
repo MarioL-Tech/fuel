@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Explain gaps in diary comparisons
+
+- Show which dates were excluded and why, including missing sleep ratings, incomplete food totals and days without a recorded migraine peak. Scoring is unchanged.
+
 ## [Unreleased] - Protect encrypted drafts during edits
 
 - Keep the entry type fixed while editing a pending draft. Show which draft will be updated and how to cancel without replacing it with a different entry.

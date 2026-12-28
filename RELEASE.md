@@ -316,8 +316,9 @@ a real browser, an installed model, a phone or the deployment proxy.
 `check_sleep.py` checks 320 synthetic comparisons: sleep duration and quality
 against five health outcomes, and five intake measures against both sleep
 measures. It covers both windows, both lags, ties, gaps, zero sleep and the
-14-pair boundary. It checks the browser's exact date pairs in Node and both
-scores against a separate pairwise rank calculation. It does not exercise
+14-pair boundary. It checks the browser's exact date pairs in Node,
+including excluded dates and which side was missing, and both scores
+against a separate pairwise rank calculation. It does not exercise
 MCP permissions, a rendered chart or any real health records.
 
 On each supported Python version, check that an attack starting at
@@ -566,6 +567,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    the preview and PDF. Open comparisons through both Energy & PEM and
    Sleep. With tab queuing off, interrupt a pain save: all three buttons
    should withhold previews until the unsaved date is resolved.
+   In Compare sleep, inspect **Why dates were excluded**. Verify an
+   unrated imported night counts for duration, not quality. For prior
+   food and sleep, omit calories in one logged portion, then omit both
+   measurements for another pair. Check both dates and reasons, including
+   the previous day of the first date in the window. Confirm the matched
+   and excluded counts sum to 30 or 90, even without a score.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
    leaving the app. Add a synthetic meal and water offline, edit the meal,
