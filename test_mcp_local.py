@@ -318,6 +318,22 @@ class LocalTests(unittest.TestCase):
             self.assertNotIn('vitamin_c_mg', raw['per100'])
             self.assertLess(tools.search_foods('cooked rice', 'de')['foods'][0]['per100']['kcal'], 150)
 
+    def test_food_search_preparation_words_in_saved_names_and_brands(self):
+        _, token = self.store.issue('food', {'foods:read'})
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        base = dict(brand='', code='', serving={'g': 100}, per100={'kcal': 290})
+        self.data['myFoods'] = [
+            dict(base, foodId='custom:1', name='Strawberry rice'),
+            dict(base, foodId='custom:2', name='Reis', brand='Rohstoff'),
+            dict(base, foodId='bls:C352000', name='House grain'),
+        ]
+        with patch.dict('os.environ', {'FUEL_CATALOG_DIR': ''}):
+            for query in ('Rice, RAW', 'Reis roh'):
+                rows = tools.search_foods(query, 'en')['foods']
+                self.assertEqual(rows[0]['name'], 'House grain')
+                self.assertFalse(any(row['foodId'].startswith('custom:') for row in rows))
+            self.assertEqual(tools.search_foods('strawb', 'en')['foods'][0]['name'], 'Strawberry rice')
+
     def test_food_search_reserves_market_result_and_respects_retailer_tags(self):
         import products
         _, token = self.store.issue('food', {'foods:read'})

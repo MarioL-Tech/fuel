@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Food preparation searches
+
+- Stop matching “raw rice” to strawberry rice products in local photo and offline results. Apply Core’s whole-word preparation checks to Austrian products and saved foods, including saved names in MCP search.
+
 ## [Unreleased] - Migraine history
 
 - Show each attack’s original time zone in Diary and Analysis so identical local times in different zones are distinguishable before editing. Dates and counts are unchanged.
