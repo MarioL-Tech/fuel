@@ -73,6 +73,10 @@ html .app :is(.glass,.summary-card,.drink-card,.quick-log) {
 .day-nav :is(.today-btn,.day-select) {height:44px;min-width:44px;border-radius:12px;background:var(--surface-1);border:1px solid var(--line-subtle);color:var(--text);font-size:14px}
 #prevDayBtn,#nextDayBtn {font-size:24px;padding:0}
 #todayBtn {color:var(--action)}
+#chooseDiaryDate {max-width:30rem;margin:5vh auto;padding:20px;overflow-wrap:anywhere}
+#chooseDiaryDate h1 {font-size:1.4rem}
+#chooseDiaryDate input {display:block;width:100%;margin:6px 0 16px;min-height:44px}
+#chooseDiaryDate button {min-height:44px;margin:4px 4px 4px 0}
 .day-nav .today-btn:disabled {opacity:.45}
 .app .section-head {margin:0 0 16px;align-items:center;gap:8px;display:flex;justify-content:space-between}
 .app h2 {margin:0;font-size:19px;letter-spacing:-.025em;font-weight:700;line-height:1.28}
