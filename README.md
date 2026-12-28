@@ -436,7 +436,11 @@ The preview distinguishes omitted steps from a recorded zero.
 If Bridge 0.6 reports **Save unconfirmed**, a plaintext file may remain.
 Delete that export instead of importing it.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
-entries. Only the latest file selection can update the review. Fuel
+entries. If a measurement is already in the loaded diary, Fuel shows
+whether the value matches and keeps the entry locked. For example, if
+the file says 7 h 01 min and the diary says 7 h 00 min, both durations
+are shown. You can still import missing steps without changing sleep.
+Only the latest file selection can update the review. Fuel
 rejects repeated file fields and requires whole decimal counts
 for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;
 delete it after use. This requires a separate Android build and device validation.
