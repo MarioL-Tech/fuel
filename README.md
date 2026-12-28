@@ -443,6 +443,11 @@ saves it together with that date's latest pain value. Wait for the save
 or tab queue confirmation before reloading or signing out. Pending slider
 changes are in memory only. Daily pain is separate from migraine peak pain.
 
+If **Symptoms changed** appears, your draft has not replaced the newer
+answers. Review your edits before reloading: reloading clears the draft.
+Check the saved answers and enter only the changes you still want.
+Earlier overwritten answers are not restored automatically.
+
 ## Android Health Connect
 
 [Fuel Bridge](android/README.md) is an optional, experimental Android 14+ companion.

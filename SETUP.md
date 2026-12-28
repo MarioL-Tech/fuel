@@ -293,6 +293,17 @@ save, the draft stays in the open tab for review. A lost response
 does not prove a save was blocked. Check for unsaved work before
 reloading.
 
+From v140 the daily symptom card compares against the answers originally
+displayed, even if a background save refreshed the loaded diary. Direct
+`POST /api/data` uses `{generation,symptomEdit:{date,expected,value}}`.
+The original is null if absent. The new value is a nonempty check-in;
+zero pain, No and an unanswered flag are distinct. Under the diary lock,
+changed answers return 409 `symptoms changed` and a disabled chronic
+profile returns 403. Review the draft before reloading. The tab queue
+uses its existing symptom comparison and conflict review. Older servers
+reject the checked form. Do not retry as a legacy `day`/`set` update:
+that form remains compatible but does not check the original answers.
+
 From v137 a meal or weight delete button keeps the original value
 from when it was displayed. If a background save refreshed the diary
 and that value is different or missing, Fuel stops before sending the

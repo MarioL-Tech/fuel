@@ -465,6 +465,11 @@ function apiPost(path,payload,rerender=true,base=undefined){
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
     const body=typeof snapshot==='function'?snapshot():snapshot;
+    if(path==='/api/data'&&body.symptomEdit){
+      const {date,expected,value}=body.symptomEdit;
+      if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{symptoms:value}},expected,rerender);
+      if(!sameSavedRecord(DATA.days[date]?.symptoms??null,expected))throw new Error('symptoms changed');
+    }
     if(generation&&!syncIssue&&path==='/api/diary/water'){
       const water=Math.max(0,getWaterFor(body.date)+body.delta);
       return queueDiary(path,{day:body.date,set:{water},delta:body.delta},null,rerender);
@@ -1805,10 +1810,14 @@ function wireSymptoms(){
   const draft=symptomDrafts.get(date);
   if(draft)status(draft.error||i18n('saving'));
   const values=draft?{...draft.value}:symptomsFor(date);
+  // A background response can replace DATA without redrawing this card.
+  // Keep the displayed baseline, advancing it only for our own edits.
+  let displayed=draft?draft.value:structuredClone(DATA.days[date]?.symptoms??null);
   const change=delay=>{
     const previous=symptomDrafts.get(date);
     clearTimeout(previous?.timer);
-    const edit={value:{...values},base:previous?previous.base:DATA.days[date]?.symptoms??null};
+    const edit={value:{...values},base:previous?previous.base:displayed};
+    displayed=edit.value;
     symptomDrafts.set(date,edit);
     status(i18n('saving'));
     const save=async()=>{
@@ -1817,14 +1826,19 @@ function wireSymptoms(){
       // A following edit in the serialized tab queue compares against this one.
       edit.base=edit.value;
       try{
-        const result=await apiPost('/api/data',{day:date,set:{symptoms:edit.value}},false,base);
+        const result=await apiPost('/api/data',{symptomEdit:{date,expected:base,value:edit.value}},false);
         if(symptomDrafts.get(date)!==edit)return;
         symptomDrafts.delete(date);
         status(result.queued?queuedMessage():i18n('symptomsSaved'));
       }catch(error){
         if(symptomDrafts.get(date)!==edit)return;
         edit.base=base;
-        edit.error=error.message;
+        edit.error=error.message==='symptoms changed'?
+          copy('Symptoms changed. Not saved. Review your edits before reloading.',
+            'Symptome geändert. Nicht gespeichert. Vor dem Neuladen Änderungen prüfen.'):
+          error.message==='health logging disabled'?
+            copy('Health tracking disabled. Symptoms not saved.','Gesundheitserfassung deaktiviert. Symptome nicht gespeichert.'):
+            error.message;
         status(edit.error);
       }
     };

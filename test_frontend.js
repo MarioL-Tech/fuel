@@ -168,7 +168,8 @@ function app(language='en') {
       return {ok:true,json:async()=>({data:structuredClone({days,settings:{language}})})};
     }
     assert.equal(path, '/api/data');
-    const {day, set} = JSON.parse(options.body);
+    const body=JSON.parse(options.body);
+    const {day,set}=body.symptomEdit?{day:body.symptomEdit.date,set:{symptoms:body.symptomEdit.value}}:body;
     writes.push({day, set});
     days[day] = {...days[day], ...set};
     return {ok:true, json:async () => structuredClone({days, settings:{language}})};
@@ -1373,7 +1374,8 @@ test('failed selected edits block replacement without retry; unselected fields s
     symptomCard(a)(3);
     const attempts=[];
     a.ctx.fetch=async(path,options)=>{
-      attempts.push(Object.keys(JSON.parse(options.body).set)[0]);
+      const body=JSON.parse(options.body);
+      attempts.push(body.symptomEdit?'symptoms':Object.keys(body.set)[0]);
       throw Error('offline');
     };
     await a.submit();
@@ -1490,6 +1492,51 @@ test('pain edits keep independent dates and a flag saves the latest pending slid
   assert.equal(writes.length,2);
   assert.deepEqual(days['2026-01-01'].symptoms,{pain:7,nausea:true});
   assert.deepEqual(days['2026-01-02'].symptoms,{pain:4});
+});
+
+test('a silent diary refresh cannot substitute newer answers as the symptom card baseline',async()=>{
+  for(const tab of [false,true]){
+    const a=tab?offlineApp():app(),{ctx,run,element,writes}=a;
+    ctx.showToast=()=>{};
+    run('DATA.days[current]={symptoms:{pain:0,nausea:false}}');
+    symptomCard(a);
+    run('DATA.days[current]={symptoms:{pain:7,fatigue:true}}');
+    element('flag').click();
+    await run('writeQueue');
+    assert.deepEqual(writes,[]);
+    if(tab){
+      assert.deepEqual(a.pending()[0].expected,{pain:0,nausea:false});
+      assert.deepEqual(a.pending()[0].value,{pain:0,nausea:true});
+    }else{
+      assert.match(element('symptomState').textContent,/Symptoms changed/);
+      assert.deepEqual(structuredClone(run('symptomDrafts.get(current).value')),{pain:0,nausea:true});
+      assert.deepEqual(structuredClone(run('DATA.days[current].symptoms')),{pain:7,fatigue:true});
+    }
+  }
+});
+
+test('direct rapid symptom changes compare each saved answer and keep a late conflict for review',async()=>{
+  const a=app('de'),{ctx,element,run}=a;
+  const calls=[],fetch=ctx.fetch;
+  ctx.showToast=()=>{};
+  ctx.fetch=async(path,options)=>{
+    if(path==='/api/data'){
+      const {symptomEdit}=JSON.parse(options.body);
+      calls.push(symptomEdit);
+      if(calls.length===3)return {ok:false,status:409,json:async()=>({error:'symptoms changed'})};
+    }
+    return fetch(path,options);
+  };
+  symptomCard(a)(0);
+  element('flag').click();
+  element('flag').click();
+  await run('writeQueue');
+  element('flag').click();
+  await run('writeQueue');
+  const yes={pain:0,nausea:true},no={pain:0,nausea:false};
+  assert.deepEqual(calls.map(op=>[op.expected,op.value]),[[null,yes],[yes,no],[no,yes]]);
+  assert.match(element('symptomState').textContent,/Symptome geändert/);
+  assert.deepEqual(structuredClone(run('symptomDrafts.get(current).base')),no);
 });
 
 test('tab symptoms chain rapid changes from the original answer including explicit zero',async()=>{

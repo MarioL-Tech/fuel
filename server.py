@@ -1483,7 +1483,24 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
-            if not meals and "favorite" in payload:
+            if not meals and "symptomEdit" in payload:
+                edit = payload["symptomEdit"]
+                if (set(payload) - {"generation"} != {"symptomEdit"} or not isinstance(edit, dict)
+                        or set(edit) != {"date", "expected", "value"}
+                        or not isinstance(edit["expected"], (dict, type(None)))
+                        or not isinstance(edit["value"], dict) or not edit["value"]
+                        or any(answer is None or answer == "" for answer in edit["value"].values())):
+                    raise ValueError("invalid symptom edit")
+                date = validate_date(edit["date"])
+                if data["profile"].get("chronic_illness") is not True:
+                    self._error(HTTPStatus.FORBIDDEN, "health logging disabled")
+                    return
+                current = data["days"].get(date, {}).get("symptoms")
+                if not same_json_record(current, edit["expected"]):
+                    self._error(HTTPStatus.CONFLICT, "symptoms changed")
+                    return
+                self._update_data(data, {"day": date, "set": {"symptoms": edit["value"]}})
+            elif not meals and "favorite" in payload:
                 # Apply one change to the reviewed list, never a stale replacement.
                 change = payload["favorite"]
                 if (set(payload) - {"generation"} != {"favorite"} or not isinstance(change, dict)
