@@ -104,14 +104,16 @@ function healthPanel(date){
       `<small>${copy('No check-ins in this period.','Keine Einträge in diesem Zeitraum.')}</small>`}
   </section>`;
 }
-function reportContent(end,days,includeMedication=false,includeTriggers=false,includeDoses=false,includeSleep=false){
+function reportContent(end,days,includeMedication=false,includeTriggers=false,includeDoses=false,includeSleep=false,includeNegative=false){
   if(DATA?.profile?.chronic_illness!==true||![7,30,90].includes(days))return '';
   const withSleep=includeSleep&&trackerEnabled('sleep');
   const {from,dates,checks,starts}=healthWindow(end,days);
   const flags={fatigue:'fatigue',tiredness:'tiredness',nausea:'nausea',light_sensitivity:'lightSensitivity',dizziness:'dizziness'};
   const rows=dates.map(date=>{
     const day=DATA.days[date],check=day.wellbeing,s=day.symptoms||{};
-    const symptoms=Object.entries(flags).filter(([key])=>s[key]===true).map(([,label])=>i18n(label));
+    const symptoms=Object.entries(flags)
+      .filter(([key])=>s[key]===true||(includeNegative&&s[key]===false))
+      .map(([key,label])=>includeNegative?i18n(label)+': '+symptomAnswer(s[key]):i18n(label));
     const pain=Number.isFinite(s.pain)&&s.pain>=0&&s.pain<=10?s.pain:null;
     const sleep=withSleep?day.sleep:null;
     if(!check&&pain===null&&!symptoms.length&&!sleep)return '';
@@ -139,7 +141,9 @@ function reportContent(end,days,includeMedication=false,includeTriggers=false,in
       'Energie, Erschöpfung, Belastung und Schmerz: 0 = keine, 10 = maximal. Fehlende Werte (—) und ausgelassene Tage sind unbekannt.')}</p>
     <h3>${copy('Daily averages · n = days rated','Tagesmittel · n = bewertete Tage')}</h3>
     ${healthMetrics(checks)}
-    <p>${copy('PEM: reported worsening after exertion. Only checked symptom flags are listed.',
+    <p>${includeNegative?copy('PEM: reported worsening after exertion. Only answered symptoms are listed. Yes/No answers are separate from numeric ratings.',
+      'PEM: berichtete Verschlechterung nach Belastung. Nur beantwortete Symptome werden aufgeführt. Ja/Nein-Antworten sind von Zahlenwerten unabhängig.'):
+      copy('PEM: reported worsening after exertion. Only checked symptom flags are listed.',
       'PEM: berichtete Verschlechterung nach Belastung. Nur markierte Symptome werden aufgeführt.')}</p>
     <h3>${copy('Migraine attacks starting in this period','Migräneattacken mit Beginn im Zeitraum')}: ${starts.length}</h3>
     <ul>${attacks}</ul>
@@ -175,6 +179,7 @@ function showHealthReport(end){
       <select id="reportRange">${[7,30,90].map(days=>`<option value="${days}" ${days===30?'selected':''}>${days} ${copy('days','Tage')}</option>`).join('')}</select>
     </label>
     ${trackerEnabled('sleep')?`<label><input id="includeSleep" type="checkbox" autocomplete="off"> ${copy('Include sleep duration and quality','Schlafdauer und Qualität einschließen')}</label>`:''}
+    <label><input id="includeNegativeSymptoms" type="checkbox" autocomplete="off"> ${copy('Include symptoms marked No','Mit Nein beantwortete Symptome einschließen')}</label>
     <label><input id="includeMedication" type="checkbox" autocomplete="off"> ${copy('Include medication notes','Medikamentennotizen einschließen')}</label>
     <label><input id="includeDoses" type="checkbox" autocomplete="off"> ${copy('Include dose history and reported effects (without notes)','Dosisverlauf und berichtete Wirkung einschließen (ohne Notizen)')}</label>
     <label><input id="includeTriggers" type="checkbox" autocomplete="off"> ${copy('Include possible triggers','Mögliche Auslöser einschließen')}</label>
@@ -185,7 +190,8 @@ function showHealthReport(end){
   const preview=host.querySelector('#healthReport');
   const show=()=>preview.innerHTML=reportContent(end,Number(host.querySelector('#reportRange').value),
     host.querySelector('#includeMedication').checked,host.querySelector('#includeTriggers').checked,
-    host.querySelector('#includeDoses').checked,host.querySelector('#includeSleep')?.checked);
+    host.querySelector('#includeDoses').checked,host.querySelector('#includeSleep')?.checked,
+    host.querySelector('#includeNegativeSymptoms').checked);
   host.querySelector('.report-controls').onchange=show;
   show();
   host.querySelector('#printHealth').onclick=()=>window.print();

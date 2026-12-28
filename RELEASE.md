@@ -571,6 +571,12 @@ version, build revision and outcomes, not identifiers or personal screenshots.
    Verify sleep is absent until selected, then inspect wake dates and
    quality in the PDF, including page breaks. Reopen to check consent
    resets. With Sleep hidden, check the option is absent.
+   Record a day with only nausea No and another with fatigue No,
+   fatigue rating 6 and sleep. Check all four combinations of sleep
+   and **Include symptoms marked No** in the preview and PDF. Only
+   the latter option should reveal the first date and negative answers.
+   The rating must stay 6. Unanswered symptoms must not appear as No.
+   Reopen the preview and verify both options reset.
    Adjust pain on two dates and immediately open the report through
    the Analysis button. Verify both saved ratings (including zero) in
    the preview and PDF. Open comparisons through both Energy & PEM and

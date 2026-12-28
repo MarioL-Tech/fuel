@@ -614,6 +614,32 @@ for(const language of ['en','de']){
     ctx.localStorage={getItem:key=>key==='fuel.hide.sleep'?'1':null};
     assert.doesNotMatch(preview(),omitted);
   });
+  test(language+': negative symptom answers need separate report consent and are not ratings',()=>{
+    const {ctx,run}=app(language),end='2026-03-31';
+    const preview=(days,negative,sleep=false)=>ctx.reportContent(end,days,false,false,false,sleep,negative);
+    run(`DATA.days={
+      '2026-03-24':{symptoms:{nausea:false},note:'private'},
+      '2026-03-25':{symptoms:{nausea:false,fatigue:true,dizziness:null,tiredness:0},sleep:{minutes:421,quality:null}},
+      '2026-03-26':{symptoms:{fatigue:false},wellbeing:{fatigue:6}},
+      '2026-03-27':{symptoms:{nausea:'false'}},
+      '2026-04-01':{symptoms:{nausea:false}}
+    }`);
+    assert.equal(preview(30,true,true),'');
+    run('DATA.profile={chronic_illness:true}');
+    const negative=language==='de'?'Übelkeit: Nein':'Nausea: No';
+    const fatigue=language==='de'?'Erschöpfung':'Fatigue';
+    for(const html of [ctx.reportContent(end,30),ctx.reportContent(end,30,true,true,true,true)]){
+      assert.doesNotMatch(html,/2026-03-24|Nausea|Übelkeit/);
+    }
+    const html=preview(30,true);
+    assert.equal(html.split(negative).length-1,2);
+    assert.ok(html.includes(fatigue+(language==='de'?': Ja':': Yes')));
+    assert.ok(html.includes(fatigue+(language==='de'?': Nein':': No')));
+    assert.ok(html.includes(fatigue+': 6'));
+    assert.doesNotMatch(html,/private|2026-04-01|2026-03-27|7 h 01|Dizziness|Schwindel|Tiredness|Müdigkeit/);
+    assert.doesNotMatch(preview(7,true),/2026-03-24/);
+    assert.match(preview(90,true,true),/7 h 01 min/);
+  });
   test(language+': report counts only supplied ratings and omits notes by default',()=>{
     const {ctx,run}=app(language);
     const end='2026-03-31';

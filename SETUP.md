@@ -77,9 +77,13 @@ From shell v113, each daily symptom button in Diary shows **Yes**,
 unanswered question is not evidence that the symptom was absent.
 The first tap on an unanswered symptom sets Yes. Later taps switch
 between Yes and No. These labels reflect local edits immediately;
-check the save status separately. The printable report continues to
-list only symptoms marked Yes. The daily fatigue flag is separate
-from the fatigue rating used in sleep comparisons.
+check the save status separately. The printable report lists only
+symptoms marked Yes by default. From shell v128, select **Include
+symptoms marked No** to show both answers with explicit labels, even on
+days with only negative answers. Unanswered symptoms are still omitted.
+This option resets when you reopen the report and is independent of
+sleep and medication. The daily fatigue flag is separate from the
+fatigue rating used in sleep comparisons.
 
 From web shell v91, daily pain changes wait 350 ms after the last
 adjustment **on that date**. Changing dates does not cancel the save.
