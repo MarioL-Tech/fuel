@@ -237,6 +237,12 @@ function wirePrivateRoutines(form,data){
   select.value='';
   select.onchange();
 }
+function routineProduct(item){
+  return [item.name,item.brand,item.code].filter(value=>typeof value==='string'&&value).join(' · ');
+}
+function routinePortionLabel(item){
+  return [routineProduct(item),item.qty].filter(Boolean).join(' · ')||'—';
+}
 function routineVersions(schedule,recorded){
   const block=(label,meal)=>{
     const items=meal.items||[];
@@ -244,8 +250,7 @@ function routineVersions(schedule,recorded){
     return `<div><b>${label}</b><br>${esc(heading)}
       <ul>${items.map(item=>{
         const part=privateRoutinePortion(item);
-        const name=[part.name,part.brand,part.code,part.qty].filter(Boolean).join(' · ');
-        return `<li>${esc(name||'—')} · ${esc(vaultAmount(part.kcal))} kcal</li>`;
+        return `<li>${esc(routinePortionLabel(part))} · ${esc(vaultAmount(part.kcal))} kcal</li>`;
       }).join('')}</ul></div>`;
   };
   return `<div class="routine-versions">
@@ -265,7 +270,8 @@ function routinePanel(date){
     if(!logged.has(meal.routineId))logged.set(meal.routineId,[]);
     logged.get(meal.routineId).push(meal);
   }
-  function row([id,r],due){
+  function row([id,r],due,position){
+    const heading='routineHeading'+position;
     const recorded=logged.get(id),done=!!recorded;
     const pending=outbox.some(op=>op.field==='meal'&&op.date===date&&op.value.routineId===id);
     const different=done&&!matchesOneRoutine(recorded,routineMeal(id,r));
@@ -273,13 +279,15 @@ function routinePanel(date){
       different?copy('Different version in diary','Andere Version im Tagebuch'):
       done?copy('In diary','Im Tagebuch'):copy('Log','Eintragen');
     return `<div class="routine-row">
-      <details><summary>${different?copy('Schedule: ','Zeitplan: '):''}${esc(r.time)} · ${esc(r.name)} · ${reviewEnergy(r.items)}</summary>
+      <details><summary><span id="${heading}">${position}. ${different?copy('Schedule: ','Zeitplan: '):''}${esc(r.time)} · ${esc(r.name)} · ${reviewEnergy(r.items)}</span></summary>
       <small>${r.weekdays.map(d=>week[d-1]).join(' · ')}</small>
       ${different?routineVersions(r,recorded):
-        `<ul>${r.items.map(item=>`<li>${esc(item.name)} · ${esc(item.qty)}</li>`).join('')}</ul>`}
-      <button type="button" class="small-btn" data-edit-routine="${esc(id)}">${copy('Edit schedule & foods','Zeitplan und Lebensmittel ändern')}</button>
+        `<ul>${r.items.map(item=>`<li>${esc(routinePortionLabel(item))}</li>`).join('')}</ul>`}
+      <button type="button" class="small-btn" id="routineEdit${position}" aria-labelledby="routineEdit${position} ${heading}"
+        data-edit-routine="${esc(id)}">${copy('Edit schedule & foods','Zeitplan und Lebensmittel ändern')}</button>
       </details>
-      ${due?`<button type="button" class="small-btn" data-log-routine="${esc(id)}" ${done||pending?'disabled':''}>
+      ${due?`<button type="button" class="small-btn" id="routineLog${position}" aria-labelledby="routineLog${position} ${heading}"
+        data-log-routine="${esc(id)}" ${done||pending?'disabled':''}>
         ${label}</button>`:''}</div>`;
   }
   const due=routines.filter(([,r])=>r.weekdays.includes(weekday));
@@ -288,9 +296,9 @@ function routinePanel(date){
     <div class="section-head"><h2>${copy('Recurring meals','Regelmäßige Mahlzeiten')}</h2>
       <button type="button" id="newRoutine" class="small-btn">${copy('+ New','+ Neu')}</button></div>
     ${due.length?`<small>${esc(date)} · ${copy('Only log what you ate.','Nur tatsächlich Gegessenes eintragen.')}</small>`:''}
-    ${due.map(pair=>row(pair,true)).join('')}
+    ${due.map((pair,i)=>row(pair,true,i+1)).join('')}
     ${others.length?`<details id="otherRoutines"><summary>${copy('Other weekdays','Andere Wochentage')} (${others.length})</summary>
-      ${others.map(pair=>row(pair,false)).join('')}</details>`:''}
+      ${others.map((pair,i)=>row(pair,false,due.length+i+1)).join('')}</details>`:''}
   </section>`;
 }
 function scheduleConflict(error){
@@ -321,7 +329,7 @@ function routineEditor(date,key){
         const g=savedGrams(item);
         if(!scaledSavedPortion(item,g))return '';
         canResize=true;
-        return `<label>${i+1}. ${esc(item.name)} (g)
+        return `<label>${i+1}. ${esc(routineProduct(item))} (g)
           <input class="logger-input" type="number" min="0.1" max="100000" step="0.1"
             data-resize="${i}" value="${g}" required ${checked?'':'disabled'}></label>`;
       }).join('');
@@ -376,7 +384,7 @@ function routineEditor(date,key){
     const adjusted=box.checked?routinePortions(original,portionChanges(group,original)):original;
     group.querySelector('[data-energy]').textContent=adjusted?reviewEnergy(adjusted):'—';
     group.querySelector('[data-amounts]').textContent=adjusted?
-      adjusted.map(item=>[item.name,item.qty].filter(Boolean).join(' ')).join(' · '):checkGrams;
+      adjusted.map(routinePortionLabel).join(' / '):checkGrams;
   }
   function total(){
     const items=portions();

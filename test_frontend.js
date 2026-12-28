@@ -3654,6 +3654,30 @@ test('plate and recurring meal review withhold only incomplete totals',()=>{
   }
 });
 
+test('recurring meal controls identify the displayed schedule and its saved products',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    const plan=(code,weekdays)=>({name:'Lunch',time:'12:00',weekdays,
+      items:[ctx.localFoodPortion(austria.products[code],100)]});
+    const first=plan('4002566010260',[7]),second=plan('4005096027012',[7]);
+    const other=plan('4005096027012',[1]);
+    other.items[0].brand='<brand>';
+    other.items[0].notes='private note';
+    run('DATA.routines='+JSON.stringify({other,first,second}));
+    const html=ctx.routinePanel('2026-03-29');
+    for(const n of [1,2,3]){
+      assert.equal(html.split('id="routineHeading'+n+'"').length,2);
+      assert.ok(html.includes('aria-labelledby="routineEdit'+n+' routineHeading'+n+'"'));
+      assert.equal(html.includes('aria-labelledby="routineLog'+n+' routineHeading'+n+'"'),n!==3);
+    }
+    assert.match(html,/Halloumi · Sirtakis · 4002566010260 · 100 g/);
+    assert.match(html,/Halloumi · Greco · 4005096027012 · 100 g/);
+    assert.match(html,/&lt;brand&gt;/);
+    assert.doesNotMatch(html,/<brand>|private note/);
+    assert.equal(ctx.routinePortionLabel({name:'Apple',qty:'75 g'}),'Apple · 75 g');
+  }
+});
+
 test('expanded routine compares recorded portions by ID without revealing notes or logging again',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language),date='2026-03-29';
