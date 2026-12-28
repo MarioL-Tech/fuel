@@ -1609,6 +1609,33 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(before["days"][date], dict(meals=[], water=350, note="New", symptoms=dict(pain=0)))
         self.assertEqual(before["favorites"], [meal])
 
+    def test_checked_note_edits_compare_exact_text_including_on_clear(self):
+        path, date = "/api/data", "2026-03-29"
+        original = "\nÄpfel\r\n "
+        self.request("POST", path, {"day": date, "set": {"note": original, "water": 500}})
+        _, headers, before = self.request("GET", path)
+
+        def save(expected, value, **extra):
+            payload = {"generation": headers["X-Fuel-Generation"],
+                       "noteEdit": {"date": date, "expected": expected, "value": value}}
+            return self.request("POST", path, {**payload, **extra})
+
+        for stale in (None, "", original.strip(), original.replace("\r", "")):
+            for value in (None, "new"):
+                status, _, reply = save(stale, value)
+                self.assertEqual((status, reply), (409, {"error": "note changed"}))
+        for bad in (True, 1, [], "a" * 20001):
+            self.assertEqual(save(original, bad)[0], 400)
+        self.assertEqual(save(original, None, targets={})[0], 400)
+        self.assertEqual(save(original, None, generation="bad")[0], 400)
+        self.assertEqual(self.request("GET", path)[2], before)
+        self.assertEqual(save(original, "new")[0], 200)
+        self.assertEqual(save(original, None)[0], 409)
+        cleared = save("new", None)[2]["days"][date]
+        self.assertNotIn("note", cleared)
+        self.assertEqual(cleared["water"], 500)
+        self.assertEqual(save(None, original)[2]["days"][date]["note"], original)
+
     def test_checked_symptom_card_compares_all_answers_before_save(self):
         date, path = "2026-03-29", "/api/data"
         data = server.default_data()

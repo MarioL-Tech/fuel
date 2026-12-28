@@ -609,6 +609,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    to the saved answers. Repeat without the note to check server refusal.
    Review the draft before reloading. Check a fresh fatigue edit retains
    pain and nausea. Test rapid toggles and zero pain separately.
+   Reverse the test: save a note in one session and toggle a symptom
+   in the other. Editing or clearing the stale note must leave the saved
+   text intact. Copy the draft before reloading. Check typing through a
+   delayed save and verify the final text after reload.
    Adjust pain on two dates and immediately open the report through
    the Analysis button. Verify both saved ratings (including zero) in
    the preview and PDF. Open comparisons through both Energy & PEM and

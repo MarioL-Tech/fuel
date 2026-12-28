@@ -293,6 +293,15 @@ save, the draft stays in the open tab for review. A lost response
 does not prove a save was blocked. Check for unsaved work before
 reloading.
 
+From v141 direct daily note saves use `POST /api/data` with
+`{generation,noteEdit:{date,expected,value}}`. The server compares the
+exact original string (null if absent) under the diary lock before
+replacing or clearing it (null value). A mismatch returns 409
+`note changed`. The open tab keeps the draft; copy your edits before
+reloading. Tab logging uses its existing note conflict review. This
+does not repair prior overwrites. Upgrade both ends together: older
+servers reject this form and legacy day/set writes remain unchecked.
+
 From v140 the daily symptom card compares against the answers originally
 displayed, even if a background save refreshed the loaded diary. Direct
 `POST /api/data` uses `{generation,symptomEdit:{date,expected,value}}`.

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect daily notes from stale edits
+
+- Editing or clearing a daily note no longer replaces a newer note after a background refresh or concurrent save. Keep the draft visible on conflict. Preserve a leading newline when opening a saved note.
+
 ## [Unreleased] - Protect daily symptoms from stale saves
 
 - Fixed a stale pain slider or symptom button replacing newer answers after a background refresh. Direct saves compare the entire original check-in again on the server. Tab logging keeps the original comparison when queuing changes.

@@ -169,7 +169,8 @@ function app(language='en') {
     }
     assert.equal(path, '/api/data');
     const body=JSON.parse(options.body);
-    const {day,set}=body.symptomEdit?{day:body.symptomEdit.date,set:{symptoms:body.symptomEdit.value}}:body;
+    const {day,set}=body.noteEdit?{day:body.noteEdit.date,set:{note:body.noteEdit.value}}:
+      body.symptomEdit?{day:body.symptomEdit.date,set:{symptoms:body.symptomEdit.value}}:body;
     writes.push({day, set});
     days[day] = {...days[day], ...set};
     return {ok:true, json:async () => structuredClone({days, settings:{language}})};
@@ -1289,6 +1290,66 @@ for (const language of ['en', 'de']) {
   });
 }
 
+test('daily notes keep the displayed original through a silent refresh, including clears',async()=>{
+  for(const tab of [false,true]){
+    const a=tab?offlineApp():app('de'),{ctx,run,element}=a;
+    ctx.showToast=()=>{};
+    run("DATA.days[current]={note:'old'}");
+    ctx.wireDailyNote();
+    const input=element('dailyNote');
+    assert.equal(input.value,'old');
+    run("DATA.days[current].note='other'");
+    input.value='';
+    input.input();
+    await run('noteDrafts.get(current).flush()');
+    assert.deepEqual(a.writes,[]);
+    if(tab){
+      assert.deepEqual(a.pending().map(op=>[op.field,op.expected,op.value]),[['note','old',null]]);
+    }else{
+      ctx.wireDailyNote();
+      assert.equal(input.value,'');
+      assert.match(element('noteState').textContent,/Notiz geändert/);
+      assert.equal(run('DATA.days[current].note'),'other');
+    }
+  }
+});
+
+test('overlapping note saves advance only after success, even across a redraw',async()=>{
+  for(const fail of [false,true]){
+    const {ctx,run,element,elements}=app(),calls=[],fetch=ctx.fetch;
+    const gate=Promise.withResolvers(),started=Promise.withResolvers();
+    ctx.showToast=()=>{};
+    ctx.fetch=async(path,options)=>{
+      if(path==='/api/data'){
+        const {expected,value}=JSON.parse(options.body).noteEdit;
+        calls.push([expected,value]);
+        if(calls.length===1){
+          started.resolve();
+          await gate.promise;
+          if(fail)return {ok:false,status:409,json:async()=>({error:'note changed'})};
+        }
+      }
+      return fetch(path,options);
+    };
+    function type(value){
+      delete elements.dailyNote;
+      ctx.wireDailyNote();
+      element('dailyNote').value=value;
+      element('dailyNote').input();
+      return run('noteDrafts.get(current).flush()');
+    }
+    const first=type('a');
+    await started.promise;
+    const second=type('ab');
+    gate.resolve();
+    await Promise.all([first,second]);
+    await type('');
+    await type('new');
+    assert.deepEqual(calls,[[null,'a'],[fail?null:'a','ab'],['ab',null],[null,'new']]);
+    assert.equal(run('noteDrafts.size'),0);
+  }
+});
+
 function symptomCard({ctx,element}){
   const card=element('symptomCard'),flag=element('flag');
   flag.dataset={symptom:'nausea'};
@@ -1375,7 +1436,7 @@ test('failed selected edits block replacement without retry; unselected fields s
     const attempts=[];
     a.ctx.fetch=async(path,options)=>{
       const body=JSON.parse(options.body);
-      attempts.push(body.symptomEdit?'symptoms':Object.keys(body.set)[0]);
+      attempts.push(body.noteEdit?'note':'symptoms');
       throw Error('offline');
     };
     await a.submit();

@@ -1483,7 +1483,18 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not self._matches_generation(payload):
                 return
             data = read_data(self.config.db_path)
-            if not meals and "symptomEdit" in payload:
+            if not meals and "noteEdit" in payload:
+                edit = payload["noteEdit"]
+                if (set(payload) - {"generation"} != {"noteEdit"} or not isinstance(edit, dict)
+                        or set(edit) != {"date", "expected", "value"}
+                        or not isinstance(edit["expected"], (str, type(None)))):
+                    raise ValueError("invalid note edit")
+                date = validate_date(edit["date"])
+                if data["days"].get(date, {}).get("note") != edit["expected"]:
+                    self._error(HTTPStatus.CONFLICT, "note changed")
+                    return
+                self._update_data(data, {"day": date, "set": {"note": edit["value"]}})
+            elif not meals and "symptomEdit" in payload:
                 edit = payload["symptomEdit"]
                 if (set(payload) - {"generation"} != {"symptomEdit"} or not isinstance(edit, dict)
                         or set(edit) != {"date", "expected", "value"}
