@@ -93,16 +93,18 @@ function visionLabel(host,label){
   };
 }
 
+const visionPageSize=6;
 function visionMatches(indexes,query){
   const foods=localFoodMatches(indexes,mine(),query,lang());
   const saved=new Set(mine());
   foods.sort((a,b)=>Number(saved.has(b))-Number(saved.has(a)));
   // Keep the strongest matches, but don't bury a local product below a
   // whole page of generic matches. Corrections replace catalog records.
-  const top=foods.slice(0,6);
-  const product=foods.find(f=>f.market==='AT');
-  if(product&&!top.includes(product)&&!saved.has(top[5]))top[5]=product;
-  return top;
+  const product=foods.findIndex(f=>f.market==='AT');
+  if(product>=visionPageSize&&!saved.has(foods[visionPageSize-1])){
+    foods.splice(visionPageSize-1,0,foods.splice(product,1)[0]);
+  }
+  return foods;
 }
 
 // Offer a second local query, never change the model reading or pick a food.
@@ -172,14 +174,15 @@ async function visionFoods(host,foods,tools,active){
         item?item.name+' · '+item.qty+' · '+searchNutrient(item.kcal,1)+' kcal':
         copy('Check the portion.','Portion prüfen.');
     }
-    function suggest(){
+    function suggest(start=0){
       selected=null;
       review.hidden=true;
       add.disabled=more.disabled=true;
       preview.textContent='';
       changeNotice.textContent='';
       const query=input.value.trim(),matches=visionMatches(indexes,query);
-      choices=matches.map(food=>({food,personal:mine().includes(food)}));
+      if(start>=matches.length)start=0;
+      choices=matches.slice(start,start+visionPageSize).map(food=>({food,personal:mine().includes(food)}));
       list.innerHTML=choices.map(({food,personal},i)=>{
         const source=personal?personalLabel():foodSource(food);
         const label=[food.name,food.brand,source,food.code].filter(Boolean).join(' · ');
@@ -195,6 +198,28 @@ async function visionFoods(host,foods,tools,active){
         review.hidden=false;
         update();
       });
+      if(matches.length>visionPageSize){
+        const nav=document.createElement('div');
+        nav.className='vision-pages';
+        const page=(offset,label)=>{
+          const button=document.createElement('button');
+          button.type='button';
+          button.className='small-btn';
+          button.textContent=label;
+          button.disabled=offset<0||offset>=matches.length;
+          button.onclick=()=>{
+            if(!button.isConnected||row.refreshChoices())return;
+            suggest(offset);
+            list.querySelector('[data-choice]')?.focus();
+          };
+          return button;
+        };
+        const range=document.createElement('span');
+        range.textContent=(start+1)+'–'+(start+choices.length)+copy(' of ',' von ')+matches.length;
+        nav.append(page(start-visionPageSize,copy('Previous','Zurück')),range,
+          page(start+visionPageSize,copy('Next','Weiter')));
+        list.append(nav);
+      }
       const alternate=visionAlternative(indexes,query);
       if(alternate){
         const change=document.createElement('button');

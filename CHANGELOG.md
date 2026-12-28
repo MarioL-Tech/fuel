@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Browse local photo matches
+
+- Photo suggestions now offer up to 32 local food matches across pages. Switching pages keeps the edited grams but requires a fresh selection. No additional model call is made.
+
 ## [Unreleased] - Preserve migraine notes when ending an attack
 
 - Signed-in and encrypted attack edits keep untouched medication and trigger notes, including leading newlines, outer spaces and original line endings.

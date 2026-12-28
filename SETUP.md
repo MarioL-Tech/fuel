@@ -452,6 +452,12 @@ Saved corrections still replace matching catalog IDs, even when renamed.
 This is a text filter, not a guarantee of how a food was prepared. Check
 the result, especially with external searches or an optional product index.
 
+From shell v131, use **Previous** and **Next** in a photo suggestion
+to browse up to 32 local matches, six at a time. Changing pages keeps
+your edited grams but clears the food selection. Choose the correct
+food and preparation again before staging. Refine the search if needed.
+Paging does not send the image or query anywhere.
+
 From shell v111, the photo review can offer **Search instead** for
 inflected German preparation words, e.g. `gekochter Reis` → `gekocht Reis`.
 It removes the endings `-e`, `-em`, `-en`, `-er` or `-es` from standalone

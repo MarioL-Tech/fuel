@@ -433,6 +433,8 @@ html[data-theme="light"] .stars {display:none}
 .vision-food {border-top:1px solid var(--border);padding:4px 0}
 .vision-options {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0}
 .vision-options button {min-height:44px;text-align:start}
+.vision-pages {display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;font-size:.85rem}
+.vision-pages button:disabled {opacity:.55}
 .vision-options [aria-pressed=true] {outline:2px solid currentColor}
 .vision-options [aria-pressed=true]::before {content:"✓ "}
 .vision-options[hidden],.vision-portion[hidden] {display:none}
