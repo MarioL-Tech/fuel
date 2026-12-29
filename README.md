@@ -445,6 +445,10 @@ For example, after changing 200 to 300 kcal per 100 g, a 75 g
 portion should show 225 kcal. If you already added the portion,
 remove it from the plate first. No new photo analysis is needed.
 
+In label review, enter a food name of up to 200 characters. If it is
+too long, shorten it yourself and check the product before continuing.
+Your nutrient edits stay in the form.
+
 The label form uses **per 100 g** values. The portion picker uses
 **the selected weight**. For example, 12 g protein per 100 g becomes
 6 g for a 50 g portion. If you edit a macro, the picker checks the

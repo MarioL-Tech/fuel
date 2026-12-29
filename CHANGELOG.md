@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve the full food name during label review
+
+- Keep oversized food names for correction and count Unicode code points before opening the portion picker.
+
 ## [Unreleased] - Distinguish photo suggestions before adding portions
 
 - Number suggestions, show the selected brand and barcode beside the reviewed grams, and label both actions with the current portion.

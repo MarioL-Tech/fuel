@@ -5340,7 +5340,7 @@ test('label edits compare against model readings in printed units, including zer
   for(const language of ['en','de']){
     const {ctx}=app(language),de=language==='de';
     const label={kcal:208,protein:12,carbs:22,fat:8,salt_g:1.25,sugars:0,fiber:null,sodium_mg:500};
-    const keys=[...Object.keys(label),'sat_fat'],elements={},hints={};
+    const keys=[...Object.keys(label),'sat_fat'],elements={product:{}},hints={};
     for(const key of keys){
       elements[key]={validity:{badInput:false}};
       hints['#reading-'+key]={textContent:''};
@@ -5372,6 +5372,43 @@ test('label edits compare against model readings in printed units, including zer
     label.salt_g=5;
     assert.equal(edit('salt_g','1.2'),prefix+(de?'1,25':'1.25')+' g');
     assert.equal(edit('salt_g','1.250'),'');
+  }
+});
+
+test('label name review keeps oversized edits and counts Unicode before opening the picker',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language),error={},picked=[];
+    const label={kcal:208,protein:12,carbs:22,fat:8};
+    const fields={product:{focus(){this.focused=true}},barcode:{value:''},servingGrams:{value:'',reportValidity:()=>true}};
+    for(const key of [...Object.keys(label),'sugars','sat_fat','fiber','salt_g','sodium_mg']){
+      fields[key]={value:String(label[key]??''),valueAsNumber:label[key]};
+    }
+    const form={elements:fields,querySelector:s=>s==='#labelNameError'?error:{}};
+    const host={querySelector:()=>form};
+    ctx.wireLabelCode=()=>()=>{};
+    ctx.showFoodPicker=food=>picked.push(food);
+    ctx.customId=()=> 'custom:name';
+    ctx.visionLabel(host,label);
+    assert.doesNotMatch(host.innerHTML,/maxlength=/);
+    assert.match(host.innerHTML,/id="labelNameError" role="status"/);
+    assert.equal(host.innerHTML.match(/role="alert"/g).length,1);
+    for(const bad of ['   ','A'.repeat(199)+' 2','🍎'.repeat(201)]){
+      fields.product.value=bad;
+      fields.product.focused=false;
+      form.onsubmit({preventDefault(){}});
+      assert.equal(fields.product.value,bad);
+      assert.equal(fields.product.ariaInvalid,'true');
+      assert.ok(fields.product.focused&&error.textContent);
+      assert.equal(picked.length,0);
+    }
+    const exact='🍎'.repeat(199)+'2';
+    fields.product.value=' '+exact+' ';
+    fields.product.oninput();
+    assert.equal(error.textContent,'');
+    assert.equal(fields.product.ariaInvalid,'false');
+    assert.equal(picked.length,0);
+    form.onsubmit({preventDefault(){}});
+    assert.equal(picked[0].name,exact);
   }
 });
 
