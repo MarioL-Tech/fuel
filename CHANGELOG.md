@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Explain spacing differences in medication comparisons
+
+- Identify leading, trailing and repeated spaces separately for recorded and current names and doses when comparing a record with its schedule.
+
 ## [Unreleased] - Verify Health Connect changes before updating the diary
 
 - Check the returned day and selected values before reporting an import. Keep the prior view and ask for verification if an import or step removal reply is inconsistent.

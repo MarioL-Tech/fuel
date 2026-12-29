@@ -3801,6 +3801,30 @@ test('medication history cannot become a creation prompt after a silent refresh'
   assert.equal(warnings.length,2);
 });
 
+test('schedule comparisons identify spacing on the correct side and only for differing fields',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),date='2026-03-29';
+    const entry={name:'<A> ',dose:' 1 unit',scheduled:'08:00',timezone:'UTC',status:'skipped'};
+    const plan={name:'<A>  ',dose:'1  unit',start:date,end:null,weekdays:[7],time:'09:00'};
+    ctx.plan=plan;
+    run("DATA.settings.timezone='Europe/Vienna';DATA.medicationPlans={a:plan}");
+    const compare=()=>ctx.doseScheduleComparison({date,key:'a',entry});
+    const hints=()=>Array.from(compare().matchAll(/<bdi>(.*?)<\/bdi><small>(.*?)<\/small>/g),m=>m.slice(1));
+    assert.deepEqual(hints(),language==='en'?[
+      ['&lt;A&gt; ','Name · Spaces: 1 at end'],['&lt;A&gt;  ','Name · Spaces: 2 at end'],
+      [' 1 unit','Dose · Spaces: 1 at start'],['1  unit','Dose · Spaces: 2 after word 1']
+    ]:[
+      ['&lt;A&gt; ','Name · Leerzeichen: 1 am Ende'],['&lt;A&gt;  ','Name · Leerzeichen: 2 am Ende'],
+      [' 1 unit','Dosis · Leerzeichen: 1 am Anfang'],['1  unit','Dosis · Leerzeichen: 2 nach Wort 1']
+    ]);
+    plan.name=entry.name;
+    assert.equal(hints().length,2);
+    plan.dose=entry.dose;
+    assert.deepEqual(hints(),[]);
+    assert.match(compare(),/09:00[\s\S]*Europe\/Vienna/);
+  }
+});
+
 test('Diary compares only applicable linked schedules, without another dose prompt or changing history',()=>{
   for(const language of ['de','en']){
     const {ctx,run}=app(language);
