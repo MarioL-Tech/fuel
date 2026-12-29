@@ -115,6 +115,11 @@ If analysis fails after sending starts, the photo may already have reached
 Fuel. There is no automatic retry. An unexpected status or error field
 does not replace your existing review of the same photo.
 
+From v209, Fuel also keeps your edits if any suggestion is malformed,
+even when the request succeeded. For example, an estimated food with
+no gram amount invalidates the whole list. A blank label reading is
+allowed: check the package and fill in missing values yourself.
+
 In a label review, change or clear a nutrient to see the model’s
 original reading beside it. **Model: no reading** means the model
 gave no value, not zero. Check the package before choosing a portion.

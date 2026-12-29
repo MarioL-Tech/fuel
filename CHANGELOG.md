@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep photo corrections on malformed results
+
+- Check every food estimate or label reading before replacing the current review. A malformed suggestion no longer discards corrected portions or label edits.
+
 ## [Unreleased] - Exercise the packaged NixOS service commands
 
 - The module check now starts the default Fuel package with temporary state, both directly and with a configured HTTPS origin. It does not activate a system service.

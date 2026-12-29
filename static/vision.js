@@ -10,12 +10,16 @@ function visionTools(){
     <div role="status" class="vision-state"></div><div class="vision-result"></div></details>`;
 }
 
+const labelLimits={kcal:1000,protein:100,carbs:100,fat:100,sugars:100,sat_fat:100,fiber:100,salt_g:100,sodium_mg:100000};
+function validLabelReading(key,value){
+  return Object.hasOwn(labelLimits,key)&&(value===null||Number.isFinite(value)&&value>=0&&value<=labelLimits[key]);
+}
+
 // Keep printed units through review. Never add salt and sodium together.
 function reviewedLabel(values){
   const {salt_g,...per100}=values;
   for(const [key,value] of Object.entries(values)){
-    const maximum=key==='kcal'?1000:key==='sodium_mg'?100000:100;
-    if(!Number.isFinite(value)||value<0||value>maximum)throw Error();
+    if(value===null||!validLabelReading(key,value))throw Error();
   }
   const total=per100.protein+per100.carbs+per100.fat;
   if(!Number.isFinite(total)||exceedsPortion(total,102)||!Number.isFinite(per100.kcal))throw Error();
@@ -71,7 +75,7 @@ function visionLabel(host,label){
   const nutrients={...fields,...extra};
   function inputs(group,required){
     return Object.entries(group).map(([key,title])=>{
-      const max=key==='kcal'?1000:key==='sodium_mg'?100000:100;
+      const max=labelLimits[key];
       return `<div class="label-nutrient"><label>${title}<input class="logger-input" name="${key}" ${required?'required':''}
         type="number" step="any" min="0" max="${max}" value="${esc(label[key]??'')}" aria-describedby="reading-${key}"></label>
         <small id="reading-${key}" role="status"></small></div>`;
@@ -395,6 +399,28 @@ function visionReply(response,body){
   return response?.status===200&&!response.redirected&&body!==null&&typeof body==='object'&&
     !Array.isArray(body)&&!Object.hasOwn(body,'error');
 }
+// Match vision.result's normalized reply, not the stricter manual save rules.
+// Check every suggestion before starting local searches or replacing any edits.
+function validVisionResult(task,response,body){
+  if(!visionReply(response,body)||Object.keys(body).length!==1)return false;
+  if(task==='plate'){
+    const foods=body.foods;
+    return Array.isArray(foods)&&foods.length<=12&&foods.every(food=>
+      food!==null&&typeof food==='object'&&Object.keys(food).length===2&&
+      typeof food.name==='string'&&food.name.trim()!==''&&!exceedsCharacterLimit(food.name,80)&&
+      !/\p{C}/u.test(food.name)&&Number.isInteger(food.grams)&&food.grams>=1&&food.grams<=5000);
+  }
+  if(task!=='label')return false;
+  const label=body.label;
+  if(label===null)return true;
+  if(typeof label!=='object'||Array.isArray(label)||
+     !['kcal','protein','carbs','fat'].every(key=>Object.hasOwn(label,key)))return false;
+  for(const [key,value] of Object.entries(label)){
+    if(!validLabelReading(key,value))return false;
+  }
+  const total=(label.protein??0)+(label.carbs??0)+(label.fat??0);
+  return !exceedsPortion(total,102)&&Object.values(label).some(value=>value!==null);
+}
 function wireVision(tools,canvas){
   const destination=loadedGeneration;
   const section=tools.querySelector('.vision'),status=section.querySelector('.vision-state');
@@ -504,7 +530,7 @@ function wireVision(tools,canvas){
       if(!response.ok)throw Error();
       const answer=await response.json();
       if(!active())return;
-      if(!visionReply(response,answer)||!Object.hasOwn(answer,task==='plate'?'foods':'label'))throw Error();
+      if(!validVisionResult(task,response,answer))throw Error();
       const result=document.createElement('div');
       if(task==='plate')await visionFoods(result,answer.foods,tools,active);
       else visionLabel(result,answer.label);

@@ -6310,6 +6310,41 @@ test('vision JPEG fitting keeps the reviewed frame and bounds local work',async(
   assert.equal(await ctx.visionJpeg({toBlob:cb=>cb({type:'image/png',size:10})},()=>true),null);
 });
 
+test('only normalized photo results are eligible to replace a review',()=>{
+  const {ctx}=app();
+  const plate=foods=>ctx.validVisionResult('plate',{status:200},{foods});
+  const label=value=>ctx.validVisionResult('label',{status:200},{label:value});
+  const first={name:'Rice',grams:1},last={name:'🍏'.repeat(80),grams:5000};
+  assert.ok(plate([]));
+  assert.ok(plate([...Array(11).fill(first),last]));
+  assert.equal(plate(Array(13).fill(first)),false);
+  for(const name of [null,2,'','  ','Rice\n','🍏'.repeat(81),'a'.repeat(80)+' ']){
+    assert.equal(plate([first,{name,grams:1}]),false);
+  }
+  for(const grams of [undefined,null,true,'1',0,1.1,5001,Infinity]){
+    assert.equal(plate([first,{name:'Rice',grams}]),false);
+  }
+  for(const foods of [null,{},'Rice',[null],[{...first,kcal:50}]])assert.equal(plate(foods),false);
+  const blank={kcal:null,protein:null,carbs:null,fat:null};
+  assert.ok(label(null));
+  assert.ok(label({...blank,fiber:0}));
+  assert.ok(label({...blank,kcal:0}));
+  assert.ok(label({kcal:1000,protein:24.6,carbs:39.7,fat:37.7,sodium_mg:100000}));
+  // The model can report conflicting components. Show them for correction,
+  // but do not pass them through to the portion picker.
+  const printed={kcal:208,protein:12,carbs:22,fat:8,salt_g:1.25,sodium_mg:500,sugars:23};
+  assert.ok(label(printed));
+  assert.throws(()=>ctx.reviewedLabel(printed));
+  for(const value of [false,[],{},blank,{kcal:100},{...blank,unknown:null,kcal:100},
+      {...blank,kcal:'10'},{...blank,protein:false},{...blank,carbs:90,fat:12.01},
+      {...blank,fat:-1},{...blank,fiber:101},{...blank,kcal:1001},{...blank,sodium_mg:100001}]){
+    assert.equal(label(value),false);
+  }
+  for(const task of ['plate','label']){
+    assert.equal(ctx.validVisionResult(task,{status:200},{foods:[first],label:printed}),false);
+  }
+});
+
 test('a cancelled, failed or empty analysis preserves edits on the same photo only',async()=>{
   const {ctx}=app();
   ctx.window.isSecureContext=true;
@@ -6326,29 +6361,37 @@ test('a cancelled, failed or empty analysis preserves edits on the same photo on
   ctx.apiGet=async(path,accept)=>{accept({status:200});return {model:'fixture'}};
   ctx.syncPost=async()=>({res:{status:200},body:{generation:'fixture'}});
   ctx.visionJpeg=async()=>'abc';
-  let calls=0,mode='decline';
+  let calls=0,mode='decline',rendered=0;
+  const reading={kcal:100,protein:null,carbs:null,fat:null};
   ctx.confirm=message=>{assert.match(message,/replace the review/);return mode!=='decline'};
   ctx.fetch=async()=>{
     calls++;
+    const body=mode==='malformedPlate'?{foods:[{name:'Rice',grams:75},{name:'Milk'}]}:
+      {label:mode==='empty'?null:mode==='incomplete'?{kcal:100}:reading};
     return {ok:mode!=='failure',status:mode==='accepted'?202:200,redirected:mode==='redirect',
-      json:async()=>({label:mode==='empty'?null:{kcal:100},...(mode==='error'?{error:''}:{})})};
+      json:async()=>({...body,...(mode==='error'?{error:''}:{})})};
   };
+  ctx.visionFoods=()=>{rendered++};
   ctx.visionLabel=(host,label)=>{
+    rendered++;
     if(label)host.firstElementChild=label;
     else host.textContent='No label';
   };
-  for(mode of ['decline','failure','empty','accepted','redirect','error']){
+  for(mode of ['decline','failure','empty','accepted','redirect','error','incomplete','malformedPlate']){
+    button.dataset.analyze=mode==='malformedPlate'?'plate':'label';
     await button.onclick();
     assert.equal(review.firstElementChild,original);
     assert.equal(review.inert,false);
     assert.equal(button.disabled,false);
     if(mode!=='decline')assert.match(status.textContent,/Previous review kept/);
   }
-  assert.equal(calls,5);
+  assert.equal(calls,7);
+  assert.equal(rendered,1); // Only the explicit no-reading result.
   mode='success';
+  button.dataset.analyze='label';
   await button.onclick();
   assert.equal(review.firstElementChild.firstElementChild.kcal,100);
-  assert.equal(calls,6);
+  assert.equal(calls,8);
   reset();
   assert.equal(review.firstElementChild,undefined);
   assert.equal(status.textContent,'');
