@@ -1576,6 +1576,17 @@ function combinedMacroError(values,grams,tr){
     tr('Protein, carbs and fat together exceed 102 g per 100 g.',
        'Eiweiß, Kohlenhydrate und Fett zusammen übersteigen 102 g pro 100 g.'):'';
 }
+// Label review and encrypted manual entry count the trimmed name, not
+// UTF-16 input units. Keep the whole edit available for correction.
+function foodNameLimit(name,tr){
+  if(name.length<=200)return '';
+  let length=0;
+  for(const character of name){
+    if(++length>200)return tr('Shorten the name to 200 characters or fewer.',
+      'Namen auf höchstens 200 Zeichen kürzen.');
+  }
+  return '';
+}
 function manualPortionError(values,grams,tr){
   for(const key of ['kcal','protein','carbs','fat']){
     const error=portionLimitError(key,values[key],grams,tr);

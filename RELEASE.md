@@ -815,6 +815,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    nothing was sent before review. Confirm each entry and verify exact dates,
    quantities and counts. With Food search enabled, check a saved correction,
    an Austrian barcode and an edited portion after an offline restart.
+   When creating and editing an encrypted manual meal, insert a
+   201-character name with a distinct ending. Require the complete
+   input and unchanged encrypted record after attempted save. Correct
+   to 200 Unicode code points including emoji and explicitly save.
+   Verify both meal and item names after cold restart and sync.
    For v153 simulate a browser that no longer recognizes the copy's
    time zone. Unlock offline and verify saved days and pending entries
    remain readable without editing or discard actions. Lock and reopen

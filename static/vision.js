@@ -110,10 +110,7 @@ function visionLabel(host,label){
   const product=form.elements.product,nameError=form.querySelector('#labelNameError');
   function checkName(){
     const name=product.value.trim();
-    let length=0;
-    for(const character of name)if(++length>200)break;
-    const message=!length?copy('Enter a food name.','Lebensmittel eingeben.'):
-      length>200?copy('Shorten the name to 200 characters or fewer.','Namen auf höchstens 200 Zeichen kürzen.'):'';
+    const message=name?foodNameLimit(name,copy):copy('Enter a food name.','Lebensmittel eingeben.');
     if(nameError.textContent!==message)nameError.textContent=message;
     product.ariaInvalid=String(!!message);
     return message?'':name;

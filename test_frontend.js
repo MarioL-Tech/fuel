@@ -276,6 +276,35 @@ test('portion overrides respect scaled sugars and saturates, including decimal b
   }
 });
 
+test('encrypted manual meal names are checked intact for both creation and replacement',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    ctx.crypto=require('node:crypto').webcrypto;
+    const html=ctx.vaultFields('UTC');
+    assert.doesNotMatch(html,/<input name="food"[^>]*maxlength/);
+    assert.match(html,/<input name="food"[^>]*aria-describedby="privateFoodNameError"/);
+    const fields={date:{value:'2026-03-26'},time:{value:'10:00'},kind:{value:'meal'},food:{value:'Original'}};
+    for(const [key,valueAsNumber] of Object.entries({grams:100,kcal:200,protein:12,carbs:22,fat:8}))
+      fields[key]={valueAsNumber};
+    const original=ctx.newVaultEntry(fields),before=JSON.stringify(original);
+    for(const prior of [undefined,original]){
+      for(const name of ['A'.repeat(199)+' 2','🍎'.repeat(201)]){
+        fields.food.value=name;
+        assert.throws(()=>ctx.newVaultEntry(fields,{},null,prior),/200/);
+        assert.equal(fields.food.value,name);
+        assert.equal(JSON.stringify(original),before);
+      }
+      const exact='🍎'.repeat(199)+'2';
+      fields.food.value=' '+exact+' ';
+      const saved=ctx.newVaultEntry(fields,{},null,prior);
+      assert.equal(saved.value.name,exact);
+      assert.equal(saved.value.items[0].name,exact);
+      assert.equal(saved.value.items[0].protein,12);
+      assert.notEqual(saved.id,original.id);
+    }
+  }
+});
+
 test('manual portion limits apply to encrypted drafts as well as signed-in totals',()=>{
   for(const language of ['en','de']){
     const {ctx}=app(language);
