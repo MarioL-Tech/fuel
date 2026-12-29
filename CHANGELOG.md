@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Explain migraine peak ratings in comparisons
+
+- Distinguish dates with no logged attack starts from dates with unrated starts only. Show how many attacks had a peak rating alongside the daily maximum.
+
 ## [Unreleased] - Distinguish active and waiting app versions
 
 - Device check identifies this window’s service worker separately from a waiting one and flags a lower waiting version number for rollback review.

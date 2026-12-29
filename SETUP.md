@@ -212,6 +212,12 @@ entry and an unrated entry are different. From shell v190, the list
 identifies zero minutes separately from both. A recorded zero for
 water also has its own explanation, distinct from a missing entry.
 
+From shell v208, migraine comparisons distinguish missing attack starts
+from starts without peak pain ratings. **Inspect matched days** shows
+the number rated out of all logged starts on the second date. An
+overnight attack counts only on its start date. A rating of zero counts;
+an unrated attack does not contribute to the maximum.
+
 The list uses the loaded diary. It does not change scoring, contact the
 server, add dates to MCP results or change printable reports. If all dates
 match, there is no list. A score can still be withheld, for example when
