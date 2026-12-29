@@ -413,6 +413,8 @@ function newVaultEntry(fields,data,selected,original){
   }
   const name=fields.food.value.trim();
   if(!name)throw Error();
+  const limit=foodNameLimit(name,vaultText);
+  if(limit)throw new RangeError(limit);
   const item={name,qty:fields.grams.valueAsNumber+' g',override:true};
   for(const key of ['kcal','protein','carbs','fat'])item[key]=fields[key].valueAsNumber;
   const error=manualPortionError(item,fields.grams.valueAsNumber,vaultText);
@@ -487,7 +489,8 @@ function vaultFields(zone,scope=[],search=false){
     <fieldset data-kind="meal">
       <legend>${tr('Totals for this portion','Gesamtwerte der Portion')}</legend>
       <label>${tr('Time','Uhrzeit')}<input name="time" type="time" required value="${now.slice(11)}"></label>
-      <label>${tr('Name','Name')}<input name="food" required maxlength="200"></label>
+      <div><label>${tr('Name','Name')}<input name="food" required aria-describedby="privateFoodNameError"></label>
+        <small id="privateFoodNameError" role="status"></small></div>
       ${[['grams',tr('Portion (g)','Portion (g)')],['kcal','kcal'],['protein',tr('Protein (g)','Eiweiß (g)')],
         ['carbs',tr('Carbs (g)','Kohlenhydrate (g)')],['fat',tr('Fat (g)','Fett (g)')]].map(([key,title])=>
         `<label>${title}<input type="number" name="${key}" required step="0.1" min="${key==='grams'?0.1:0}" max="100000"></label>`).join('')}
@@ -719,6 +722,14 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       });
     });
     const form=host.querySelector('#privateEntry'),fields=form.elements;
+    function checkMealName(){
+      const error=foodNameLimit(fields.food.value.trim(),tr);
+      const hint=form.querySelector('#privateFoodNameError');
+      if(hint.textContent!==error)hint.textContent=error;
+      fields.food.ariaInvalid=String(!!error);
+      return !error;
+    }
+    if(fields.food)fields.food.oninput=checkMealName;
     let selected,revision=0;
     const clearPhoto=fields.barcodePhoto?wireVaultPhoto(form,currentCopy):()=>{};
     function choose(food,grams){
@@ -910,6 +921,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       }else{
         const item=entry.value.items[0];
         fields.food.value=item.name;
+        checkMealName();
         fields.time.value=entry.value.time;
         fields.grams.value=parseFloat(item.qty);
         for(const key of ['kcal','protein','carbs','fat'])fields[key].value=item[key];
@@ -929,9 +941,12 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         cancel.focus();
         return;
       }
-      if(fields.kind.value==='meal'&&!fields.food.value.trim()){
-        status.textContent=tr('Enter a meal name.','Name der Mahlzeit eingeben.');
-        return;
+      if(fields.kind.value==='meal'){
+        if(!checkMealName()){fields.food.focus();return}
+        if(!fields.food.value.trim()){
+          status.textContent=tr('Enter a meal name.','Name der Mahlzeit eingeben.');
+          return;
+        }
       }
       if(fields.kind.value==='catalog'&&!selected){
         status.textContent=tr('Choose a food first.','Zuerst ein Lebensmittel auswählen.');

@@ -1332,6 +1332,13 @@ The copy cannot see changes made elsewhere until refreshed.
 5. The encrypted entry is marked as attempted before sending. If delivery is uncertain, it cannot be edited; retry the same entry so the server can recognize its receipt. Discarding locally does not undo a delivered change. If the database was replaced, check saved values against the new diary and manually reconcile. Concurrent changes from another tab block stale writes. Storage errors can prevent saving: free space without clearing site data, reopen and check before retrying.
 6. Pending entries block replacement. **Delete local copy** deletes all pending changes too. Signing out, revoking a session or changing the server password does **not** revoke an independent offline copy. There is no passphrase recovery or background refresh.
 
+From v185 the encrypted manual meal editor keeps the full name for
+correction on both new drafts and edits. The limit is 200 Unicode code
+points after trimming outer whitespace, as in label review. Invalid
+names do not replace a saved draft. Correcting a name does not save it
+automatically. Locking still discards unsaved fields. This does not
+change catalog names, rewrite pending entries or recover earlier text.
+
 From v165, signed-in review checks the loaded chronic-illness profile
 again before sending encrypted sleep, Energy & PEM, symptom, migraine,
 dose and medication plan drafts. **Not sent this time** means the
