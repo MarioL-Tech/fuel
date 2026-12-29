@@ -482,6 +482,14 @@ and later changed breakfast to 150 g, the diary still counts 75 g.
 The summaries omit notes and some food details, so they can look alike
 even when the records differ. Don't log the meal a second time.
 
+## Daily notes
+
+Daily notes accept up to 20,000 Unicode characters (code points).
+If a note is too long, Fuel keeps the text in the editor without
+saving or queuing it. Shorten it before reloading or leaving. In the
+encrypted editor, save the corrected draft before the copy locks.
+An earlier saved note or draft stays unchanged.
+
 ## Editing an attack after a time zone change
 
 Use the local date and time in the recorded zone. During a clock

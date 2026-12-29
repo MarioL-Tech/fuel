@@ -483,6 +483,14 @@ Use the deletion control for removals. Older servers reject this form;
 legacy day/set writes still lack the comparison. No earlier entries
 are repaired.
 
+From v179 the Diary and encrypted daily note editors check the server's
+20,000 code point limit before saving. The encrypted editor no longer
+cuts pasted text at 20,000 UTF-16 units. Previously lost text cannot
+be recovered automatically. This does not rewrite pending operations.
+An oversized note already queued by an older tab may still block sync.
+Check the diary and preserve all needed edits privately before discarding
+anything: **Discard queue** removes unrelated pending entries too.
+
 From v141 direct daily note saves use `POST /api/data` with
 `{generation,noteEdit:{date,expected,value}}`. The server compares the
 exact original string (null if absent) under the diary lock before

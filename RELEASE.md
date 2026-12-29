@@ -717,6 +717,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the latter option should reveal the first date and negative answers.
    The rating must stay 6. Unanswered symptoms must not appear as No.
    Reopen the preview and verify both options reset.
+   Paste 10,000 single-code-point emoji followed by 10,000 ASCII letters
+   in a daily note. Check all text survives direct, queued and encrypted
+   saves. Repeat with one extra letter: keep the complete input, show a
+   warning, and require no note request, queue change or draft replacement.
+   Shorten it, save and verify the exact note after sync and reload.
    For v160 keep a Diary or Analysis card visible. In a second session
    change sleep minutes, an Energy & PEM answer or a migraine note.
    Finish a daily note save in the first without redrawing the card.

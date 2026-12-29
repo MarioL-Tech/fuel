@@ -388,6 +388,8 @@ function newVaultEntry(fields,data,selected,original){
     }
     if(field==='note'){
       value=fields.note.value;
+      const error=dailyNoteLimit(value,vaultText);
+      if(error)throw new RangeError(error);
       if(!value.trim())throw Error();
     }
     if(field==='sleep'){
@@ -442,7 +444,7 @@ function vaultFields(zone,scope=[],search=false){
     dose:scope.includes('dose')?vaultDoseFields():'',
     weight:`<label>kg<input type="number" name="weight" min="0.01" max="1000" step="any" required></label>
       <small>${tr('Sync may recalculate targets.','Abgleich kann Ziele neu berechnen.')}</small>`,
-    note:`<label>${vaultLabels().note}<textarea name="note" rows="5" maxlength="20000" spellcheck="false" required></textarea></label>`,
+    note:`<label>${vaultLabels().note}<textarea name="note" rows="5" spellcheck="false" required></textarea></label>`,
     sleep:number('hours',tr('Hours','Stunden'),24)+number('minutes',tr('Minutes','Minuten'),59)+
       `<label>${tr('Quality (optional)','Qualität (optional)')}<select name="quality"><option value="">—</option>
       ${[1,2,3,4,5].map(q=>`<option>${q}</option>`).join('')}</select></label>
@@ -945,7 +947,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         else entry=newVaultEntry(fields,data,selected,rows[editing]);
       }
       catch(error){
-        if(fields.kind.value==='meal'&&error instanceof RangeError){
+        if(['meal','note'].includes(fields.kind.value)&&error instanceof RangeError){
           status.textContent=error.message;
           status.scrollIntoView({block:'nearest'});
           return;

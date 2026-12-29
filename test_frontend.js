@@ -1397,6 +1397,40 @@ for (const language of ['en', 'de']) {
   });
 }
 
+test('daily note limits preserve oversized input and count Unicode code points before save or queue',async()=>{
+  const full='🍎'.repeat(10000)+'a'.repeat(10000);
+  for(const lang of ['en','de'])for(const tab of [false,true]){
+    const a=tab?offlineApp(lang):app(lang),{ctx,run,element}=a;
+    const limit=lang==='de'?/20\.000 Zeichen/:/20,000 characters/;
+    run("DATA.days[current]={note:'old'}");
+    ctx.wireDailyNote();
+    const input=element('dailyNote');
+    input.value='earlier';input.input();
+    const stale=run('noteDrafts.get(current).flush');
+    input.value=full+'!';input.input();
+    await stale();
+    assert.equal(run('noteDrafts.get(current).flush'),undefined);
+    ctx.wireDailyNote();
+    assert.equal(input.value,full+'!');
+    assert.match(element('noteState').textContent,limit);
+    assert.equal(run('DATA.days[current].note'),'old');
+    assert.equal(tab?a.pending().length:a.writes.length,0);
+    input.value=full;input.input();
+    await run('noteDrafts.get(current).flush()');
+    assert.equal(tab?a.pending()[0].value:a.writes[0].set.note,full);
+    assert.equal(run('noteDrafts.size'),0);
+  }
+});
+
+test('private daily notes do not truncate pasted text at a UTF-16 boundary',()=>{
+  const {ctx}=offlineApp(),data={days:[],scope:['note']};
+  const fields={date:{value:'2026-03-29'},kind:{value:'note'},note:{value:'🍎'.repeat(20000)}};
+  assert.doesNotMatch(ctx.vaultFields('UTC',data.scope),/<textarea name="note"[^>]*maxlength/);
+  assert.equal(ctx.newVaultEntry(fields,data).value,fields.note.value);
+  fields.note.value+='x';
+  assert.throws(()=>ctx.newVaultEntry(fields,data),/20,000 characters/);
+});
+
 test('daily notes keep the displayed original through a silent refresh, including clears',async()=>{
   for(const tab of [false,true]){
     const a=tab?offlineApp():app('de'),{ctx,run,element}=a;
