@@ -58,17 +58,22 @@ function wireMcpReviews(){
       if(!active())return;
       if(!verified||loadedGeneration!==destination){status.textContent=changed();return}
       status.textContent=pending.length?'':copy('No pending requests.','Keine offenen Anfragen.');
-      for(const row of pending){
+      for(const [index,row] of pending.entries()){
         const section=document.createElement('section');
         const text=mcpDescription(row);
-        section.innerHTML=`<hr><strong>${esc(row.date)}</strong>
-          <p>${copy('Client','Anwendung')}: <bdi>${esc(row.name)}</bdi> · ${esc(row.client)}</p>
-          <p class="mcp-summary">${esc(text)}</p>
+        const heading=copy('Request ','Anfrage ')+(index+1)+' · '+row.date;
+        const client=copy('Client','Anwendung')+': '+row.client+' · \u2068'+row.name+'\u2069';
+        const key='mcpReview'+index;
+        const action=(attr,label)=>`<button type="button" class="small-btn" ${attr}
+          aria-label="${esc(label+' · '+heading)}" aria-describedby="${key}Client ${key}Summary">${label}</button>`;
+        section.innerHTML=`<hr><strong>${esc(heading)}</strong>
+          <p id="${key}Client">${esc(client)}</p>
+          <p class="mcp-summary" id="${key}Summary">${esc(text)}</p>
           ${['propose_meal','propose_routine'].includes(row.tool)?`<details><summary>${copy('All portion values','Alle Portionswerte')}</summary>
           ${row.value.items.map(item=>`<p>${esc(item.name||'—')}: ${esc(['kcal','protein','carbs','fat',...MICRO.map(([k])=>k)]
             .filter(key=>item[key]!=null&&item[key]!=='').map(key=>key+' '+item[key]).join(' · ')||'—')}</p>`).join('')}</details>`:''}
-          <button type="button" class="small-btn" data-deny>${copy('Decline','Ablehnen')}</button>
-          <button type="button" class="small-btn" data-approve>${copy('Add once','Einmal eintragen')}</button>`;
+          ${action('data-deny',copy('Decline','Ablehnen'))}
+          ${action('data-approve',copy('Add once','Einmal eintragen'))}`;
         async function decide(approve){
           if(!active()||!section.isConnected||refresh.disabled)return;
           if(loadedGeneration!==destination){
@@ -76,7 +81,7 @@ function wireMcpReviews(){
             status.textContent=changed();
             return;
           }
-          if(approve&&!confirm(copy('Add to this diary?','In dieses Tagebuch eintragen?')+'\n'+row.date+'\n'+text))return;
+          if(approve&&!confirm([copy('Add to this diary?','In dieses Tagebuch eintragen?'),heading,client,text].join('\n')))return;
           refresh.disabled=true;
           list.inert=true;
           try{

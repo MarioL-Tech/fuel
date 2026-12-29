@@ -85,6 +85,11 @@ The separate provider selection (**none, OpenAI, Anthropic, Google, or other**) 
 
 **Experimental local MCP** is a separate operator opt-in, not a browser preference. A trusted local stdio client can request one date at a time with independently granted access to nutrition, water alone, weight, sleep, migraine attacks alone (`attacks:read`), symptoms including attacks, recorded doses, current medication schedules (`medication-plans:read`) or recurring meals. A separate `foods:read` grant enables local bilingual food and barcode search, including My foods and corrections but not recipe ingredients. With `nutrition:write` a client can propose adding water, or a meal if it also has `foods:read`. Separate `weight:write`, `sleep:write` and `symptoms:write` grants allow proposals for empty daily records, including wellbeing. To propose a scheduled meal, combine `routines:read`, `routines:write` and `nutrition:write`. `medication:write` permits proposing reported doses, not reading plans, making recommendations or inferring missed doses. `attacks:write` separately allows reported migraine starts, including ongoing or overnight attacks, without private notes. Only a signed-in person can accept or decline in **Settings → MCP requests → Check requests**. No direct writes or remote MCP transport. The shared login does not grant or revoke client credentials. See [local MCP setup and limits](SETUP.md#local-mcp).
 
+In **MCP requests**, each request has a number for the current list.
+Numbers can change after a refresh. Check the client ID and name,
+date and proposed entry again in the **Add once** confirmation.
+Cancel if you cannot tell which request you are reviewing.
+
 For questions like “How much protein did I log today?”, grant only
 `nutrition-totals:read` to a trusted local MCP client. The
 `get_nutrition_totals` tool returns one date's logged food totals

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Identify the client when confirming MCP requests
+
+- Number requests within the current list, associate each action with its client and summary, and repeat the client ID and name in the Add once confirmation.
+
 ## [Unreleased] - Explain recorded zeros in diary comparisons
 
 - Distinguish zero sleep from an unrated night and zero water from a missing entry in **Why dates were excluded**. Scores and matched dates are unchanged.

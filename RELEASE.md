@@ -289,6 +289,12 @@ and comparisons remain denied. Revoke and check access stops.
 With only `hydration:read` check missing, zero and positive water, no
 targets or meals. With only `hydration:write` check proposal review and
 revocation without reads. Add food search and verify meals remain denied.
+In v191 use two synthetic clients with the same name to propose the
+same water amount and date. Verify each action announces its request
+number and date and describes the corresponding client and proposal.
+Cancel both confirmations and verify no decision. Approve only the second,
+refresh and decline the remaining request. Check each receipt and one
+water addition. Repeat in German and English.
 For shell v119, keep a disposable signed-in tab open across a test restore.
 After restoring, enable a fresh synthetic client and propose water.
 Verify the stale tab's **Check requests** returns 409 without pending

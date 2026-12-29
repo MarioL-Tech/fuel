@@ -1185,6 +1185,11 @@ Sleep, symptoms and wellbeing require the chronic-illness profile. Turning it of
 
 In the signed-in web app use **Settings → MCP requests → Check requests**. Compare client name and ID with `fuel-mcp list`, date, item names, quantities and nutrient details. Decline anything unexpected. **Add once** requires confirmation. Any user of this shared diary can decide, not just the operator. Decisions require connectivity, with no pending tab edits. A client cannot decide over MCP. The server rechecks expiry, client grants and database generation before accepting a decision. A revocation cannot recall a write already in progress.
 
+From shell v191, **Add once** repeats the client ID and name, request
+number, date and summary. The number identifies a position in the
+current list, not a receipt or a permanent ID. Two clients can have
+the same name. Check the ID even when the name looks familiar.
+
 For a reported migraine attack use a separate `attacks:write` grant. This does not read history and is not included in `symptoms:write`. The chronic-illness profile must be enabled; switching it off clears pending attack requests. Never infer a migraine from sleep, pain or other observations.
 
 - `propose_attack` requires a fresh `requestId`, local start `date`, `start` (HH:MM), `ongoing` (boolean), `end` (local YYYY-MM-DDTHH:MM, including the end date for overnight attacks), `pain` (peak integer 0–10 or null) and `aura` (true, false or null). Use null for unknown pain or aura. Only an explicitly ongoing attack permits and requires a null end; if the timing is unclear, ask first.
