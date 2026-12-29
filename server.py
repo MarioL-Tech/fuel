@@ -1052,7 +1052,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._error(HTTPStatus.SERVICE_UNAVAILABLE, "review unavailable")
             return
         if path == "/api/backups/status":
-            self._json(HTTPStatus.OK, self.server.backup_status)
+            result, checked = self.server.backup_status
+            headers = {"X-Fuel-Backup-Checked": checked} if checked else None
+            self._json(HTTPStatus.OK, result, headers)
             return
         if path.startswith("/static/"):
             self._serve_static(path.removeprefix("/static/"))
@@ -2025,7 +2027,7 @@ class FuelServer(ThreadingHTTPServer):
         super().__init__(*args, **kwargs)
         self.deletions: dict[bytes, Deletion] = {}
         self.mcp_reviews = None
-        self.backup_status = {"state": "disabled", "keep": 0}
+        self.backup_status = ({"state": "disabled", "keep": 0}, None)
 
     def service_actions(self):
         # Drop deleted data after the undo window even with no further requests.
@@ -2118,11 +2120,15 @@ def backup_worker(httpd: FuelServer, database: Path, keep: int, stop: threading.
         try:
             snapshot = backups.daily(database, validate_snapshot, keep)
             if snapshot:
-                httpd.backup_status = {"state": "verified", "keep": keep, "date": snapshot.stem[6:]}
+                result = {"state": "verified", "keep": keep, "date": snapshot.stem[6:]}
             else:
-                httpd.backup_status = {"state": "waiting", "keep": keep}
+                result = {"state": "waiting", "keep": keep}
         except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError):
-            httpd.backup_status = {"state": "failed", "keep": keep}
+            result = {"state": "failed", "keep": keep}
+        # Publish one pair for concurrent status reads. This is the completion
+        # time of the check, not when the file was created or the API was read.
+        httpd.backup_status = (result, _iso_now())
+        if result["state"] == "failed":
             print("Fuel daily backup failed; check the database and backup directory.",
                   file=sys.stderr, flush=True)
         stop.wait(3600)
@@ -2221,7 +2227,7 @@ def main() -> None:
         stop = threading.Event()
         worker = threading.Thread(target=backup_worker, args=(httpd, args.db, args.backup_keep, stop), daemon=True)
         if args.backup_keep:
-            httpd.backup_status = {"state": "checking", "keep": args.backup_keep}
+            httpd.backup_status = ({"state": "checking", "keep": args.backup_keep}, None)
             worker.start()
         try:
             mcp = nullcontext()

@@ -505,6 +505,15 @@ candidate cannot validate the previous version's latest backup.
   backups enabled. Check for verified status, restore the daily snapshot
   to a new path and compare the entire collection. An empty database
   should report waiting, with no scheduled file.
+- For v212, record the UTC snapshot date and **Last check**. Add a
+  synthetic entry, then refresh status before the next check. Neither
+  timestamp nor file should change. Restart on the same UTC date.
+  Expect a later check time for the same file. Restore that snapshot
+  to a new path and verify the later entry is absent there but still
+  present in the live test diary. Verify a failed check also reports
+  its time. Without `X-Fuel-Backup-Checked` expect an unavailable time,
+  not the time of the request. A pending read, HTTP 202 or invalid date
+  must not show a previous verification. Check both languages.
 - In a disposable SQLite fixture with two weight fields in one day row,
   verify an unrelated water change fails without changing the original
   row or committing a receipt. Manual backup and in-place restoration
