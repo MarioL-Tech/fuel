@@ -491,6 +491,11 @@ candidate cannot validate the previous version's latest backup.
   before sign-out. After sign-out neither old download link should work.
   Repeat with a server-side sign-out followed by a 401 in the exporting tab.
   Check existing files separately and remove them with the disposable profile.
+- For v213, export a multi-year synthetic diary with missing, fractional
+  and older numeric-string weights, hidden health records and recurring
+  meals. Compare the downloaded JSON against the prior shell, excluding
+  only the export timestamp. Check ordered dates and weight precision.
+  Measure time to prepare the download separately from file transfer.
 - In a private scratch directory rename a disposable snapshot to a
   diary filename. Check that startup refuses it before listening, with
   scheduled backups on and off. Verify unchanged bytes, no SQLite

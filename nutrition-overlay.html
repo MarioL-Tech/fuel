@@ -874,10 +874,13 @@ function dayWeight(day){
   const value=Number(day?.weight);
   return Number.isFinite(value)&&value>0?value:null;
 }
+function datedWeight(key,day){
+  return /^\d{4}-\d{2}-\d{2}$/.test(key)?dayWeight(day):null;
+}
 function weightEntries(){
   return Object.entries(DATA?.days||{}).flatMap(([key,day])=>{
-    const value=dayWeight(day);
-    return /^\d{4}-\d{2}-\d{2}$/.test(key)&&value!==null?[{key,value}]:[];
+    const value=datedWeight(key,day);
+    return value!==null?[{key,value}]:[];
   }).sort((a,b)=>a.key.localeCompare(b.key));
 }
 function wireWeight(host,date){
@@ -2476,11 +2479,11 @@ function exportData(){
   allDayKeys().forEach(key=>{
     const day=mergedDay(key);
     const out={...day,meals:(day.meals||[]).map(m=>({...cleanMeal(m),routineId:m.routineId}))};
-    const weight=weightEntries().find(x=>x.key===key),water=getWaterFor(key);
+    const weight=datedWeight(key,day),water=getWaterFor(key);
     const note=noteFor(key),symptoms=symptomsFor(key);
     delete out._overlay;
     delete out._overlayIndex;
-    if(weight)out.weight=weight.value;
+    if(weight!==null)out.weight=weight;
     if(water>0)out.water=water;
     if(note)out.note=note;
     if(Object.keys(symptoms).length)out.symptoms=symptoms;
