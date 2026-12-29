@@ -553,6 +553,92 @@ test('picker keeps the personal source on refresh and refuses changed portions b
   assert.equal(portion.value,'75');
 });
 
+function heldPicker(language){
+  const {ctx,run,element}=app(language);
+  const product={foodId:'barcode:04184188',name:'Pesto',brand:'',code:'04184188',serving:{g:100},
+    per100:{kcal:200,protein:10,carbs:20,fat:4,fiber:0}};
+  ctx.product=product;
+  run('DATA.myFoods=[product]');
+  const host=element('drawerContent'),picker=element('picker');
+  let views=0,closes=0,finish;
+  const writes=[];
+  ctx.confirm=()=>true;
+  ctx.personalList=ctx.presentDrawer=()=>{};
+  ctx.closeDrawer=()=>{closes++;run('SELECTED_FOOD=null')};
+  ctx.savePersonal=(id,food)=>new Promise(resolve=>{writes.push(food);finish=resolve});
+  ctx.logFoodItem=item=>new Promise(resolve=>{writes.push(item);finish=resolve});
+  element('drawer').classList.remove=()=>{};
+  ctx.offerPlate=()=>{};
+  ctx.document.createElement=()=>({querySelector:host.querySelector});
+  picker.append=()=>{};
+  let fields;
+  ctx.document.getElementById=id=>fields?.['#'+id]??element(id);
+  host.querySelector=selector=>fields[selector];
+  ctx.document.querySelectorAll=selector=>selector.endsWith('[data-macro]')?[fields.kcal]:[];
+  host.querySelectorAll=selector=>selector==='[data-portion]'?[fields.quick]:[fields.kcal];
+  function open(food=product){
+    if(fields)for(const field of Object.values(fields))field.isConnected=false;
+    const node=()=>Object.assign(element('view'+(++views)),{isConnected:true,reportValidity:()=>true});
+    fields={'.picker':picker,'#addFoodButton':node(),'#pickerNotice':node(),'#savePersonal':node(),
+      '#removePersonal':node(),'#ingredient':node(),'#portionGrams':node(),quick:node(),kcal:node()};
+    fields['#portionGrams'].value='100';
+    fields.quick.dataset={portion:'125'};
+    fields.kcal.dataset={macro:'kcal'};
+    fields.kcal.setCustomValidity=()=>{};
+    ctx.showFoodPicker(food);
+    return fields;
+  }
+  return {ctx,open,writes,closes:()=>closes,finish:()=>finish(true)};
+}
+
+test('only the unchanged submitting portion picker closes after a delayed success',async()=>{
+  for(const language of ['en','de'])for(const action of ['savePersonal','removePersonal','addFoodButton']){
+    for(const mode of ['unchanged','macro','grams','quick','reopened','other','reverted']){
+      const a=heldPicker(language);
+      let fields=a.open();
+      // One edit here and one on reopening: equal revision counts don't
+      // make the replacement picker the submitting view.
+      fields['#portionGrams'].value='75';
+      fields['#portionGrams'].input();
+      if(action==='addFoodButton')fields['#'+action].click();
+      else fields['#'+action].onclick();
+      assert.equal(a.writes.length,1);
+      const submitted=a.writes[0];
+      if(action==='removePersonal')assert.equal(submitted,null);
+      else if(action==='savePersonal')assert.equal(submitted.serving.g,75);
+      else assert.equal(submitted.kcal,150);
+      if(mode==='reopened')fields=a.open();
+      if(mode==='other')fields=a.open({...a.ctx.product,foodId:'custom:other',code:''});
+      if(mode==='quick')fields.quick.click();
+      if(mode==='reverted'){
+        fields.quick.click();
+        fields['#portionGrams'].value='75';
+        fields['#portionGrams'].input();
+      }
+      if(mode==='grams'){
+        fields['#portionGrams'].value='125';
+        fields['#portionGrams'].input();
+      }
+      if(['macro','reopened','other'].includes(mode)){
+        fields.kcal.value='233';
+        fields.kcal.input();
+      }
+      a.finish();
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(a.closes(),mode==='unchanged'?1:0,action+' '+mode);
+      assert.equal(a.writes.length,1);
+      const notice=fields['#pickerNotice'].textContent||'';
+      if(mode==='unchanged'||mode==='other'){assert.equal(notice,'');continue}
+      const resized=['grams','quick'].includes(mode);
+      assert.equal(fields['#portionGrams'].value,resized?'125':mode==='reopened'?'100':'75');
+      assert.equal(fields.kcal.value,resized?'250':mode==='reverted'?'150':'233');
+      const de=language==='de';
+      assert.match(notice,action==='addFoodButton'?(de?/weiteren Eintrag/:/another entry/):
+        action==='removePersonal'?(de?/entfernt/:/removed/):(de?/früheren Werte/:/earlier values/));
+    }
+  }
+});
+
 test('queued picker logs recheck corrections without moving to the newly selected date',async()=>{
   for(const direct of [false,true]){
     const {ctx,run,pending}=offlineApp('de');

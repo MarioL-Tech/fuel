@@ -1637,10 +1637,19 @@ function renderRecipe(){
     }
   };
 }
+// A reopened picker can use the very same food object. A successful write
+// owns only its original view and the inputs as they were at submission.
+function finishPicker(review,edits,notice){
+  const active=document.getElementById('addFoodButton')?.review;
+  if(!SELECTED_FOOD||!active||(active.key!==review.key&&active.food!==review.food))return false;
+  if(active===review&&active.edits===edits)closeDrawer();
+  else document.getElementById('pickerNotice').textContent=notice;
+  return true;
+}
 function wireFoodActions(selected,host){
   const key=selected.foodId||(selected.code?'barcode:'+selected.code:customId());
   const previous=mine().find(f=>f.foodId===key)||null;
-  const review={food:selected,personal:!!previous};
+  const review={food:selected,personal:!!previous,key,edits:0};
   host.querySelector('#addFoodButton').review=review;
   const source=foodSource(selected),recipe=previous?.recipe;
   const known=MICRO.filter(([k])=>selected.per100[k]!=null);
@@ -1664,11 +1673,16 @@ function wireFoodActions(selected,host){
   const save=container.querySelector('#savePersonal'),remove=container.querySelector('#removePersonal');
   async function commit(food){
     if(foodChoiceChanged(review))return showToast(foodChoiceWarning());
+    const edits=review.edits;
     save.disabled=true;
     if(remove)remove.disabled=true;
-    if(await savePersonal(key,food,previous)&&SELECTED_FOOD===selected){
-      closeDrawer();
-      if(document.getElementById('foodResults'))personalList();
+    if(await savePersonal(key,food,previous)){
+      const notice=food?
+        copy('Saved the earlier values to My foods. Copy your edits before choosing the food again.',
+          'Die früheren Werte wurden gespeichert. Änderungen vor der erneuten Auswahl kopieren.'):
+        copy('Food removed from My foods. Copy your unsaved edits before closing.',
+          'Lebensmittel entfernt. Ungespeicherte Änderungen vor dem Schließen kopieren.');
+      if(finishPicker(review,edits,notice)&&document.getElementById('foodResults'))personalList();
     }
     save.disabled=false;
     if(remove)remove.disabled=false;
@@ -1715,6 +1729,7 @@ function wireFoodActions(selected,host){
   if(remove)remove.onclick=()=>{
     if(confirm(copy('Remove this personal food? Past meals stay unchanged.','Eigenen Eintrag entfernen? Frühere Mahlzeiten bleiben erhalten.')))commit(null);
   };
+  return review;
 }
 function foodAsProduct(item){
   if(item?.per100)return item;
@@ -1836,19 +1851,20 @@ function pickerValues(per100,grams,inputs){
   }
   return values;
 }
-function showFoodPicker(food){if(!food)return;document.getElementById('drawer').classList.remove('settings-drawer');SELECTED_FOOD=mine().find(f=>f.foodId===food.foodId||(f.code&&f.code===food.code))||foodAsProduct(food);FOOD_OVERRIDE=false;OPEN_MEAL=null;const serving=n(SELECTED_FOOD.serving?.g),grams=serving||100,host=document.getElementById('drawerContent');host.innerHTML=`<div class="eyebrow">Food portion</div><div class="picker"><h3>${esc(SELECTED_FOOD.name)}</h3><div class="picker-sub">${esc(SELECTED_FOOD.brand||'')} ${SELECTED_FOOD.code?'· '+i18n('barcode')+' '+esc(SELECTED_FOOD.code):''}</div><div class="portion-line"><label class="logger-field">Portion (g)<input id="portionGrams" required type="number" min="0.1" step="0.1" value="${grams}"></label><div class="portion-quick">${[50,100,150,200].map(g=>`<button class="portion-btn" type="button" data-portion="${g}">${g}g</button>`).join('')}${serving?`<button class="portion-btn" type="button" data-portion="${serving}">${i18n("useServing")} (${fmt(serving,1)}g)</button>`:''}</div></div><div class="macro-fields">${[['kcal','kcal'],['protein','Protein (g)'],['carbs','Carbs (g)'],['fat','Fat (g)']].map(([key,label])=>`<label class="logger-field">${label}<input class="picker-macro" data-macro="${key}" type="number" min="0" step="any" ${portionAmount(SELECTED_FOOD.per100,key,grams)!=null?'required':''}></label>`).join('')}</div><div class="picker-preview" id="pickerPreview"></div><button class="logger-add" id="addFoodButton" type="button">${i18n("addDiary")} · ${esc(current)}</button></div>`;
+function showFoodPicker(food){if(!food)return;document.getElementById('drawer').classList.remove('settings-drawer');SELECTED_FOOD=mine().find(f=>f.foodId===food.foodId||(f.code&&f.code===food.code))||foodAsProduct(food);FOOD_OVERRIDE=false;OPEN_MEAL=null;const serving=n(SELECTED_FOOD.serving?.g),grams=serving||100,host=document.getElementById('drawerContent');host.innerHTML=`<div class="eyebrow">Food portion</div><div class="picker"><h3>${esc(SELECTED_FOOD.name)}</h3><div class="picker-sub">${esc(SELECTED_FOOD.brand||'')} ${SELECTED_FOOD.code?'· '+i18n('barcode')+' '+esc(SELECTED_FOOD.code):''}</div><div class="portion-line"><label class="logger-field">Portion (g)<input id="portionGrams" required type="number" min="0.1" step="0.1" value="${grams}"></label><div class="portion-quick">${[50,100,150,200].map(g=>`<button class="portion-btn" type="button" data-portion="${g}">${g}g</button>`).join('')}${serving?`<button class="portion-btn" type="button" data-portion="${serving}">${i18n("useServing")} (${fmt(serving,1)}g)</button>`:''}</div></div><div class="macro-fields">${[['kcal','kcal'],['protein','Protein (g)'],['carbs','Carbs (g)'],['fat','Fat (g)']].map(([key,label])=>`<label class="logger-field">${label}<input class="picker-macro" data-macro="${key}" type="number" min="0" step="any" ${portionAmount(SELECTED_FOOD.per100,key,grams)!=null?'required':''}></label>`).join('')}</div><div class="picker-preview" id="pickerPreview"></div><div id="pickerNotice" role="status"></div><button class="logger-add" id="addFoodButton" aria-describedby="pickerNotice" type="button">${i18n("addDiary")} · ${esc(current)}</button></div>`;
+  offerPlate(host);
+  const review=wireFoodActions(SELECTED_FOOD,host);
+  const edited=()=>{review.edits++;updateFoodPreview()};
   const recalc=()=>{
     const g=Math.max(.1,n(document.getElementById('portionGrams').value));
     host.querySelectorAll('[data-macro]').forEach(input=>input.value=portionDisplay(portionAmount(SELECTED_FOOD.per100,input.dataset.macro,g)));
     FOOD_OVERRIDE=false;
-    updateFoodPreview();
+    edited();
   };
   document.getElementById('portionGrams').addEventListener('input',recalc);
   host.querySelectorAll('[data-portion]').forEach(button=>button.addEventListener('click',()=>{document.getElementById('portionGrams').value=button.dataset.portion;recalc()}));
-  host.querySelectorAll('[data-macro]').forEach(input=>input.addEventListener('input',()=>{FOOD_OVERRIDE=true;updateFoodPreview()}));
+  host.querySelectorAll('[data-macro]').forEach(input=>input.addEventListener('input',()=>{FOOD_OVERRIDE=true;edited()}));
   document.getElementById('addFoodButton').addEventListener('click',()=>addSelectedFood());
-  offerPlate(host);
-  wireFoodActions(SELECTED_FOOD,host);
   recalc();
   presentDrawer();
 }
@@ -1881,7 +1897,7 @@ async function logFoodItem(item,review=null){
 async function addSelectedFood(plate=null,stage=null){
   const selected=SELECTED_FOOD,button=document.getElementById('addFoodButton');
   if(!selected||button.disabled)return;
-  const review=button.review;
+  const review=button.review,edits=review.edits;
   if(foodChoiceChanged(review))return showToast(foodChoiceWarning());
   const portion=document.getElementById('portionGrams');
   if(!portion.reportValidity())return;
@@ -1899,9 +1915,13 @@ async function addSelectedFood(plate=null,stage=null){
       qty:`${grams.toFixed(1)} g`,...values,per100:selected.per100,serving:selected.serving,override:FOOD_OVERRIDE};
     if(plate){
       if(!(stage?stage(item):plate.addPortion(item)))return;
-    }else await logFoodItem(item,review);
-    if(button.isConnected&&selected===SELECTED_FOOD)closeDrawer();
-    if(plate)plate.scrollIntoView({block:'nearest'});
+      if(button.isConnected&&selected===SELECTED_FOOD)closeDrawer();
+      plate.scrollIntoView({block:'nearest'});
+    }else{
+      await logFoodItem(item,review);
+      finishPicker(review,edits,copy('Later edits were not included. Adding again creates another entry.',
+        'Spätere Änderungen wurden nicht übernommen. Erneutes Hinzufügen erstellt einen weiteren Eintrag.'));
+    }
   }catch(error){
     if(button.isConnected&&selected===SELECTED_FOOD)showToast(error.message);
   }finally{button.disabled=false}
