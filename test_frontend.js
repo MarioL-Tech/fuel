@@ -688,6 +688,34 @@ test('private catalog search is opt-in, cache-only and isolated from authenticat
   assert.equal(requests,0);
 });
 
+test('private search shares in-flight reads and retries missing catalogs only in the active shell',async()=>{
+  const {ctx}=app(),state={},reads=[];
+  let shell=null,requests=0;
+  ctx.fetch=()=>{requests++;throw Error('network')};
+  ctx.activeShellName=async()=>shell;
+  ctx.caches={match:async(path,{cacheName})=>{
+    const market=path.endsWith('austria.json');
+    reads.push([cacheName,market]);
+    if(reads.length===2)throw Error('temporary read failure');
+    if(reads.length===3)return {ok:true,json:async()=>({products:{}})};
+    return {ok:true,json:async()=>market?austria:reference};
+  }};
+  assert.equal((await ctx.vaultCatalogs(state)).length,0);
+  shell='fuel-v198';
+  const [first,second]=await Promise.all([ctx.vaultCatalogs(state),ctx.vaultCatalogs(state)]);
+  assert.equal(first,second);
+  assert.ok(first[0]&&!first[1]);
+  assert.equal((await ctx.vaultCatalogs(state))[1],null);
+  shell='fuel-v199';
+  const [core,market]=await ctx.vaultCatalogs(state);
+  assert.notEqual(core,first[0]);
+  assert.ok(market);
+  assert.equal((await ctx.vaultCatalogs(state))[1],market);
+  assert.deepEqual(reads,[['fuel-v198',false],['fuel-v198',true],['fuel-v198',true],
+    ['fuel-v199',false],['fuel-v199',true]]);
+  assert.equal(requests,0);
+});
+
 test('offline portion edits preserve measured zero, missing nutrients and original food values',()=>{
   const {ctx,run}=app();
   run('DATA=null');
