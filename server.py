@@ -856,6 +856,10 @@ def delete_entry(data, payload):
     keys = {"date", "kind", "expected"}
     if kind == "meal":
         keys.add("index")
+        if "copies" in payload:
+            keys.add("copies")
+            if type(payload["copies"]) is not int or payload["copies"] < 1:
+                raise ValueError("invalid meal count")
     if kind not in ("meal", "weight") or set(payload) != keys:
         raise ValueError("invalid diary deletion")
     day = data["days"].get(date, {})
@@ -865,6 +869,11 @@ def delete_entry(data, payload):
         meals = day.get("meals", [])
         if (type(index) is not int or not 0 <= index < len(meals)
                 or not same_json_record(meals[index], payload["expected"])):
+            return None
+        # A previous deletion can slide an identical neighbour into this
+        # slot. Count the complete records, not just titles or calories.
+        if ("copies" in payload and
+                sum(same_json_record(m, payload["expected"]) for m in meals) != payload["copies"]):
             return None
         removed = meals.pop(index)
         after = backups.digest(meals)

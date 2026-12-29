@@ -1949,6 +1949,37 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertNotIn(header, headers)
 
+    def test_checked_meal_deletion_counts_identical_neighbours_under_lock(self):
+        date = "2026-03-11"
+        meal = {"name": "Pear", "items": [{"kcal": 1.0, "override": True}]}
+        other = {"name": "Pear", "items": [{"kcal": 1, "override": 1}]}
+        for value in (meal, meal, other):
+            self.assertEqual(self.request("POST", "/api/meals", dict(date=date, meal=value))[0], 200)
+        path = "/api/diary/delete"
+        before = self.request("GET", "/api/data")[2]
+        request = dict(date=date, kind="meal", index=0, copies=2,
+                       expected={"items": [{"override": True, "kcal": 1}], "name": "Pear"})
+        for invalid in (False, True, 0, -1, 2.0, "2", None):
+            self.assertEqual(self.request("POST", path, dict(request, copies=invalid))[0], 400)
+        weight = dict(date=date, kind="weight", expected=70, copies=1)
+        self.assertEqual(self.request("POST", path, weight)[0], 400)
+        for count in (1, 3):
+            self.assertEqual(self.request("POST", path, dict(request, copies=count))[0], 409)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        status, _, first = self.request("POST", path, request)
+        self.assertEqual(status, 200)
+        self.assertEqual(first["data"]["days"][date]["meals"], [meal, other])
+        # A late repeat still addresses an identical meal at position zero.
+        self.assertEqual(self.request("POST", path, request)[0], 409)
+        self.assertEqual(self.request("GET", "/api/data")[2], first["data"])
+        status, _, restored = self.request("POST", "/api/diary/undo", {"id": first["undo"]["id"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(restored["data"], before)
+        legacy = {key: value for key, value in request.items() if key != "copies"}
+        self.assertEqual(self.request("POST", path, legacy)[0], 200)
+        self.assertEqual(self.request("POST", path, dict(request, copies=1))[0], 200)
+        self.assertEqual(self.request("GET", "/api/data")[2]["days"][date]["meals"], [other])
+
     def test_meal_undo_is_session_bound_single_use_and_preserves_other_edits(self):
         date = "2026-03-11"
         meals = [{"name": name, "items": [{"name": name, "kcal": 300}]} for name in ("A", "B", "C")]

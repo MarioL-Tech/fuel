@@ -99,6 +99,7 @@ html[data-theme="light"] :is(.nav-link,button,input,select,summary):focus-visibl
 <div class="app" id="app" hidden>
 <header class="topbar"><div class="topbar-inner"><div class="brand"><span class="mark"><svg viewBox="0 0 32 36" aria-hidden="true"><path fill="currentColor" d="M16 1C19 11 4 14 4 24a12 12 0 0 0 24 0q0-6-5-11 1 5-3 6C24 10 21 5 16 1Z"/><path fill="var(--solid)" d="M16 19c0 3-5 5-5 9a5 5 0 0 0 10 0c0-3-3-7-5-9Z"/></svg></span><span>fuel</span></div><nav class="desktop-nav" aria-label="Primary"><a class="nav-link" data-route="diary" href="#diary"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v17H5zM9 2v4m6-4v4M9 11h6m-6 5h4"/></svg></i><span>Diary</span></a><a class="nav-link" data-route="analysis" href="#analysis"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12m8 8V4m8 16V9"/></svg></i><span>Analysis</span></a><a class="nav-link" id="settingsBtn" data-route="settings" href="#settings"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0m8 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg></i><span>Settings</span></a><button type="button" class="nav-link" id="jumpLog"><i aria-hidden="true">+</i><span>Log</span></button><button type="button" class="nav-link" id="logoutBtn"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg></i><span>Sign out</span></button></nav></div></header>
 <section id="syncBar" hidden></section>
+<p id="deletionWarning" hidden></p>
 <main id="root"><div class="load-state"><div><div class="loader"></div>Loading your fuel flow…</div></div></main>
 <div id="undoBar" hidden>
   <span id="undoMessage" role="status" aria-live="polite"></span>
@@ -588,6 +589,9 @@ function directDiaryWrite(path){
 }
 function apiPost(path,payload,rerender=true,base=undefined){
   const epoch=authEpoch,destination=loadedGeneration;
+  // The offer may expire or close while the write waits. Keep the
+  // reviewed record for local comparison only; Undo still sends just {id}.
+  const undoReview=path==='/api/diary/undo'?pendingUndo:null;
   const snapshot=typeof payload==='function'?payload:structuredClone(payload);
   const pending=writeQueue.then(()=>{
     if(epoch!==authEpoch)throw new Error('Session changed');
@@ -622,12 +626,12 @@ function apiPost(path,payload,rerender=true,base=undefined){
       showToast(message);
       throw new Error(message);
     }
-    return sendPost(path,directDiaryWrite(path)?{...body,generation:destination}:body,rerender);
+    return sendPost(path,directDiaryWrite(path)?{...body,generation:destination}:body,rerender,undoReview);
   });
   writeQueue=pending.catch(()=>{});
   return pending;
 }
-async function sendPost(path,payload,rerender){
+async function sendPost(path,payload,rerender,undoReview){
   const epoch=authEpoch,token=csrfToken;
   if(!token)throw new Error('Not authenticated');
   const changed=()=>Object.assign(new Error(path==='/api/diary/connect'?'diary changed':
@@ -644,10 +648,25 @@ async function sendPost(path,payload,rerender){
        !matchesLoadedDiary(payload)||outbox.length)throw changed();
     if(path==='/api/diary/connect')checkBridgeSelection(payload);
   }
-  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload),cache:'no-store'});
-  if(epoch!==authEpoch)throw new Error('Session changed');
-  if(res.status===401){expireSession();throw new Error('Session expired')}
-  const body=await res.json();
+  let res,body;
+  if(path==='/api/diary/delete'||path==='/api/diary/undo'){
+    const restoring=path==='/api/diary/undo';
+    if(restoring&&(!undoReview||undoReview.id!==payload.id))throw Error('Missing undo review');
+    const review=restoring?undoReview:payload;
+    const reply=await diaryRequest(path,payload,epoch).catch(()=>null);
+    if(epoch!==authEpoch)throw Error('Session changed');
+    if(!deletionRefused(reply,restoring)&&!deletionConfirmed(reply,review,restoring)){
+      uncertainDeletion={date:review.date,restoring};
+      showDeletionWarning();
+      throw Error('Unconfirmed deletion or undo');
+    }
+    ({res,body}=reply);
+  }else{
+    res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload),cache:'no-store'});
+    if(epoch!==authEpoch)throw new Error('Session changed');
+    if(res.status===401){expireSession();throw new Error('Session expired')}
+    body=await res.json();
+  }
   if(epoch!==authEpoch)throw new Error('Session changed');
   if(!res.ok){
     if(directDiaryWrite(path)&&res.status===409&&body.error==='diary changed')throw changed();
@@ -746,12 +765,49 @@ function wireFavorites(host,date){
     });
   });
 }
+function mealCopies(meals,expected){
+  return meals.reduce((total,m)=>total+Number(sameSavedRecord(m,expected)),0);
+}
+function deletionRefused(reply,restoring){
+  const {res,body}=reply||{};
+  return res?.status===409&&!res.redirected&&body&&Object.keys(body).length===1&&
+    (restoring?body.error==='undo unavailable':['entry changed','diary changed'].includes(body.error));
+}
+function deletionConfirmed(reply,{date,kind,index,expected,copies},restoring){
+  const {res,body}=reply||{};
+  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  const data=body?.data,day=data?.days?.[date];
+  if(res?.status!==200||res.redirected||!record(body)||Object.hasOwn(body,'error')||
+     !record(data)||Object.hasOwn(data,'error')||data.updated!==date||!record(data.days)||!record(day)||
+     !record(data.profile)||!record(data.settings)||!record(data.targets))return false;
+  if(restoring){
+    if(Object.hasOwn(body,'undo'))return false;
+  }else{
+    const offer=body.undo;
+    if(!record(offer)||typeof offer.id!=='string'||!/^[0-9a-f]{32}$/.test(offer.id)||offer.seconds!==30)return false;
+  }
+  if(kind==='weight')return restoring?sameSavedRecord(day.weight,expected):!Object.hasOwn(day,'weight');
+  return Array.isArray(day.meals)&&day.meals.length>=index&&
+    mealCopies(day.meals,expected)===(restoring?copies:copies-1)&&
+    (!restoring||sameSavedRecord(day.meals[index],expected));
+}
+function showDeletionWarning(){
+  const warning=document.getElementById('deletionWarning');
+  warning.hidden=!uncertainDeletion;
+  if(!uncertainDeletion){warning.textContent='';return}
+  const {date,restoring}=uncertainDeletion;
+  warning.textContent=date+' · '+(restoring?copy('Restore not confirmed.','Wiederherstellung nicht bestätigt.'):
+    copy('Deletion not confirmed.','Löschen nicht bestätigt.'))+' '+
+    copy('Meal and weight deletions paused. Copy unsaved edits, reload and check this date.',
+      'Löschen von Mahlzeiten und Gewicht pausiert. Ungespeicherte Eingaben kopieren, neu laden und diesen Tag prüfen.');
+}
 // Meal and weight deletions share one server-side Undo per session.
 // Don't let a second click hit the row that moved under the pointer.
 const deletionSelector='[data-delete-weight],[data-delete-meal]';
-let undoTimer,pendingUndo=null,deletionBusy=false;
+let undoTimer,pendingUndo=null,deletionBusy=false,uncertainDeletion=null;
 function updateDeleteButton(button){
-  button.disabled=deletionBusy||!!pendingUndo;
+  button.disabled=deletionBusy||!!pendingUndo||!!uncertainDeletion;
+  if(uncertainDeletion)button.setAttribute('aria-describedby','deletionWarning');
 }
 function setDeletionBusy(busy){
   deletionBusy=busy;
@@ -776,23 +832,27 @@ function showUndo(){
   done.textContent=copy('Done','Fertig');
   done.setAttribute('aria-label',copy('Done · Dismiss Undo','Fertig · Rückgängig ausblenden'));
 }
-function wireDeletion(button){
+function wireDeletion(button,displayedMeals){
   updateDeleteButton(button);
   // A note save can replace DATA without redrawing this button. Freeze the
   // raw record (not the decorated meal card) while it still matches the UI.
   const weightDate=button.dataset.deleteWeight;
   const date=weightDate||current,kind=weightDate?'weight':'meal';
   const index=Number(button.dataset.deleteMeal);
-  const expected=weightDate?DATA.days[date].weight:structuredClone(DATA.days[date].meals[index]);
-  const request={date,kind,expected};
-  if(!weightDate)request.index=index;
-  button.addEventListener('click',()=>deleteEntry(button,request));
+  const expected=weightDate?DATA.days[date].weight:displayedMeals[index];
+  button.addEventListener('click',()=>{
+    const request={date,kind,expected};
+    // Count only on activation, not once per meal on each redraw.
+    if(!weightDate)Object.assign(request,{index,copies:mealCopies(displayedMeals,expected)});
+    return deleteEntry(button,request);
+  });
 }
 async function deleteEntry(button,request){
-  if(deletionBusy||pendingUndo||button.disabled||!button.isConnected)return;
+  if(deletionBusy||pendingUndo||uncertainDeletion||button.disabled||!button.isConnected)return;
   const epoch=authEpoch,{date,kind,expected,index}=request,day=DATA.days[date];
   const changed=copy('Entry changed. Reload the diary.','Eintrag geändert. Tagebuch neu laden.');
-  if(!sameSavedRecord(expected,kind==='weight'?day?.weight:day?.meals?.[index])){
+  if(!sameSavedRecord(expected,kind==='weight'?day?.weight:day?.meals?.[index])||
+     (kind==='meal'&&mealCopies(day.meals,expected)!==request.copies)){
     showToast(changed);
     return;
   }
@@ -800,13 +860,13 @@ async function deleteEntry(button,request){
   try{
     const result=await apiPost('/api/diary/delete',request);
     if(epoch!==authEpoch)return;
-    pendingUndo={id:result.undo.id,date,kind};
+    pendingUndo={...request,id:result.undo.id};
     document.getElementById('undoButton').disabled=false;
     showUndo();
     undoTimer=setTimeout(dismissUndo,result.undo.seconds*1000);
   }catch(error){
     if(epoch===authEpoch)showToast(error.diaryChanged?error.message:error.status===409?changed:
-      copy('Deletion not confirmed. Reload to check.','Löschen nicht bestätigt. Bitte neu laden.'));
+      date+' · '+copy('Deletion not confirmed. Reload to check.','Löschen nicht bestätigt. Bitte neu laden.'));
   }finally{
     if(epoch===authEpoch)setDeletionBusy(false);
   }
@@ -822,7 +882,7 @@ async function undoDeletion(){
   }catch(error){
     if(epoch===authEpoch)showToast(error.status===409?
       copy('Undo expired or data changed.','Frist abgelaufen oder Daten geändert.'):
-      copy('Restore not confirmed. Reload to check.','Wiederherstellung nicht bestätigt. Bitte neu laden.'));
+      edit.date+' · '+copy('Restore not confirmed. Reload to check.','Wiederherstellung nicht bestätigt. Bitte neu laden.'));
   }finally{
     if(pendingUndo===edit)dismissUndo();
     if(epoch===authEpoch)setDeletionBusy(false);
@@ -2314,6 +2374,7 @@ function render(){
   stopScanner();
   if(DATA?.profile?.chronic_illness!==true&&document.querySelector('#patterns,#attackForm,#medForm,#sleepForm,#checkInForm,#reportReview'))closeDrawer();
   showUndo();
+  showDeletionWarning();
   showSync();
   if(!current)return chooseDiaryDate();
   const day=mergedDay(current),meals=day.meals,t=dayTotals(day),g=settings();
@@ -2413,7 +2474,8 @@ if(route==='diary'){
 root.querySelectorAll('[data-count]').forEach(x=>animatedNumber(x,n(x.dataset.count),'',n(x.dataset.digits)));
 root.querySelectorAll('[data-meal]').forEach(b=>b.addEventListener('click',()=>openMeal(meals[n(b.dataset.meal)])));
 root.querySelectorAll('[data-water]').forEach(b=>b.addEventListener('click',()=>adjustWater(current,n(b.dataset.water))));
-root.querySelectorAll(deletionSelector).forEach(wireDeletion);
+const displayedMeals=route==='diary'?structuredClone(DATA.days[current]?.meals):null;
+root.querySelectorAll(deletionSelector).forEach(button=>wireDeletion(button,displayedMeals));
 wireFavorites(root,current);
 mountTrackers(root,current);wireDailyNote();wireTrendTooltip();wireWaterTooltip();wireSymptoms();updateWater();wireView(route);wireCredentials()}
 function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;
@@ -2582,6 +2644,8 @@ function notifySignout(){
 function clearUserData(){
   stopSignoutListener();
   deletionBusy=false;
+  uncertainDeletion=null;
+  showDeletionWarning();
   for(const url of exportLinks.keys())revokeExport(url);
   stopScanner();recipeDraft=emptyRecipe();resetSync();dismissUndo();applyTheme('dark');root.querySelectorAll('#credentialsCard input[type=password]').forEach(input=>input.value='');authEpoch++;csrfToken=null;DATA=null;current=null;OPEN_MEAL=null;FOOD_RESULTS=[];SELECTED_FOOD=null;FOOD_OVERRIDE=false;for(const edit of noteDrafts.values())clearTimeout(edit.timer);noteDrafts.clear();writeQueue=Promise.resolve();searchVersion++;for(const edit of symptomDrafts.values())clearTimeout(edit.timer);symptomDrafts.clear();clearTimeout(foodTimer);clearTimeout(toastTimer);document.getElementById('app').hidden=true;root.replaceChildren();document.getElementById('onboarding')?.remove();closeDrawer();document.getElementById('drawerContent').replaceChildren();const toast=document.getElementById('toast');toast.textContent='';toast.classList.remove('show');}
 function showAuth(mode='login',message=''){

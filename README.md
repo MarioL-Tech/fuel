@@ -42,6 +42,9 @@ No cloud account, ads, telemetry, package install, external database server, or 
   While **Undo** is shown, meal and weight delete buttons in this tab
   are paused. Choose **Done** to keep the deletion and close the offer.
   Deleting in another tab can still replace the session's last undo.
+  If a deletion or restore is unconfirmed, further meal and weight
+  deletions pause in this tab. Copy unsaved edits, reload and check
+  the indicated date. The change may already have happened.
 - **Automatic backups** — seven daily SQLite nutrition snapshots by default. Saved foods and recurring meal or medication schedules count even without a diary entry. Before rotating old files, Fuel verifies all older daily snapshots, including those it plans to keep. A damaged copy stops rotation and reports failure instead of displacing a usable one. See **Settings → Backup & export** for the last scheduled check. Restore is local to the server, not a browser operation. Use separate database and snapshot names without SQLite sidecar suffixes. See [setup and recovery](SETUP.md#nutrition-snapshots).
   **Last check** is when the server finished checking, not when it copied
   the data. **Refresh** reads status only. Even a recently verified daily
@@ -156,7 +159,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/routines` | Send `{id,expected,value,timezone}` to create, edit or remove a meal schedule. Returns the updated diary, or 409 for a changed schedule or diary zone. Legacy requests without `timezone` skip the zone check. |
 | `POST` | `/api/meals` | Append, update, or delete a meal for `date`; returns the data object. For `action` update or delete, supply an in-range zero-based integer `index` (decimal digit strings also accepted). An update preserves the existing `routineId` even if omitted; it cannot assign or change one. These index-only actions do not detect a reordered list. Prefer `/api/diary/delete` for checked deletion. |
 | `GET` | `/api/backups/status` | Scheduled backup state (`disabled`, `checking`, `waiting`, `verified`, `failed`), retention count `keep` and, when verified, UTC snapshot `date`. Completed checks include the UTC response header `X-Fuel-Backup-Checked` (`YYYY-MM-DDTHH:MM:SSZ`). No paths or backup contents. |
-| `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Returns `{data, undo: {id, seconds}}`. |
+| `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Optional meal-only `copies` checks the number of matching records. Returns `{data, undo: {id, seconds}}`. |
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
 | `POST` | `/api/diary/attack` | Send `{date,expected,value:{key,entry}}` on a chronic-illness profile. Returns `{data}`, 409 if that attack changed or 403 if logging is disabled. |
 | `POST` | `/api/medication-plans` | Send `{id,expected,value,timezone}` for a weekly plan. Returns the updated diary, or 409 for a changed plan or diary zone. Legacy requests without `timezone` skip the zone check. |
@@ -307,6 +310,13 @@ even inside meal metadata or symptom answers. A valid but mismatched original
 returns 409 without applying the change. Browser comparisons still accept
 equivalent numbers such as `1` and `1.0`; exact full-meal replacement and
 receipt digests retain their stricter representation checks.
+
+From v217 the browser includes `copies` on meal deletions. This positive
+integer counts all meals on that date equal to `expected`, including
+the selected meal. A mismatch returns 409 without replacing an earlier
+undo. Omitting it retains the older index and value check. Older servers
+reject the new field; update both ends together. This is not a permanent
+meal ID or a retry receipt.
 
 The delete and undo endpoints return HTTP 409 for stale deletions or unavailable undo. Changes to that day's meal list block meal undo; changes to weights, profile or targets block weight undo. Other edits, such as hydration, survive. At most 32 sessions have pending undo records in server memory; old records may be evicted. Existing `/api/data` and `/api/meals` deletes do not create undo records.
 
