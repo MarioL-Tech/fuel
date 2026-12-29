@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Show when scheduled backups were checked
+
+- Distinguish the daily snapshot date from the last completed server check. Refresh reads status without making a new copy. Stop showing a previous verification while waiting, and reject inconsistent status replies.
+
 ## [Unreleased] - Identify pending offline entries
 
 - Number encrypted drafts and identify the selected entry in action labels and confirmations. Ignore actions from an earlier list. Warn when discarding a correction also loses moved portions.

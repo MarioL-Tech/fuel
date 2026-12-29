@@ -1945,6 +1945,77 @@ test('daily symptom toggles distinguish unanswered, No and Yes across drafts and
   }
 });
 
+test('scheduled backup status separates the completed check from the snapshot date',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element}=app(language),de=language==='de';
+    const status=element('backupStatus'),button=element('backupRefresh');
+    status.isConnected=true;
+    const result={state:'verified',keep:365,date:'2024-02-29'};
+    const stamp='2024-03-01T00:00:02Z';
+    let reply,release,calls=0;
+    ctx.fetch=async(path,options)=>{
+      assert.equal(path,'/api/backups/status');
+      assert.equal(options.cache,'no-store');
+      calls++;
+      return reply;
+    };
+    const refresh=async(body,checked=stamp,changes={})=>{
+      reply={status:200,ok:true,headers:{get:key=>key==='X-Fuel-Backup-Checked'?checked:null},json:async()=>body,...changes};
+      await ctx.loadBackupStatus();
+      assert.equal(button.disabled,false);
+      return status.textContent;
+    };
+    const unavailable=de?'Status nicht verfügbar':'Status unavailable';
+    const verified=de?/Geprüft|geprüft/:/Verified|verified/;
+    const normal=await refresh(result);
+    assert.match(normal,verified);
+    assert.match(normal,/2024-02-29 UTC/);
+    assert.match(normal,/2024-03-01 00:00:02 UTC/);
+    assert.match(normal,/365/);
+    assert.match(ctx.backupPanel(),de?/keine neue Sicherung/:/not create a backup/);
+    const held=new Promise(resolve=>{release=resolve});
+    reply.json=()=>held;
+    const pending=button.onclick();
+    assert.doesNotMatch(status.textContent,verified);
+    assert.equal(button.disabled,true);
+    const overlap=ctx.loadBackupStatus();
+    release(result);
+    await Promise.all([pending,overlap]);
+    assert.equal(calls,2);
+    assert.equal(status.textContent,normal);
+    const legacy=await refresh(result,null);
+    assert.match(legacy,verified);
+    assert.match(legacy,de?/Prüfzeit nicht verfügbar/:/Check time unavailable/);
+    for(const changes of [{status:202},{redirected:true},{json:async()=>{throw Error()}}])
+      assert.equal(await refresh(result,stamp,changes),unavailable);
+    for(const checked of ['','2024-02-28T15:22:00Z','2025-02-29T12:00:00Z','2024-03-01T24:00:00Z',
+        '2024-03-01T01:60:00Z','2024-03-01T00:00:60Z',stamp+', '+stamp])
+      assert.equal(await refresh(result,checked),unavailable);
+    for(const body of [null,[],true,{},'verified',{...result,error:''},{...result,state:['verified']},
+        {...result,state:'toString'},{state:'verified',keep:7},{...result,date:'2023-02-29'},
+        ...[0,-1,366,1.5,true,'3',null].map(keep=>({...result,keep})),
+        {state:'disabled',keep:3},{state:'waiting',keep:0},{...result,state:'failed'}])
+      assert.equal(await refresh(body),unavailable);
+    assert.match(await refresh({state:'disabled',keep:0},null),de?/Sicherung aus/:/backups off/);
+    assert.match(await refresh({state:'checking',keep:1},null),de?/Prüfung läuft/:/Checking/);
+    assert.match(await refresh({state:'waiting',keep:1}),de?/Wartet/:/Waiting/);
+    assert.match(await refresh({state:'failed',keep:1}),de?/fehlgeschlagen/:/failed/);
+    assert.equal(await refresh({state:'checking',keep:1}),unavailable);
+    assert.equal(await refresh({state:'disabled',keep:0}),unavailable);
+    for(const broken of [true,false]){
+      reply={status:200,ok:true,headers:{get:()=>stamp},json:async()=>{
+        status.isConnected=false;
+        status.textContent='retired';
+        if(broken)throw Error();
+        return result;
+      }};
+      status.isConnected=true;
+      await ctx.loadBackupStatus();
+      assert.equal(status.textContent,'retired');
+    }
+  }
+});
+
 function copySetup(language,scope){
   const a=app(language),{ctx,run,element}=a;
   run("DATA.profile={chronic_illness:true};loadedGeneration='fixture'");

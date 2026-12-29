@@ -476,6 +476,10 @@ if any version marker is missing or different. A proxy sign-in redirect or
 cookie requirement on shell assets can prevent offline availability. Keep
 network access restricted; do not make the API public to solve this.
 
+Preserve `X-Fuel-Backup-Checked` on authenticated `GET /api/backups/status`
+responses when present. Do not generate it at the proxy or cache the
+status. It reports when the scheduled check finished on the server.
+
 From shell v58, also preserve `X-Fuel-Generation` on authenticated
 `GET /api/data` responses. Do not log, cache or synthesize this header.
 It identifies the local database generation, not a credential or a version
@@ -1856,6 +1860,20 @@ This is **off by default**. On a private device, sign in while online and select
 - Resolve queues before a restore or migration. A replacement database invalidates old queues; review and manually record missing entries instead of retrying against the wrong database. If sync is blocked, copy any needed values privately before discarding the queue. Check server entries first in case only the response was lost.
 
 ### Nutrition snapshots
+
+From shell v212, **Settings → Backup & export** separates the UTC
+snapshot date from **Last check**, the server time when the scheduled
+check finished. A check can finish after midnight. Later checks of the
+same file do not add more recent edits to it. Use a checked manual
+snapshot when you need a fresh copy.
+
+**Refresh** reads the latest completed result, even if another check
+is running. Before the first check finishes, expect **Checking…**.
+Disabled backups and the initial check have no completion time.
+**Check time unavailable** can mean an older server or a missing header.
+**Status unavailable** means the read failed or the response was
+inconsistent. Check the server and proxy; neither message proves the
+file is missing or that your edits are backed up.
 
 Fuel checks JSON in SQLite metadata, profile and day rows as it reads them.
 Duplicate fields, nonfinite values, nonzero numbers underflowing to zero

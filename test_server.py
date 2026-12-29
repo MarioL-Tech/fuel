@@ -1891,14 +1891,20 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
 
     def test_backup_status_is_private_and_reports_success_or_failure(self):
         path = "/api/backups/status"
+        header = "X-Fuel-Backup-Checked"
         self.assertEqual(self.request("GET", path, authenticated=False)[0], 401)
-        self.assertEqual(self.request("GET", path)[2], {"state": "disabled", "keep": 0})
+        _, headers, body = self.request("GET", path)
+        self.assertNotIn(header, headers)
+        self.assertEqual(body, {"state": "disabled", "keep": 0})
 
         def check_once():
             stop = threading.Event()
             with patch.object(stop, "wait", side_effect=lambda _: stop.set()):
                 server.backup_worker(self.httpd, self.db_path, 3, stop)
-            return self.request("GET", path)[2]
+            _, headers, body = self.request("GET", path)
+            self.assertRegex(headers.get(header, ""), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            return body
 
         self.assertEqual(check_once(), {"state": "waiting", "keep": 3})
         self.request("POST", "/api/data", {"day": "2026-03-11", "set": {"water": 500}})
@@ -1910,6 +1916,38 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 patch("sys.stderr", new_callable=io.StringIO) as log:
             self.assertEqual(check_once(), {"state": "failed", "keep": 3})
             self.assertNotIn("private detail", log.getvalue())
+
+    def test_backup_check_time_is_published_with_the_completed_result_not_on_get(self):
+        path, header = "/api/backups/status", "X-Fuel-Backup-Checked"
+        snapshot = Path("daily-2026-03-29.sqlite3")
+        first, second = "2026-03-29T23:59:58Z", "2026-03-30T00:00:02Z"
+        stop = threading.Event()
+        completed = []
+
+        def check_status(stamp):
+            status, headers, body = self.request("GET", path)
+            self.assertEqual(status, 200)
+            self.assertEqual(headers.get(header), stamp)
+            self.assertEqual(body, {"state": "verified", "keep": 3, "date": "2026-03-29"})
+
+        def daily(*args):
+            if completed:
+                check_status(first)  # second check still in progress
+            completed.append(True)
+            return snapshot
+
+        def wait(_):
+            if len(completed) == 2:
+                stop.set()
+
+        with patch("backups.daily", side_effect=daily), patch.object(stop, "wait", side_effect=wait), \
+                patch("server._iso_now", side_effect=lambda: [None, first, second][len(completed)]):
+            server.backup_worker(self.httpd, self.db_path, 3, stop)
+        check_status(second)
+        check_status(second)
+        status, headers, _ = self.request("GET", path, authenticated=False)
+        self.assertEqual(status, 401)
+        self.assertNotIn(header, headers)
 
     def test_meal_undo_is_session_bound_single_use_and_preserves_other_edits(self):
         date = "2026-03-11"

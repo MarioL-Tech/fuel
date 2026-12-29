@@ -2228,29 +2228,52 @@ function backupPanel(){
   return `<div class="settings-tool backup-info">
     <div><b>${copy('Daily snapshots','Tägliche Sicherungen')}</b>
       <span id="backupStatus" role="status">${copy('Checking…','Prüfung läuft…')}</span>
+      <span id="backupHint">${copy('Refresh reads the last scheduled check. It does not create a backup. Later edits may be missing.',
+        'Aktualisieren zeigt die letzte automatische Prüfung und erstellt keine neue Sicherung. Spätere Änderungen können fehlen.')}</span>
       <span>${copy('Nutrition data only. Restore locally on the server.','Nur Tagebuchdaten. Wiederherstellung lokal auf dem Server.')}</span>
     </div>
-    <button class="small-btn" id="backupRefresh" type="button">${copy('Refresh','Prüfen')}</button>
+    <button class="small-btn" id="backupRefresh" type="button" aria-describedby="backupHint">${copy('Refresh','Aktualisieren')}</button>
   </div>`;
+}
+function backupStatusText(result,checked){
+  if(!result||typeof result!=='object'||Array.isArray(result)||Object.hasOwn(result,'error'))throw Error();
+  const {state,keep,date}=result;
+  if(!Number.isInteger(keep)||keep<0||keep>365||(state==='disabled')!==(keep===0)||
+     (state==='verified'?!validDiaryDate(date):Object.hasOwn(result,'date')))throw Error();
+  if(state==='disabled'||state==='checking'){
+    if(checked!==null)throw Error();
+    return state==='disabled'?copy('Automatic backups off','Automatische Sicherung aus'):copy('Checking…','Prüfung läuft…');
+  }
+  // Older servers omit this header. Never use the browser clock or HTTP Date.
+  let time=copy('Check time unavailable','Prüfzeit nicht verfügbar');
+  if(checked!==null){
+    if(!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/.test(checked)||
+       !validDiaryDate(checked.slice(0,10))||(state==='verified'&&date>checked.slice(0,10)))throw Error();
+    time=copy('Last check: ','Letzte Prüfung: ')+checked.slice(0,19).replace('T',' ')+' UTC';
+  }
+  if(state==='waiting')return copy('Waiting for first data','Wartet auf erste Daten')+' · '+time;
+  if(state==='failed')return copy('Backup failed. Check the server.','Sicherung fehlgeschlagen. Server prüfen.')+' · '+time;
+  if(state!=='verified')throw Error();
+  return copy('Verified snapshot: ','Sicherung geprüft: ')+date+' UTC · '+copy('Keep','Anzahl')+': '+keep+' · '+time;
 }
 async function loadBackupStatus(){
   const status=document.getElementById('backupStatus'),button=document.getElementById('backupRefresh');
+  if(button.disabled)return;
   button.onclick=loadBackupStatus;
   button.disabled=true;
+  status.classList.toggle('backup-failed',false);
+  status.textContent=copy('Reading status…','Status wird abgerufen…');
   try{
-    const result=await apiGet('/api/backups/status');
+    let response;
+    const result=await apiGet('/api/backups/status',res=>{response=res});
     if(!status.isConnected)return;
-    const messages={
-      disabled:copy('Automatic backups off','Automatische Sicherung aus'),
-      checking:copy('Checking…','Prüfung läuft…'),
-      waiting:copy('Waiting for first data','Wartet auf erste Daten'),
-      failed:copy('Backup failed. Check the server.','Sicherung fehlgeschlagen. Server prüfen.'),
-      verified:copy('Verified','Geprüft')+' · '+result.date+' UTC · '+copy('Keep','Anzahl')+': '+result.keep
-    };
-    status.textContent=messages[result.state]||'—';
+    if(response.status!==200||response.redirected)throw Error();
+    status.textContent=backupStatusText(result,response.headers.get('X-Fuel-Backup-Checked'));
     status.classList.toggle('backup-failed',result.state==='failed');
   }catch{
+    if(!status.isConnected)return;
     status.textContent=copy('Status unavailable','Status nicht verfügbar');
+    status.classList.toggle('backup-failed',true);
   }finally{button.disabled=false}
 }
 function render(){
