@@ -15,8 +15,8 @@ def read(stream, *, exact_decimals=False):
     text = raw.decode("utf-8")
     value = fuel_json.decode(text)
     if exact_decimals:
-        # Keep Fuel's strict validation above, then recover the decimal scale
-        # readings from the same bytes rather than rounded binary floats.
+        # Keep Fuel's strict validation above, then recover decimal readings
+        # from the same bytes rather than rounded binary floats.
         value = json.loads(text, parse_float=Decimal)
     return value, hashlib.sha256(raw).hexdigest()
 
@@ -24,8 +24,8 @@ def read(stream, *, exact_decimals=False):
 def score_files(path, task, score):
     try:
         with open(path, "rb") as stream:
-            reference, reference_hash = read(stream, exact_decimals=task == "plate")
-        response, response_hash = read(sys.stdin.buffer)
+            reference, reference_hash = read(stream, exact_decimals=True)
+        response, response_hash = read(sys.stdin.buffer, exact_decimals=task == "label")
         report = score(reference, response)
     except (OSError, ValueError, OverflowError, InvalidOperation):
         print(f"Invalid or unavailable reference or {task} response; not scored.", file=sys.stderr)

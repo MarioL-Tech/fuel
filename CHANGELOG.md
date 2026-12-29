@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compare label readings without rounding
+
+- Prevent false matches when different decimal readings in the offline reference and Fuel response round to the same floating-point value. Equivalent spellings such as 1.25 and 1.250 still match.
+
 ## [Unreleased] - Preserve fractional measurements in plate checks
 
 - Accept scale readings and tolerances down to 0.001 g in the offline weighed plate checker. Compare exact milligrams without rounding the reference to the model's whole grams.

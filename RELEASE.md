@@ -101,8 +101,11 @@ decimal commas, salt versus sodium, and serving-only and liquid controls.
 Keep original and cropped attempts separate. Report failures, not just
 successful retries.
 
-Exit 0 means matching numeric readings (no tolerance; omitted optional
-response fields equal null) or a matching negative control. Exit 1 means
+Exit 0 means matching numeric readings (omitted optional response
+fields equal null) or a matching negative control. The offline scorer
+compares decimal values without a tolerance: 1.250 and 1.25 match,
+but 1.2500000000000001 and 1.25 differ. It cannot recover precision
+already lost before Fuel returned the response. Exit 1 means
 a difference, including a missing or unexpected suggestion. Exit 2 means
 not scored, including malformed inputs. Record unavailable requests
 separately, never as null labels. Hashes identify input bytes, not whether

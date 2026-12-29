@@ -68,6 +68,44 @@ class LabelChecks(unittest.TestCase):
                 analyze.assert_not_called()
                 render.assert_not_called()
 
+    def test_exact_decimal_scores_and_bounds_on_both_inputs(self):
+        def document(salt, sugars="0"):
+            return (f'{{"label":{{"kcal":208,"protein":12,"carbs":22,"fat":8,"sugars":{sugars},'
+                    f'"sat_fat":3,"fiber":null,"salt_g":{salt},"sodium_mg":null}}}}').encode()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "expected.json"
+            command = [sys.executable, "-B", check_labels.__file__, "--score", str(path)]
+            same = document("1.25")
+            near = document("1.2500000000000001")
+            over = document("100.000000000000001")
+            for reference, raw, status in (
+                (same, document("1250e-3"), 0), (document("1.250"), same, 0),
+                (near, same, 1), (same, near, 1), (over, same, 2), (same, over, 2),
+                (document("1.25", "22.000000000000001"), same, 2),
+                (same, document("1.25", "22.000000000000001"), 1),
+            ):
+                with self.subTest(reference=reference, raw=raw):
+                    path.write_bytes(reference)
+                    result = subprocess.run(command, input=raw, capture_output=True)
+                    self.assertEqual(result.returncode, status)
+                    if status == 2:
+                        self.assertFalse(result.stdout)
+                        self.assertIn(b"not scored", result.stderr)
+                        continue
+                    report = json.loads(result.stdout)
+                    self.assertEqual(report["reference_sha256"], hashlib.sha256(reference).hexdigest())
+                    self.assertEqual(report["response_sha256"], hashlib.sha256(raw).hexdigest())
+                    self.assertEqual(report["match"], status == 0)
+                    if status == 1:
+                        difference, = report["differences"]
+                        if reference == near:
+                            self.assertEqual(difference, "salt_g: expected 1.2500000000000001, got 1.25")
+                        elif raw == near:
+                            self.assertEqual(difference, "salt_g: expected 1.25, got 1.2500000000000001")
+                        else:
+                            self.assertEqual(difference, "sugars: expected 0, got 22.000000000000001")
+
     def test_scoring_before_correction(self):
         salt = dict(kcal=208, protein=12, carbs=22, fat=8, sat_fat=3, sugars=0, salt_g=1.25)
         sodium = dict(kcal=178, protein=10, carbs=20, fat=6, sat_fat=1.5, fiber=2, sodium_mg=500)

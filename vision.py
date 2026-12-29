@@ -50,6 +50,10 @@ def validate_request(model, payload):
         raise ValueError("expected JPEG")
 
 
+def label_limit(key):
+    return {"kcal": 1000, "sodium_mg": 100_000}.get(key, 100)
+
+
 def result(task, value):
     if not isinstance(value, dict):
         raise ValueError
@@ -73,7 +77,7 @@ def result(task, value):
         return {"label": None}
     for key in value.keys() - {"basis"}:
         number = value[key]
-        limit = {"kcal": 1000, "sodium_mg": 100_000}.get(key, 100)
+        limit = label_limit(key)
         if number is not None and (type(number) not in (int, float) or not math.isfinite(number)
                                    or not 0 <= number <= limit):
             raise ValueError

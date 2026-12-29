@@ -1052,6 +1052,8 @@ ImageMagick is only needed for that source-tree check, not by Fuel.
 The [photographed label check](RELEASE.md#photographed-label-check)
 compares the unedited Fuel label response against a predeclared package
 transcription offline. It needs neither ImageMagick nor a model to score.
+It compares the decimal readings in the supplied JSON, not rounded
+display values or numbers from a subsequently corrected diary entry.
 The [weighed plate check](RELEASE.md#weighed-plate-check) compares unedited
 meal suggestions with predeclared names and weighed portions offline.
 Scale readings and tolerances may include up to three decimal places
