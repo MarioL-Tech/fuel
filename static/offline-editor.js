@@ -361,15 +361,32 @@ function wireVaultPhoto(form,currentCopy){
     }
   });
 }
-async function vaultCatalogs(){
+// Share reads within one unlocked editor, not across locks or device checks.
+// Retry missing indexes only on the next search, never in the background.
+async function vaultCatalogs(state={}){
+  if(state.pending)return state.pending;
+  if(state.core&&state.market)return [state.core,state.market];
+  state.pending=readVaultCatalogs(state);
+  try{return await state.pending}
+  finally{state.pending=null}
+}
+async function readVaultCatalogs(state){
   const name=await activeShellName().catch(()=>null);
   if(!name)return [];
+  if(state.name!==name){
+    state.name=name;
+    state.core=state.market=null;
+  }
   async function cached(path,index){
     const response=await caches.match(path,{cacheName:name});
-    return response?.ok?index(await response.json()):null;
+    const catalog=response?.ok?index(await response.json()):null;
+    return catalog?.entries.length?catalog:null;
   }
-  return Promise.all([cached('/static/foods.json',indexCore).catch(()=>null),
-    cached('/static/austria.json',indexAustria).catch(()=>null)]);
+  [state.core,state.market]=await Promise.all([
+    state.core??cached('/static/foods.json',indexCore).catch(()=>null),
+    state.market??cached('/static/austria.json',indexAustria).catch(()=>null)
+  ]);
+  return [state.core,state.market];
 }
 function newVaultEntry(fields,data,selected,original){
   if(fields.kind.value==='routine')return privateRoutineEntry(fields,data);
@@ -530,7 +547,8 @@ function processedMealCorrection(){
 }
 function mountVaultEditor(host,data,password,record,online,readerActive){
   const tr=vaultText,epoch=authEpoch;
-  let busy=false,catalogs,healthRefused=false;
+  let busy=false,healthRefused=false;
+  const catalogs={};
   const healthEntry=entry=>['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field);
   const healthPaused=entry=>online&&healthEntry(entry)&&(healthRefused||DATA?.profile?.chronic_illness!==true);
   const pausedMessage=()=>tr('Health tracking disabled. Not sent this time. Reload and check the profile.',
@@ -796,10 +814,11 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
           return;
         }
         results.textContent=tr('Searching…','Suche…');
-        const indexes=await (catalogs??=vaultCatalogs());
+        const indexes=await vaultCatalogs(catalogs);
         if(!currentCopy()||!form.isConnected||turn!==revision)return;
         const hits=localFoodMatches(indexes,data.foods,query,authLanguage);
-        results.textContent=indexes[0]&&indexes[1]?'':tr('Some catalogs are unavailable. ','Einige Kataloge sind nicht verfügbar. ');
+        results.textContent=indexes[0]&&indexes[1]?'':tr('Some catalogs are unavailable. Search again to retry locally. ',
+          'Einige Kataloge sind nicht verfügbar. Zum erneuten lokalen Versuch noch einmal suchen. ');
         if(!hits.length)results.textContent+=tr('No match. Try manual entry.','Kein Treffer. Bitte manuell eingeben.');
         for(const food of hits){
           const button=document.createElement('button');

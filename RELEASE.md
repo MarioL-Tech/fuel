@@ -592,6 +592,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    refusal of mismatched scripts and use of an older readable catalog
    after a failed refresh. Restore cache access and verify offline startup
    separately. Do not fill a real device's disk to simulate quota errors.
+   In v199 unlock a disposable copy with Food search while offline.
+   Simulate a failed read of just one catalog. Check the warning and
+   results from the other catalog. Restore access and search again
+   without locking. Require a local retry of the missing catalog only,
+   no network request and no draft change. Repeat with the catalogs
+   reversed, then save a portion and check it after a cold restart.
 2. Install and launch the PWA. Verify German and English, light and dark,
    portrait/landscape, keyboard visibility and large text. Confirm no clipped
    portion, save or cancel controls.

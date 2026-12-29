@@ -1641,6 +1641,9 @@ cache directly, never the network; missing catalogs limit results. My foods
 is searched first and saved corrections replace matching catalog IDs. Check
 the default 100 g portion, time and date. The draft keeps the selected food
 and known nutrients for later portion edits; search text is not synced.
+From v199, another search retries missing catalogs in the active cache.
+It does not download replacements. If a catalog was evicted, use manual
+entry or reload online and search in the signed-in diary to refill it.
 Confirmed sync refreshes the opted-in food list without rewriting pending
 portions. If search is unavailable, manual entry still works.
 
