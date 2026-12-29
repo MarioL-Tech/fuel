@@ -783,6 +783,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    Require no oversized note POST. Check both texts and the clear,
    cancel and simulate a failed refresh. Keep all entries until confirmed
    discard and successful refresh. Send the other two only after review.
+   For v198 restore a synthetic tab queue with a zero-minute sleep
+   rated 4/5, water, a same-date sleep edit, another date's valid night
+   and a clear for the first date. After Send all returns 400 for sleep,
+   check only three sleep edits appear. Cancel and fail a refresh before
+   confirming discard. Require a separate Send all for water and the
+   other night. Check the first date has no sleep and no extra receipts.
    For v160 keep a Diary or Analysis card visible. In a second session
    change sleep minutes, an Energy & PEM answer or a migraine note.
    Finish a daily note save in the first without redrawing the card.

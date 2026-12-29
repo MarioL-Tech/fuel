@@ -305,8 +305,10 @@ function queuedField(field){
 function sameQueuedRecord(a,b){
   const field=queuedField(a.field);
   if(field!==queuedField(b.field)||a.date!==b.date)return false;
-  if(a.field==='dose'||a.field==='attack')return a.value.key===b.value.key;
-  return ['sleep','wellbeing','weight','note','symptoms'].includes(field)||a===b;
+  if(a.field==='dose'||a.field==='attack')return a.value?.key===b.value?.key;
+  // Later water deltas can depend on the displayed total. Meal appends
+  // are independent, even when two portions look identical.
+  return ['sleep','wellbeing','weight','note','symptoms','water'].includes(field)||a===b;
 }
 function queuedNotes(details){
   return details.map((item,i)=>{
@@ -329,6 +331,7 @@ function showSync(){
   const dose=syncIssue==='doseConflict',mealConflict=syncIssue?.error==='mealConflict';
   labels.dailySymptoms=labels.symptoms;
   const healthDisabled=syncIssue==='healthDisabled';
+  const invalid=syncIssue==='invalidEntry';
   const processed=syncIssue?.error==='processed';
   const tooLong=syncIssue==='oversizeNote';
   const guarded=dose||mealConflict||processed||tooLong,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
@@ -343,18 +346,20 @@ function showSync(){
     'Zeitplan geändert oder Einnahme bereits erfasst. Einträge prüfen. Diese Änderungen wurden nicht übernommen.');
   else if(healthDisabled)message=copy('Health tracking disabled. First change not applied. Retry resumes the queue if enabled.',
     'Gesundheitserfassung deaktiviert. Erste Änderung nicht übernommen. Bei Aktivierung setzt ein neuer Versuch den Abgleich fort.');
+  else if(invalid)message=copy('First edit blocked. Check the diary. Retry resumes the queue. Discard removes only the edits shown.',
+    'Erste Änderung blockiert. Tagebuch prüfen. Erneut versuchen setzt den Abgleich fort. Nur die angezeigten Änderungen werden verworfen.');
   else if(syncIssue==='generation')message=copy('Diary changed or not verified. Queue paused. Check the original diary.',
     'Tagebuch geändert oder nicht bestätigt. Abgleich pausiert. Ursprüngliches Tagebuch prüfen.');
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=dose||conflict||processed||healthDisabled||tooLong?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
+  const details=dose||conflict||processed||healthDisabled||invalid||tooLong?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
   if(conflict&&details.length>1)message=copy(
     'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
     'Konflikt – Serverversion verwirft alle angezeigten Änderungen. Meine Version setzt die Liste der Reihe nach fort.');
   const discard=tooLong?copy('Discard these note edits','Diese Notizänderungen verwerfen'):
     mealConflict?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
-    processed||healthDisabled?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
+    processed||healthDisabled||invalid?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
     conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
   const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
@@ -369,8 +374,9 @@ function showSync(){
   if(tooLong)bar.querySelectorAll('[data-note-copy]').forEach(input=>{
     input.value=details[Number(input.dataset.noteCopy)].value;
   });
-  if(!guarded)document.getElementById('retrySync').onclick=()=>requestSync('retry',op);
-  if(syncIssue)document.getElementById('skipSync').onclick=()=>requestSync('skip',op);
+  // The head may stay the same while Retry changes the discard scope.
+  if(!guarded)document.getElementById('retrySync').onclick=function(){if(this.isConnected)return requestSync('retry',op)};
+  if(syncIssue)document.getElementById('skipSync').onclick=function(){if(this.isConnected)return requestSync('skip',op)};
 }
 async function requestSync(action='',op=outbox[0]){
   if(!op||op!==outbox[0]||syncBusy||(!action&&syncIssue))return;
@@ -383,7 +389,8 @@ async function requestSync(action='',op=outbox[0]){
   syncBusy=true;
   try{
     if(action==='skip'){
-      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='healthDisabled'||tooLong;
+      const invalid=syncIssue==='invalidEntry';
+      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='healthDisabled'||invalid||tooLong;
       const dose=syncIssue==='doseConflict';
       // Discard dependent edits too: a queued deletion could otherwise
       // match another device's identical record and delete it on resume.
@@ -396,12 +403,19 @@ async function requestSync(action='',op=outbox[0]){
         'Nur diese lokale Mahlzeit verwerfen? Das Tagebuch bleibt unverändert.'):
         dose?copy('Discard all queued edits for this dose on this date? Other edits stay pending.',
           'Alle Änderungen für diese Einnahme an diesem Tag verwerfen? Andere Änderungen bleiben ausstehend.'):
+        invalid?copy('Discard the local edits shown for '+op.date+' ('+count+')? Other edits stay pending. This does not undo server changes.',
+          'Angezeigte lokale Änderungen für '+op.date+' verwerfen ('+count+')? Andere Änderungen bleiben ausstehend. Serveränderungen bleiben bestehen.'):
         conflict?copy('Keep server and discard local edits to this record ('+count+')? Other edits stay pending.',
           'Serverversion behalten und lokale Änderungen an diesem Eintrag verwerfen ('+count+')? Andere Änderungen bleiben ausstehend.'):
         copy('Discard all pending edits?','Alle ausstehenden Änderungen verwerfen?');
       if(!confirm(question))return;
-      const latest=await apiGet('/api/data');
+      const latest=await apiGet('/api/data',res=>{
+        if(res.status!==200||res.redirected)throw Error('Unexpected refresh');
+      });
       if(epoch!==authEpoch)return;
+      if(!latest?.days||typeof latest.days!=='object'||Array.isArray(latest.days)||Object.hasOwn(latest,'error')){
+        throw Error('Missing diary');
+      }
       saveOutbox(remaining);
       if(!conflict&&!mealConflict&&!dose)generation=null;
       DATA=latest;
@@ -442,7 +456,8 @@ async function requestSync(action='',op=outbox[0]){
           syncIssue='healthDisabled';
         }else if(res.status===409&&op.field==='dose'&&op.value.plan&&['changed','schedule changed'].includes(body.error)){
           syncIssue='doseConflict';
-        }else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
+        }else if(res.status===400)syncIssue='invalidEntry';
+        else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
         break;
       }
       if(body.id!==op.id||!body.data?.days)throw new Error();

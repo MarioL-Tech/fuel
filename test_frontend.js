@@ -1561,6 +1561,55 @@ for (const language of ['en', 'de']) {
   });
 }
 
+test('HTTP 400 in a tab isolates the rejected record and pauses unrelated operations',async()=>{
+  for(const field of ['sleep','water','meal','dose','attack','dailySymptoms','weight','wellbeing','note']){
+    const {ctx,run,element,pending,store}=offlineApp();
+    const date='2026-03-26',keyed=['attack','dose'].includes(field);
+    const op=(field,date,value)=>({generation:'fixture-generation',id:ctx.diaryOperationId(),field,date,value,expected:null});
+    const value=keyed?{key:'a'.repeat(32),entry:{}}:field==='meal'?{name:'Lunch'}:123;
+    const rows=[op(field,date,value),op('note','2026-03-28','other'),
+      op(field==='dailySymptoms'?'symptoms':field,date,field==='meal'?value:keyed?{key:value.key,entry:null}:null),
+      op(field,keyed?date:'2026-03-27',keyed?{key:'b'.repeat(32),entry:{}}:value)];
+    store.set('fuel.pending.v1',JSON.stringify(rows));
+    ctx.restoreOutbox();
+    ctx.navigator.onLine=true;
+    let attempts=0;
+    ctx.syncPost=async entry=>{
+      if(entry.start)return {res:{ok:true},body:{generation:rows[0].generation}};
+      assert.equal(entry.id,rows[0].id);
+      attempts++;
+      return {res:{status:400},body:{error:'invalid'}};
+    };
+    await ctx.requestSync('retry');
+    assert.equal(run('syncIssue'),'invalidEntry');
+    const html=element('syncBar').innerHTML;
+    assert.match(html,/Discard these local edits/);
+    assert.doesNotMatch(html,/Discard queue|2026-03-28|2026-03-27|bbbbbbbb/);
+    let question;
+    ctx.confirm=q=>{question=q;return false};
+    await ctx.requestSync('skip');
+    assert.ok(question.includes(date)&&question.includes(field==='meal'?'(1)':'(2)'));
+    assert.deepEqual(pending(),rows);
+    ctx.confirm=()=>true;
+    for(const [status,redirected,body] of [[200,false,{}],[200,false,{days:[]}],
+      [200,false,{days:{},error:''}],[202,false,{days:{}}],[200,true,{days:{}}]]){
+      ctx.fetch=async()=>({ok:true,status,redirected,json:async()=>body});
+      await ctx.requestSync('skip');
+      assert.deepEqual(pending(),rows);
+      assert.equal(run('syncIssue'),'invalidEntry');
+    }
+    ctx.apiGet=async()=>{throw Error('offline')};
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),rows);
+    ctx.apiGet=async()=>({days:{},settings:{language:'en'}});
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),field==='meal'?rows.slice(1):[rows[1],rows[3]]);
+    assert.equal(run('syncIssue'),'resume');
+    await ctx.requestSync();
+    assert.equal(attempts,1);
+  }
+});
+
 test('legacy oversized notes stop before transmission and discard only same-date note edits',async()=>{
   for(const lang of ['en','de'])for(const leading of [false,true]){
     const {ctx,run,element,store,pending}=offlineApp(lang);
