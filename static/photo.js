@@ -29,6 +29,10 @@ function photoPanel(){
         <button type="button" class="small-btn" id="applyCrop">${copy('Apply crop','Zuschnitt übernehmen')}</button>
         <button type="button" class="small-btn" id="cancelCrop">${copy('Cancel crop','Zuschnitt abbrechen')}</button>
       </div>
+      <details class="local-label">
+        <summary>${copy('Enter label per 100 g','Etikett pro 100 g eingeben')}</summary>
+        <div class="local-label-fields"></div>
+      </details>
       ${visionTools()}
       <p>${copy('Search for each food, set grams and choose “Add to plate”. Leaving this day or replacing the photo clears the draft.',
         'Jedes Lebensmittel suchen, Gramm einstellen und „Auf den Teller“ wählen. Beim Verlassen des Tages oder Fotoaustausch wird der Entwurf gelöscht.')}</p>
@@ -42,7 +46,7 @@ function photoPanel(){
       </div>
       <button type="button" class="logger-add" id="savePlate" hidden></button>
       <button type="button" class="small-btn" data-photo-mode="search">${i18n('search')}</button>
-      <button type="button" class="small-btn" data-photo-mode="manual">${copy('Enter label','Etikett eingeben')}</button>
+      <button type="button" class="small-btn" data-photo-mode="manual">${copy('Enter portion totals','Portionswerte eingeben')}</button>
       <button type="button" class="small-btn" id="photoCode">${copy('Read barcode','Barcode lesen')}</button>
       <button type="button" class="small-btn" id="clearPhoto">${copy('Remove photo','Foto entfernen')}</button>
     </div></details>`;
@@ -238,6 +242,16 @@ function wirePhoto(host){
   const status=panel.querySelector('#photoStatus'),canvas=tools.querySelector('canvas');
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
   const resetVision=wireVision(tools,canvas);
+  const typed=tools.querySelector('.local-label'),fields=typed.querySelector('.local-label-fields');
+  typed.ontoggle=()=>{
+    if(typed.open&&!fields.firstElementChild)labelForm(fields);
+  };
+  // A server result replaces its own review only. A different preview retires both.
+  function resetReviews(){
+    resetVision();
+    typed.open=false;
+    fields.replaceChildren();
+  }
   const items=[],date=current,save=tools.querySelector('#savePlate'),list=tools.querySelector('#plateItems');
   const timing=tools.querySelector('#plateTime'),clock=wirePlateTime(timing,date);
   const removed=new WeakMap();
@@ -331,7 +345,7 @@ function wirePhoto(host){
     drag=null;
     tools.framing=on;
     controls.hidden=box.hidden=!on;
-    actions.hidden=tools.querySelector('.vision').hidden=barcode.hidden=on;
+    actions.hidden=typed.hidden=tools.querySelector('.vision').hidden=barcode.hidden=on;
     canvas.style.touchAction=on?'none':'auto';
     // Stop pending analysis, but keep the live review behind the crop controls.
     if(on)resetVision(false);
@@ -400,7 +414,7 @@ function wirePhoto(host){
       if(!size)throw Error();
       const cropped=bounds.x!==0||bounds.y!==0||bounds.w!==bitmap.width||bounds.h!==bitmap.height;
       // A failed decode leaves the old pixels and their corrections intact.
-      resetVision();
+      resetReviews();
       [canvas.width,canvas.height]=size;
       ctx.fillStyle='white';
       ctx.fillRect(0,0,...size);
@@ -440,7 +454,7 @@ function wirePhoto(host){
     turns=0;
     tools.inert=false;
     framing(false);
-    resetVision();
+    resetReviews();
     items.length=0;
     clock.reset();
     drawPlate();

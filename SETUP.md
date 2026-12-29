@@ -941,6 +941,20 @@ Reload an open tab online to revalidate the cached catalog on first use. Check t
 
 Select a JPEG, PNG or WebP (up to 12 MiB) in Diary → Use a meal or label photo. Fuel keeps the selected file locally in the current logger for reframing and draws a temporary preview. The browser or phone may retain the original file independently. The image, filename and metadata are not saved to the diary. Review the image alongside Search or Manual. **Add to plate** in the portion picker stages one item; **Log plate** saves the whole list. The regular Add to diary and manual buttons still log one food directly. Leaving the diary, changing day or language, replacing/removing the image or reloading discards the photo draft. Saved items use the usual diary and optional offline queue.
 
+From v223, **Enter label per 100 g** below the preview opens a blank
+form without contacting a model or sending the photo. Copy the package's
+per-100 g column (not per serving or per 100 ml). Enter kcal, protein,
+carbs and fat. Leave optional unknowns blank. Use salt in g **or** sodium
+in mg. **Check portion** opens the same picker as a reviewed suggestion;
+change the grams to what you ate. This does not save anything by itself.
+Logging and saving to My foods follow their normal delivery rules.
+**Enter portion totals** opens Manual for already scaled amounts.
+
+Typed values and server suggestions are separate. Closing and reopening
+the typed form keeps your input. A new analysis doesn't replace it.
+Changing the preview clears both forms; cancelling a crop keeps both.
+Removing or replacing the photo also clears the staged portions.
+
 Use **Rotate 90° right** for sideways labels. Choose **Crop**, drag a box or
 adjust the four edge sliders, then **Apply crop**. This uses the original
 pixels before scaling the preview to at most 1600 pixels on its longest side.

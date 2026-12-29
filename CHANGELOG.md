@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Enter a package label without uploading a photo
+
+- Type a photo's per-100 g values locally and let Fuel scale them to your portion. Keep typed values separate from model suggestions. The shortcut for already scaled amounts now says **Enter portion totals**.
+
 ## [Unreleased] - Protect newer targets when saving a profile
 
 - Show which calorie and macro goals recalculation will replace. Stop a stale profile save if any of them changed, without blocking edits to unrelated goals. Update the server and app together.

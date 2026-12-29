@@ -705,6 +705,17 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    not replace the review even after cancelling the crop.
    Verify no retry. Apply a crop instead: the review must clear, leaving
    staged portions intact. Replacing the photo clears both.
+   In v223, with no model, choose **Enter label per 100 g**. Enter
+   208 kcal, 12 g protein, 22 g carbs, 8 g fat, 0 g sugars and 1.25 g
+   salt. Leave fibre blank. Check that salt and sodium together are
+   refused. At 75 g, expect 156 kcal, 9 g protein, 375 mg sodium, zero
+   sugars and unknown fibre. Verify no photo upload, model lookup or save
+   through **Add to plate**. Log once, reload and verify the portion.
+   Compare **Enter portion totals** using the already scaled values.
+   Repeat with a simulated label result open. Check distinct names,
+   barcode fields and errors. Only edited suggestions should show model
+   readings. A new result must not replace typed values. Check both
+   forms through crop cancellation, rotation and photo replacement.
    With a simulated service, use a detailed synthetic
    preview whose JPEG exceeds 675,000 bytes. Check that the single sent
    JPEG fits, both opposite corners remain visible, and the original preview
