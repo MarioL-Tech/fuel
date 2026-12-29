@@ -978,6 +978,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    spaces between words. Check the spacing hints on the right prompts,
    schedules, history rows and effect groups in both languages. Open
    each row and verify the editor still contains the original text.
+   In v189 change only the trailing spaces in a linked medication
+   schedule. Expand **Record differs from schedule** and verify each
+   spacing hint follows the correct recorded or current value. Check
+   both languages, taken and skipped records, and no new dose prompt.
    In v167 repeat with an encrypted medication copy and the server
    stopped. Check both schedule choices, a saved dose pair and two
    unrecorded prompts. Verify the hint below each selector follows the

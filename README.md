@@ -719,7 +719,9 @@ or check skipped doses.
 In Diary → Medication, **Record differs from schedule** compares a
 scheduled entry with its linked schedule if that schedule still applies
 on the selected date. Expand to see only differences in name, dose,
-planned time or time zone. The comparison uses the loaded diary, not
+planned time or time zone. If the two values look identical, check the
+spacing hints below the recorded and current values. They describe the
+text, not a change in quantity. The comparison uses the loaded diary, not
 unsent encrypted schedule drafts. An actual intake later than planned
 does not by itself count as a difference. A difference does not tell
 you which was edited or what to take. Fuel keeps the original entry

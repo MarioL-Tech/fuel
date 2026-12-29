@@ -31,7 +31,7 @@ function doseText(entry,tr=copy){
 }
 // Ordinary HTML collapses spaces that distinguish exact medication groups.
 // Describe unusual runs separately, never insert markers into the dose.
-function medicationSpaceHints({name,dose},tr){
+function medicationSpaceHints({name='',dose=''},tr){
   function hint(label,text){
     const runs=[];
     let word=0;
@@ -60,17 +60,18 @@ function doseScheduleComparison({date,key,entry}){
   const plan=DATA.medicationPlans?.[key];
   if(!entry.scheduled||!plan||!planApplies(plan,date))return '';
   const differences=[
-    [copy('Medication','Medikament'),entry.name,plan.name],
-    [copy('Dose','Dosis'),entry.dose,plan.dose],
+    [copy('Medication','Medikament'),entry.name,plan.name,'name'],
+    [copy('Dose','Dosis'),entry.dose,plan.dose,'dose'],
     [copy('Planned time','Geplante Uhrzeit'),entry.scheduled,plan.time],
     [copy('Time zone','Zeitzone'),entry.timezone,DATA.settings.timezone]
   ].filter(([,saved,current])=>saved!==current);
   if(!differences.length)return '';
+  const display=(value,field)=>`<bdi>${esc(value)}</bdi>${field?medicationSpacing({[field]:value}):''}`;
   return `<details class="dose-comparison">
     <summary>${copy('Record differs from schedule','Eintrag weicht vom Zeitplan ab')} · ${esc(date)}</summary>
-    ${differences.map(([label,saved,current])=>`<p><b>${label}</b><br>
-      ${copy('Recorded','Erfasst')}: <bdi>${esc(saved)}</bdi><br>
-      ${copy('Current schedule','Aktueller Zeitplan')}: <bdi>${esc(current)}</bdi></p>`).join('')}
+    ${differences.map(([label,saved,current,field])=>`<p><b>${label}</b><br>
+      ${copy('Recorded','Erfasst')}: ${display(saved,field)}<br>
+      ${copy('Current schedule','Aktueller Zeitplan')}: ${display(current,field)}</p>`).join('')}
     <small>${copy('This date already has a record for this schedule. No second prompt. This is not dosing advice.',
       'Für diesen Zeitplan gibt es an diesem Tag bereits einen Eintrag. Keine zweite Abfrage. Keine Dosierungsempfehlung.')}</small>
   </details>`;

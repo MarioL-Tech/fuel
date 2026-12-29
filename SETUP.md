@@ -136,6 +136,10 @@ the saved name and dose. Word numbers count non-space runs from one.
 These hints do not change entries, reports or group membership.
 Identical labels can still refer to different records.
 
+From shell v189, expand **Record differs from schedule** to check
+spacing separately for the recorded and current name or dose. Only
+fields that differ are shown. No records are rewritten.
+
 From shell v167, the encrypted editor includes the same hints in the
 schedule, saved dose and planned dose choices. Check the selected
 hint below the control before editing or drafting a removal. Changing
