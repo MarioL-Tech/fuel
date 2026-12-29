@@ -890,6 +890,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    for zero water, missing water, zero sleep, unrated sleep and missing
    sleep. Repeat with previous-day water. Compare sleep duration with
    fatigue and verify a recorded zero for both is a matched pair.
+   In v208 choose **Sleep & migraine**. Check separate explanations for
+   no logged starts and starts without peak ratings. Give one of two
+   starts a peak of zero. Inspect the matched day: expect zero and
+   1 of 2 rated. Rate the second higher and check the maximum and 2 of 2.
+   Repeat with previous-day sleep. An overnight attack must not count
+   as another start on its end date.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
    leaving the app. Add a synthetic meal and water offline, edit the meal,

@@ -32,19 +32,23 @@ function patternAmount(day,field){
   const rounded=Number(amount.toPrecision(10));
   return Number.isFinite(rounded)?rounded:amount;
 }
+function validPatternRating(value){
+  return Number.isFinite(value)&&value>=0&&value<=10;
+}
+function migrainePeaks(day){
+  const attacks=Object.values(day?.attacks||{});
+  const peaks=attacks.map(a=>a.pain).filter(validPatternRating);
+  return {peak:peaks.length?Math.max(...peaks):null,rated:peaks.length,total:attacks.length};
+}
 function patternRating(day,field){
   if(sleepMeasure(field))return loggedAmount(day,field);
   if(field==='pem'){
     const answer=day?.wellbeing?.pem;
     return answer==='yes'?1:answer==='no'?0:null;
   }
-  const valid=v=>Number.isFinite(v)&&v>=0&&v<=10;
-  if(field==='migraine'){
-    const peaks=Object.values(day?.attacks||{}).map(a=>a.pain).filter(valid);
-    return peaks.length?Math.max(...peaks):null;
-  }
+  if(field==='migraine')return migrainePeaks(day).peak;
   const value=field==='pain'?day?.symptoms?.pain:day?.wellbeing?.[field];
-  return valid(value)?value:null;
+  return validPatternRating(value)?value:null;
 }
 function patternAllowed(input,outcome){
   return DATA?.profile?.chronic_illness===true&&!outbox.length&&!(sleepMeasure(input)&&sleepMeasure(outcome));
@@ -95,8 +99,9 @@ function patternGap(field,date){
     '0 min of sleep recorded · quality not applicable','0 Min. Schlaf erfasst · keine Bewertung möglich');
   if(field==='sleepQuality'&&day?.sleep)return copy('Sleep quality not rated','Schlafqualität nicht bewertet');
   if(sleepMeasure(field))return copy('No sleep entry','Kein Schlafeintrag');
-  if(field==='migraine')return copy('No recorded peak for attacks starting this day',
-    'Keine erfasste Schmerzspitze für an diesem Tag begonnene Attacken');
+  if(field==='migraine')return migrainePeaks(day).total?
+    copy('Attack start logged, but peak pain not rated','Attackenbeginn erfasst, Schmerzspitze nicht bewertet'):
+    copy('No attack start logged for this day','Kein Attackenbeginn für diesen Tag erfasst');
   if(field==='pem')return copy('No definite PEM answer','Keine eindeutige PEM-Antwort');
   if(field==='pain')return copy('No daily pain rating','Kein Tagesschmerzwert');
   if(field==='fatigue')return copy('No fatigue rating','Kein Erschöpfungswert');
@@ -131,12 +136,17 @@ function patternResult(end,days,input,outcome,lag){
   const unit=input==='water'?'ml':input==='kcal'?'kcal':'g';
   const displaySleep=(field,n)=>field==='sleep'?sleepDuration(n):n+'/5';
   const intake=new Intl.NumberFormat(lang(),{maximumSignificantDigits:10});
-  const display=y=>{
+  const display=({date,y})=>{
     if(sleepMeasure(outcome))return displaySleep(outcome,y);
     if(outcome==='pem')return y?copy('Yes','Ja'):copy('No','Nein');
     // Fractional daily pain is ranked without rounding. Show the shortest
     // round-trip decimal so distinct ranks don't look like identical scores.
     const rating=Number.isInteger(y)?fmt(y,1):String(y).replace('.',copy('.',','));
+    if(outcome==='migraine'){
+      const {rated,total}=migrainePeaks(DATA.days[date]);
+      return rating+'/10<br>'+copy('Attacks with a peak rating: '+rated+' of '+total,
+        'Attacken mit bewerteter Schmerzspitze: '+rated+' von '+total);
+    }
     return rating+'/10';
   };
   const result=reason?messages[reason]:'Spearman ρ = '+fmt(Math.round(rho*100)/100||0,2);
@@ -155,7 +165,7 @@ function patternResult(end,days,input,outcome,lag){
       'Von −1 bis +1: Positiv bedeutet, dass höhere Werte eher gemeinsam auftreten, negativ, dass höhere Werte eher mit niedrigeren einhergehen. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
     ${pairs.length?`<details><summary>${copy('Inspect matched days','Passende Tage ansehen')}</summary>
       <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${sleepMeasure(input)?displaySleep(input,p.x):intake.format(p.x)+' '+unit}</span>
-        <span>→ ${esc(p.date)} · ${display(p.y)}</span></li>`).join('')}</ol></details>`:''}
+        <span>→ ${esc(p.date)} · ${display(p)}</span></li>`).join('')}</ol></details>`:''}
     ${patternExclusions(excluded,input,outcome)}`;
 }
 function showPatterns(end,startWithSleep=false){

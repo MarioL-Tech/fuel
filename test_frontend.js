@@ -1106,12 +1106,50 @@ test('comparison gaps explain both calendar dates without changing ranked pairs'
     assert.match(html,language==='de'?/nicht bewertet/:/not rated/);
     assert.doesNotMatch(html,/private|Spearman/);
     const migraine=ctx.patternResult(end,90,'sleep','migraine',0);
-    assert.match(migraine,language==='de'?/Keine erfasste Schmerzspitze/:/No recorded peak/);
+    assert.match(migraine,language==='de'?/Kein Attackenbeginn/:/No attack start logged/);
     assert.doesNotMatch(migraine,/→/);
     run('outbox=[{}]');
     assert.doesNotMatch(ctx.patternResult(end,30,'sleep','pain',0),/pattern-exclusions/);
     run('outbox=[];DATA.profile.chronic_illness=false');
     assert.doesNotMatch(ctx.patternResult(end,30,'sleep','fatigue',0),/pattern-exclusions/);
+  }
+});
+
+test('migraine comparisons distinguish missing starts, unrated attacks and partial peak coverage',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),end='2024-03-01';
+    const days={
+      '2024-02-26':{sleep:{minutes:420},attacks:{}},
+      '2024-02-27':{sleep:{minutes:0},attacks:{a:{pain:0},b:{pain:null}}},
+      '2024-02-28':{attacks:{a:{pain:8},b:{pain:null},c:{pain:3}}},
+      '2024-02-29':{sleep:{minutes:430},attacks:{a:{pain:null,end:end+'T04:30',triggers:'private'}}},
+      '2024-03-01':{sleep:{minutes:410}}
+    };
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    const result=()=>ctx.patternResult(end,30,'sleep','migraine',1);
+    const html=result(),de=language==='de';
+    const noStart=de?'Kein Attackenbeginn für diesen Tag erfasst':'No attack start logged for this day';
+    const unrated=de?'Attackenbeginn erfasst, Schmerzspitze nicht bewertet':'Attack start logged, but peak pain not rated';
+    const coverage=de?'Attacken mit bewerteter Schmerzspitze':'Attacks with a peak rating';
+    const gap=dates=>html.split('<dt>'+dates+'</dt>')[1].split('</div>')[0];
+    assert.ok(gap('2024-02-29 → 2024-03-01').includes(noStart));
+    const both=gap('2024-02-28 → 2024-02-29');
+    assert.ok(both.includes(unrated));
+    assert.ok(both.includes(de?'Kein Schlafeintrag':'No sleep entry'));
+    assert.deepEqual(structuredClone(ctx.patternPairs(end,30,'sleep','migraine',1)),[
+      {date:'2024-02-28',source:'2024-02-27',x:0,y:8},
+      {date:'2024-02-27',source:'2024-02-26',x:420,y:0}
+    ]);
+    const rows=html.match(/<li>[\s\S]*?<\/li>/g);
+    assert.equal(rows.length,2);
+    assert.ok(rows[0].includes(coverage+(de?': 2 von 3':': 2 of 3')));
+    assert.ok(rows[1].includes(coverage+(de?': 1 von 2':': 1 of 2')));
+    assert.doesNotMatch(html,/private|04:30|Spearman/);
+    assert.ok(!ctx.patternResult(end,30,'sleep','fatigue',1).includes(coverage));
+    run('outbox=[{}]');
+    assert.doesNotMatch(result(),/<dd>|<li>/);
+    run('outbox=[];DATA.profile.chronic_illness=false');
+    assert.doesNotMatch(result(),/<dd>|<li>/);
   }
 });
 

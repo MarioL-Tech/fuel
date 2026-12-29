@@ -807,7 +807,15 @@ Open **Why dates were excluded** to see which measurements were missing
 or unusable, even when there are too few pairs for a score. For example,
 **Prior food & sleep** can exclude a night because the previous day's
 calories were incomplete. An arrow shows the first date and then the
-second. A missing migraine peak does not mean you had no attack.
+second.
+
+For migraine, the list distinguishes a day with no logged attack starts
+from one with starts but no peak pain ratings. Neither means you were
+attack-free. **Inspect matched days** shows the highest recorded peak
+and how many attacks starting that day had a rating. For example, if
+one of two attacks was rated 0 and the other was unrated, the comparison
+uses 0 and shows **Attacks with a peak rating: 1 of 2**.
+
 Recorded zero minutes count for sleep duration, but there is no sleep
 to rate. The list distinguishes this from an unrated night. It also
 distinguishes a recorded 0 ml of water from a missing water entry;
