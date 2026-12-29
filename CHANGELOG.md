@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep newer portion edits visible
+
+- When a diary or My foods request finishes, don't close a portion picker that's been edited or reopened. Explain that later edits weren't submitted. Adding again makes a separate diary entry.
+
 ## [Unreleased] - Keep the displayed date after leaving Settings
 
 - Fix a delayed time zone save that could log water or food on a different day from the one shown. Update date labels without replacing open forms. If the save isn't confirmed, ask the user to reload and check.

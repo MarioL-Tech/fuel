@@ -809,6 +809,14 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    retained draft and no automatic retry. Copy edits and reload to see
    the real result. Repeat with a correction missing a zero nutrient
    and a removal reply still containing the original record.
+   In v221 submit a 75 g serving of a food with 200 kcal per 100 g.
+   Hold the My foods reply and change the portion to 125 g. Release
+   the reply: check 75 g was saved and the focused 125 g draft still
+   shows 250 kcal and a notice about the earlier values. Repeat with
+   a calorie edit, a portion shortcut, and after closing and reopening
+   the same food. Test removal too. With **Add to diary** verify only
+   the original 75 g and 150 kcal were logged and adding again is
+   described as a separate entry. An unchanged picker should close.
    For v161 open a saved barcode food in the portion picker. Refresh
    the diary via a note save without closing the picker. Log and verify
    the source stays My foods. Repeat after changing the food elsewhere:

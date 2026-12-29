@@ -526,6 +526,10 @@ In label review, enter a food name of up to 200 characters. If it is
 too long, shorten it yourself and check the product before continuing.
 Your nutrient edits stay in the form.
 
+If you edit a portion while **Add to diary** or a **My foods** change is
+pending, the picker stays open. The earlier request doesn't include
+the new edits. Adding again creates another diary entry, not a correction.
+
 The label form uses **per 100 g** values. The portion picker uses
 **the selected weight**. For example, 12 g protein per 100 g becomes
 6 g for a 50 g portion. If you edit a macro, the picker checks the

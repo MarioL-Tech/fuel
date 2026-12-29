@@ -1159,6 +1159,14 @@ review the current values. A diary log also checks after earlier tab
 writes finish. This checks loaded records, not changes the browser has
 not received. It does not update earlier meals or staged portions.
 
+From v221, if a portion picker is edited or reopened while a diary
+addition or My foods change is pending, the earlier reply won't close
+the newer draft. Check the message below the nutrient preview. After
+a My foods change, copy your edits before closing and choose the food
+again to review the saved values. Adding to the diary a second time
+creates another entry. Closing the picker doesn't cancel a request
+or keep an unsaved draft for later.
+
 Both tasks require a complete model reply of at most 64,000 bytes.
 Fuel accepts one valid Content-Length, chunked transfer or a body
 delimited by connection close. It rejects conflicting framing or a
