@@ -51,8 +51,8 @@ function vaultPlanForm(data){
         ${Object.entries(data.plans||{}).map(([key,plan])=>`<option value="${esc(key)}" ${vaultPlanBusy(data,key)?'disabled':''}>${esc(vaultMedicationLabel(vaultPlanText(plan),plan))}</option>`).join('')}
       </select></label>
       <small id="planSpacing" class="vault-value" hidden></small>
-      <label>${tr('Medication','Medikament')}<input name="medicine" maxlength="120" spellcheck="false" required></label>
-      <label>${tr('Dose including unit','Dosis mit Einheit')}<input name="dose" maxlength="120" required></label>
+      <label>${tr('Medication','Medikament')}<input name="medicine" spellcheck="false" required></label>
+      <label>${tr('Dose including unit','Dosis mit Einheit')}<input name="dose" required></label>
       <label>${tr('Time','Uhrzeit')}<input type="time" name="clock" required></label>
       <label>${tr('From','Ab')}<input type="date" name="start" min="0001-01-01" max="9999-12-31" required></label>
       <label>${tr('Through (optional)','Bis (optional)')}<input type="date" name="end" min="0001-01-01" max="9999-12-31"></label>
@@ -115,8 +115,8 @@ function vaultDoseFields(){
     <small id="doseSpacing" class="vault-value" hidden></small>
     <div id="doseInputs" hidden>
       <p class="vault-value" id="doseOrigin"></p>
-      <label>${tr('Medication','Medikament')}<input name="medicine" maxlength="120" spellcheck="false" required></label>
-      <label>${tr('Dose including unit','Dosis mit Einheit')}<input name="dose" maxlength="120" required></label>
+      <label>${tr('Medication','Medikament')}<input name="medicine" spellcheck="false" required></label>
+      <label>${tr('Dose including unit','Dosis mit Einheit')}<input name="dose" required></label>
       <label>Status<select name="doseState" required>
         <option value="">${tr('Choose','Auswählen')}</option>
         <option value="taken">${tr('Taken','Eingenommen')}</option>
@@ -129,7 +129,7 @@ function vaultDoseFields(){
           ${Object.entries(doseEffects(tr)).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}
         </select></label>
       </div>
-      <label>${tr('Optional note','Optionale Notiz')}<textarea name="doseNote" maxlength="1000" rows="2" spellcheck="false"></textarea></label>
+      <label>${tr('Optional note','Optionale Notiz')}<textarea name="doseNote" rows="2" spellcheck="false"></textarea></label>
       <p role="alert" id="doseTextError"></p>
     </div>
   </div>`;
