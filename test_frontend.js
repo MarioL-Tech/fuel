@@ -2139,6 +2139,48 @@ test('sign-out cancels all delayed pain writes even if an old callback wakes up'
   assert.deepEqual(writes,[]);
 });
 
+test('My foods checks the exact returned change before replacing the list, without retrying',async()=>{
+  const food={foodId:'custom:one',name:'Rice',code:'',brand:'',serving:{g:100},
+    per100:{kcal:210,protein:7,carbs:32,fat:6,fiber:0}};
+  const old={...food,name:'Original'},other={...food,foodId:'custom:two'};
+  for(const language of ['en','de']){
+    const {ctx,run,element}=app(language),notices=[];
+    ctx.showToast=t=>notices.push(t);
+    ctx.refreshVisionChoices=()=>{};
+    let calls=0,reply;
+    ctx.fetch=async url=>{
+      if(url==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+      assert.equal(url,'/api/my-foods');
+      calls++;
+      return reply;
+    };
+    async function check(value,myFoods,confirmed,extra={},fields={}){
+      run('DATA.myFoods='+JSON.stringify([old]));
+      const before=calls;
+      reply={ok:true,status:200,json:async()=>({myFoods,...fields}),...extra};
+      assert.equal(await ctx.savePersonal(food.foodId,value,old),confirmed);
+      assert.equal(calls,before+1);
+      assert.deepEqual(JSON.parse(run('JSON.stringify(mine())')),confirmed?myFoods:[old]);
+      if(!confirmed){
+        assert.match(notices.at(-1),language==='de'?/unbestätigt/:/unconfirmed/);
+        assert.equal(element('foodStatus').textContent,notices.at(-1));
+      }
+    }
+    const {fiber,...missing}=food.per100;
+    for(const list of [undefined,{},[],[null],[old],[other],[food,food],[{...food,per100:missing}]]){
+      await check(food,list,false);
+    }
+    for(const extra of [{status:201},{redirected:true},{json:async()=>{throw Error('lost')}}]){
+      await check(food,[food],false,extra);
+    }
+    await check(food,[food],false,{},{error:''});
+    await check(null,[old],false);
+    await check(null,undefined,false);
+    await check(null,[other],true);
+    await check(food,[other,food],true);
+  }
+});
+
 test('profile, settings and My foods guard their original destination and do not retry',async()=>{
   for(const path of ['/api/profile','/api/settings','/api/my-foods']){
     for(const mode of ['missing','early','late']){

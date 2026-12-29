@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Verify My foods changes
+
+- Check the returned food or removal before replacing the list. Keep the recipe draft and advise checking My foods when the reply is missing or inconsistent.
+
 ## [Unreleased] - Protect recipe drafts during saving
 
 - Keep long recipe names for correction, prevent a second save of the same draft while the first is pending and preserve ingredient changes even when names and weights match.
