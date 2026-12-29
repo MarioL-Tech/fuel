@@ -451,6 +451,12 @@ Day weights, water, targets and supplied nutrient numbers must be finite. Meal a
 
 Profile and weight changes recalculate calories, protein, fat and carbs, preserving hydration, micronutrient and weight goals. The profile slider covers 0–3 kg/week; the buttons adjust by 0.1. Editing other fields preserves the exact saved rate.
 
+Before saving a profile, check the four targets shown above the button.
+Saving replaces them, even if you set them manually. If another tab
+changes one while the form is open, Fuel stops the save. Copy your
+edits before reloading. To keep custom goals after recalculation, set
+them again in Settings.
+
 Fuel calculates `BMR = 10 × weight_kg + 6.25 × height_cm − 5 × age + sex_adjustment`, where the adjustment is `+5` for male, `−161` for female, and `−100` for other. It then applies:
 
 ```text

@@ -556,9 +556,18 @@ both under the diary lock before changing the profile or targets. A
 409 `profile or weight changed` leaves pending health reviews alone.
 Review edits before reloading; confirm the current tracking choice
 and weight before saving again. The comparison checks the weight
-value, not its date or source, and does not check custom target edits.
-Older servers reject this form. Legacy requests without the comparison
-still work without this protection.
+value, not its date or source.
+
+From v222, both forms also show and send the four targets that saving
+will replace, as `expected.targets:{kcal,protein,carbs,fat}`. All four
+values must still match under the same lock. A 409 `targets changed`
+leaves the profile, targets and pending health reviews untouched. Copy
+your edits, reload and check the new goals before recalculating. Changes
+to water, micronutrients or the weight goal alone do not block the save.
+This check does not change automatic recalculation after logging weight.
+Older servers reject the extra field; update both ends together. Do not
+retry without it. Older requests without `expected.targets` still work
+but do not check for competing target edits.
 
 From v142 the Analysis weight form keeps the selected date and original
 reading with your input through background tab sync. Direct saves use

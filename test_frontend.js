@@ -3190,6 +3190,8 @@ test('profile saves keep the reviewed profile and latest weight, not a silent re
     const note='\n A\r\nB ';
     ctx.original={age:30,chronic_illness:true,chronic_illness_note:note};
     run('DATA.profile=structuredClone(original);DATA.days[current]={weight:71.275}');
+    const targets={kcal:2300,protein:123,carbs:0,fat:90};
+    run('DATA.targets='+JSON.stringify({...targets,water:2500}));
     const expected=ctx.profileComparison();
     ctx.profilePayload=()=>({age:31,chronic_illness_note:'\n A\nB '});
     ctx.fetch=async(path,options)=>{
@@ -3199,16 +3201,68 @@ test('profile saves keep the reviewed profile and latest weight, not a silent re
       return {ok:false,status:409,json:async()=>({error:'profile or weight changed'})};
     };
     const rejected=()=>assert.rejects(ctx.saveReviewedProfile({},expected),e=>
-      ctx.profileSaveError(e).includes(language==='de'?'Nicht gespeichert':'Not saved'));
-    run('DATA.profile.chronic_illness=false');
+      ctx.profileSaveError(e).includes(language==='de'?'Profil oder letztes Gewicht geändert. Nicht gespeichert':
+        'Profile or latest weight changed. Not saved'));
+    run('DATA.profile.chronic_illness=false;DATA.targets.kcal=2301');
     await rejected();
     run('DATA.profile.chronic_illness=true;DATA.days[current].weight=71.27500000000002');
     await rejected();
     assert.equal(sent.length,0);
-    run('DATA.days[current].weight=71.275');
+    run('DATA.days[current].weight=71.275;DATA.targets.kcal=2300');
     await rejected();
     assert.deepEqual(sent,[{age:31,chronic_illness_note:note,generation:'fixture',
-      expected:{profile:ctx.original,latestWeight:71.275}}]);
+      expected:{profile:ctx.original,latestWeight:71.275,targets}}]);
+  }
+});
+
+test('profile recalculation protects the four original goals through queued and successive saves',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,element}=app(language),calls=[];
+    const initial={kcal:2310,protein:113.25,carbs:0,fat:83},next={kcal:2333,protein:117,carbs:234,fat:66};
+    ctx.original={age:30,chronic_illness_note:''};
+    run('DATA.profile=structuredClone(original);DATA.targets='+JSON.stringify({...initial,water:2500}));
+    const markup=ctx.profileSettingsMarkup();
+    assert.match(markup,/data-profile-targets/);
+    assert.match(markup,language==='de'?/113,25 g Eiweiß · 0 g Kohlenhydrate/:/113\.25 g protein · 0 g carbs/);
+    assert.match(markup,/id="profileSettingsMessage" role="status"/);
+    const form=element('profileSettingsForm'),button=element('submit'),msg=element('profileSettingsMessage');
+    const notice=element('notice'),conflict=language==='de'?/Ziele geändert/:/Targets changed/;
+    msg.classList={add(){},remove(){}};
+    Object.assign(form,{isConnected:true,elements:{chronic_illness_note:{}},
+      querySelector:s=>s==='[data-profile-targets]'?notice:button});
+    ctx.wireIllness=ctx.wireWeightChange=()=>{};
+    ctx.profilePayload=()=>({age:31,chronic_illness_note:''});
+    ctx.wireProfileSettings();
+    const submit=()=>form.submit({preventDefault(){}});
+    let refused=true;
+    ctx.fetch=async(path,opt)=>{
+      calls.push([path,JSON.parse(opt.body)]);
+      if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
+      if(refused)return {ok:false,status:409,json:async()=>({error:'targets changed'})};
+      return {ok:true,status:200,json:async()=>({profile:{...ctx.original,age:31},targets:{...next,water:2700}})};
+    };
+    for(const key of Object.keys(initial)){
+      const waiting=submit();
+      run('DATA.targets.'+key+'+=0.125');
+      await waiting;
+      assert.match(msg.textContent,conflict);
+      assert.equal(button.disabled,false);
+      run('DATA.targets.'+key+'-=0.125');
+    }
+    assert.deepEqual(calls,[]);
+    run('DATA.targets.water=2700;DATA.targets.iron_mg=27;DATA.targets.weightGoal=72');
+    await submit();
+    assert.match(msg.textContent,conflict);
+    assert.equal(run('DATA.profile.age'),30);
+    refused=false;
+    await submit();
+    assert.equal(run('DATA.profile.age'),31);
+    assert.match(notice.textContent,/2333 kcal/);
+    await submit();
+    const writes=calls.filter(([path])=>path==='/api/profile').map(([,body])=>body.expected);
+    assert.deepEqual(writes.map(r=>r.targets),[initial,initial,next]);
+    assert.deepEqual(writes.map(r=>r.profile.age),[30,30,31]);
+    assert.equal(run('DATA.targets.water'),2700);
   }
 });
 
@@ -3253,7 +3307,7 @@ test('imported fractional kg stay valid in weight and profile forms and exact on
     let logged;
     ctx.setWeight=value=>{logged=value};
     input.setCustomValidity=()=>{};
-    run("current='2026-03-29'");
+    run("current='2026-03-29';DATA.targets={kcal:2200,protein:110,carbs:245,fat:87}");
     for(const kg of [1,71.25,71.275,71.27500000000002,499.999,500]){
       run('DATA.days={[current]:{weight:'+kg+'}}');
       const log=ctx.weightEntryPanel(),profile=ctx.profileSettingsMarkup();

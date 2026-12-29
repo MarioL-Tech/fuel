@@ -292,6 +292,14 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/profile', change)[0], 409)
         self.assertEqual(self.pending(), pending)
         expected['profile'] = profile
+        targets = server.read_data(self.db_path)['targets']
+        expected['targets'] = {k: targets[k] for k in ('kcal', 'protein', 'carbs', 'fat')}
+        expected['targets']['carbs'] += 1
+        status, _, reply = self.request('POST', '/api/profile', change)
+        self.assertEqual((status, reply), (409, {'error': 'targets changed'}))
+        self.assertEqual(self.pending(), pending)
+        self.assertTrue(server.read_data(self.db_path)['profile']['chronic_illness'])
+        expected['targets']['carbs'] -= 1
         self.assertEqual(self.request('POST', '/api/profile', change)[0], 200)
         self.assertEqual(self.pending(), [])
 
