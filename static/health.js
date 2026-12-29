@@ -1,3 +1,23 @@
+// Direct health writes return the diary, not a replay receipt. Check the
+// selected record before accepting the response as the new local diary.
+function healthChangeConfirmed(response,body,field,{date,value}){
+  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  const data=body?.data,day=data?.days?.[date];
+  if(response.status!==200||response.redirected||!record(body)||Object.hasOwn(body,'error')||
+     data?.updated!==date||data.profile?.chronic_illness!==true||!record(day))return false;
+  const keyed=field==='attack'||field==='dose';
+  const collection=keyed?field+'s':null;
+  const entries=keyed?day[collection]:day;
+  const key=keyed?value.key:field,wanted=keyed?value.entry:value;
+  if(keyed&&!Object.hasOwn(day,collection))return wanted===null;
+  if(!record(entries))return false;
+  return wanted===null?!Object.hasOwn(entries,key):
+    Object.hasOwn(entries,key)&&sameSavedRecord(entries[key],wanted);
+}
+function healthUnconfirmed(){
+  return copy('Change not confirmed. Copy any edits, reload and check this date before trying again.',
+    'Änderung nicht bestätigt. Eingaben kopieren, neu laden und diesen Tag vor einem neuen Versuch prüfen.');
+}
 // Textareas expose CR and CRLF as LF even without a user edit. Preserve
 // untouched notes and the exact names/doses used in medication groups.
 function healthFormText(value,saved){
@@ -75,7 +95,7 @@ function editCheckIn(date){
     }catch(err){
       error.textContent=err.diaryChanged?err.message:
         err.status===409?copy('Check-in changed. Reload before editing.','Eintrag geändert. Vor dem Bearbeiten neu laden.'):
-        copy('Save not confirmed. Check connection and pending edits.','Speichern nicht bestätigt. Verbindung und offene Änderungen prüfen.');
+        healthUnconfirmed();
     }finally{
       for(const input of fields)input.disabled=false;
     }

@@ -191,7 +191,7 @@ function editAttack(date,key){
     }catch(err){
       error.textContent=err.diaryChanged?err.message:
         err.status===409?copy('Entry changed. Reload before editing.','Eintrag geändert. Vor dem Bearbeiten neu laden.'):
-        copy('Save not confirmed. Check the times and connection.','Speichern nicht bestätigt. Zeiten und Verbindung prüfen.');
+        healthUnconfirmed();
     }finally{
       busy=false;
       for(const control of fields)control.disabled=false;
