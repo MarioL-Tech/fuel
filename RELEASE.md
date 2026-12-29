@@ -1193,6 +1193,13 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    **Keep server**, verify all three edits remain, then confirm. The other
    session's sleep must survive. Only water should remain pending until
    **Send all**. Check separate attacks and doses on the same date too.
+   In v206 queue a water adjustment followed by a note. Intercept the
+   adjustment before and after commit with HTTP 202, the matching ID
+   and a diary. Require **Save not confirmed**, no note sent and both
+   operations retained. Cancel discard, then retry. Check the same ID,
+   one adjustment and one note. Repeat with an error field in HTTP 200,
+   a redirected reply and malformed days. Test a frozen encrypted edit
+   and a plate too: recovery must use the original operation.
    In shell v94 drop the response after a queued taken dose commits.
    Change it to skipped or delete it in another session. Retry with
    water and a deletion of that dose still queued. Require **First edit

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep edits when sync is unconfirmed
+
+- Pause tab delivery on an ambiguous success reply. Keep the same operation available for retry in the tab queue, encrypted review and open photo plate.
+
 ## [Unreleased] - Verify the diary before releasing edits
 
 - Require a completed diary check before offline setup, tab sync, encrypted sends and direct writes. A matching generation in an unexpected reply is not enough.

@@ -1788,6 +1788,15 @@ This is **off by default**. On a private device, sign in while online and select
   **Retry** instead resumes the queue from the blocked edit. Discarding
   cannot undo server changes. A reload before resolving the issue, or
   other failures, can still offer **Discard queue** for the whole queue.
+- From v206, **Save not confirmed** in the tab queue means a parsed
+  2xx reply did not confirm the operation. Fuel expects a direct HTTP
+  200 without an error field, the submitted ID and a diary with a days
+  object. The addressed day, if present, must also be an object. Check
+  the diary first. Automatic delivery pauses. **Retry** sends the same
+  operation and resumes the queue in order. **Discard queue** removes
+  all pending edits and cannot undo a save. Lost or unreadable replies
+  still follow the existing connection retry policy. Encrypted review
+  and open plates use the same receipt checks but never auto-retry.
 - From shell v94, **First edit processed** means a receipt was confirmed
   but the returned record differs from what that edit would have saved.
   This includes a record present again after deletion. For sleep, daily

@@ -281,6 +281,14 @@ function matchesLoadedDiary(body){
 function verifiedDiaryStart({res,body}){
   return res.status===200&&!res.redirected&&matchesLoadedDiary(body)&&!Object.hasOwn(body,'error');
 }
+// An operation can be replayed after its day has been removed. Confirm
+// processing first; each caller still reconciles the returned records.
+function verifiedSyncReceipt(res,body,op){
+  const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+  const days=body?.data?.days;
+  return res.status===200&&!res.redirected&&record(body)&&!Object.hasOwn(body,'error')&&
+    body.id===op.id&&record(days)&&(!Object.hasOwn(days,op.date)||record(days[op.date]));
+}
 async function toggleOffline(event){
   const button=event.currentTarget,epoch=authEpoch;
   if(outbox.length){showToast(queuedMessage());return}
@@ -354,6 +362,8 @@ function showSync(){
     'Erste Änderung blockiert. Tagebuch prüfen. Erneut versuchen setzt den Abgleich fort. Nur die angezeigten Änderungen werden verworfen.');
   else if(syncIssue==='generation')message=copy('Diary changed or not verified. Queue paused. Check the original diary.',
     'Tagebuch geändert oder nicht bestätigt. Abgleich pausiert. Ursprüngliches Tagebuch prüfen.');
+  else if(syncIssue==='receipt')message=copy('Save not confirmed. Check the diary. Retry uses the same edit and resumes the queue.',
+    'Speicherung nicht bestätigt. Tagebuch prüfen. Erneut versuchen sendet dieselbe Änderung und setzt den Abgleich fort.');
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
@@ -411,6 +421,8 @@ async function requestSync(action='',op=outbox[0]){
           'Angezeigte lokale Änderungen für '+op.date+' verwerfen ('+count+')? Andere Änderungen bleiben ausstehend. Serveränderungen bleiben bestehen.'):
         conflict?copy('Keep server and discard local edits to this record ('+count+')? Other edits stay pending.',
           'Serverversion behalten und lokale Änderungen an diesem Eintrag verwerfen ('+count+')? Andere Änderungen bleiben ausstehend.'):
+        syncIssue==='receipt'?copy('Discard all pending edits? This cannot undo a save.',
+          'Alle ausstehenden Änderungen verwerfen? Das macht keine Speicherung rückgängig.'):
         copy('Discard all pending edits?','Alle ausstehenden Änderungen verwerfen?');
       if(!confirm(question))return;
       const latest=await apiGet('/api/data',res=>{
@@ -464,7 +476,10 @@ async function requestSync(action='',op=outbox[0]){
         else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
         break;
       }
-      if(body.id!==op.id||!body.data?.days)throw new Error();
+      if(!verifiedSyncReceipt(res,body,op)){
+        syncIssue='receipt';
+        break;
+      }
       if(op.field==='meal'&&!returnedMealMatches(body.data.days[op.date],op.value)){
         const matches=op.value.routineId?(body.data.days[op.date]?.meals||[]).filter(m=>m.routineId===op.value.routineId):[];
         const summary=op.value.routineId?

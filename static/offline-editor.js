@@ -594,7 +594,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       return tr('No overwrite. Check the current diary before reconciling manually.',
         'Nichts überschrieben. Vor dem manuellen Abgleich das aktuelle Tagebuch prüfen.');
     }
-    if(!res.ok||body.id!==op.id||!body.data?.days)throw Error();
+    if(!verifiedSyncReceipt(res,body,op))throw Error();
     DATA=body.data;
     render();
     if(!currentCopy())throw Error();

@@ -1204,7 +1204,7 @@ test('a direct plate retries one frozen operation, never as an outbox addition',
     calls.push(structuredClone(payload));
     if(payload.start)return {res:{ok:true,status:200},body:{generation:op.generation}};
     if(calls.length===2)throw Error('lost');
-    return {res:{ok:true},body:{id:op.id,data:{days:{}}}};
+    return {res:{ok:true,status:200},body:{id:op.id,data:{days:{}}}};
   };
   await assert.rejects(ctx.submitPlate(attempt,()=>true),/lost/);
   assert.equal(attempt.sent,true);
@@ -1262,7 +1262,7 @@ test('plate portions identify same-name products and label each removal separate
 });
 
 test('plate preflight blocks unverified destinations, detached previews and changed sessions',async()=>{
-  for(const mode of ['unverified','changed','detached','expired','wrong receipt']){
+  for(const mode of ['unverified','changed','detached','expired','wrong receipt','accepted']){
     const {ctx,run}=offlineApp();
     run('generation=null');
     if(mode==='unverified')run('loadedGeneration=null');
@@ -1273,13 +1273,16 @@ test('plate preflight blocks unverified destinations, detached previews and chan
       calls.push(structuredClone(payload));
       if(mode==='detached')active=false;
       if(mode==='expired')run('authEpoch++');
+      if(mode==='accepted'&&!payload.start)
+        return {res:{ok:true,status:202},body:{id:payload.id,data:{days:{}}}};
       return {res:{ok:true,status:200},body:{generation:mode==='changed'?'other':attempt.op.generation,
         id:'b'.repeat(32),data:{days:{unexpected:{}}}}};
     };
     await assert.rejects(ctx.submitPlate(attempt,()=>active));
-    assert.equal(calls.length,mode==='unverified'?0:mode==='wrong receipt'?2:1);
+    const sent=['wrong receipt','accepted'].includes(mode);
+    assert.equal(calls.length,mode==='unverified'?0:sent?2:1);
     if(calls.length)assert.deepEqual(calls[0],{start:true});
-    assert.equal(!!attempt.sent,mode==='wrong receipt');
+    assert.equal(!!attempt.sent,sent);
     assert.equal(run('DATA.days.unexpected'),undefined);
   }
 });
@@ -1371,6 +1374,41 @@ test('cannot enable a queue with a missing or stale diary header',async()=>{
   }
 });
 
+test('ambiguous tab receipts pause before the next write, and Retry preserves the original operation',async()=>{
+  const date='2026-01-01';
+  for(const mode of ['accepted','redirect','error','id','days','day']){
+    const {ctx,run,pending,element}=offlineApp();
+    await ctx.adjustWater(date,125);
+    await ctx.apiPost('/api/data',{day:date,set:{note:'later'}});
+    const queued=pending(),before=run('DATA'),sent=[];
+    ctx.navigator.onLine=true;
+    ctx.fetch=async(path,options)=>{
+      const op=JSON.parse(options.body);
+      if(op.start)return generationReply();
+      sent.push(op);
+      const body={id:op.id,data:{days:{[date]:{water:125,note:'later'}}}};
+      const fault=sent.length===1?mode:null;
+      if(fault==='error')body.error='';
+      if(fault==='id')body.id=queued[1].id;
+      if(fault==='days')body.data.days=[];
+      if(fault==='day')body.data.days[date]=null;
+      return {ok:true,status:fault==='accepted'?202:200,redirected:fault==='redirect',json:async()=>body};
+    };
+    await ctx.requestSync();
+    assert.equal(run('syncIssue'),'receipt');
+    assert.match(element('syncBar').innerHTML,/Save not confirmed/);
+    assert.equal(run('DATA'),before);
+    ctx.confirm=question=>{assert.match(question,/cannot undo/);return false};
+    await ctx.requestSync('skip');
+    await ctx.requestSync();
+    assert.deepEqual(sent,[queued[0]]);
+    assert.deepEqual(pending(),queued);
+    await ctx.requestSync('retry');
+    assert.deepEqual(sent,[queued[0],...queued]);
+    assert.deepEqual(pending(),[]);
+  }
+});
+
 test('lost acknowledgement retries identical edits; new input persists while sending',async()=>{
   const {ctx,pending,run}=offlineApp();
   await ctx.adjustWater('2026-01-01',250);
@@ -1385,7 +1423,7 @@ test('lost acknowledgement retries identical edits; new input persists while sen
     if(op.start)return generationReply();
     sent.push(op);
     if(sent.length===1)return new Promise((_,reject)=>{fail=reject;started()});
-    return {ok:true,json:async()=>({id:op.id,data:{days:{'2026-01-01':{water:500}}}})};
+    return {ok:true,status:200,json:async()=>({id:op.id,data:{days:{'2026-01-01':{water:500}}}})};
   };
   const sending=ctx.requestSync();
   await inFlight;
@@ -1426,7 +1464,7 @@ for(const field of ['sleep','wellbeing','weight','note','symptoms','dose','attac
       if(request.start)return generationReply();
       sent.push(request);
       if(sent.length===1)throw Error('lost');
-      return {ok:true,json:async()=>({id:request.id,data:{days:{[date]:day(null)}}})};
+      return {ok:true,status:200,json:async()=>({id:request.id,data:{days:{[date]:day(null)}}})};
     };
     await ctx.requestSync();
     await ctx.requestSync();
@@ -1502,7 +1540,7 @@ test('use mine compares the reviewed value again; session changes stop retries',
     if(JSON.parse(options.body).start)return generationReply();
     assert.equal(JSON.parse(options.body).expected,75);
     run('authEpoch++;resetSync();DATA=null');
-    return {ok:true,json:async()=>({id:pending()[0].id,data:{days:{}}})};
+    return {ok:true,status:200,json:async()=>({id:pending()[0].id,data:{days:{}}})};
   };
   await ctx.requestSync('retry');
   assert.equal(pending()[0].expected,75);
@@ -4676,7 +4714,7 @@ test('tab receipt only confirms matching routine portions; keep other edits on m
       if(op.start)return generationReply();
       sent.push(op);
       if(sent.length===1)throw Error('lost receipt');
-      return {ok:true,json:async()=>({id:op.id,data})};
+      return {ok:true,status:200,json:async()=>({id:op.id,data})};
     };
     await ctx.requestSync();
     assert.deepEqual(pending(),original);
@@ -4707,7 +4745,7 @@ test('tab receipt only confirms matching routine portions; keep other edits on m
 });
 
 test('encrypted health review rechecks the profile and distinguishes disabled tracking from an uncertain send',async()=>{
-  for(const phase of ['loaded','preflight','storage','server','other','unverified']){
+  for(const phase of ['loaded','preflight','storage','server','other','unverified','receipt']){
     const {ctx,run}=app();
     const send={dataset:{send:'0'}},date='2026-03-21';
     const host={isConnected:true,querySelector:()=>({}),querySelectorAll:s=>s==='[data-send]'?[send]:[]};
@@ -4728,6 +4766,7 @@ test('encrypted health review rechecks the profile and distinguishes disabled tr
       if(phase==='preflight')disable();
       if(phase==='unverified')return {res:{ok:true,status:202},body:{generation:'fixture'}};
       if(op.start)return {res:{ok:true,status:200},body:{generation:'fixture'}};
+      if(phase==='receipt')return {res:{ok:true,status:200},body:{id:op.id,error:'',data:{days:{}}}};
       return {res:{status:403},body:{error:phase==='other'?'unrelated':'health logging disabled'}};
     };
     ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
@@ -4735,14 +4774,14 @@ test('encrypted health review rechecks the profile and distinguishes disabled tr
     send.onclick();
     await run('writeQueue');
     await new Promise(resolve=>setImmediate(resolve));
-    assert.deepEqual(calls,phase==='loaded'?[]:['server','other'].includes(phase)?['start','sleep']:['start']);
+    assert.deepEqual(calls,phase==='loaded'?[]:['server','other','receipt'].includes(phase)?['start','sleep']:['start']);
     if(['loaded','preflight','unverified'].includes(phase))assert.equal(saved,'before');
     else assert.deepEqual(saved.pending,[{...entry,sent:true},...pending.slice(1)]);
     assert.match(host.innerHTML,/data-send="2"/);
     if(phase==='unverified'){
       assert.match(host.innerHTML,/Diary changed or not verified/);
       assert.match(host.innerHTML,/data-send="0"/);
-    }else if(phase==='other'){
+    }else if(phase==='other'||phase==='receipt'){
       assert.match(host.innerHTML,/Not confirmed/);
       assert.match(host.innerHTML,/data-send="0"/);
     }else{
@@ -4765,7 +4804,7 @@ test('encrypted sync keeps the previous window when the returned diary clock is 
   ctx.commitVault=async(prior,next)=>{saved=next};
   const days={[date]:{water:250},'2026-02-20':{water:50},'2026-02-19':{water:100},'2026-03-22':{water:500}};
   ctx.syncPost=async op=>op.start?{res:{ok:true,status:200},body:{generation:'fixture'}}:{
-    res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'Missing/Zone'},days}}
+    res:{ok:true,status:200},body:{id:entry.id,data:{settings:{timezone:'Missing/Zone'},days}}
   };
   ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
   send.onclick();
@@ -4792,7 +4831,7 @@ test('encrypted meal correction distinguishes a later note change from a refused
     ctx.commitVault=async(prior,next)=>{saved=next};
     const days={[date]:{meals:[{...expected,time:value.time,note:'later note'}]}};
     ctx.syncPost=async op=>op.start?{res:{ok:true,status:200},body:{generation:'fixture'}}:processed?
-      {res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'UTC',language},days}}}:
+      {res:{ok:true,status:200},body:{id:entry.id,data:{settings:{timezone:'UTC',language},days}}}:
       {res:{status:409},body:{error:'meal changed'}};
     const open=copy=>ctx.mountVaultEditor(host,copy,'fixture',saved,true,()=>true);
     open(data);
@@ -4825,7 +4864,7 @@ test('encrypted grouped meal retry keeps an absent original for review without r
   ctx.sealVaultDrafts=async next=>structuredClone(next);
   ctx.commitVault=async(prior,next)=>{saved=next};
   ctx.syncPost=async op=>op.start?{res:{ok:true,status:200},body:{generation:'fixture'}}:{
-    res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'UTC'},days:{[date]:{meals:[{...value,time:'13:00'}]}}}}
+    res:{ok:true,status:200},body:{id:entry.id,data:{settings:{timezone:'UTC'},days:{[date]:{meals:[{...value,time:'13:00'}]}}}}
   };
   ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
   send.onclick();
@@ -4863,7 +4902,7 @@ test('a missing processed meal pauses before other same-date appends and discard
     if(op.start)return generationReply();
     sent.push(op);
     if(sent.length===1)throw Error('lost receipt');
-    return {ok:true,json:async()=>({id:op.id,data})};
+    return {ok:true,status:200,json:async()=>({id:op.id,data})};
   };
   await ctx.requestSync();
   await ctx.requestSync();
