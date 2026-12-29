@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve unrelated tab edits after a rejected entry
+
+- After HTTP 400 on a queued edit, review and discard just the affected local record and dependent edits. Leave other entries paused for separate review.
+
 ## [Unreleased] - Verify My foods changes
 
 - Check the returned food or removal before replacing the list. Keep the recipe draft and advise checking My foods when the reply is missing or inconsistent.

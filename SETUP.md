@@ -1738,8 +1738,16 @@ This is **off by default**. On a private device, sign in while online and select
   Discarding drops all queued changes to that record on that date,
   including a later deletion. Other dates, other dose or attack IDs
   and unrelated edits stay pending for **Send all**. **Retry** instead
-  resumes the whole queue if tracking is enabled again. Other failures
-  can still offer **Discard queue**, which removes all pending edits.
+  resumes the whole queue if tracking is enabled again.
+- From v198 an HTTP 400 response to a queued operation offers **Discard
+  these local edits**. Check the diary first. Fuel groups edits by date
+  and record, including later clears. Water adjustments for one date stay
+  together; each meal append is separate. Check the count and confirm.
+  Discard requires a direct HTTP 200 diary refresh with a days object
+  and no error field. Unrelated edits then wait for **Send all**.
+  **Retry** instead resumes the queue from the blocked edit. Discarding
+  cannot undo server changes. A reload before resolving the issue, or
+  other failures, can still offer **Discard queue** for the whole queue.
 - From shell v94, **First edit processed** means a receipt was confirmed
   but the returned record differs from what that edit would have saved.
   This includes a record present again after deletion. For sleep, daily
