@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect recipe drafts during saving
+
+- Keep long recipe names for correction, prevent a second save of the same draft while the first is pending and preserve ingredient changes even when names and weights match.
+
 ## [Unreleased] - Prevent clipped migraine notes
 
 - Keep long trigger and medication notes for correction in both editors instead of silently saving only the beginning of the text.

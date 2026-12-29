@@ -840,6 +840,14 @@ Omit the country tag for all countries. The importer streams plain TSV or gzip, 
 
 **My foods** are stored in the authenticated diary and take priority over matching core IDs and barcodes. Replacing the product index or updating the app does not replace these records. Saving a food or recipe requires the server. No external Fuel account or community service is needed.
 
+From shell v196, recipe names accept up to 300 Unicode code points
+after trimming. Shorten an overlong name before saving. Changing
+ingredients while a save is pending does not enable another save of
+that draft. A changed draft is not part of the submitted recipe.
+This does not prevent duplicates across tabs or after a lost response.
+Keep a separate copy of unsaved changes and reload My foods to check
+an uncertain result before creating another recipe.
+
 ### Optional catalog updates
 
 Updates are **off by default**. They affect only the separate Austrian Open Food Facts catalog, not the pinned BLS reference, optional SQLite index, personal foods, recipes or diary. The updater makes a conditional HTTPS request to the Open Food Facts S3 export. When the source changes, the worldwide download can exceed **1.5 GB**. Budget at least 3 GB of free space plus working space. No user queries, cookies or diary records are needed.

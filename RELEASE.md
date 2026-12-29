@@ -696,6 +696,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    requires a fresh choice, keeps 75 g and then shows 225 kcal. Stage
    it, change the food again and verify the staged portion stays fixed.
    Remove it and check the new choices. Confirm no second image request.
+   In v196 enter 301 characters for a recipe name. Check the last
+   character remains and Save makes no request. Correct to 300 code
+   points including emoji. Delay the save reply, add and remove an
+   ingredient and submit again. Expect one new recipe. Repeat with a
+   same-name, same-weight replacement with different nutrient values.
+   The revised draft should remain unsaved after the first reply.
    For v161 open a saved barcode food in the portion picker. Refresh
    the diary via a note save without closing the picker. Log and verify
    the source stays My foods. Repeat after changing the food elsewhere:
