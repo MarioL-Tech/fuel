@@ -946,6 +946,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    zone to UTC in another session. Require 409 and no change. Repeat
    create, edit and delete for recurring meals and medication schedules;
    verify a fresh UTC review succeeds and no intake records change.
+   On a disposable UTC diary, save a taken dose and an attack spanning
+   0999-12-31 to 1000-01-01. Reload and verify the exact dates and times.
+   In Europe/Vienna, check 02:15 on 2026-03-29 is rejected and 02:15 on
+   2026-10-25 is allowed for doses, attacks and custom plate times.
    Create two lunch schedules at the same time with identical calories
    but different products. Check both numbered Log and Edit actions,
    expand to compare brands and barcodes, and resize just one product.

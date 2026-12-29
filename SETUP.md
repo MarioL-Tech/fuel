@@ -4,6 +4,12 @@ Fuel uses Python 3.13+ and its standard library; there are no pip packages, exte
 
 ## Weekly schedules and diary time
 
+From v177, browser checks for migraine times, taken doses and custom
+plate times keep four-digit years and check the start of the minute,
+including historical offsets with seconds. Both local and UTC dates
+must fit years 0001–9999. A repeated minute is accepted without storing
+which occurrence it was. Browser and server zone rules can still differ.
+
 From shell v159 an unavailable diary clock no longer makes the device
 date count as Today. At startup choose a calendar date before continuing.
 Use **Date** in Diary or Analysis to choose again. The streak shows a
