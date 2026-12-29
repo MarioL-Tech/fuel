@@ -3167,6 +3167,52 @@ test('direct health changes require the reviewed record or deletion before repla
   }
 });
 
+test('new schedules count matching copies before queuing and ask before adding another',async()=>{
+  for(const language of ['en','de'])for(const medication of [true,false]){
+    const {ctx,run}=app(language),prompts=[];
+    const path=medication?'/api/medication-plans':'/api/routines';
+    const field=medication?'medicationPlans':'routines';
+    const value={name:'Sample',time:'07:00',weekdays:[1,7],...(medication?
+      {dose:'2 mg',start:'2026-03-29',end:null}:{items:[{name:'Pear',kcal:35,override:false}]})};
+    const same={...value,weekdays:[7,1]};
+    const other=medication?{...value,dose:'2  mg'}:{...value,items:[{...value.items[0],override:0}]};
+    const change={id:'a'.repeat(32),expected:null,value,timezone:'Europe/Vienna'};
+    const plans=run('DATA.'+field+'={}');
+    plans.other=other;
+    let accept=false;
+    ctx.confirm=message=>{prompts.push(message);return accept};
+    const review=()=>ctx.reviewedScheduleChange(change,medication);
+    const first=review();
+    assert.deepEqual({...first},{...change,copies:0});
+    assert.equal(prompts.length,0);
+    plans.one=same;
+    assert.equal(review(),null);
+    assert.match(prompts[0],language==='de'?/bereits/:/already/);
+    assert.match(prompts[0],medication?(language==='de'?/Medikament/:/medication/):
+      (language==='de'?/Mahlzeit/:/meal/));
+    plans.two=value;
+    accept=true;
+    const again=review();
+    assert.deepEqual({...again},{...change,copies:2});
+    assert.equal(first.copies,0);
+    assert.deepEqual(same.weekdays,[7,1]);
+    for(const next of [null,other]){
+      const edit={...change,value:next,expected:value};
+      assert.deepEqual({...ctx.reviewedScheduleChange(edit,medication)},edit);
+    }
+    assert.equal(prompts.length,2);
+    const confirm=(request,saved)=>ctx.scheduleChangeConfirmed({status:200},{
+      days:{},settings:{timezone:change.timezone},profile:{chronic_illness:true},
+      [field]:{...saved,[change.id]:value}
+    },path,request);
+    assert.ok(confirm(again,plans));
+    assert.ok(!confirm(first,plans));
+    assert.ok(!confirm(again,{one:same}));
+    assert.ok(confirm(first,{other}));
+    assert.match(ctx.scheduleConflict(Error('schedule count changed')),language==='de'?/Anzahl/:/number/);
+  }
+});
+
 test('direct schedules require the reviewed zone and exact plan or removal before replacing the diary',async()=>{
   const id='a'.repeat(32),other='b'.repeat(32),timezone='Europe/Vienna';
   for(const medication of [false,true]){
@@ -4941,6 +4987,63 @@ test('time-only routine edits preserve the exact saved name in both schedule edi
       assert.equal(changed.time,'09:17');
       assert.equal(changed.name,expected);
     }
+  }
+});
+
+test('both signed-in schedule editors freeze the confirmed count before a queued save',async()=>{
+  for(const medication of [true,false]){
+    const {ctx,run,element}=app();
+    ctx.crypto=require('node:crypto').webcrypto;
+    const date='2026-03-29',name='Trial',time='09:17';
+    const items=[{name:'Oats',kcal:100}];
+    const plan={name,time,weekdays:[7],...(medication?{dose:'1 unit',start:date,end:null}:{items})};
+    const data=run('DATA'),field=medication?'medicationPlans':'routines';
+    data.profile={chronic_illness:true};
+    data.settings.timezone='UTC';
+    data.days[date]={meals:[{name,items}]};
+    data[field]={one:plan};
+    const fields={title:{},medicine:{value:name},clock:{value:time},dose:{value:plan.dose},
+      start:{value:date},end:{value:''}};
+    const error={},group={querySelectorAll:()=>[],querySelector:s=>
+      s==='[name=part]'?{checked:true,value:'0'}:s==='.routine-grams'?null:{}};
+    const form={elements:fields,querySelector:s=>s==='[role=alert]'?error:{},querySelectorAll:s=>
+      s==='.routine-choice'?[group]:s.includes('weekday')?[{value:'7'}]:s.includes('part')?[{value:'0'}]:[]};
+    element('drawerContent').querySelector=()=>form;
+    element('drawerBackdrop').setAttribute=()=>{};
+    ctx.presentDrawer=()=>{};
+    const calls=[];
+    let accept=false,release;
+    ctx.confirm=()=>accept;
+    ctx.fetch=async(path,options)=>{
+      calls.push([path,JSON.parse(options.body)]);
+      return path==='/api/diary/sync'?{status:200,json:async()=>({generation:'fixture'})}:
+        {status:409,json:async()=>({error:'schedule count changed'})};
+    };
+    if(medication)ctx.editMedication(date,null,true);
+    else ctx.routineEditor(date);
+    fields.title.value=name;
+    const submit=()=>form.onsubmit({preventDefault(){}});
+    submit();
+    await run('writeQueue');
+    assert.deepEqual(calls,[]);
+    assert.ok(!form.inert);
+    accept=true;
+    ctx.held=new Promise(resolve=>{release=resolve});
+    run('writeQueue=held');
+    submit();
+    assert.ok(form.inert);
+    data[field].two=plan;
+    release();
+    await run('writeQueue');
+    await new Promise(resolve=>setImmediate(resolve)); // editor catch/finally after the cross-realm queue
+    assert.equal(calls.length,2);
+    assert.deepEqual(calls[0],['/api/diary/sync',{start:true}]);
+    const [path,change]=calls[1];
+    assert.equal(path,medication?'/api/medication-plans':'/api/routines');
+    assert.equal(change.copies,1);
+    assert.deepEqual(change.value,plan);
+    assert.match(error.textContent,/number of matching schedules changed/);
+    assert.ok(!form.inert);
   }
 });
 

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check for duplicate schedules
+
+- When adding a recurring meal or medication schedule online, ask before creating another matching schedule. If the number of matches changes while saving, stop and ask for a reload. This protects against reopening the editor after a lost reply. Update the server and app together.
+
 ## [Unreleased] - Keep photo corrections when cancelling a crop
 
 - **Cancel crop** returns to the unchanged photo with corrected label values, food choices and grams intact. Opening Crop still stops pending analysis locally. Applying the crop clears the review but keeps portions already on the plate.

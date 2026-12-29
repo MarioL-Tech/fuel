@@ -161,13 +161,13 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | --- | --- | --- |
 | `GET` | `/api/data` | Returns the complete canonical data object, including `profile.weight_change_per_week` (default `0.0`). |
 | `POST` | `/api/data` | Update `day` fields (`water`, `weight`, `note`, `symptoms`), `targets`, or `favorites`; `symptoms` accepts a `pain` value from 0–10 plus the five boolean flags `fatigue`, `tiredness`, `nausea`, `light_sensitivity`, `dizziness`; returns the data object. |
-| `POST` | `/api/routines` | Send `{id,expected,value,timezone}` to create, edit or remove a meal schedule. Returns the updated diary, or 409 for a changed schedule or diary zone. Legacy requests without `timezone` skip the zone check. |
+| `POST` | `/api/routines` | Send `{id,expected,value,timezone}` to create, edit or remove a meal schedule. Optional `copies` on creation only. Returns the updated diary, or 409 for a changed schedule, match count or diary zone. Legacy requests without `timezone` skip the zone check. |
 | `POST` | `/api/meals` | Append, update, or delete a meal for `date`; returns the data object. For `action` update or delete, supply an in-range zero-based integer `index` (decimal digit strings also accepted). An update preserves the existing `routineId` even if omitted; it cannot assign or change one. These index-only actions do not detect a reordered list. Prefer `/api/diary/delete` for checked deletion. |
 | `GET` | `/api/backups/status` | Scheduled backup state (`disabled`, `checking`, `waiting`, `verified`, `failed`), retention count `keep` and, when verified, UTC snapshot `date`. Completed checks include the UTC response header `X-Fuel-Backup-Checked` (`YYYY-MM-DDTHH:MM:SSZ`). No paths or backup contents. |
 | `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Optional meal-only `copies` checks the number of matching records. Returns `{data, undo: {id, seconds}}`. |
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
 | `POST` | `/api/diary/attack` | Send `{date,expected,value:{key,entry}}` on a chronic-illness profile. Returns `{data}`, 409 if that attack changed or 403 if logging is disabled. |
-| `POST` | `/api/medication-plans` | Send `{id,expected,value,timezone}` for a weekly plan. Returns the updated diary, or 409 for a changed plan or diary zone. Legacy requests without `timezone` skip the zone check. |
+| `POST` | `/api/medication-plans` | Send `{id,expected,value,timezone}` for a weekly plan. Optional `copies` on creation only. Returns the updated diary, or 409 for a changed plan, match count or diary zone. Legacy requests without `timezone` skip the zone check. |
 | `POST` | `/api/diary/dose` | Send `{date,expected,value:{key,entry}}` to record or edit one dose. Returns `{data}`. For a new scheduled entry the optional `value.plan` compares the original schedule; a changed or removed plan returns 409. Both medication endpoints require chronic illness and reject stale edits with 409. |
 | `POST` | `/api/diary/sleep` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 if that sleep entry changed, 403 if disabled. |
 | `POST` | `/api/diary/wellbeing` | Send `{date,expected,value}` on a chronic-illness profile. Returns `{data}`, 409 on a changed check-in, 403 when disabled. |
@@ -211,6 +211,14 @@ Shell v116 also sends the optional top-level `generation` for direct
 applying the original record and schedule checks. A mismatch returns
 409 `diary changed`, not a conflict that can be resolved by replacing
 the current entry. Older servers reject the extra field.
+
+From v219, both signed-in schedule editors send `copies` on creation
+(`expected: null`). This nonnegative integer counts matching schedules
+of that kind before the save. Weekday order doesn't matter. All other
+details must match, including dose text, dates, portion order and food
+metadata. A changed count returns 409 `schedule count changed`, even
+when the editor chose a fresh ID. Legacy requests omit the check.
+Older servers reject the new field. Update both together.
 
 From v203, direct meal and medication schedule changes check the returned
 schedule and diary time zone before showing success. If unconfirmed, copy

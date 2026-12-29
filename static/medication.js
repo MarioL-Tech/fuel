@@ -249,9 +249,11 @@ function editMedication(date,key,planMode){
   async function save(entry){
     if(busy)return;
     busy=true;
-    form.inert=true;
     try{
-      const answer=planMode?await apiPost('/api/medication-plans',{id,expected:previous,value:entry,timezone:zone}):
+      const change=planMode?reviewedScheduleChange({id,expected:previous,value:entry,timezone:zone},true):null;
+      if(planMode&&!change)return;
+      form.inert=true;
+      const answer=planMode?await apiPost('/api/medication-plans',change):
         await apiPost('/api/diary/dose',{date,expected:previous,value:doseChange(id,entry,previous,plan)});
       if(!form.isConnected)return;
       closeDrawer();
