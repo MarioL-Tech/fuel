@@ -3073,26 +3073,49 @@ test('device report distinguishes the controlling worker from an update or rollb
   }
 });
 
-test('device report drops results when the controlling or waiting worker changes mid-check',async()=>{
-  for(const changed of ['controller','waiting']){
+test('device report drops results after worker changes or leaving settings mid-check',async()=>{
+  for(const changed of ['controller','waiting','detached']){
     const {ctx,run,element}=app();
     run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
     const button=element('checkDevice'),list=element('deviceResults');
     button.isConnected=true;
+    const rows=[];
+    ctx.document.createElement=()=>({});
+    list.append=row=>rows.push(row.textContent);
     const registration={waiting:{}},service={controller:{},getRegistration:async()=>registration};
     ctx.navigator.serviceWorker=service;
     ctx.deviceChecks=async()=>[];
     ctx.workerShellName=async worker=>{
       if(worker===service.controller)return 'fuel-v99';
       if(changed==='controller')service.controller={};
-      else registration.waiting=null;
+      else if(changed==='waiting')registration.waiting=null;
+      else button.isConnected=false;
       return 'fuel-v100';
     };
     ctx.wireDeviceCheck();
     await button.onclick();
-    assert.match(list.textContent,/Run the check again/);
+    assert.deepEqual(rows,[]);
+    assert.match(list.textContent,changed==='detached'?/Checking…/:/Run the check again/);
     assert.equal(button.disabled,false);
   }
+});
+
+test('an unanswered worker version closes its port and never substitutes another marker',async()=>{
+  const {ctx,run,timers}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  let closed=0,reply;
+  ctx.MessageChannel=class{
+    port1={close(){closed++}};
+    port2={postMessage:data=>this.port1.onmessage({data})};
+  };
+  const pending=ctx.workerShellName({postMessage(_,ports){reply=ports[0]}});
+  assert.equal(timers.size,1);
+  for(const expire of timers)expire();
+  assert.equal(await pending,null);
+  reply.postMessage('fuel-v999');
+  assert.equal(await pending,null);
+  assert.equal(timers.size,0);
+  assert.equal(closed,1);
 });
 
 test('device cache results match the worker and separate all installation icons',async()=>{
