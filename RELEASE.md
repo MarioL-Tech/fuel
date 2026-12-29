@@ -720,6 +720,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    expect a warning and no log, plate or recipe addition. Check that the
    original grams remain visible. Reopen and verify the corrected amount.
    Repeat with a correction newly added for a reviewed label barcode.
+   In v200 copy the full English and German names of BLS C534400 from
+   the bundled reference into local photo search and Find food offline.
+   Expect the fortified cereal first, not C534300. Check M2J1100 in
+   English too. Try 301 characters, verify no match can be selected,
+   then shorten to 300 including emoji. Verify no network search and
+   the selected food ID and nutrients after saving.
    In a simulated photo suggestion search for `gekochter Reis`. Select a
    match, edit grams and choose **Search instead: gekocht Reis**. Check
    that the selection clears, the edited grams survive a fresh choice

@@ -1638,14 +1638,21 @@ function combinedMacroError(values,grams,tr){
 }
 // Label review and encrypted manual entry count the trimmed name, not
 // UTF-16 input units. Keep the whole edit available for correction.
-function foodNameLimit(name,tr,limit=200){
-  if(name.length<=limit)return '';
+function exceedsCharacterLimit(text,limit){
+  if(text.length<=limit)return false;
   let length=0;
-  for(const character of name){
-    if(++length>limit)return tr('Shorten the name to '+limit+' characters or fewer.',
-      'Namen auf höchstens '+limit+' Zeichen kürzen.');
-  }
-  return '';
+  for(const character of text)if(++length>limit)return true;
+  return false;
+}
+function foodNameLimit(name,tr,limit=200){
+  return exceedsCharacterLimit(name,limit)?tr('Shorten the name to '+limit+' characters or fewer.',
+    'Namen auf höchstens '+limit+' Zeichen kürzen.'):'';
+}
+function localQueryError(input,tr){
+  const invalid=exceedsCharacterLimit(input.value.trim(),300);
+  input.ariaInvalid=String(invalid);
+  return invalid?tr('Shorten the search to 300 characters or fewer.',
+    'Suchbegriff auf höchstens 300 Zeichen kürzen.'):'';
 }
 function manualPortionError(values,grams,tr){
   for(const key of ['kcal','protein','carbs','fat']){

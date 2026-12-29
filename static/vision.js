@@ -220,8 +220,8 @@ async function visionFoods(host,foods,tools,active){
     const row=document.createElement('details');
     row.className='vision-food';
     row.innerHTML=`<summary></summary>
-      <label>${copy('Find a match locally','Lokal suchen')} · ${suggestion}<input class="logger-input" type="search" value="${esc(name)}" maxlength="80"></label>
-      <div class="vision-change" role="status"></div>
+      <label>${copy('Find a match locally','Lokal suchen')} · ${suggestion}<input class="logger-input" type="search" value="${esc(name)}" aria-describedby="${ref}Change"></label>
+      <div class="vision-change" id="${ref}Change" role="status"></div>
       <div class="vision-options"></div>
       <div class="vision-portion" hidden>
         <label>Portion (g) · ${suggestion}<input class="logger-input" type="number" min="0.1" max="100000" step="0.1" required value="${grams}"></label>
@@ -259,7 +259,12 @@ async function visionFoods(host,foods,tools,active){
       review.hidden=true;
       add.disabled=more.disabled=true;
       preview.textContent='';
-      changeNotice.textContent='';
+      changeNotice.textContent=localQueryError(input,copy);
+      if(changeNotice.textContent){
+        choices=[];
+        list.textContent='';
+        return;
+      }
       const query=input.value.trim(),matches=visionMatches(indexes,query);
       if(start>=matches.length)start=0;
       choices=matches.slice(start,start+visionPageSize).map(food=>({food,personal:mine().includes(food)}));
