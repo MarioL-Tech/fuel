@@ -1054,6 +1054,8 @@ compares the unedited Fuel label response against a predeclared package
 transcription offline. It needs neither ImageMagick nor a model to score.
 The [weighed plate check](RELEASE.md#weighed-plate-check) compares unedited
 meal suggestions with predeclared names and weighed portions offline.
+Scale readings and tolerances may include up to three decimal places
+in grams. Fuel's suggested portions still use whole grams.
 It does not read photos, call a model or access the diary.
 
 ### Local MCP

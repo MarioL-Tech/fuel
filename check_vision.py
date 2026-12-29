@@ -2,25 +2,32 @@
 import hashlib
 import json
 import sys
+from decimal import Decimal, InvalidOperation
 
 import fuel_json
 import vision
 
 
-def read(stream):
+def read(stream, *, exact_decimals=False):
     raw = stream.read(vision.MAX_RESPONSE + 1)
     if len(raw) > vision.MAX_RESPONSE:
         raise ValueError
-    return fuel_json.decode(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()
+    text = raw.decode("utf-8")
+    value = fuel_json.decode(text)
+    if exact_decimals:
+        # Keep Fuel's strict validation above, then recover the decimal scale
+        # readings from the same bytes rather than rounded binary floats.
+        value = json.loads(text, parse_float=Decimal)
+    return value, hashlib.sha256(raw).hexdigest()
 
 
 def score_files(path, task, score):
     try:
         with open(path, "rb") as stream:
-            reference, reference_hash = read(stream)
+            reference, reference_hash = read(stream, exact_decimals=task == "plate")
         response, response_hash = read(sys.stdin.buffer)
         report = score(reference, response)
-    except (OSError, ValueError, OverflowError):
+    except (OSError, ValueError, OverflowError, InvalidOperation):
         print(f"Invalid or unavailable reference or {task} response; not scored.", file=sys.stderr)
         return 2
     report.update(reference_sha256=reference_hash, response_sha256=response_hash)
