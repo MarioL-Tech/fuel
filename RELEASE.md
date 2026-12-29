@@ -491,6 +491,16 @@ candidate cannot validate the previous version's latest backup.
   theme selectors revert. With the generation header stripped, choose
   a different sign-in language: expect a warning, local display only
   and no settings write. Restore forwarding and check persistence.
+  In v220 start on **Today** in `Pacific/Honolulu`. Save
+  `Pacific/Kiritimati` and hold the reply after commit. Return to Diary
+  and start a manual food entry. Release the reply. Check the draft
+  and focus survive and the selected date, heading and food logger
+  agree. Log the food and water and verify both on the displayed date
+  after reload. Repeat in reverse and with weight in Analysis, including
+  queued edits. Choose **Today** to reach the new day. Repeat without
+  leaving Settings: a selection of Today should follow the new zone.
+  Try a lost reply, HTTP 202 and a different or missing zone. Expect
+  no success or local date switch; reload to check the actual save.
   Do not rewrite or minify the dashboard:
   the script hashes must match its inline script bytes. Disable proxy caching
   and logging of request bodies, cookies, credentials and query strings.
