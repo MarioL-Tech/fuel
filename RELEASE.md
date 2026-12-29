@@ -972,6 +972,13 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    draft marked processed without another send option, even on reopening.
    Repeat with a changed sleep rating outside the 30-day window and a
    matching control. Only the matching control should clear automatically.
+   In v194 insert 121 characters into medication names and doses,
+   and 1,001 into a dose note. Include a distinguishing last character.
+   In both signed-in and encrypted editors verify the full input stays
+   visible for correction, focus returns to the field and Save causes
+   no write. Check schedule and dose forms separately. Correct to 120
+   or 1,000 Unicode code points including emoji, save and check the
+   exact text after offline restart, sync and reload.
    Paste a synthetic dose with U+202F between the number and unit in
    signed-in and encrypted dose and schedule forms. Verify the space is
    selected, with no request, queued edit or ciphertext replacement.

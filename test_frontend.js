@@ -1375,6 +1375,30 @@ test('use mine compares the reviewed value again; session changes stop retries',
 });
 
 for(const language of ['en','de']){
+  test(language+': dose and plan text limits retain the full input and count Unicode code points',()=>{
+    const {ctx}=app(language);
+    const input=value=>({value,focus(){this.focused=true}});
+    for(const [key,limit,label] of [['medicine',120,'Medication'],['dose',120,'Dose'],['note',1000,'Notes']]){
+      for(const unit of ['A','💊']){
+        const fields={medicine:input('Example'),dose:input('1 unit'),note:input('')},error={};
+        const field=fields[key],valid=unit.repeat(limit);
+        field.value=valid+'Z';
+        assert.equal(ctx.checkMedicationText(fields,error,ctx.copy,fields.note),false);
+        assert.equal(field.value,valid+'Z');
+        assert.equal(field.focused,true);
+        assert.ok(error.textContent.startsWith(language==='en'?label:{medicine:'Medikament',dose:'Dosis',note:'Notizen'}[key]));
+        assert.ok(error.textContent.includes(String(limit)));
+        field.value=' '+valid+' ';
+        assert.equal(ctx.checkMedicationText(fields,error,ctx.copy,fields.note),true);
+        assert.equal(error.textContent,'');
+      }
+    }
+    const fields={medicine:input('Sample'),dose:input('1 unit'),note:input('x'.repeat(1001))};
+    assert.ok(ctx.checkMedicationText(fields,{},ctx.copy)); // unrelated daily note
+    assert.doesNotMatch(ctx.vaultDoseFields(),/maxlength/i);
+    assert.doesNotMatch(ctx.vaultPlanForm({plans:{},pending:[],zone:'UTC'}),/maxlength/i);
+  });
+
   test(language+': medication forms select unsupported text without changing a copied dose',()=>{
     const {ctx,run}=app(language);
     const input=value=>({value,focus(){this.focused=true},setSelectionRange(a,b){this.selection=[a,b]}});

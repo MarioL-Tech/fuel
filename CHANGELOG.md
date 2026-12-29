@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Prevent clipped medication entries
+
+- Keep overlong medication names, doses and dose notes for correction in signed-in and encrypted forms. Count Unicode characters like the server before saving.
+
 ## [Unreleased] - Clarify encrypted meal correction receipts
 
 - Distinguish a processed correction from a refused edit when the full meal no longer matches. Explain that even a note change counts without showing the note in review.

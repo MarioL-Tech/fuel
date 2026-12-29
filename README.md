@@ -571,6 +571,12 @@ Check the queued changes against the server value. **Discard these
 local edits** removes the listed edits for that record only, not the
 server entry. Review the remaining queue before choosing **Send all**.
 
+Medication names and doses each allow 120 characters, and a dose note
+allows 1,000. In both signed-in and encrypted editors, shorten an overlong
+entry and check the full name, dose and unit before saving again. Earlier
+versions may have cut off pasted text. Check existing entries against
+your own records; Fuel cannot restore missing text.
+
 For encrypted meal corrections, **Correction processed** means the server
 confirmed the correction, but the full meal no longer matches at the
 reviewed position. Even a changed note can cause this warning. Check the

@@ -122,6 +122,13 @@ discard and recreate an unsent plan. If delivery was attempted, check
 the diary and pending entries before discarding anything or logging
 again. Retrying sends the same text.
 
+From v194, signed-in and encrypted medication forms retain long input
+for correction instead of cutting it off. Saving checks 120 Unicode
+code points each for the name and dose including units, and 1,000 for
+the dose note. Shorten the indicated field, check the exact text and
+save again before leaving the editor. Invalid edits are not queued or
+encrypted. This does not restore text clipped by earlier editors.
+
 From shell v129, changing only a reported effect or a schedule time keeps
 the untouched medication name and dose exactly as saved, including outer
 spaces from older imports. This also applies to encrypted edits and to

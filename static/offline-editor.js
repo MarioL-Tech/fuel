@@ -985,7 +985,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       const pending=rows.slice();
       let entry;
       const dose=fields.kind.value==='dose',attack=fields.kind.value==='attack';
-      if(dose&&!checkMedicationText(fields,form.querySelector('#doseTextError'),tr))return;
+      if(dose&&!checkMedicationText(fields,form.querySelector('#doseTextError'),tr,fields.doseNote))return;
       try{
         if(attack)entry=newVaultAttack(fields,data,rows[editing]);
         else if(dose)entry=newVaultDose(fields,data,rows[editing]);

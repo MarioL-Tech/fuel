@@ -154,7 +154,7 @@ function doseChange(key,entry,previous,plan){
 }
 // Python's isprintable() excludes Unicode separators and control/format
 // characters except ordinary space. Don't silently rewrite copied doses.
-function checkMedicationText(fields,error,tr){
+function checkMedicationText(fields,error,tr,note){
   error.textContent='';
   for(const field of [fields.medicine,fields.dose]){
     const bad=/(?! )[\p{C}\p{Z}]/u.exec(field.value);
@@ -168,6 +168,24 @@ function checkMedicationText(fields,error,tr){
     field.focus();
     field.setSelectionRange(bad.index,bad.index+bad[0].length);
     return false;
+  }
+  // HTML maxlength clips UTF-16 input before review. Count code points
+  // like the server, excluding outer whitespace on edited text.
+  for(const [field,label,limit] of [
+    [fields.medicine,tr('Medication','Medikament'),120],
+    [fields.dose,tr('Dose','Dosis'),120],
+    [note,tr('Notes','Notizen'),1000]
+  ]){
+    if(!field||field.value.length<=limit)continue;
+    let length=0;
+    for(const character of field.value.trim()){
+      if(++length<=limit)continue;
+      error.textContent=label+' · '+tr(
+        'Not saved. Shorten to '+limit+' characters or fewer.',
+        'Nicht gespeichert. Auf höchstens '+limit+' Zeichen kürzen.');
+      field.focus();
+      return false;
+    }
   }
   return true;
 }
@@ -199,8 +217,8 @@ function editMedication(date,key,planMode){
   const label=(en,de,name,attrs,value)=>`<label class="field">${copy(en,de)}<input name="${name}" class="logger-input" ${attrs} value="${esc(value)}"></label>`;
   host.innerHTML=`<form id="medForm">
     <div class="eyebrow">${esc(date)} · ${esc(zone)}</div><h2>${title}</h2>
-    ${label('Medication','Medikament','medicine','required maxlength="120"',source?.name)}
-    ${label('Dose including unit','Dosis mit Einheit','dose','required maxlength="120"',source?.dose)}
+    ${label('Medication','Medikament','medicine','required',source?.name)}
+    ${label('Dose including unit','Dosis mit Einheit','dose','required',source?.dose)}
     ${planMode?`
       <small>${copy('One schedule per time, in diary local time. No alarms.','Je Uhrzeit ein Zeitplan in Tagebuch-Ortszeit. Keine Alarme.')}</small>
       ${label('Scheduled time','Geplante Uhrzeit','clock','type="time" required',previous?.time)}
@@ -224,7 +242,7 @@ function editMedication(date,key,planMode){
           ${Object.entries(doseEffects()).map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}
         </select></label>
       </div>
-      <label class="field">${copy('Notes (optional)','Notizen (optional)')}<textarea name="note" rows="2" maxlength="1000"></textarea></label>
+      <label class="field">${copy('Notes (optional)','Notizen (optional)')}<textarea name="note" rows="2"></textarea></label>
     `}
     <div role="alert"></div>
     <button class="logger-add" type="submit">${copy('Save','Speichern')}</button>
@@ -265,7 +283,7 @@ function editMedication(date,key,planMode){
   }
   form.onsubmit=event=>{
     event.preventDefault();
-    if(!checkMedicationText(fields,error,copy))return;
+    if(!checkMedicationText(fields,error,copy,fields.note))return;
     const name=healthFormText(fields.medicine.value,source?.name),dose=healthFormText(fields.dose.value,source?.dose);
     if(!name||!dose){error.textContent=copy('Enter name and dose.','Name und Dosis eingeben.');return}
     if(planMode){
