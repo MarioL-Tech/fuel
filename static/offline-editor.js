@@ -702,9 +702,14 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     const medForm=host.querySelector('#privateMedPlan form'),mealForm=host.querySelector('#privateSavedRoutine form');
     if(medForm)wireVaultPlan(medForm,data,saveDraft);
     if(mealForm)wireSavedRoutine(mealForm,data,saveDraft);
-    host.querySelectorAll('[data-plan]').forEach(planForm=>planForm.onsubmit=event=>{
+    for(const planForm of host.querySelectorAll('[data-plan]')){
+      const checkName=wireRoutineName(planForm,planForm.elements.planName,tr);
+      planForm.onsubmit=event=>replaceWithPlan(event,planForm,checkName);
+    }
+    function replaceWithPlan(event,planForm,checkName){
       event.preventDefault();
       const index=Number(planForm.dataset.plan),pending=rows.slice(),f=planForm.elements;
+      if(!checkName(f.planName.value.trim()))return;
       try{
         const weekdays=Array.from(planForm.querySelectorAll('[name=weekday]:checked'),box=>Number(box.value));
         pending[index]=privatePlanDraft(data,rows[index],f.planName.value,f.planTime.value,weekdays);
@@ -720,7 +725,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
         await persist({...data,pending});
         return tr('Schedule saved locally. Confirm intake separately.','Plan lokal gespeichert. Verzehr separat bestätigen.');
       });
-    });
+    }
     const form=host.querySelector('#privateEntry'),fields=form.elements;
     function checkMealName(){
       const error=foodNameLimit(fields.food.value.trim(),tr);

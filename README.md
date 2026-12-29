@@ -470,6 +470,10 @@ or leave the barcode blank to save a separate food.
 
 ## Adjusting a recurring meal
 
+Schedule names can contain up to 120 characters. If you turn a longer
+meal draft into a schedule, shorten the schedule name and save again.
+The draft stays intact until you confirm the replacement.
+
 If two schedules look alike, expand them before logging. Check the
 brand and barcode where available. The numbers identify rows in the
 current list only and can change when you switch days.
