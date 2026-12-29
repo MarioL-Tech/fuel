@@ -474,6 +474,39 @@ test('queued picker logs recheck corrections without moving to the newly selecte
   }
 });
 
+test('local photo and encrypted searches preserve preparation details beyond the old cutoffs',async()=>{
+  const core=index=>index.entries.find(x=>x.foodId==='bls:C534400');
+  for(const language of ['en','de']){
+    const {ctx}=app(language),index=ctx.indexCore(reference);
+    ctx.loadCore=async()=>index;
+    ctx.loadAustria=async()=>null;
+    const query=core(index)[language];
+    assert.equal(ctx.visionMatches([index,null],query.slice(0,80))[0].foodId,'bls:C534300');
+    assert.equal(ctx.visionMatches([index,null],query)[0].foodId,'bls:C534400');
+    const input={value:query},notice={},add={},more={},list={querySelectorAll:()=>[]};
+    const review={querySelector:s=>({input:{},p:{},'[data-add]':add,'[data-review]':more})[s]};
+    const controls={summary:{},input,'.vision-change':notice,'.vision-options':list,'.vision-portion':review};
+    const row={open:true,querySelector:s=>controls[s]};
+    ctx.document.createElement=()=>row;
+    await ctx.visionFoods({append(){}},[{name:'Demo',grams:75}],{},()=>true);
+    const html=ctx.vaultFields('UTC',[],true);
+    assert.doesNotMatch(html+row.innerHTML,/type="search"[^>]*maxlength/);
+    assert.match(html,/aria-describedby="privateQueryError"/);
+    row.ontoggle();
+    assert.match(list.innerHTML,/C534400/);
+    input.value='🍎'.repeat(300)+'Z';
+    input.oninput();
+    assert.equal(input.value.length,601);
+    assert.match(notice.textContent,language==='de'?/Suchbegriff.*300/:/search.*300/);
+    assert.equal(input.ariaInvalid,'true');
+    assert.ok(review.hidden&&add.disabled&&more.disabled);
+    input.value='  '+'🍎'.repeat(300)+' ';
+    input.oninput();
+    assert.equal(input.ariaInvalid,'false');
+    assert.equal(notice.textContent,'');
+  }
+});
+
 test('duplicate photo suggestions keep separate review labels before and after staging',async()=>{
   for(const language of ['en','de']){
     const {ctx}=app(language),rows=[],staged=[];

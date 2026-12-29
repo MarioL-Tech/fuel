@@ -511,7 +511,8 @@ function vaultFields(zone,scope=[],search=false){
         'Kein Upload. Bis 12 MiB. Wird Fuel bei der Dateiauswahl ausgeblendet, wird die Kopie gesperrt und ungespeicherte Eingaben gehen verloren.')}</small>
       <div role="status" id="vaultPhotoStatus"></div>
       <button type="button" class="small-btn" id="vaultUseCode" hidden></button>
-      <label>${tr('Name or barcode','Name oder Barcode')}<input type="search" name="query" maxlength="100" spellcheck="false"></label>
+      <label>${tr('Name or barcode','Name oder Barcode')}<input type="search" name="query" aria-describedby="privateQueryError" spellcheck="false"></label>
+      <small id="privateQueryError" role="status"></small>
       <button type="button" class="small-btn" id="vaultSearch">${tr('Search offline','Offline suchen')}</button>
       <div id="privateFoodResults" role="status"></div>
       <label>${tr('Time','Uhrzeit')}<input name="at" type="time" required value="${now.slice(11)}"></label>
@@ -789,11 +790,13 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     }
     if(fields.query){
       const results=host.querySelector('#privateFoodResults'),preview=host.querySelector('#privateFoodPreview');
+      const queryError=host.querySelector('#privateQueryError');
       fields.query.oninput=()=>{
         clearPhoto();
         revision++;
         selected=null;
         preview.textContent=results.textContent='';
+        queryError.textContent=localQueryError(fields.query,tr);
       };
       fields.amount.oninput=()=>{
         preview.textContent='';
@@ -808,6 +811,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       };
       search.onclick=async()=>{
         fields.query.oninput();
+        if(queryError.textContent)return;
         const query=fields.query.value.trim(),turn=revision;
         if(foldFood(query).length<2){
           results.textContent=tr('Enter at least two characters.','Mindestens zwei Zeichen eingeben.');
@@ -828,6 +832,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
           button.textContent=[food.name,food.brand,food.code,source==='My foods'?tr('My foods','Meine Lebensmittel'):source,
             food.per100.kcal+' kcal / 100 g'].filter(Boolean).join(' · ');
           button.onclick=()=>{
+            if(!button.isConnected||turn!==revision||!currentCopy())return;
             choose({...food,source},100);
             fields.amount.focus();
             fields.amount.select();
