@@ -155,7 +155,6 @@ function doseChange(key,entry,previous,plan){
 // Python's isprintable() excludes Unicode separators and control/format
 // characters except ordinary space. Don't silently rewrite copied doses.
 function checkMedicationText(fields,error,tr,note){
-  error.textContent='';
   for(const field of [fields.medicine,fields.dose]){
     const bad=/(?! )[\p{C}\p{Z}]/u.exec(field.value);
     if(!bad)continue;
@@ -169,25 +168,11 @@ function checkMedicationText(fields,error,tr,note){
     field.setSelectionRange(bad.index,bad.index+bad[0].length);
     return false;
   }
-  // HTML maxlength clips UTF-16 input before review. Count code points
-  // like the server, excluding outer whitespace on edited text.
-  for(const [field,label,limit] of [
+  return checkHealthTextLimits([
     [fields.medicine,tr('Medication','Medikament'),120],
     [fields.dose,tr('Dose','Dosis'),120],
     [note,tr('Notes','Notizen'),1000]
-  ]){
-    if(!field||field.value.length<=limit)continue;
-    let length=0;
-    for(const character of field.value.trim()){
-      if(++length<=limit)continue;
-      error.textContent=label+' · '+tr(
-        'Not saved. Shorten to '+limit+' characters or fewer.',
-        'Nicht gespeichert. Auf höchstens '+limit+' Zeichen kürzen.');
-      field.focus();
-      return false;
-    }
-  }
-  return true;
+  ],error,tr);
 }
 function doseClockNotice(tr){
   return tr('Recorded time zone unavailable. Status and intake time are read-only.',

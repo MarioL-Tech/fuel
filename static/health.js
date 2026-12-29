@@ -4,6 +4,25 @@ function healthFormText(value,saved){
   return saved!=null&&(value===saved||value===saved.replace(/\r\n?/g,'\n'))?saved:value.trim();
 }
 
+// HTML maxlength clips UTF-16 input before review. Count code points
+// like the server, excluding outer whitespace on edited text.
+function checkHealthTextLimits(limits,error,tr){
+  error.textContent='';
+  for(const [field,label,limit] of limits){
+    if(!field||field.value.length<=limit)continue;
+    let length=0;
+    for(const character of field.value.trim()){
+      if(++length<=limit)continue;
+      error.textContent=label+' · '+tr(
+        'Not saved. Shorten to '+limit+' characters or fewer.',
+        'Nicht gespeichert. Auf höchstens '+limit+' Zeichen kürzen.');
+      field.focus();
+      return false;
+    }
+  }
+  return true;
+}
+
 // Self-reported daily values are separate from symptom flags and calorie goals.
 function ratingNames(){
   return {energy:copy('Energy','Energie'),fatigue:copy('Fatigue','Erschöpfung'),exertion:copy('Exertion','Belastung')};

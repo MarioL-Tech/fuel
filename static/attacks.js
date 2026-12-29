@@ -89,8 +89,14 @@ function attackFields(date,now,previous,copy){
         <option value="yes" ${previous?.aura===true?'selected':''}>${copy('Yes','Ja')}</option>
         <option value="no" ${previous?.aura===false?'selected':''}>${copy('No','Nein')}</option></select></label>
     </div>
-    <label class="field">${copy('Possible triggers','Mögliche Auslöser')}<textarea name="triggers" rows="2" maxlength="1000" spellcheck="false"></textarea></label>
-    <label class="field">${copy('Medication and time','Medikamente und Uhrzeit')}<textarea name="medication" rows="2" maxlength="1000" spellcheck="false"></textarea></label>`;
+    <label class="field">${copy('Possible triggers','Mögliche Auslöser')}<textarea name="triggers" rows="2" spellcheck="false"></textarea></label>
+    <label class="field">${copy('Medication and time','Medikamente und Uhrzeit')}<textarea name="medication" rows="2" spellcheck="false"></textarea></label>`;
+}
+function checkAttackNotes(fields,error,tr){
+  return checkHealthTextLimits([
+    [fields.triggers,tr('Possible triggers','Mögliche Auslöser'),1000],
+    [fields.medication,tr('Medication and time','Medikamente und Uhrzeit'),1000]
+  ],error,tr);
 }
 function fillAttackNotes(fields,previous){
   // Setting the value after parsing keeps a leading newline visible.
@@ -130,7 +136,8 @@ function wireVaultAttack(form,data,original){
     host.replaceChildren();
     if(!select.value)return;
     const zone=previous?previous.timezone:data.zone,now=attackClock(zone);
-    host.innerHTML='<b>'+esc(date)+' · '+esc(zone)+'</b>'+attackFields(date,now,previous,tr);
+    host.innerHTML='<b>'+esc(date)+' · '+esc(zone)+'</b>'+attackFields(date,now,previous,tr)+
+      '<p role="alert" id="attackNoteError"></p>';
     fillAttackNotes(f,previous);
     if(now!==null)host.querySelector('#attackNow').onclick=()=>{f.end.value=attackNow(zone)};
   };
@@ -192,6 +199,7 @@ function editAttack(date,key){
   }
   form.onsubmit=event=>{
     event.preventDefault();
+    if(!checkAttackNotes(fields,error,copy))return;
     const start=fields.start.value,end=fields.end.value||null;
     if(end&&end<=date+'T'+start){
       error.textContent=copy('End must be after start.','Das Ende muss nach dem Beginn liegen.');

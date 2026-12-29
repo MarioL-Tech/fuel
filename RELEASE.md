@@ -940,6 +940,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    overnight end, then edit peak pain. Check the original notes exactly
    after reload. Repeat offline, re-edit the draft and send. Switching
    to New attack before drafting must show two empty note fields.
+   In v195 insert 1,001 characters ending in a distinct marker into
+   each note. Check the full text, focus and field-specific error
+   after Save. Verify no POST, queued edit or encrypted write. Correct
+   both to 1,000 Unicode code points including emoji and a line break.
+   Verify after reload and repeat with a cold encrypted draft and sync.
    In v154 repeat with an attack whose recorded zone is unsupported
    by the browser but accepted by the server, keeping the current diary
    zone supported. Check both ongoing and finished attacks. Expect
