@@ -3164,6 +3164,33 @@ test('unselected Bridge measurements and disabled sleep do not block a steps-onl
   assert.deepEqual(sent,[{start:true},payload]);
 });
 
+test('Bridge compares both sides of midnight and checks complete offset timestamps',()=>{
+  const {ctx}=app();
+  const review=(timezone,start,end)=>{
+    const date=start.slice(0,10);
+    return ctx.bridgeWindowText({date,timezone,start,end},date,timezone);
+  };
+  const start='2026-03-29T00:00:00+01:00',end='2026-03-30T00:00:00+02:00';
+  const vienna='Europe/Vienna';
+  assert.match(review(vienna,start.replace('T00','T01'),end),/clocks differ/);
+  assert.match(review(vienna,start,end.replace('T00','T01')),/clocks differ/);
+  assert.doesNotMatch(review('America/Sao_Paulo','2018-11-04T01:00:00-02:00',
+    '2018-11-05T00:00:00-02:00'),/differ|unavailable/);
+  assert.doesNotMatch(review('Pacific/Apia','2011-12-29T00:00:00-10:00',
+    '2011-12-31T00:00:00+14:00'),/differ|unavailable/);
+  assert.match(review('America/Havana','2026-11-01T00:00:00-05:00',
+    '2026-11-02T00:00:00-05:00'),/clocks differ/);
+  assert.match(review('Invalid/Zone',start,end),/comparison unavailable/);
+  assert.equal(ctx.bridgeInstant('1890-01-01T00:00:00+00:09:21'),Date.parse('1889-12-31T23:50:39Z'));
+  assert.equal(ctx.bridgeInstant('0099-12-31T23:59:59-00:00:01'),Date.parse('0100-01-01T00:00:00Z'));
+  for(const bad of ['2026-02-30T00:00:00+01:00','2026-03-30T24:00:00+02:00',
+    '2026-03-30T00:00:60+02:00','2026-03-30T00:00:00+02:60','2026-03-30T00:00:00+02:00:60']){
+    assert.throws(()=>ctx.bridgeInstant(bad));
+  }
+  assert.throws(()=>review(vienna,start,'2026-04-01T00:00:00+02:00'));
+  assert.throws(()=>review(vienna,'2026-03-29T23:59:59-01:00',end));
+});
+
 test('optional Bridge server day sends no measurements and ignores stale checks',async()=>{
   for(const language of ['en','de']){
     const {ctx,element,run}=app(language);
@@ -3178,7 +3205,7 @@ test('optional Bridge server day sends no measurements and ignores stale checks'
     file.files=[{size:90,text:async()=>JSON.stringify({format:'fuel.day.1',date,steps:1234,weight:71.25})}];
     ctx.fetch=async(path,opt)=>{
       requests.push([path,JSON.parse(opt.body)]);
-      return {ok:true,json:async()=>path==='/api/diary/sync'?{generation:'fixture'}:body};
+      return {ok:true,status:200,json:async()=>path==='/api/diary/sync'?{generation:'fixture'}:body};
     };
     await file.onchange();
     assert.deepEqual(requests,[]);
@@ -3191,7 +3218,22 @@ test('optional Bridge server day sends no measurements and ignores stale checks'
     const mismatch=ctx.bridgeWindowText({...body,end:'2026-03-30T00:00:00+01:00'},date,timezone);
     assert.match(mismatch,language==='de'?/verschiedene/:/clocks differ/);
     assert.throws(()=>ctx.bridgeWindowText(body,date,'UTC'));
-    ctx.syncPost=async()=>({res:{ok:true},body:{generation:'other'}});
+    for(const preflight of [true,false]){
+      for(const problem of ['error','redirect','accepted']){
+        ctx.fetch=async path=>{
+          const first=path==='/api/diary/sync',alter=first===preflight;
+          requests.push(path);
+          const data=first?{generation:'fixture'}:body;
+          return {ok:true,status:alter&&problem==='accepted'?202:200,redirected:alter&&problem==='redirect',
+            json:async()=>alter&&problem==='error'?{...data,error:''}:data};
+        };
+        await check.onclick();
+        assert.match(result.textContent,language==='de'?/nicht bestätigt/:/not verified/);
+        assert.equal(requests.length,preflight?1:2);
+        requests.length=0;
+      }
+    }
+    ctx.syncPost=async()=>({res:{ok:true,status:200},body:{generation:'other'}});
     await check.onclick();
     assert.match(result.textContent,language==='de'?/nicht bestätigt/:/not verified/);
     assert.equal(requests.length,0);
@@ -3201,7 +3243,7 @@ test('optional Bridge server day sends no measurements and ignores stale checks'
     file.files=[];
     await file.onchange();
     result.textContent='new review';
-    resume({res:{ok:true},body:{generation:'fixture'}});
+    resume({res:{ok:true,status:200},body:{generation:'fixture'}});
     await pending;
     assert.equal(requests.length,0);
     assert.equal(result.textContent,'new review');

@@ -270,8 +270,12 @@ overlaps the earlier occurrence. Skipped dates and unrepresentable
 boundaries cannot be verified. No data is imported by this check.
 
 Compare both boundaries with the phone. Z means +00:00. Fuel also
-compares the browser's clock in that zone at those two server instants,
-not every minute or the phone's clock. This is advisory, not a required
+compares the browser's clock in that zone at those two server instants.
+From v201 it also checks the calendar date one second before each
+boundary and handles historical offsets with seconds. Both requests
+require direct HTTP 200 responses without an error field. Malformed
+timestamps or an empty or reversed interval fail verification. This
+does not check every minute or the phone's clock. It is not a required
 step or an automatic correction. A later import checks the diary and
 zone name independently; it does not pin the time zone rules.
 

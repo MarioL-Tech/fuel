@@ -202,6 +202,12 @@ both limits with Bridge, including Vienna and Lord Howe transitions.
 Check a deliberate browser/server offset disagreement produces a
 warning. Replace the file during each request; stale replies must not
 change the new review. Verify import still requires separate selection.
+In v201, simulate a Vienna start at 01:00+01:00 on 2026-03-29:
+the browser agrees with the clock but the previous second is already
+March 29, so expect a warning. A real midnight gap in São Paulo on
+2018-11-04 should start at 01:00−02:00 without a warning when rules
+agree. Test invalid timestamps, an error field and HTTP 202. None
+should display verified limits. Check failures send no measurements.
 On Bridge 0.9, compare the **Saved** message with the preview in both
 languages: same date, zone, start and exclusive end, no measurements
 or session counts. Verify Save is disabled and changing selection clears
