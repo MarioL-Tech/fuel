@@ -343,6 +343,22 @@ function routinePanel(date){
       ${others.map((pair,i)=>row(pair,false,due.length+i+1)).join('')}</details>`:''}
   </section>`;
 }
+// Schedule writes return the whole diary. Check the reviewed slot, including
+// all saved portion metadata, before replacing the local view.
+function scheduleChangeConfirmed(response,data,path,{id,timezone,value}){
+  const medication=path==='/api/medication-plans';
+  const plans=medication?data?.medicationPlans:data?.routines;
+  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  if(response.status!==200||response.redirected||!record(data)||Object.hasOwn(data,'error')||
+     !record(data.days)||!record(plans)||!timezone||data.settings?.timezone!==timezone||
+     (medication&&data.profile?.chronic_illness!==true))return false;
+  return value===null?!Object.hasOwn(plans,id):
+    Object.hasOwn(plans,id)&&sameSavedRecord(plans[id],value);
+}
+function scheduleUnconfirmed(){
+  return copy('Schedule change not confirmed. Copy any edits, reload and check your schedules before trying again.',
+    'Zeitplanänderung nicht bestätigt. Eingaben kopieren, neu laden und vor einem neuen Versuch die Zeitpläne prüfen.');
+}
 function scheduleConflict(error){
   return error.message==='diary time zone changed'?
     copy('Diary time zone changed. Schedule not saved. Reload and check the time.',
@@ -452,7 +468,7 @@ function routineEditor(date,key){
     }catch(err){
       error.textContent=err.diaryChanged?err.message:
         err.status===409?scheduleConflict(err):
-        copy('Not confirmed. Check connection, pending edits and portions.','Nicht bestätigt. Verbindung, offene Änderungen und Portionen prüfen.');
+        scheduleUnconfirmed();
     }finally{busy=false;form.inert=false}
   }
   form.onsubmit=event=>{

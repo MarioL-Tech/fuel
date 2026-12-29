@@ -1161,6 +1161,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    simulate a lost response and recreate the entry. Retry must preserve
    the recreated entry and schedule. Test shifted positions and identical
    duplicates separately. Check v70 refusal and v71 recovery of v12.
+   In v203 create, edit and delete meal and medication schedules online.
+   Alter the returned time after creation, change a portion or dose in
+   the edit reply and reinsert the old schedule in the deletion reply.
+   Expect an unconfirmed warning, retained inputs and no retry. Reload
+   before proceeding and verify the actual commit, untouched sibling
+   and unchanged diary history. Repeat with intact replies in DE and EN.
    In v202 with tab logging off, save sleep (421 min, quality 4),
    a check-in with zero energy, a dose and a migraine. After each real
    disposable commit, alter just the selected record in the response.

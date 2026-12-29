@@ -185,6 +185,11 @@ applying the original record and schedule checks. A mismatch returns
 409 `diary changed`, not a conflict that can be resolved by replacing
 the current entry. Older servers reject the extra field.
 
+From v203, direct meal and medication schedule changes check the returned
+schedule and diary time zone before showing success. If unconfirmed, copy
+edits and reload to check the schedules first. Creating again could add
+a duplicate.
+
 From shell v117 direct writes to `POST /api/data`, `/api/diary/water`
 and `/api/diary/delete` also include `generation`. A stale generation
 returns 409 before changing the diary or issuing an undo. Undo still

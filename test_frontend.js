@@ -2620,6 +2620,47 @@ test('direct health changes require the reviewed record or deletion before repla
   }
 });
 
+test('direct schedules require the reviewed zone and exact plan or removal before replacing the diary',async()=>{
+  const id='a'.repeat(32),other='b'.repeat(32),timezone='Europe/Vienna';
+  for(const medication of [false,true]){
+    const path=medication?'/api/medication-plans':'/api/routines';
+    const field=medication?'medicationPlans':'routines';
+    const plan={name:'Sample',time:'08:30',weekdays:[1,7],...(medication?
+      {dose:'2 mg',start:'2026-03-29',end:null}:{items:[{name:'Oats',kcal:100,barcode:'12345678'}]})};
+    const changed=medication?{...plan,dose:'3 mg'}:{...plan,items:[{...plan.items[0],barcode:'12345679'}]};
+    for(const value of [plan,null]){
+      const {ctx,run,pending}=offlineApp();
+      run('generation=null');
+      const before=run('DATA'),change={id,timezone,value,expected:value?null:plan};
+      const data={days:{},settings:{timezone},profile:{chronic_illness:medication},
+        [field]:{[other]:plan,...(value?{[id]:plan}:{})}};
+      let reply,writes=0;
+      ctx.fetch=async url=>{
+        if(url==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture-generation'})};
+        assert.equal(url,path);
+        writes++;
+        const [body,status=200,redirected=false]=reply;
+        return {ok:true,status,redirected,json:async()=>body};
+      };
+      const save=()=>ctx.apiPost(path,change,false);
+      const invalid=[[data,202],[data,200,true],[{...data,error:''}],[{...data,settings:{timezone:'UTC'}}],
+        [{...data,days:[]}],[{...data,[field]:null}],[{...data,[field]:[]}],
+        [{...data,[field]:{[id]:null}}],[{...data,[field]:{[other]:plan,[id]:changed}}]];
+      if(value)invalid.push([{...data,[field]:{[other]:plan}}]);
+      if(medication)invalid.push([{...data,profile:{}}]);
+      for(reply of invalid){
+        await assert.rejects(save(),/Unconfirmed schedule change/);
+        assert.equal(run('DATA'),before);
+      }
+      reply=[data];
+      await save();
+      assert.equal(run('DATA'),data);
+      assert.equal(writes,invalid.length+1);
+      assert.deepEqual(pending(),[]);
+    }
+  }
+});
+
 test('direct health and schedule saves distinguish diary replacement from a changed record',async()=>{
   for(const path of ['/api/diary/sleep','/api/diary/attack','/api/diary/dose','/api/diary/wellbeing',
     '/api/routines','/api/medication-plans']){
@@ -2630,6 +2671,8 @@ test('direct health and schedule saves distinguish diary replacement from a chan
       const field=path.split('/').pop(),keyed=['attack','dose'].includes(field);
       const value={name:'Example'},calls=[];
       const entry={date:'fresh',expected:null,value:keyed?{key:'id',entry:value}:value};
+      const schedule=path==='/api/routines'?'routines':path==='/api/medication-plans'?'medicationPlans':null;
+      if(schedule)Object.assign(entry,{id:'id',timezone:'Europe/Vienna'});
       ctx.fetch=async(url,options)=>{
         const body=JSON.parse(options.body);
         calls.push(url);
@@ -2641,6 +2684,7 @@ test('direct health and schedule saves distinguish diary replacement from a chan
         if(mode!=='ok')return {ok:false,status:409,json:async()=>({error:mode==='late'?'diary changed':'changed'})};
         const day=keyed?{[field+'s']:{id:value}}:{[field]:value};
         const data={days:{fresh:day},updated:'fresh',profile:{chronic_illness:true}};
+        if(schedule)Object.assign(data,{settings:{timezone:entry.timezone},[schedule]:{id:value}});
         return {ok:true,status:200,json:async()=>url.startsWith('/api/diary/')?{data}:data};
       };
       const save=ctx.apiPost(path,entry,false);
