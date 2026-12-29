@@ -317,6 +317,15 @@ present or sleep logging was disabled. This says nothing about earlier
 attempts. Reload, check the displayed date and reopen the same file to
 review missing measurements. **Import not confirmed** is different:
 the server may already have saved the selection. Check before retrying.
+
+From v188, before showing **Imported** or replacing the loaded diary,
+Fuel requires a non-redirected HTTP 200 response with the reviewed
+diary zone and every selected value on the reviewed date. This includes
+zero steps, unrounded weight and sleep minutes with null quality.
+After removing steps, the returned day must exist without a steps field.
+An unexpected success reply leaves the prior view in place. Reload
+before relying on it. This check is not a receipt or a guarantee against
+later changes.
 Fuel does not automatically retry either outcome.
 
 Selecting another file cancels the previous review, not an already submitted

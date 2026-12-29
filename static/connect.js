@@ -78,6 +78,16 @@ function checkBridgeSelection({date,values,timezone}){
   }
   if(reason)throw Object.assign(new Error(reason),{bridgeStopped:true});
 }
+// A successful HTTP exchange alone doesn't confirm the reviewed change.
+// Check the returned day before replacing the tab's last loaded diary.
+function bridgeChangeConfirmed(response,body,{date,timezone,values,removeSteps}){
+  if(response.status!==200||response.redirected||!body||Object.hasOwn(body,'error'))return false;
+  const data=body.data,day=data?.days?.[date];
+  if(!day||typeof day!=='object'||Array.isArray(day)||!data.settings?.timezone)return false;
+  if(removeSteps!==undefined)return !Object.hasOwn(day,'steps');
+  return data.settings.timezone===timezone&&Object.entries(values).every(([key,value])=>
+    Object.hasOwn(day,key)&&sameSavedRecord(day[key],value));
+}
 function bridgeImportError(date,error){
   // Distinguish a local stop from a server refusal or an uncertain result.
   let message;
