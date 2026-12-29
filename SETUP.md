@@ -1739,6 +1739,19 @@ the portion stored as the serving. Check the original label before reuse.
 
 ### Offline logging
 
+From shell v215, **Browser reports offline** does not necessarily mean
+your local Fuel server is unreachable. **Send all**, **Retry** and
+**Use mine** can still try to send the tab queue in order. **Use mine**
+also chooses your edit over the displayed conflicting value. Check the
+diary and the pending count first. A failed connection does not tell
+you whether an earlier write succeeded.
+
+While the browser reports offline, Fuel does not start automatic tab
+deliveries. A request already in progress may still finish. An explicit
+attempt covers only the edits already queued when you started it.
+Later edits can sync normally when the browser reports online again.
+This does not enable automatic sending from an encrypted copy.
+
 From shell v62, online hydration buttons adjust the latest saved total
 instead of replacing it from the tab's last view. Subtraction is limited
 to the amount shown in the tab and cannot take the stored total below zero.

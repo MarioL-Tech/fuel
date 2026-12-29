@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Try sending queued edits on a local network
+
+- **Send all** can now reach a local Fuel server even when the browser reports offline. Only an explicit send can override the offline signal, and only for edits already in the tab queue. The diary and receipt checks still apply.
+
 ## [Unreleased] - Protect offline entries during sign-out
 
 - If the browser refuses to discard this tab's pending edits, continue signing out and warn that unencrypted edits may remain. Review the queue after signing in instead of clearing site data, which can erase the separate encrypted copy.

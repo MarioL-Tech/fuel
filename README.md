@@ -615,6 +615,11 @@ edit** first. This keeps the saved draft but drops unsaved form changes.
 
 ## Reviewing an offline retry
 
+If the browser reports offline but you can reach Fuel on your local
+network, choose **Send all** to try sending this tab's queued edits.
+Keep the tab open. While the browser still reports offline, new edits
+made during the send wait for another **Send all** or reconnection.
+
 From v165, if health tracking is disabled during signed-in review of
 an encrypted copy, Fuel pauses health sends when it learns of the
 change. Other drafts can still be sent. Check the diary and profile

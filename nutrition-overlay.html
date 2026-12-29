@@ -335,10 +335,13 @@ function queuedNotes(details){
 }
 function showSync(){
   const bar=document.getElementById('syncBar'),op=outbox[0];
-  if(!op&&DATA&&navigator.onLine===false){
+  const offline=navigator.onLine===false;
+  if(!op&&DATA&&offline){
     bar.hidden=false;
-    bar.textContent=generation?copy('Offline · Log in this tab and keep it open','Offline · In diesem Tab erfassen und geöffnet lassen'):
-      copy('Offline · Connect to save entries','Offline · Zum Speichern verbinden');
+    bar.textContent=generation?copy('Browser reports offline · Keep this tab open for pending edits',
+      'Browser meldet offline · Tab für ausstehende Änderungen geöffnet lassen'):
+      copy('Browser reports offline · Saving needs a connection to Fuel',
+        'Browser meldet offline · Zum Speichern ist eine Verbindung zu Fuel nötig');
     return;
   }
   bar.hidden=!op;
@@ -371,6 +374,8 @@ function showSync(){
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
+  else if(offline&&!syncBusy)message=copy('Pending in this tab · Browser reports offline',
+    'In diesem Tab ausstehend · Browser meldet offline');
   const details=dose||conflict||processed||healthDisabled||invalid||tooLong?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
   if(conflict&&details.length>1)message=copy(
     'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
@@ -380,7 +385,8 @@ function showSync(){
     processed||healthDisabled||invalid?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
     conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
-  const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
+  const retry=conflict?copy('Use mine','Meine Version'):
+    resume||(offline&&!syncIssue)?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
   bar.innerHTML=`<div role="status"><b>${message} · ${outbox.length}</b>
     <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
     ${tooLong?`<div class="sync-details">${queuedNotes(details)}</div>`:
@@ -449,8 +455,11 @@ async function requestSync(action='',op=outbox[0]){
     syncIssue=null;
     // One sender, independent of writeQueue: continue recording local edits
     // while a request is stalled. Other writes wait for an empty outbox.
+    // Fuel can be reachable on a LAN even when the browser reports offline.
+    // Only a deliberate send overrides that hint, not edits appended later.
+    const offlineBatch=action==='retry'&&navigator.onLine===false?outbox.length:0;
     let verified=null;
-    while(outbox.length&&navigator.onLine!==false){
+    for(let sent=0;outbox.length&&(sent<offlineBatch||navigator.onLine!==false);sent++){
       const op=outbox[0];
       if(oversizedNote(op)){
         syncIssue='oversizeNote';
