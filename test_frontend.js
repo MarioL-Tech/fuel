@@ -726,6 +726,53 @@ test('offline search resolves a correction ahead of a changed core without sendi
   assert.deepEqual(calls.slice(2),['/api/products?q=Semmel','/api/search?q=Semmel']);
 });
 
+test('recipe saves keep full names and protect a redrawn draft while the reply is pending',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language);
+    ctx.crypto=require('node:crypto').webcrypto;
+    const form=element('recipeDraft'),error={},button={},event={preventDefault(){}};
+    const title={value:'',isConnected:true,focus(){this.focused=true},setAttribute(k,v){this[k]=v}};
+    form.elements={titleText:title,yieldGrams:{}};
+    form.querySelector=s=>s==='#recipeNameError'?error:button;
+    ctx.document.querySelector=()=>button;
+    const writes=[];
+    let finish;
+    ctx.savePersonal=async(id,food)=>{writes.push(food);return new Promise(resolve=>{finish=resolve})};
+    run("recipeDraft.parts.push({name:'Rice',g:100,per100:{kcal:200}});renderRecipe()");
+    assert.doesNotMatch(form.innerHTML,/maxlength/i);
+    const name='🍚'.repeat(299)+'A';
+    for(const invalid of ['   ',name+'Z']){
+      title.value=invalid;
+      title.oninput();
+      await form.onsubmit(event);
+      assert.equal(run('recipeDraft.name'),invalid);
+      assert.ok(title.focused&&!error.hidden);
+      assert.equal(writes.length,0);
+    }
+    assert.match(error.textContent,language==='de'?/300 Zeichen/:/300 characters/);
+    title.value=' '+name+' ';
+    title.oninput();
+    assert.ok(error.hidden);
+    const saving=form.onsubmit(event);
+    assert.equal(writes[0].name,name);
+    run('renderRecipe()');
+    assert.match(form.innerHTML,/type="submit" disabled/);
+    await form.onsubmit(event);
+    assert.equal(writes.length,1);
+    run('recipeDraft.parts[0].per100.kcal=210;renderRecipe()');
+    finish(true);
+    await saving;
+    assert.equal(run('recipeDraft.parts[0].per100.kcal'),210);
+    assert.equal(button.disabled,false);
+    const next=form.onsubmit(event);
+    assert.equal(writes[1].per100.kcal,210);
+    finish(false);
+    await next;
+    assert.equal(button.disabled,false);
+    assert.equal(run('recipeDraft.name'),title.value);
+  }
+});
+
 test('recipe nutrients use final cooked weight and require all ingredients to have a value',()=>{
   const {ctx}=app();
   const totals=ctx.recipeValues([

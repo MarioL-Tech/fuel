@@ -1424,11 +1424,22 @@ function renderRecipe(){
   form.innerHTML=`<b>${copy('New recipe','Neues Rezept')}</b>
     ${draft.parts.map((part,i)=>`<div class="ingredient"><span>${esc(part.name)} · ${fmt(part.g,1)} g</span>
       <button type="button" class="small-btn" data-drop="${i}" aria-label="${copy('Remove','Entfernen')} ${esc(part.name)}">×</button></div>`).join('')}
-    <label class="logger-field">${copy('Recipe name','Rezeptname')}<input name="titleText" maxlength="300" required value="${esc(draft.name)}"></label>
+    <label class="logger-field">${copy('Recipe name','Rezeptname')}<input name="titleText" aria-describedby="recipeNameError" required value="${esc(draft.name)}"></label>
+    <small id="recipeNameError" role="alert" hidden></small>
     <label class="logger-field">${copy('Final weight (g)','Fertiges Gewicht (g)')}<input name="yieldGrams" type="number" step="0.1" min="0.1" max="100000" placeholder="${total.toFixed(1)}" value="${esc(draft.weight)}"></label>
     <small>${copy('Leave empty to use total ingredient weight. Save before reloading.','Leer lassen für Gesamtgewicht der Zutaten. Vor dem Neuladen speichern.')}</small>
-    <button class="small-btn" type="submit">${copy('Save recipe','Rezept speichern')}</button>`;
-  form.elements.titleText.oninput=e=>draft.name=e.target.value;
+    <button class="small-btn" type="submit" ${draft.saving?'disabled':''}>${copy('Save recipe','Rezept speichern')}</button>`;
+  const title=form.elements.titleText,error=form.querySelector('#recipeNameError');
+  function checkTitle(){
+    const name=title.value.trim();
+    const message=name?foodNameLimit(name,copy,300):copy('Enter a recipe name.','Rezeptnamen eingeben.');
+    error.textContent=message;
+    error.hidden=!message;
+    title.setAttribute('aria-invalid',String(!!message));
+    return !message;
+  }
+  title.oninput=()=>{draft.name=title.value;checkTitle()};
+  if(draft.name)checkTitle();
   form.elements.yieldGrams.oninput=e=>draft.weight=e.target.value;
   form.querySelectorAll('[data-drop]').forEach(button=>button.onclick=()=>{
     draft.parts.splice(Number(button.dataset.drop),1);
@@ -1437,16 +1448,26 @@ function renderRecipe(){
   });
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(draft!==recipeDraft||draft.saving||!title.isConnected)return;
+    if(!checkTitle()){title.focus();return}
+    draft.name=title.value;
     const weight=Number(draft.weight)||Number(total.toFixed(1)),foodId=customId();
     const recipe={yield:weight,ingredients:draft.parts.map(({name,g})=>({name,g}))};
     const food={foodId,name:draft.name.trim(),brand:'',code:'',serving:{g:Math.min(100,weight)},
       per100:recipeValues(draft.parts,weight),recipe};
-    const button=form.querySelector('button[type=submit]'),weightInput=draft.weight;
-    button.disabled=true;
-    const saved=await savePersonal(foodId,food,null);
-    button.disabled=false;
-    if(saved&&draft===recipeDraft&&draft.weight===weightInput&&draft.name.trim()===food.name&&
-       JSON.stringify(recipe.ingredients)===JSON.stringify(draft.parts.map(({name,g})=>({name,g})))){
+    // Adding or removing ingredients rebuilds the form while a save can
+    // still be in flight. Compare the nutrient inputs too, not just labels.
+    const parts=structuredClone(draft.parts),weightInput=draft.weight,nameInput=draft.name;
+    draft.saving=true;
+    form.querySelector('button[type=submit]').disabled=true;
+    let saved;
+    try{saved=await savePersonal(foodId,food,null)}
+    finally{
+      draft.saving=false;
+      const button=document.querySelector('#recipeDraft button[type=submit]');
+      if(button&&draft===recipeDraft)button.disabled=false;
+    }
+    if(saved&&draft===recipeDraft&&draft.weight===weightInput&&draft.name===nameInput&&sameSavedRecord(draft.parts,parts)){
       recipeDraft=emptyRecipe();
       renderRecipe();
       if(document.getElementById('foodResults'))personalList();
@@ -1581,12 +1602,12 @@ function combinedMacroError(values,grams,tr){
 }
 // Label review and encrypted manual entry count the trimmed name, not
 // UTF-16 input units. Keep the whole edit available for correction.
-function foodNameLimit(name,tr){
-  if(name.length<=200)return '';
+function foodNameLimit(name,tr,limit=200){
+  if(name.length<=limit)return '';
   let length=0;
   for(const character of name){
-    if(++length>200)return tr('Shorten the name to 200 characters or fewer.',
-      'Namen auf höchstens 200 Zeichen kürzen.');
+    if(++length>limit)return tr('Shorten the name to '+limit+' characters or fewer.',
+      'Namen auf höchstens '+limit+' Zeichen kürzen.');
   }
   return '';
 }
