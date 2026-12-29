@@ -824,6 +824,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    measurements for another pair. Check both dates and reasons, including
    the previous day of the first date in the window. Confirm the matched
    and excluded counts sum to 30 or 90, even without a score.
+   In v190 compare water with sleep quality. Check separate explanations
+   for zero water, missing water, zero sleep, unrated sleep and missing
+   sleep. Repeat with previous-day water. Compare sleep duration with
+   fatigue and verify a recorded zero for both is a matched pair.
 4. Save an encrypted sample copy. Close all tabs and the installed app, enable
    airplane mode and relaunch. Check wrong and correct passphrases, lock by
    leaving the app. Add a synthetic meal and water offline, edit the meal,

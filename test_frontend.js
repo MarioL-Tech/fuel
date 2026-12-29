@@ -947,6 +947,32 @@ test('comparison windows never report a source or outcome in year zero',()=>{
   }
 });
 
+test('comparison gaps distinguish recorded zeros from an unrated night and absent entries',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),end='2026-03-29';
+    const days={
+      '2026-03-26':{water:0},
+      '2026-03-27':{sleep:{minutes:0,quality:null},wellbeing:{fatigue:0}},
+      '2026-03-28':{sleep:{minutes:421,quality:null}},
+      '2026-03-29':{water:100}
+    };
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    const [water,zero,unrated,missing]=language==='de'?
+      ['0 ml Wasser erfasst','0 Min. Schlaf erfasst · keine Bewertung möglich','Schlafqualität nicht bewertet','Kein Schlafeintrag']:
+      ['0 ml of water recorded','0 min of sleep recorded · quality not applicable','Sleep quality not rated','No sleep entry'];
+    const html=ctx.patternResult(end,30,'water','sleepQuality',1).replace(/>\s+</g,'><');
+    assert.ok(html.includes('2026-03-26 → 2026-03-27</dt><dd>'+water+'</dd><dd>'+zero+'</dd>'));
+    assert.ok(html.includes(language==='de'?'Kein Wassereintrag':'No water entry'));
+    assert.equal(html.split(zero).length,2);
+    assert.equal(html.split(unrated).length,2);
+    assert.ok(html.includes(missing));
+    assert.ok(ctx.patternResult(end,30,'sleepQuality','fatigue',0).includes(zero));
+    assert.deepEqual(structuredClone(ctx.patternPairs(end,30,'sleep','fatigue',0)),
+      [{date:'2026-03-27',source:'2026-03-27',x:0,y:0}]);
+    assert.doesNotMatch(ctx.patternResult(end,30,'sleep','fatigue',0),/0 min of sleep|0 Min\. Schlaf/);
+  }
+});
+
 test('comparison gaps explain both calendar dates without changing ranked pairs',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language),end='2024-03-01';

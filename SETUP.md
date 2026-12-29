@@ -194,7 +194,9 @@ date in the selected window appears once, with both reasons if neither
 measure was usable. With previous-day comparisons the first date is the
 day before the outcome, even at the start of the window. Zero recorded
 sleep counts for duration but has no quality rating. A missing sleep
-entry and an unrated entry are different.
+entry and an unrated entry are different. From shell v190, the list
+identifies zero minutes separately from both. A recorded zero for
+water also has its own explanation, distinct from a missing entry.
 
 The list uses the loaded diary. It does not change scoring, contact the
 server, add dates to MCP results or change printable reports. If all dates

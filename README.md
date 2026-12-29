@@ -751,6 +751,10 @@ or unusable, even when there are too few pairs for a score. For example,
 **Prior food & sleep** can exclude a night because the previous day's
 calories were incomplete. An arrow shows the first date and then the
 second. A missing migraine peak does not mean you had no attack.
+Recorded zero minutes count for sleep duration, but there is no sleep
+to rate. The list distinguishes this from an unrated night. It also
+distinguishes a recorded 0 ml of water from a missing water entry;
+neither counts toward a water comparison.
 
 At the start of the supported calendar, only pairs with both dates
 on or after `0001-01-01` count toward the comparison window. The

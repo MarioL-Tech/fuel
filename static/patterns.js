@@ -91,6 +91,8 @@ function rankCorrelation(pairs,binary=false){
 // Explain the gaps from the pairing pass, not a second set of inclusion rules.
 function patternGap(field,date){
   const day=DATA.days[date];
+  if(field==='sleepQuality'&&day?.sleep?.minutes===0)return copy(
+    '0 min of sleep recorded · quality not applicable','0 Min. Schlaf erfasst · keine Bewertung möglich');
   if(field==='sleepQuality'&&day?.sleep)return copy('Sleep quality not rated','Schlafqualität nicht bewertet');
   if(sleepMeasure(field))return copy('No sleep entry','Kein Schlafeintrag');
   if(field==='migraine')return copy('No recorded peak for attacks starting this day',
@@ -99,6 +101,8 @@ function patternGap(field,date){
   if(field==='pain')return copy('No daily pain rating','Kein Tagesschmerzwert');
   if(field==='fatigue')return copy('No fatigue rating','Kein Erschöpfungswert');
   if(field==='energy')return copy('No energy rating','Kein Energiewert');
+  if(field==='water'&&day?.water===0)return copy('0 ml of water recorded','0 ml Wasser erfasst');
+  if(field==='water'&&day?.water==null)return copy('No water entry','Kein Wassereintrag');
   if(field==='water')return copy('No positive water amount','Keine positive Wassermenge');
   return day?.meals?.length?copy('Incomplete food total','Unvollständige Nährwertsumme'):
     copy('No logged meals','Keine Mahlzeiten erfasst');
