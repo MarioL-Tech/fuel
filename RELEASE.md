@@ -1095,6 +1095,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    and verify retained item metadata and unchanged schedules. Repeat with
    changed notes before delivery and after a lost response. Check v69
    refuses pending v11 and v70 reopens it without losing drafts.
+   In v193, change only a meal note after a lost successful reply.
+   Retry and check **Correction processed** immediately and after
+   reopening the review. A note changed before first delivery must
+   instead show that the correction was not applied. Neither row
+   should offer Send or display the notes. Verify both saved notes.
    Move a same-day draft into a saved meal, first cancelling, then
    confirming. Check no separate meal remains queued. Replace all items
    on another meal. Check v78 refuses v14 and v79 recovers both drafts.

@@ -4372,6 +4372,42 @@ test('encrypted sync keeps the previous window when the returned diary clock is 
   assert.deepEqual(saved.pending,[]);
 });
 
+test('encrypted meal correction distinguishes a later note change from a refused edit',async()=>{
+  for(const language of ['en','de'])for(const processed of [true,false]){
+    const {ctx,run}=app(language);
+    const date='2026-03-29',send={dataset:{send:'0'}},status={};
+    const host={isConnected:true,querySelector:()=>status,querySelectorAll:s=>s==='[data-send]'?[send]:[]};
+    const expected={name:'Plate',time:'12:00',items:[{name:'Rice'}],note:'original note'};
+    const value={index:0,name:'Plate',time:'12:15',keep:[0]};
+    const entry={id:'a'.repeat(32),date,field:'mealCorrection',sent:true,value,expected};
+    const data={generation:'fixture',scope:[],pending:[entry],days:[]};
+    let saved='before';
+    ctx.savedDiary=()=>saved;
+    ctx.confirm=()=>true;
+    ctx.sealVaultDrafts=async next=>structuredClone(next);
+    ctx.commitVault=async(prior,next)=>{saved=next};
+    const days={[date]:{meals:[{...expected,time:value.time,note:'later note'}]}};
+    ctx.syncPost=async op=>op.start?{res:{ok:true},body:{generation:'fixture'}}:processed?
+      {res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'UTC',language},days}}}:
+      {res:{status:409},body:{error:'meal changed'}};
+    const open=copy=>ctx.mountVaultEditor(host,copy,'fixture',saved,true,()=>true);
+    open(data);
+    send.onclick();
+    await run('writeQueue');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(saved.pending,[{...entry,conflict:processed?'routine':'meal changed'}]);
+    const notice=language==='de'?/Korrektur verarbeitet.*geänderte Notiz/:/Correction processed.*changed note/;
+    if(processed)assert.match(host.innerHTML.split('</h2>')[0],notice);
+    open(saved);
+    if(processed)assert.match(host.innerHTML,notice);
+    else{
+      assert.doesNotMatch(host.innerHTML,notice);
+      assert.match(host.innerHTML,/not applied|nicht übernommen/);
+    }
+    assert.doesNotMatch(host.innerHTML,/original note|later note|data-send|data-edit/);
+  }
+});
+
 test('encrypted grouped meal retry keeps an absent original for review without resend',async()=>{
   const {ctx,run}=app();
   const date='2026-03-29',send={dataset:{send:'0'}},status={};

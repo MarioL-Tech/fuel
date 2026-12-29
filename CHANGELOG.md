@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Clarify encrypted meal correction receipts
+
+- Distinguish a processed correction from a refused edit when the full meal no longer matches. Explain that even a note change counts without showing the note in review.
+
 ## [Unreleased] - Explain spacing in MCP medication requests
 
 - Show the diary’s space counts for medication names and doses in the request and its confirmation. Exact schedule matching and saved records are unchanged.

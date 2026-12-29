@@ -1290,6 +1290,14 @@ the current diary instead of forcing the update. A correction does not
 change the weekly schedule or create a new meal. Resolve pending drafts
 before rollback: `pending:v11.` requires v70 or newer. Never clear storage.
 
+From v193, **Correction processed** in a meal review distinguishes a
+confirmed correction from **this edit was not applied**. Fuel compares
+the entire corrected meal at its original position. A later change to a
+note or other metadata, a move or a deletion can trigger the warning
+even if the displayed portions look right. Check the date in the diary.
+Do not repeat a processed correction. The warning does not reveal note
+text or identify which field changed.
+
 From v172 a time or portion correction preserves the exact saved meal
 name when the single-line field is unchanged. For names with outer
 whitespace or beyond the editor limit, the correction includes
