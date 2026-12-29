@@ -611,6 +611,9 @@ async function sendPost(path,payload,rerender){
   if(path==='/api/diary/connect'&&!bridgeChangeConfirmed(res,body,payload)){
     throw new Error('Unconfirmed Health Connect change');
   }
+  if(path==='/api/my-foods'&&!foodChangeConfirmed(res,body,payload)){
+    throw new Error('Unconfirmed My foods change');
+  }
   if(path==='/api/profile')DATA={...DATA,profile:body.profile,targets:body.targets};
   else if(path==='/api/settings')DATA={...DATA,settings:body};
   else if(path==='/api/my-foods')DATA={...DATA,myFoods:body.myFoods};
@@ -1378,16 +1381,34 @@ async function searchFoods(remote=false){
     more===null?copy('Product lookup unavailable','Produktsuche nicht verfügbar'):
     copy(`${total} results`,`${total} Treffer`));
 }
+function foodChangeConfirmed(response,body,{foodId,food}){
+  if(response.status!==200||response.redirected||!Array.isArray(body?.myFoods)||Object.hasOwn(body,'error'))return false;
+  // Other foods may have changed concurrently. Check the submitted record
+  // by its stable ID, not its position, before replacing the local list.
+  const ids=new Set();
+  for(const item of body.myFoods){
+    if(typeof item?.foodId!=='string'||!item.foodId||ids.has(item.foodId))return false;
+    ids.add(item.foodId);
+    if(item.foodId===foodId&&!sameSavedRecord(item,food))return false;
+  }
+  return ids.has(foodId)===(food!==null);
+}
 async function savePersonal(foodId,food,expected){
   try{
     await apiPost('/api/my-foods',{foodId,food,expected},false);
     refreshVisionChoices();
-    showToast(food?copy('Saved to My foods','Lebensmittel gespeichert'):copy('Removed from My foods','Lebensmittel entfernt'));
+    const message=food?copy('Saved to My foods','Lebensmittel gespeichert'):copy('Removed from My foods','Lebensmittel entfernt');
+    setFoodStatus(message);
+    showToast(message);
     return true;
   }catch(error){
-    showToast(error.diaryChanged?error.message:
+    const message=error.diaryChanged?error.message:
       error.status===409?copy('Food changed. Reload first.','Lebensmittel geändert. Bitte neu laden.'):
-      copy('Not saved. Check values and connection.','Nicht gespeichert. Werte und Verbindung prüfen.'));
+      error.status===400?copy('Check the food values.','Lebensmittelwerte prüfen.'):
+      copy('Change unconfirmed. Copy edits, reload and check My foods before trying again.',
+        'Änderung unbestätigt. Eingaben kopieren, neu laden und Meine Lebensmittel vor erneutem Versuch prüfen.');
+    setFoodStatus(message,true);
+    showToast(message);
     return false;
   }
 }

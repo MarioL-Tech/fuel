@@ -702,6 +702,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    ingredient and submit again. Expect one new recipe. Repeat with a
    same-name, same-weight replacement with different nutrient values.
    The revised draft should remain unsaved after the first reply.
+   In v197 with disposable data, intercept a successful My foods save.
+   Omit the new recipe from the reply, then separately drop a reply
+   after commit. Expect an unconfirmed warning, unchanged local list,
+   retained draft and no automatic retry. Copy edits and reload to see
+   the real result. Repeat with a correction missing a zero nutrient
+   and a removal reply still containing the original record.
    For v161 open a saved barcode food in the portion picker. Refresh
    the diary via a note save without closing the picker. Log and verify
    the source stays My foods. Repeat after changing the food elsewhere:

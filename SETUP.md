@@ -848,6 +848,12 @@ This does not prevent duplicates across tabs or after a lost response.
 Keep a separate copy of unsaved changes and reload My foods to check
 an uncertain result before creating another recipe.
 
+From v197, My foods expects a direct HTTP 200 with a list of distinct
+food IDs, no error field and the exact submitted record (or its absence
+for removal). An inconsistent success reply does not replace the list
+or clear a submitted recipe. The check covers the returned change, not
+every other food or later writes. It is not a replay receipt.
+
 ### Optional catalog updates
 
 Updates are **off by default**. They affect only the separate Austrian Open Food Facts catalog, not the pinned BLS reference, optional SQLite index, personal foods, recipes or diary. The updater makes a conditional HTTPS request to the Open Food Facts S3 export. When the source changes, the worldwide download can exceed **1.5 GB**. Budget at least 3 GB of free space plus working space. No user queries, cookies or diary records are needed.
