@@ -222,6 +222,11 @@ name. Check both boundaries against the intended day before transfer.
 The file still carries only the date and selected measurements; Fuel
 cannot check the phone's offsets from it.
 
+After **Saved**, Bridge 0.9 repeats that phone-day window, not the
+measurements, in the temporary result. Check it before reading again.
+It is not a file identifier, proof of import or a check against the
+server's time zone rules. If the day is uncertain, do not import.
+
 Bridge 0.8 counts usable and skipped sleep records in the preview
 only. Check these counts on the phone before exporting. They cover
 returned sessions ending on the selected day, not unique nights or

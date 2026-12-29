@@ -108,6 +108,15 @@ public final class DayTest {
             day.night(day.end, Duration.ofMinutes(480));
             assert day.preview(false).contains("\nDay starts: " + row[1] + "\nUntil (exclusive): " + row[2] + "\n");
             assert day.preview(true).contains("\nTagesbeginn: " + row[1] + "\nBis (exklusiv): " + row[2] + "\n");
+            for (boolean de : new boolean[]{false, true}) {
+                String window = date + " · " + row[0] + (de ? "\nTagesbeginn: " : "\nDay starts: ")
+                    + row[1] + (de ? "\nBis (exklusiv): " : "\nUntil (exclusive): ") + row[2];
+                assert day.saveMessage(Day.Save.SAVED, de).equals(Day.Save.SAVED.message(de) + "\n" + window
+                    + (de ? "\nMit dem Tagebuchtag vergleichen. Die Datei enthält keine Zeitzone."
+                          : "\nCompare with the diary day. The file has no time zone."));
+                for (Day.Save failure : new Day.Save[]{Day.Save.BLOCKED, Day.Save.UNCERTAIN})
+                    assert day.saveMessage(failure, de).equals(failure.message(de));
+            }
             assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"" + date
                 + "\",\"weight\":71.0,\"minutes\":421}");
         }

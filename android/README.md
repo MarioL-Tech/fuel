@@ -70,10 +70,15 @@ health files or APKs. No signing or installation occurs in the script.
    that export before reading again. **No measurements written** means
    the access check blocked the write; the picker may still have created
    an empty document. Bridge does not retry or remove provider files.
+   After **Saved**, Bridge 0.9 repeats the exported date, phone zone
+   and day boundaries without the measurements. Compare them before
+   changing the selection or reading again. This is temporary: leaving
+   the screen or restarting the app can lose it. It does not identify
+   a file in the picker or confirm that Fuel imported it.
 3. In the signed-in Fuel web app, use **Settings → Backup & export → Android ·
    Health Connect** and select that file. Check the date against the Fuel time zone.
    Shell v80 displays the diary zone and checks it again at import. Compare
-   it with the phone preview yourself: the file carries no time zone. If the
+   it with the phone preview or Saved message yourself: the file carries no time zone. If the
    day boundaries differ, do not assume the measurements cover the same day.
    Only tick measurements you want to send to this Fuel instance. The file is not
    authenticated. Never trust values merely because the file was accepted.

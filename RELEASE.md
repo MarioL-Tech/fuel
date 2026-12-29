@@ -185,6 +185,11 @@ offsets. For Vienna on 2026-03-29 expect 00:00+01:00 through the next
 with the JVM fixtures. On the phone use dates in the allowed window.
 Record time zone rule differences separately from arithmetic errors.
 Check that neither boundary appears in the file.
+On Bridge 0.9, compare the **Saved** message with the preview in both
+languages: same date, zone, start and exclusive end, no measurements
+or session counts. Verify Save is disabled and changing selection clears
+the result. Cancel the picker and test permission loss and failed close;
+none may show the saved window. A successful export is not an import.
 For Bridge 0.8 check the sleep preview in English and German at large
 text sizes. With two records of 421 staged minutes, a 30-minute nap,
 an unstaged session and a session with overlapping stages ending on

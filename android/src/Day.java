@@ -120,13 +120,25 @@ final class Day {
         }
     }
 
-    String preview(boolean de) {
+    private String window(boolean de) {
         StringBuilder text = new StringBuilder(date + " · " + zone);
         // Use the frozen query boundaries, not today's offset or a fixed 24 hours.
         text.append(de ? "\nTagesbeginn: " : "\nDay starts: ")
             .append(start.atZone(zone).toOffsetDateTime())
             .append(de ? "\nBis (exklusiv): " : "\nUntil (exclusive): ")
             .append(end.atZone(zone).toOffsetDateTime());
+        return text.toString();
+    }
+
+    String saveMessage(Save outcome, boolean de) {
+        if (outcome != Save.SAVED) return outcome.message(de);
+        return outcome.message(de) + "\n" + window(de) + (de
+            ? "\nMit dem Tagebuchtag vergleichen. Die Datei enthält keine Zeitzone."
+            : "\nCompare with the diary day. The file has no time zone.");
+    }
+
+    String preview(boolean de) {
+        StringBuilder text = new StringBuilder(window(de));
         if (selection.contains(READ_SLEEP)) text.append(de
             ? "\nFür Schlaf zählt das Aufwachen, nicht der Beginn."
             : "\nSleep counts by wake time, not bedtime.");
