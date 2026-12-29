@@ -467,6 +467,14 @@ candidate cannot validate the previous version's latest backup.
   Analysis while the note save is pending. Also change each record
   after the delete preflight: expect a conflict, not a deletion.
   Reload, confirm the new values and check a fresh delete and Undo.
+  In v216 log three similar meals with different products. Click the
+  first delete button twice in the same spot, about 300 ms apart.
+  Verify only the first meal was deleted and **Undo** restores all
+  three in order. Hold a delete reply and try a weight deletion in
+  Analysis. Also try after a date change and while holding the Undo
+  reply. Expect no second deletion. Check **Done** closes the offer
+  without restoring; repeat with expiry. A fresh click must work again.
+  Repeat starting with a weight, and check both languages at phone width.
   In v118 repeat for a profile edit, timezone, language, theme, inert
   integration preferences and My foods. Check the restored profile,
   targets, settings and foods remain unchanged. Confirm language and

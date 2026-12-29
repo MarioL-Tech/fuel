@@ -3429,6 +3429,111 @@ test('delete controls keep the displayed meal or weight through silent diary ref
   }
 });
 
+test('one deletion at a time across meals, weights, rerenders and an in-flight Undo',async()=>{
+  const {ctx,element,run,timers}=app();
+  const date='2026-01-01',first={name:'North'},second={name:'South'};
+  ctx.day={meals:[first,second],weight:71.275};
+  run('DATA.days[current]=day');
+  element('dismissUndo').setAttribute=()=>{};
+  ctx.showToast=()=>{};
+  const posts=[];
+  ctx.apiPost=(path,payload)=>new Promise((resolve,reject)=>posts.push({path,payload,resolve,reject}));
+  let buttons=[];
+  element('root').querySelectorAll=selector=>{
+    assert.match(selector,/\[data-delete-meal\]/);
+    assert.match(selector,/\[data-delete-weight\]/);
+    return buttons;
+  };
+  const redraw=()=>{
+    for(const button of buttons)button.isConnected=false;
+    buttons=[{deleteMeal:'0'},{deleteWeight:date}].map(dataset=>({
+      dataset,isConnected:true,addEventListener(event,fn){this[event]=fn},
+    }));
+    buttons.forEach(ctx.wireDeletion);
+    return buttons;
+  };
+  const [meal,weight]=redraw();
+  const deleting=meal.click();
+  assert.ok(meal.disabled&&weight.disabled);
+  weight.click();
+  const [replacement]=redraw();
+  assert.equal(replacement.disabled,true);
+  replacement.click();
+  assert.equal(posts.length,1);
+  assert.deepEqual(posts[0].payload.expected,first);
+  ctx.day.meals.shift();
+  const [next]=redraw();
+  posts[0].resolve({undo:{id:'north',seconds:30}});
+  await deleting;
+  assert.equal(next.disabled,true);
+  next.click();
+  const [m,w]=redraw();
+  assert.ok(m.disabled&&w.disabled);
+  w.click();
+  assert.equal(posts.length,1);
+  const undo=ctx.undoDeletion();
+  assert.equal(posts[1].path,'/api/diary/undo');
+  assert.equal(posts[1].payload.id,'north');
+  // Even if the bar expires while the restore is in flight, don't
+  // queue another deletion against the pre-restore list.
+  assert.ok(timers.has(ctx.dismissUndo));
+  ctx.dismissUndo();
+  assert.ok(m.disabled&&w.disabled);
+  m.click();
+  assert.equal(posts.length,2);
+  posts[1].reject(Object.assign(Error(),{status:409}));
+  await undo;
+  assert.ok(!m.disabled&&!w.disabled);
+  const retry=w.click();
+  assert.equal(posts[2].payload.expected,71.275);
+  posts[2].reject(Object.assign(Error(),{status:409}));
+  await retry;
+  assert.ok(!m.disabled&&!w.disabled);
+  const fresh=m.click();
+  assert.deepEqual(posts[3].payload.expected,second);
+  posts[3].resolve({undo:{id:'south',seconds:30}});
+  await fresh;
+  assert.equal(w.disabled,true);
+  element('dismissUndo').click();
+  assert.ok(!m.disabled&&!w.disabled);
+  assert.equal(posts.length,4);
+});
+
+test('a late deletion reply does not reopen Undo or release the next session’s controls',async()=>{
+  const {ctx,element,run}=app();
+  const requests=[];
+  ctx.apiPost=()=>new Promise(resolve=>requests.push(resolve));
+  ctx.showToast=()=>{};
+  element('dismissUndo').setAttribute=()=>{};
+  const load=()=>{
+    run('DATA={settings:{language:"en"},days:{[current]:{weight:70}}}');
+    const b={dataset:{deleteWeight:'2026-01-01'},isConnected:true,addEventListener(e,fn){this[e]=fn}};
+    element('root').querySelectorAll=()=>[b];
+    ctx.wireDeletion(b);
+    return b;
+  };
+  const first=load().click();
+  ctx.stopScanner=ctx.closeDrawer=()=>{};
+  element('onboarding').remove=()=>{};
+  ctx.applyTheme=()=>{};
+  element('toast').classList.remove=()=>{};
+  element('root').querySelectorAll=()=>[];
+  ctx.clearUserData();
+  run("current='2026-01-01'");
+  const next=load();
+  assert.equal(next.disabled,false);
+  const second=next.click();
+  assert.equal(requests.length,2);
+  requests[0]({undo:{id:'old',seconds:30}});
+  await first;
+  assert.equal(element('undoBar').hidden,true);
+  assert.equal(next.disabled,true);
+  requests[1]({undo:{id:'current',seconds:30}});
+  await second;
+  assert.equal(run('pendingUndo.id'),'current');
+  assert.equal(element('undoBar').hidden,false);
+});
+
 for (const language of ['en', 'de']) {
   test(language + ': undo stays bound to the deleted meal, not the selected date', async () => {
     const {ctx, element, run} = app(language);
@@ -3456,6 +3561,8 @@ for (const language of ['en', 'de']) {
     ctx.wireDeletion(button);
     await button.click();
     assert.equal(element('undoButton').textContent,language === 'de' ? 'Rückgängig' : 'Undo');
+    assert.equal(element('dismissUndo').textContent,language==='de'?'Fertig':'Done');
+    assert.match(element('undoMessage').textContent,language==='de'?/Weiteres Löschen pausiert/:/More deletions paused/);
     assert.equal(run('DATA.undo'),undefined);
     run("current='2026-01-02'");
     await ctx.undoDeletion();

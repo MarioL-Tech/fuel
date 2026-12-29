@@ -19,7 +19,8 @@ body {background:var(--bg);font-family:Inter,system-ui,sans-serif;font-variant-n
 }
 #undoMessage {font-size:14px;min-width:0;white-space:pre-line;overflow-wrap:anywhere}
 #undoBar button {flex:none;min-width:44px;min-height:44px;border:0;border-radius:12px;padding:0 12px;font-size:14px;color:#fff;background:var(--solid);font-weight:700}
-#undoBar #dismissUndo {background:none;color:var(--muted);font-size:22px}
+#undoBar #dismissUndo {background:var(--surface-2);color:var(--action)}
+[data-delete-meal]:disabled,[data-delete-weight]:disabled {opacity:.45;cursor:not-allowed}
 .backup-info {margin-bottom:12px;flex-wrap:wrap;gap:12px}
 .backup-info>div {flex:1 1 190px}
 .backup-info #backupStatus {color:var(--text);font-size:14px;margin:6px 0}
@@ -28,6 +29,10 @@ body {background:var(--bg);font-family:Inter,system-ui,sans-serif;font-variant-n
   #undoBar {bottom:calc(78px + env(safe-area-inset-bottom));width:430px;gap:4px;padding-left:12px}
   #undoMessage {font-size:12px}
   #undoBar button {font-size:13px;padding:0 8px}
+}
+@media(max-width:480px) {
+  #undoBar {flex-wrap:wrap}
+  #undoMessage {flex-basis:100%}
 }
 .drawer :is(.drawer-close,.small-btn,.portion-btn) {min-height:44px;min-width:44px}
 .drawer .drawer-close {z-index:1}

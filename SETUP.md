@@ -1318,6 +1318,14 @@ visible until refresh. A request accepted just before expiry can finish
 writing afterward. Completed review receipts do not expire with the prompt.
 This clock does not govern browser timers or persistent login sessions.
 
+From shell v216, deleting a meal or weight pauses both kinds of delete
+buttons in this tab, including on other dates. Check the date in the
+message. **Undo** requests a restore. **Done** closes the offer without
+restoring anything. After it closes and any request finishes, select
+another entry explicitly to delete it. No extra clicks are queued.
+Other tabs can still replace the session's undo. If a deletion or undo
+is unconfirmed, reload and check the original date before acting again.
+
 ### Private offline startup
 
 From shell v211, each **Pending** row in the encrypted copy has an

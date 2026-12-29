@@ -39,6 +39,9 @@ No cloud account, ads, telemetry, package install, external database server, or 
   and check My foods before making another change.
 - **Favorites** — save meals and re-log the displayed portions in one tap. If the list changed, reload and review it before adding or removing a star.
 - **Undo deletion** — after deleting a meal or weight in the app, select **Undo** within 30 seconds, including time the server spends suspended. Only the latest deletion in the session is reversible. It restores the original date and meal position, not an earlier copy of the whole diary. Reloading loses the button; signing out or restarting the server ends the opportunity. Conflicting changes are not overwritten.
+  While **Undo** is shown, meal and weight delete buttons in this tab
+  are paused. Choose **Done** to keep the deletion and close the offer.
+  Deleting in another tab can still replace the session's last undo.
 - **Automatic backups** — seven daily SQLite nutrition snapshots by default. Saved foods and recurring meal or medication schedules count even without a diary entry. Before rotating old files, Fuel verifies all older daily snapshots, including those it plans to keep. A damaged copy stops rotation and reports failure instead of displacing a usable one. See **Settings → Backup & export** for the last scheduled check. Restore is local to the server, not a browser operation. Use separate database and snapshot names without SQLite sidecar suffixes. See [setup and recovery](SETUP.md#nutrition-snapshots).
   **Last check** is when the server finished checking, not when it copied
   the data. **Refresh** reads status only. Even a recently verified daily
