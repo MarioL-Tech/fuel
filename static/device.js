@@ -57,8 +57,19 @@ async function devicePhotoCheck(){
     canvas.width=canvas.height=1;
   }
 }
+// Match the active worker's shellFile acceptance rules, not just HTTP ok.
+function cachedShellResponse(path,response,version){
+  return response?.status===200&&!response.redirected&&response.headers.get('X-Fuel-Shell')===version&&
+    (path!=='/nutrition-overlay.html'||!!response.headers.get('Content-Security-Policy'));
+}
+async function cachedGroup(cache,paths,version){
+  try{
+    const responses=await Promise.all(paths.map(path=>cache.match(path)));
+    return paths.every((path,i)=>cachedShellResponse(path,responses[i],version));
+  }catch{return false}
+}
 async function deviceChecks(){
-  let shell=false,storage=false,session=false,encryption=false,locking=false;
+  let shell=false,icons=false,storage=false,session=false,encryption=false,locking=false;
   let core=false,market=false,photo=false;
   try{
     const cacheName=await activeShellName();
@@ -66,8 +77,11 @@ async function deviceChecks(){
       const cache=await caches.open(cacheName);
       const urls=['/nutrition-overlay.html','/manifest.webmanifest','/static/workspace.css',
         ...Array.from(document.querySelectorAll('script[src]'),s=>s.src)];
-      const responses=await Promise.all(urls.map(url=>cache.match(url)));
-      shell=responses.every(r=>r?.ok&&r.headers.get('X-Fuel-Shell')===cacheName)&&responses[0].headers.has('Content-Security-Policy');
+      shell=await cachedGroup(cache,urls,cacheName);
+      icons=await cachedGroup(cache,[
+        '/static/icons/icon-192.png','/static/icons/icon-512.png',
+        '/static/icons/icon-maskable-512.png','/static/icons/apple-touch-icon.png'
+      ],cacheName);
     }
   }catch{}
   function writable(store){
@@ -100,7 +114,8 @@ async function deviceChecks(){
     [copy('Offline food search · Austria','Offline-Suche · Österreich'),market,'catalog'],
     [copy('Camera API available','Kamera-API verfügbar'),!!navigator.mediaDevices?.getUserMedia],
     [copy('Photo decoding API','Foto-Dekodierung'),typeof createImageBitmap==='function'],
-    [copy('Local JPEG barcode test','Lokaler JPEG-Barcode-Test'),photo,'photo']
+    [copy('Local JPEG barcode test','Lokaler JPEG-Barcode-Test'),photo,'photo'],
+    [copy('Cached installation icons','Installationssymbole im Cache'),icons,'icons']
   ];
 }
 function wireDeviceCheck(){

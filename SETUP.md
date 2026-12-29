@@ -391,6 +391,16 @@ It tries a separate temporary Web Lock, never the diary lock, and builds
 the Core and Austrian indexes from the active cache without a network
 request. A readable index does not establish completeness or freshness.
 
+From v182, **Cached app and scripts** checks the dashboard, manifest,
+stylesheet and loaded external scripts against the active worker's
+response rules: HTTP 200, no redirect, matching release marker and a
+nonempty Content-Security-Policy header for the dashboard. **Cached
+installation icons** checks the three manifest icons and Apple touch
+icon separately. Neither check downloads files, validates their contents
+or proves installation works. Resolve pending work before closing tabs.
+If icons remain unavailable, check the installed release and proxy with
+the operator. Do not clear site data.
+
 From v152, **Local JPEG barcode test** draws a synthetic EAN-8 on a
 temporary canvas, runs the same JPEG encoder as photo analysis and checks
 the exact digits using the local barcode photo reader. It uses no photo

@@ -402,6 +402,10 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Updating the installed app
 
 After an update, open Fuel online and run **Settings → Backup & export → Device check**.
+**Cached installation icons** checks the four icon files separately.
+A missing icon does not mean your diary is lost. Check installation and
+the displayed icon on the intended device; the cache check cannot do that.
+
 **Local JPEG barcode test** tries a generated image, not your photos.
 If the decoding API is available but the test fails, you can still type
 barcode digits manually. A pass does not test the camera or AI recognition.
