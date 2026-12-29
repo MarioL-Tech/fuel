@@ -8,9 +8,14 @@ function devicePanel(){
     <ul role="status" id="deviceResults"></ul>
   </details>`;
 }
-// Another version may be installing or waiting. Inspect only the controller.
-async function activeShellName(){
-  const worker=navigator.serviceWorker?.controller;
+function controllingWorker(){
+  try{return navigator.serviceWorker?.controller??null}catch{return null}
+}
+// Cache readers must never fall back to a waiting release.
+function activeShellName(){
+  return workerShellName(controllingWorker());
+}
+async function workerShellName(worker){
   if(!worker)return null;
   const {port1,port2}=new MessageChannel();
   let timer;
@@ -68,11 +73,11 @@ async function cachedGroup(cache,paths,version){
     return paths.every((path,i)=>cachedShellResponse(path,responses[i],version));
   }catch{return false}
 }
-async function deviceChecks(){
+async function deviceChecks(cacheName){
   let shell=false,icons=false,storage=false,session=false,encryption=false,locking=false;
   let core=false,market=false,photo=false;
   try{
-    const cacheName=await activeShellName();
+    if(cacheName===undefined)cacheName=await activeShellName();
     if(cacheName&&await caches.has(cacheName)){
       const cache=await caches.open(cacheName);
       const urls=['/nutrition-overlay.html','/manifest.webmanifest','/static/workspace.css',
@@ -121,14 +126,31 @@ async function deviceChecks(){
 function wireDeviceCheck(){
   const button=document.getElementById('checkDevice'),list=document.getElementById('deviceResults');
   button.onclick=async()=>{
+    if(button.disabled)return;
     button.disabled=true;
     list.textContent=copy('Checking…','Prüfung läuft…');
     try{
-      const checks=await deviceChecks();
+      const controller=controllingWorker();
+      const currentName=await workerShellName(controller).catch(()=>null);
+      const checks=await deviceChecks(currentName);
       let registration;
       try{registration=await navigator.serviceWorker?.getRegistration()}catch{}
+      const waiting=registration?.waiting;
+      const waitingName=await workerShellName(waiting).catch(()=>null);
       if(!button.isConnected)return;
+      if(controller!==controllingWorker()||waiting!==registration?.waiting){
+        list.textContent=copy('Worker changed during the check. Run the check again.',
+          'Service Worker während der Prüfung gewechselt. Bitte erneut prüfen.');
+        return;
+      }
       list.innerHTML=checks.map(([name,ok])=>`<li>${esc(name)}: <b>${ok?'OK':copy('Unavailable','Nicht verfügbar')}</b></li>`).join('');
+      function version(label,name){
+        const row=document.createElement('li');
+        row.textContent=label+': '+(name||copy('Unavailable','Nicht verfügbar'));
+        list.append(row);
+      }
+      version(copy('Worker for this window','Service Worker für dieses Fenster'),currentName);
+      if(waiting)version(copy('Waiting worker','Wartender Service Worker'),waitingName);
       if(checks.some(([,ok,kind])=>kind==='catalog'&&!ok)){
         const hint=document.createElement('li');
         hint.textContent=copy('Save pending edits first. Reopen online, search without a store filter and check again. Do not clear site data.',
@@ -141,10 +163,14 @@ function wireDeviceCheck(){
           'Das Testbild konnte nicht gelesen werden. Barcode-Ziffern können weiterhin eingegeben werden.');
         list.append(hint);
       }
-      if(registration?.waiting){
+      if(waiting){
         const notice=document.createElement('li');
-        notice.textContent=copy('Update ready. Sync pending edits before closing every Fuel tab and app window, then reopen.',
-          'Update bereit. Ausstehende Änderungen abgleichen, alle Fuel-Tabs und App-Fenster schließen und erneut öffnen.');
+        const number=name=>Number(name.slice('fuel-v'.length));
+        notice.textContent=currentName&&waitingName&&number(waitingName)<number(currentName)?
+          copy('A lower version is waiting. Check whether a rollback is intended. Sync pending edits before closing Fuel.',
+            'Eine niedrigere Version wartet. Prüfen, ob ein Wechsel zurück beabsichtigt ist. Vor dem Schließen offene Änderungen abgleichen.'):
+          copy('Update ready. Sync pending edits before closing every Fuel tab and app window, then reopen.',
+            'Update bereit. Ausstehende Änderungen abgleichen, alle Fuel-Tabs und App-Fenster schließen und erneut öffnen.');
         list.append(notice);
       }
     }finally{button.disabled=false}

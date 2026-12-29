@@ -438,6 +438,12 @@ Worked example: for a 26-year-old male at 180 cm and 80 kg, BMR is 1800 kcal and
 ## Updating the installed app
 
 After an update, open Fuel online and run **Settings → Backup & export → Device check**.
+Compare **Worker for this window** with **Waiting worker** if shown.
+A lower waiting number can mean a rollback. Check that the switch is
+intended and sync pending edits before closing Fuel. After reopening,
+run the check again in both the browser and the installed app. These
+numbers identify the app shell, not the server or your diary.
+
 **Cached installation icons** checks the four icon files separately.
 A missing icon does not mean your diary is lost. Check installation and
 the displayed icon on the intended device; the cache check cannot do that.

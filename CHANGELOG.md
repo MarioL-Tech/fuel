@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish active and waiting app versions
+
+- Device check identifies this window’s service worker separately from a waiting one and flags a lower waiting version number for rollback review.
+
 ## [Unreleased] - Keep edits when sync is unconfirmed
 
 - Pause tab delivery on an ambiguous success reply. Keep the same operation available for retry in the tab queue, encrypted review and open photo plate.
