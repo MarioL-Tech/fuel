@@ -735,6 +735,16 @@ async function adjustWater(date,delta){
   }
 }
 
+// Match Python len(), not textarea maxlength (UTF-16 code units).
+function dailyNoteLimit(value,tr){
+  if(value.length<=20000)return '';
+  let count=0;
+  for(const character of value){
+    if(++count>20000)return tr('Not saved. Shorten this note to 20,000 characters or fewer.',
+      'Nicht gespeichert. Notiz auf höchstens 20.000 Zeichen kürzen.');
+  }
+  return '';
+}
 function wireDailyNote(){
   const date=current,input=document.getElementById('dailyNote');
   if(!input)return;
@@ -752,6 +762,11 @@ function wireDailyNote(){
     clearTimeout(noteDrafts.get(date)?.timer);
     const edit={value:input.value,baseline};
     noteDrafts.set(date,edit);
+    edit.error=dailyNoteLimit(edit.value,copy);
+    if(edit.error){
+      status(edit.error);
+      return;
+    }
     status(i18n('saving'));
     edit.flush=async()=>{
       if(!edit.flush||noteDrafts.get(date)!==edit)return;
@@ -2154,7 +2169,7 @@ const diary=`<div class="page diary-page" data-page="diary">
       ${trackingSlot('diary',current)}
       ${chronic?`<section class="glass section note">
         <h2>${i18n('dailyNote')}</h2>
-        <textarea class="note-area" id="dailyNote" placeholder="${i18n('notePlaceholder')}" aria-label="${i18n('dailyNote')}"></textarea>
+        <textarea class="note-area" id="dailyNote" placeholder="${i18n('notePlaceholder')}" aria-label="${i18n('dailyNote')}" aria-describedby="noteState"></textarea>
         <div class="note-state" id="noteState" role="status">${i18n('savedAuto')}</div>
       </section>`:''}
     </div>

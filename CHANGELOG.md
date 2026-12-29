@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve daily notes at the character limit
+
+- Check the 20,000-character limit before saving, queuing or encrypting a note. Keep the full paste for correction instead of truncating it or blocking tab sync.
+
 ## [Unreleased] - Compare the server day before a Bridge import
 
 - Optionally check the diary day's start and exclusive end without sending measurements. Warn when the browser and server disagree at either boundary.

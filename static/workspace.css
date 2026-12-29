@@ -175,6 +175,7 @@ html .app :is(.drink-card,.summary-card) {padding-bottom:10px}
 .journal .timeline-card details {border:0;padding:0;margin:0}
 html .app .timeline-card {padding-block:10px}
 .journal .note-area {margin-top:14px}
+.journal .note-state {font-size:0.875rem}
 .attacks .section-head {gap:10px;flex-wrap:wrap;margin-bottom:0}
 .attacks .small-btn,.attacks summary {min-height:44px}
 .attack-row {width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;
