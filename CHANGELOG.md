@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve fractional measurements in plate checks
+
+- Accept scale readings and tolerances down to 0.001 g in the offline weighed plate checker. Compare exact milligrams without rounding the reference to the model's whole grams.
+
 ## [Unreleased] - Explain spacing differences in medication comparisons
 
 - Identify leading, trailing and repeated spaces separately for recorded and current names and doses when comparing a record with its schedule.

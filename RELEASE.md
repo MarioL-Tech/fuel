@@ -118,6 +118,13 @@ distinctions (e.g. cooked vs raw rice). Freeze the reference with its SHA-256.
 Use separate language lists if testing language fidelity. An empty array
 is a negative control for an empty plate, not a missing measurement.
 
+Enter the scale reading directly in grams. References accept 0.001–5000 g
+and tolerances accept 0–5000 g, both in increments of 0.001 g. Use JSON
+numbers with a decimal point for fractions. Do not round the measurement
+to match the model's whole-gram estimates. For example, 10 g against a
+9.7 g reading is within a 0.3 g tolerance but outside 0.299 g. The check
+compares integer milligrams, not the rounded percentage in the report.
+
 Try this synthetic example from the checkout, without any photos or service:
 
 ```sh
