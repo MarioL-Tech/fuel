@@ -343,9 +343,31 @@ function routinePanel(date){
       ${others.map((pair,i)=>row(pair,false,due.length+i+1)).join('')}</details>`:''}
   </section>`;
 }
+// Match the complete schedule, ignoring only the order of its weekdays.
+function scheduleCopies(plans,value){
+  const ordered=plan=>({...plan,weekdays:[...plan.weekdays].sort()});
+  const match=ordered(value);
+  return Object.values(plans).filter(plan=>sameSavedRecord(ordered(plan),match)).length;
+}
+function reviewedScheduleChange(change,medication){
+  if(change.expected!==null)return change;
+  // Capture before entering the write queue. A preceding save may refresh DATA.
+  const plans=medication?DATA.medicationPlans:DATA.routines;
+  const copies=scheduleCopies(plans||{},change.value);
+  if(copies){
+    const warning=medication?
+      copy('This medication schedule already exists. Another copy can show a second prompt to record a dose.',
+        'Dieser Medikamentenplan besteht bereits. Eine Kopie kann eine zweite Aufforderung zum Erfassen einer Dosis anzeigen.'):
+      copy('This recurring meal already exists. Another copy can be logged separately.',
+        'Diese regelmäßige Mahlzeit besteht bereits. Eine Kopie kann separat eingetragen werden.');
+    if(!confirm(warning+'\n'+copy('Matching schedules: ','Übereinstimmende Zeitpläne: ')+copies+
+      '\n'+copy('Create another copy?','Weitere Kopie anlegen?')))return null;
+  }
+  return {...change,copies};
+}
 // Schedule writes return the whole diary. Check the reviewed slot, including
 // all saved portion metadata, before replacing the local view.
-function scheduleChangeConfirmed(response,data,path,{id,timezone,value}){
+function scheduleChangeConfirmed(response,data,path,{id,timezone,value,copies}){
   const medication=path==='/api/medication-plans';
   const plans=medication?data?.medicationPlans:data?.routines;
   const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -353,13 +375,17 @@ function scheduleChangeConfirmed(response,data,path,{id,timezone,value}){
      !record(data.days)||!record(plans)||!timezone||data.settings?.timezone!==timezone||
      (medication&&data.profile?.chronic_illness!==true))return false;
   return value===null?!Object.hasOwn(plans,id):
-    Object.hasOwn(plans,id)&&sameSavedRecord(plans[id],value);
+    Object.hasOwn(plans,id)&&sameSavedRecord(plans[id],value)&&
+      (copies===undefined||scheduleCopies(plans,value)===copies+1);
 }
 function scheduleUnconfirmed(){
   return copy('Schedule change not confirmed. Copy any edits, reload and check your schedules before trying again.',
     'Zeitplanänderung nicht bestätigt. Eingaben kopieren, neu laden und vor einem neuen Versuch die Zeitpläne prüfen.');
 }
 function scheduleConflict(error){
+  if(error.message==='schedule count changed')return copy(
+    'The number of matching schedules changed. Reload and check before adding another.',
+    'Die Anzahl übereinstimmender Zeitpläne hat sich geändert. Neu laden und vor dem Hinzufügen prüfen.');
   return error.message==='diary time zone changed'?
     copy('Diary time zone changed. Schedule not saved. Reload and check the time.',
       'Tagebuch-Zeitzone geändert. Zeitplan nicht gespeichert. Neu laden und Uhrzeit prüfen.'):
@@ -459,9 +485,11 @@ function routineEditor(date,key){
   async function save(value){
     if(busy)return;
     busy=true;
-    form.inert=true;
     try{
-      await apiPost('/api/routines',{id,expected:previous,value,timezone});
+      const change=reviewedScheduleChange({id,expected:previous,value,timezone},false);
+      if(!change)return;
+      form.inert=true;
+      await apiPost('/api/routines',change);
       if(!form.isConnected)return;
       closeDrawer();
       showToast(value?copy('Routine saved','Zeitplan gespeichert'):copy('Routine deleted','Zeitplan gelöscht'));

@@ -574,6 +574,15 @@ def validate_weekly(key, value):
         raise ValueError("invalid weekdays")
 
 
+def schedule_copies(plans, value):
+    """Weekday order has no meaning; all other details, including portion order, do."""
+    def ordered(plan):
+        return {**plan, "weekdays": sorted(plan["weekdays"])}
+
+    match = ordered(value)
+    return sum(same_json_record(ordered(plan), match) for plan in plans.values())
+
+
 def validate_clock(value):
     if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
         raise ValueError("invalid time")
@@ -1441,11 +1450,14 @@ class FuelHandler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, data)
 
     def _change_schedule(self, data, payload, *, medication):
-        if set(payload) - {"timezone"} != {"id", "value", "expected"}:
+        if set(payload) - {"timezone", "copies"} != {"id", "value", "expected"}:
             raise ValueError("invalid schedule change")
         key, value, expected = payload["id"], payload["value"], payload["expected"]
         if expected is None and value is None:
             raise ValueError("missing schedule")
+        if "copies" in payload and (expected is not None or type(payload["copies"]) is not int
+                                    or payload["copies"] < 0):
+            raise ValueError("invalid schedule count")
         validate = validate_medication_plan if medication else validate_routine
         for item in (expected, value):
             if item is not None:
@@ -1461,6 +1473,10 @@ class FuelHandler(BaseHTTPRequestHandler):
         routines = data.setdefault("medicationPlans" if medication else "routines", {})
         if not same_json_record(routines.get(key), expected):
             self._error(HTTPStatus.CONFLICT, "schedule changed")
+            return False
+        # A reopened editor has a fresh ID even if the previous save committed.
+        if "copies" in payload and schedule_copies(routines, value) != payload["copies"]:
+            self._error(HTTPStatus.CONFLICT, "schedule count changed")
             return False
         if value is None:
             del routines[key]

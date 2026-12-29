@@ -43,6 +43,20 @@ This check does not pin schedules to a zone: their clock times continue
 to follow the diary setting. After changing that setting, review your
 schedules. Editing a schedule never changes past logs.
 
+From v219, creating a recurring meal or medication schedule in the
+signed-in editor asks for confirmation if the same schedule is already
+loaded. Cancel to keep editing. A second copy can show another Log or
+Record prompt. It does not mean you ate another meal or took a dose.
+
+Fuel checks the number of matches again on the server before adding the
+schedule. If it changed, copy any edits, reload and check your schedules.
+Closing the editor doesn't cancel a save. After an uncertain reply,
+check before trying again, even if you don't see a duplicate warning.
+Different dates, spacing, doses or portion details can make a schedule
+distinct. The check is not a receipt: changes can restore the same
+count. It doesn't apply to edits or encrypted offline drafts. Update
+the app and server together; don't retry without the count.
+
 From v151, the signed-in recurring meal list checks the displayed schedule
 and diary zone against this tab's loaded data before opening an existing
 schedule or logging it. Log checks after earlier writes finish and also
@@ -1820,9 +1834,11 @@ Sleep records, daily check-ins, migraine attacks, medication schedules, doses an
 From v203, direct meal and medication schedule changes require a
 non-redirected HTTP 200 without an error field, the reviewed diary zone
 and the exact schedule under its ID (or that ID absent for removal).
-This checks neither other schedules nor later changes. If unconfirmed,
-copy edits and reload to check before creating another schedule. A lost
-reply does not mean the save failed. No automatic retry or new receipt.
+From v219 a checked creation also requires exactly one more matching
+schedule in the reply. This doesn't verify every other schedule or
+later changes. If unconfirmed, copy edits and reload to check before
+creating another schedule. A lost reply does not mean the save failed.
+No automatic retry or new receipt.
 
 From v202, direct sleep, check-in, attack and dose changes require a
 non-redirected HTTP 200 without an error field, the updated date and

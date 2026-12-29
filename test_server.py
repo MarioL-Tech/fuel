@@ -1221,6 +1221,54 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(post(action="delete", index="0")[2]["days"][date]["meals"], [other])
         self.assertEqual(post(meal=original)[2]["days"][date]["meals"], [other, original])
 
+    def test_schedule_creation_checks_matching_copies_even_with_a_fresh_id(self):
+        profile = {"age": 31, "sex": "other", "height_cm": 175, "activity": 1.55,
+                   "goal": "maintain", "weight_kg": 70, "chronic_illness": True}
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        first, second, other = ("a"*32, "b"*32, "c"*32)
+        for medication in (False, True):
+            field = "medicationPlans" if medication else "routines"
+            path = "/api/medication-plans" if medication else "/api/routines"
+            base = dict(name="Sample", time="07:00", weekdays=[7, 1])
+            if medication:
+                plan = dict(base, dose="2 mg", start="2026-03-29", end=None)
+                distinct = dict(plan, dose="2  mg")
+            else:
+                plan = dict(base, items=[dict(name="Pear", kcal=35.0, override=False)])
+                distinct = dict(base, items=[dict(name="Pear", kcal=35, override=0)])
+            same = dict(reversed(list(plan.items())), weekdays=[1, 7])
+            if not medication:
+                same["items"] = [dict(override=False, name="Pear", kcal=35)]
+            create = dict(id=first, expected=None, value=plan, timezone="Europe/Vienna", copies=0)
+
+            def post(change, status):
+                before = self.request("GET", "/api/data")[2]
+                code, _, body = self.request("POST", path, change)
+                self.assertEqual(code, status, (field, body.get("error")))
+                after = self.request("GET", "/api/data")[2]
+                self.assertEqual(after["days"], before["days"])
+                if code != 200:
+                    self.assertEqual(after, before)
+                return body
+
+            for bad in (False, True, None, -1, 0.0, "0", [], {}):
+                post(dict(create, copies=bad), 400)
+            post(dict(create, copies=1), 409)
+            post(create, 200)
+            post(dict(create, id=other, value=distinct), 200)
+            again = dict(create, id=second, value=same)
+            self.assertEqual(post(again, 409), {"error": "schedule count changed"})
+            post(dict(again, copies=1, timezone="UTC"), 409)
+            post(dict(create, copies=1), 409)  # occupied ID still conflicts
+            result = post(dict(again, copies=1), 200)
+            self.assertEqual(result[field], {first: plan, second: same, other: distinct})
+            for value in (None, distinct):
+                post(dict(create, expected=plan, value=value, copies=2), 400)
+            # Legacy writes remain supported; neither check rewrites weekdays.
+            post(dict(id=second, expected=same, value=None), 200)
+            post(dict(again, copies=2), 409)
+            post(dict(id=second, expected=None, value=same), 200)
+
     def test_direct_routine_log_requires_current_schedule_zone_and_empty_date_slot(self):
         key, day = "d"*32, "2026-03-29"
         plan = {"name": "Sunday", "time": "08:15", "weekdays": [7],
