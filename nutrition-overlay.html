@@ -608,6 +608,9 @@ async function sendPost(path,payload,rerender){
     error.status=res.status;
     throw error;
   }
+  if(path==='/api/diary/connect'&&!bridgeChangeConfirmed(res,body,payload)){
+    throw new Error('Unconfirmed Health Connect change');
+  }
   if(path==='/api/profile')DATA={...DATA,profile:body.profile,targets:body.targets};
   else if(path==='/api/settings')DATA={...DATA,settings:body};
   else if(path==='/api/my-foods')DATA={...DATA,myFoods:body.myFoods};

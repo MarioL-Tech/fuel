@@ -621,6 +621,11 @@ If Fuel says **No measurements sent this time**, it detected a change
 before uploading the selection. Reload, check the date and reopen the
 file. Select only missing values. Changes not yet loaded in this tab
 can still reach the server for review.
+
+**Import not confirmed** means Fuel could not verify the reply. The
+server may have saved the measurements. Reload the diary and check the
+date before trying again. Reopen the file and select only missing values.
+
 Only the latest file selection can update the review. Fuel
 rejects repeated file fields and requires whole decimal counts
 for steps and sleep minutes. No automatic transfer or writes to Android. The file is unencrypted;

@@ -233,6 +233,12 @@ and reselect the file: only weight and sleep should be available. On a
 fresh date disable sleep logging after review and verify the whole import
 is refused. Separately drop a successful reply: expect an unconfirmed
 import, no automatic retry and three locked values after reload and review.
+In an isolated browser, alter a successful reply after the server saves
+the selection: omit zero steps, round the weight, change sleep quality
+or return HTTP 202. Expect no Imported notice, no replacement of the
+loaded diary and no resend. Reload to verify the actual saved values.
+After step removal, test a reply still containing the original steps.
+Require guidance to reload and verify that the steps were removed.
 In a disposable diary restore a snapshot in the same time zone while
 review is open (stop all writers first). In v90 only a start-only sync
 request should leave the tab. Repeat the restore after that check but

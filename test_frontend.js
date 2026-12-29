@@ -2827,8 +2827,9 @@ test('Bridge imports and step removals check the loaded diary inside the write q
       ctx.fetch=async(path,options)=>{
         sent.push([path,JSON.parse(options.body)]);
         if(mode==='during')run("loadedGeneration='b'.repeat(32)");
-        return {ok:true,json:async()=>path==='/api/diary/sync'?
-          {generation:mode==='replaced'?'b'.repeat(32):generation}:{data:{days:{}}}};
+        return {ok:true,status:200,json:async()=>path==='/api/diary/sync'?
+          {generation:mode==='replaced'?'b'.repeat(32):generation}:
+          {data:{settings:{timezone:'UTC'},days:{[date]:payload.values||{}}}}};
       };
       const body={...payload,generation:mode==='missing'?null:generation};
       const work=ctx.apiPost('/api/diary/connect',body);
@@ -2839,6 +2840,38 @@ test('Bridge imports and step removals check the loaded diary inside the write q
       if(mode==='valid')expected.push(['/api/diary/connect',body]);
       assert.deepEqual(sent,expected);
     }
+  }
+});
+
+test('Bridge checks the reply before replacing the diary, including zero steps and removal',async()=>{
+  const date='2026-03-29',timezone='UTC',generation='fixture';
+  const values={weight:71.275,steps:0,sleep:{minutes:421,quality:null}};
+  const payload={date,timezone,generation,values};
+  const remove={date,generation,removeSteps:0};
+  const reply=(day,zone=timezone)=>({data:{settings:{timezone:zone},days:{[date]:day}}});
+  for(const [request,body,status=200,redirected=false] of [
+    [payload,null],[payload,{}],[payload,{error:'unknown',...reply(values)}],
+    [payload,reply(values),202],[payload,reply(values),200,true],
+    [payload,reply(values,'Europe/Vienna')],[payload,reply([])],
+    [payload,reply({...values,weight:71.28})],[payload,reply({...values,steps:false})],
+    [payload,reply({...values,sleep:{minutes:421}})],
+    [payload,reply({...values,sleep:{minutes:421,quality:3}})],
+    [payload,reply({...values,sleep:{minutes:420,quality:null}})],
+    [payload,reply({weight:values.weight,sleep:values.sleep})],
+    [remove,reply(values)],[remove,reply({steps:null})],[remove,reply(undefined)],[remove,reply([])]
+  ]){
+    const {ctx,run}=app();
+    run("DATA.settings.timezone='UTC'; DATA.profile={chronic_illness:true}");
+    if(request===remove)run("DATA.days['2026-03-29']={steps:0}");
+    const before=run('DATA'),sent=[];
+    ctx.fetch=async path=>{
+      sent.push(path);
+      return path.endsWith('/sync')?{ok:true,json:async()=>({generation})}:
+        {ok:true,status,redirected,json:async()=>body};
+    };
+    await assert.rejects(ctx.apiPost('/api/diary/connect',request),/Unconfirmed/);
+    assert.equal(run('DATA'),before);
+    assert.deepEqual(sent,['/api/diary/sync','/api/diary/connect']);
   }
 });
 
@@ -2874,7 +2907,8 @@ test('unselected Bridge measurements and disabled sleep do not block a steps-onl
     DATA.days['${date}']={weight:71.275,sleep:{minutes:0,quality:null}}`);
   ctx.fetch=async(path,options)=>{
     sent.push(JSON.parse(options.body));
-    return {ok:true,json:async()=>({generation:'fixture',data:{days:{}}})};
+    return {ok:true,status:200,json:async()=>({generation:'fixture',
+      data:{settings:{timezone:'UTC'},days:{[date]:{steps:0,weight:71.275,sleep:{minutes:0,quality:null}}}}})};
   };
   const payload={date,values:{steps:0},timezone:'UTC',generation:'fixture'};
   await ctx.apiPost('/api/diary/connect',payload);
