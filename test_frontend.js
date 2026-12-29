@@ -96,6 +96,42 @@ test('session cleanup revokes every export link, even when downloads overlap',as
   assert.equal(links.length,3);
 });
 
+test('JSON export reads each date’s weight without rescanning the diary',async()=>{
+  const {ctx,run}=app();
+  const days={
+    'undated':{weight:'99'},
+    '2026-03-03':{weight:'71.275',sleep:{minutes:0,quality:null}},
+    '2026-03-01':{weight:67.1234,note:'Äpfel 🍏'},
+    '2026-03-02':{water:0},
+    '2026-03-04':{weight:''},
+    '2026-03-05':{weight:0},
+    '2026-03-06':{weight:null},
+    '2026-03-07':{weight:'-1'},
+  };
+  let scans=0,file;
+  ctx.historyDays=new Proxy(days,{ownKeys(target){
+    assert.equal(++scans,1,'export scanned the entire diary again');
+    return Reflect.ownKeys(target);
+  }});
+  ctx.Blob=Blob;
+  ctx.downloadExport=blob=>{file=blob};
+  run('DATA.days=historyDays');
+  ctx.exportData();
+  const saved=JSON.parse(await file.text()).days;
+  assert.deepEqual(Object.keys(saved),Object.keys(days).sort());
+  for(const [key,day] of Object.entries(days)){
+    const expected={...day,meals:[]};
+    if(key==='2026-03-03')expected.weight=71.275;
+    assert.deepEqual(saved[key],expected);
+  }
+  assert.equal(days['2026-03-03'].weight,'71.275');
+  ctx.historyDays=days;
+  run('DATA.days=historyDays');
+  assert.deepEqual(structuredClone(ctx.weightEntries()),[
+    {key:'2026-03-01',value:67.1234},{key:'2026-03-03',value:71.275},
+  ]);
+});
+
 test('a failed download never leaves a live diary link or anchor',()=>{
   const {resolveObjectURL}=require('node:buffer');
   const {ctx,timers}=app();
