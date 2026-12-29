@@ -999,6 +999,10 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    affected schedules are unavailable for new doses after an offline restart.
    Exercise stale plan, timezone and profile checks and a lost-response retry.
    Preserve existing doses. Keep v47 available for pending v4 copies.
+   Save two same-time, same-name schedules with different product codes.
+   With the server stopped, check the numbers in both offline menus,
+   the selected portions and the gram field's accessible name. Draft
+   a change to the first. Verify the second retains its number and code.
    Opt in to recurring meals, confirm a two-item combination offline, restart
    and check both portions. Log a different version for the same date and
    schedule from another client. Verify only the first entry survives on

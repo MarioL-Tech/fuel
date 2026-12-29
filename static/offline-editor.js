@@ -82,7 +82,7 @@ function showSavedPortions(form,items){
   form.querySelector('.private-keep').innerHTML=`<legend>${vaultText('Keep portions','Portionen behalten')}</legend>`+
     items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
       ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>
-      ${scaledSavedPortion(item,savedGrams(item))?`<label>Portion ${i+1} (g)
+      ${scaledSavedPortion(item,savedGrams(item))?`<label>Portion ${i+1} · ${esc(routineProduct(item)||'—')} (g)
         <input type="number" data-resize="${i}" value="${savedGrams(item)}" min="0.1" max="100000" step="0.1" required></label>`:''}`).join('');
   for(const input of form.querySelectorAll('[data-resize]')){
     const box=form.querySelector('[name=keep][value="'+input.dataset.resize+'"]');
