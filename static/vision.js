@@ -430,6 +430,7 @@ function wireVision(tools,canvas){
   const review=section.querySelector('.vision-result');
   let controller;
   function reset(clear=true){
+    if(!clear&&!controller)return; // Keep any completed review's status, too.
     controller?.abort();
     controller=null;
     review.inert=false;

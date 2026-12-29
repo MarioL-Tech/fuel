@@ -912,9 +912,18 @@ adjust the four edge sliders, then **Apply crop**. This uses the original
 pixels before scaling the preview to at most 1600 pixels on its longest side.
 Both preview dimensions must be at least 64 pixels. Keep the table headings,
 units and per-100 g column in view. For meals, leave enough context to judge
-portion size. **Restore original** shows the full photo again. Reframing
-clears analysis results, not portions already added to the plate. It cannot
-recall an earlier upload. Remove the photo to discard the local draft.
+portion size. **Restore original** shows the full photo again. Applying a
+crop, rotating or restoring the original clears the review, not portions
+already added to the plate. Remove the photo to discard the local draft.
+
+From v218, **Crop** centres the preview without animation. Check the
+outlined area before applying it. **Cancel crop** returns focus to **Crop**
+and keeps your label edits, searches, selected foods and grams. This
+also works if decoding fails and the old preview is still shown.
+Opening Crop stops local preparation and ignores late analysis results.
+It cannot recall an earlier upload.
+Cancelling the crop does not send anything. To analyse the photo again,
+check the preview and confirm a new request.
 
 From shell v95, starting another analysis of the same preview temporarily
 disables the current review. Declining, cancelling local preparation,

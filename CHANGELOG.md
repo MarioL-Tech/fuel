@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep photo corrections when cancelling a crop
+
+- **Cancel crop** returns to the unchanged photo with corrected label values, food choices and grams intact. Opening Crop still stops pending analysis locally. Applying the crop clears the review but keeps portions already on the plate.
+- Centre the preview without scrolling animation when opening **Crop**, so it doesn't slide under the pointer during a quick drag.
+
 ## [Unreleased] - Protect identical meals after an uncertain deletion
 
 - Check how many identical meals were displayed before removing one. A stale delete cannot silently remove a second copy after the first one disappears.

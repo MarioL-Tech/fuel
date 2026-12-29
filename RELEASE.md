@@ -683,6 +683,18 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the applied preview **and** the decoded outgoing JPEG with a separately
    oriented reference crop: require the intended corners and no border.
    Checking the outgoing image against the preview alone can miss a shifted crop.
+   From v218, with the offline notice visible and part of the preview
+   above the screen, choose Crop. Start dragging immediately. Check that
+   the preview stays still and that all four edges match the drag.
+   Edit a simulated label, adjust the crop and cancel. Check
+   focus returns to Crop and verify the same preview, readings, edits
+   and barcode. Repeat with a selected food and corrected grams. Stage
+   it, cancel another crop and remove the portion: the same suggestion
+   should be editable again. Open Crop during encoding: releasing the
+   encoder must not send the image. After dispatch, a late reply must
+   not replace the review even after cancelling the crop.
+   Verify no retry. Apply a crop instead: the review must clear, leaving
+   staged portions intact. Replacing the photo clears both.
    With a simulated service, use a detailed synthetic
    preview whose JPEG exceeds 675,000 bytes. Check that the single sent
    JPEG fits, both opposite corners remain visible, and the original preview
