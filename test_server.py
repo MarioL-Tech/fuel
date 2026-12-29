@@ -2367,7 +2367,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 html = response.read().decode()
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.getheader("Server").startswith("Fuel/0.1 "))
-                self.assertIn("apiGet('/api/data')", html)
+                self.assertRegex(html, r"apiGet\('/api/data'[,)]")
                 self.assertIn('<span>Version</span><b>0.1</b>', html)
                 conn.close()
 
