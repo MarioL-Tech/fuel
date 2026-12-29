@@ -239,12 +239,20 @@ function saveOutbox(next){
   }
   outbox=next;
 }
+// Older tabs could queue notes that cannot pass the server's length
+// check. Keep their exact operations until the user reviews and discards.
+function oversizedNote(op){
+  return op?.field==='note'&&typeof op.value==='string'&&!!dailyNoteLimit(op.value,copy);
+}
+function resumeIssue(){
+  return !outbox.length?null:oversizedNote(outbox[0])?'oversizeNote':'resume';
+}
 function restoreOutbox(){
   try{
     const saved=JSON.parse(sessionStorage.getItem(outboxKey)||'[]');
     if(!Array.isArray(saved)||!saved.length)return;
     outbox=saved;
-    syncIssue='resume';
+    syncIssue=resumeIssue();
     showSync();
   }catch{showToast(copy('Cannot read pending edits','Ausstehende Änderungen nicht lesbar'))}
 }
@@ -300,6 +308,13 @@ function sameQueuedRecord(a,b){
   if(a.field==='dose'||a.field==='attack')return a.value.key===b.value.key;
   return ['sleep','wellbeing','weight','note','symptoms'].includes(field)||a===b;
 }
+function queuedNotes(details){
+  return details.map((item,i)=>{
+    const label=copy('Note edit ','Notizänderung ')+(i+1);
+    if(item.value===null)return `<p>${label} · ${copy('Clear note','Notiz löschen')}</p>`;
+    return `<label>${label}<textarea readonly spellcheck="false" rows="3" data-note-copy="${i}"></textarea></label>`;
+  }).join('');
+}
 function showSync(){
   const bar=document.getElementById('syncBar'),op=outbox[0];
   if(!op&&DATA&&navigator.onLine===false){
@@ -315,9 +330,12 @@ function showSync(){
   labels.dailySymptoms=labels.symptoms;
   const healthDisabled=syncIssue==='healthDisabled';
   const processed=syncIssue?.error==='processed';
-  const guarded=dose||mealConflict||processed,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
+  const tooLong=syncIssue==='oversizeNote';
+  const guarded=dose||mealConflict||processed||tooLong,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
-  if(mealConflict)message=copy('Meal differs or is missing. Compare before discarding. Do not log twice.',
+  if(tooLong)message=copy('Note exceeds 20,000 characters. Not sent this time. Copy any text you need privately before discarding these note edits.',
+    'Notiz länger als 20.000 Zeichen. Diesmal nicht gesendet. Benötigten Text vor dem Verwerfen dieser Notizänderungen privat kopieren.');
+  else if(mealConflict)message=copy('Meal differs or is missing. Compare before discarding. Do not log twice.',
     'Mahlzeit weicht ab oder fehlt. Vor dem Verwerfen vergleichen. Nicht doppelt eintragen.');
   else if(processed)message=copy('First edit processed. The diary now differs. Compare before discarding these local edits.',
     'Erste Änderung verarbeitet. Das Tagebuch weicht jetzt ab. Vor dem Verwerfen der lokalen Änderungen vergleichen.');
@@ -330,22 +348,27 @@ function showSync(){
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
-  const details=dose||conflict||processed||healthDisabled?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
+  const details=dose||conflict||processed||healthDisabled||tooLong?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
   if(conflict&&details.length>1)message=copy(
     'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
     'Konflikt – Serverversion verwirft alle angezeigten Änderungen. Meine Version setzt die Liste der Reihe nach fort.');
-  const discard=mealConflict?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
+  const discard=tooLong?copy('Discard these note edits','Diese Notizänderungen verwerfen'):
+    mealConflict?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
     processed||healthDisabled?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
     conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
   const retry=conflict?copy('Use mine','Meine Version'):resume?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
   bar.innerHTML=`<div role="status"><b>${message} · ${outbox.length}</b>
     <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
-    ${mealConflict?`<div class="sync-details">${copy('Local','Lokal')}: ${esc(op.value.items?.length?vaultEntrySummary(op):op.value.name)}<br>${copy('Diary','Tagebuch')}: ${esc(syncIssue.summary||'—')}</div>`:
+    ${tooLong?`<div class="sync-details">${queuedNotes(details)}</div>`:
+      mealConflict?`<div class="sync-details">${copy('Local','Lokal')}: ${esc(op.value.items?.length?vaultEntrySummary(op):op.value.name)}<br>${copy('Diary','Tagebuch')}: ${esc(syncIssue.summary||'—')}</div>`:
       syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
       ${conflict||processed?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
     <div class="sync-actions">${guarded?'':`<button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${retry}</button>`}
     ${syncIssue?'<button class="small-btn" id="skipSync">'+discard+'</button>':''}</div>`;
+  if(tooLong)bar.querySelectorAll('[data-note-copy]').forEach(input=>{
+    input.value=details[Number(input.dataset.noteCopy)].value;
+  });
   if(!guarded)document.getElementById('retrySync').onclick=()=>requestSync('retry',op);
   if(syncIssue)document.getElementById('skipSync').onclick=()=>requestSync('skip',op);
 }
@@ -353,20 +376,23 @@ async function requestSync(action='',op=outbox[0]){
   if(!op||op!==outbox[0]||syncBusy||(!action&&syncIssue))return;
   const mealConflict=syncIssue?.error==='mealConflict';
   const processed=syncIssue?.error==='processed';
-  if((syncIssue==='doseConflict'||mealConflict||processed)&&action!=='skip')return;
+  const tooLong=syncIssue==='oversizeNote';
+  if((syncIssue==='doseConflict'||mealConflict||processed||tooLong)&&action!=='skip')return;
   const epoch=authEpoch;
   clearTimeout(syncTimer);
   syncBusy=true;
   try{
     if(action==='skip'){
-      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='healthDisabled';
+      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='healthDisabled'||tooLong;
       const dose=syncIssue==='doseConflict';
       // Discard dependent edits too: a queued deletion could otherwise
       // match another device's identical record and delete it on resume.
       const remaining=mealConflict?outbox.slice(1):dose||conflict?
         outbox.filter(item=>!sameQueuedRecord(op,item)):[];
       const count=outbox.length-remaining.length;
-      const question=mealConflict?copy('Discard this local meal only? The diary will not change.',
+      const question=tooLong?copy('Discard all queued note edits for '+op.date+' ('+count+')? Other edits stay pending.',
+        'Alle vorgemerkten Notizänderungen für '+op.date+' verwerfen ('+count+')? Andere Änderungen bleiben ausstehend.'):
+        mealConflict?copy('Discard this local meal only? The diary will not change.',
         'Nur diese lokale Mahlzeit verwerfen? Das Tagebuch bleibt unverändert.'):
         dose?copy('Discard all queued edits for this dose on this date? Other edits stay pending.',
           'Alle Änderungen für diese Einnahme an diesem Tag verwerfen? Andere Änderungen bleiben ausstehend.'):
@@ -379,7 +405,7 @@ async function requestSync(action='',op=outbox[0]){
       saveOutbox(remaining);
       if(!conflict&&!mealConflict&&!dose)generation=null;
       DATA=latest;
-      syncIssue=outbox.length?'resume':null;
+      syncIssue=resumeIssue();
       render();
       return;
     }else if(syncIssue?.error==='changed'){
@@ -391,8 +417,12 @@ async function requestSync(action='',op=outbox[0]){
     // while a request is stalled. Other writes wait for an empty outbox.
     let verified=null;
     while(outbox.length&&navigator.onLine!==false){
-      showSync();
       const op=outbox[0];
+      if(oversizedNote(op)){
+        syncIssue='oversizeNote';
+        break;
+      }
+      showSync();
       // Check once per drain, including after reconnects and manual retries.
       // The server still checks every write in case of replacement mid-drain.
       if(!verified){

@@ -722,6 +722,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    saves. Repeat with one extra letter: keep the complete input, show a
    warning, and require no note request, queue change or draft replacement.
    Shorten it, save and verify the exact note after sync and reload.
+   Restore a test tab queue with a note over 20,000 characters, a water
+   adjustment, a shorter same-day note, another day's note and a clear.
+   Require no oversized note POST. Check both texts and the clear,
+   cancel and simulate a failed refresh. Keep all entries until confirmed
+   discard and successful refresh. Send the other two only after review.
    For v160 keep a Diary or Analysis card visible. In a second session
    change sleep minutes, an Energy & PEM answer or a migraine note.
    Finish a daily note save in the first without redrawing the card.
