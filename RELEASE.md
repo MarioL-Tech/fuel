@@ -642,6 +642,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    expect 409 and no model call. Close the panel during the check and
    verify no upload. Check both tasks, retained edits, and a fresh
    approved send after reload. Never forward generation to the model.
+   In v204 intercept model lookup, start check and analysis separately.
+   At each step simulate HTTP 202, a redirected response and a 200 with
+   an error field alongside valid data. Require no confirmation on a bad
+   lookup, no upload on a bad lookup or check and no replacement of edits
+   after a bad analysis reply. Check both tasks, both languages, no retry
+   and a fresh confirmed request after recovery.
    In label review, clear a suggested zero, enter zero for an unknown,
    and change 1.25 g salt. Check for distinct original readings (zero,
    no reading and 1.25 g, not 500 mg). Verify no new request, the

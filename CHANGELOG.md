@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check photo analysis replies
+
+- Stop before uploading a photo if model or diary checks return unexpected replies. Keep the current review when an ambiguous analysis reply arrives.
+
 ## [Unreleased] - Verify schedule changes
 
 - Check the returned meal or medication schedule and diary time zone before reporting success. Keep edits visible if the reply does not confirm the change.

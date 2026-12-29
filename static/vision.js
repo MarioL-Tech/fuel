@@ -391,6 +391,10 @@ async function visionJpeg(canvas,active){
   }
 }
 
+function visionReply(response,body){
+  return response?.status===200&&!response.redirected&&body!==null&&typeof body==='object'&&
+    !Array.isArray(body)&&!Object.hasOwn(body,'error');
+}
 function wireVision(tools,canvas){
   const destination=loadedGeneration;
   const section=tools.querySelector('.vision'),status=section.querySelector('.vision-state');
@@ -448,12 +452,18 @@ function wireVision(tools,canvas){
     review.inert=true;
     status.textContent=copy('Checking server…','Server wird geprüft…');
     try{
-      const {model}=await apiGet('/api/vision');
+      let configResponse;
+      const config=await apiGet('/api/vision',res=>{configResponse=res});
       if(!ready())return;
-      if(!model){
+      if(!visionReply(configResponse,config))throw Error();
+      const {model}=config;
+      if(model===null){
         status.textContent=copy('No model configured. No image sent this time.','Kein Modell eingerichtet. Diesmal kein Bild gesendet.');
         return;
       }
+      // Match the server's local model syntax before showing its name for consent.
+      if(typeof model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}(:[a-zA-Z0-9._-]{1,60})?$/.test(model)||
+         /cloud/i.test(model))throw Error();
       status.textContent='';
       if(!confirm(copy('Send this entire preview once to Fuel and its server-side model for ',
         'Diese ganze Vorschau einmal an Fuel und sein serverseitiges Modell senden für ')+button.textContent+'?\n'+model+
@@ -471,7 +481,7 @@ function wireVision(tools,canvas){
       // part of the check, or revive a cancelled review while it runs.
       status.textContent=copy('Checking diary…','Tagebuch wird geprüft…');
       const verified=destination&&destination===loadedGeneration&&
-        await syncPost({start:true},epoch).then(({res,body})=>res.ok&&body?.generation===destination,()=>false);
+        await syncPost({start:true},epoch).then(({res,body})=>visionReply(res,body)&&body.generation===destination,()=>false);
       if(!ready())return;
       if(!verified||destination!==loadedGeneration){
         status.textContent=copy('Diary changed or not verified. No photo sent. Reload and check the diary.',
@@ -494,6 +504,7 @@ function wireVision(tools,canvas){
       if(!response.ok)throw Error();
       const answer=await response.json();
       if(!active())return;
+      if(!visionReply(response,answer)||!Object.hasOwn(answer,task==='plate'?'foods':'label'))throw Error();
       const result=document.createElement('div');
       if(task==='plate')await visionFoods(result,answer.foods,tools,active);
       else visionLabel(result,answer.label);
@@ -503,7 +514,9 @@ function wireVision(tools,canvas){
         status.textContent='';
       }else status.textContent=result.textContent;
     }catch{
-      if(active())status.textContent=copy('Analysis unavailable. No automatic retry.','Analyse nicht verfügbar. Kein automatischer Neuversuch.');
+      if(active())status.textContent=preparing?
+        copy('Photo could not be prepared or verified. No photo sent.','Foto konnte nicht vorbereitet oder geprüft werden. Kein Foto gesendet.'):
+        copy('Analysis unavailable. No automatic retry.','Analyse nicht verfügbar. Kein automatischer Neuversuch.');
     }finally{
       unwatch();
       if(controller===request){
