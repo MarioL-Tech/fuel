@@ -475,6 +475,16 @@ candidate cannot validate the previous version's latest backup.
   reply. Expect no second deletion. Check **Done** closes the offer
   without restoring; repeat with expiry. A fresh click must work again.
   Repeat starting with a weight, and check both languages at phone width.
+  In v217 log two identical meals and a different one. Drop the reply
+  after deleting the first. Click the same spot again. Verify only one
+  deletion reached the server and the tab pauses both kinds of delete
+  buttons. Reload to check the remaining two meals. In two tabs with
+  the original three, delete the first in one tab. Expect 409 in the
+  other despite the identical neighbour. Undo in the first must work.
+  Repeat with HTTP 202 after a delete and with a restore reply missing
+  one identical meal. Check for an unconfirmed result, not success.
+  Test an unchanged weight after deletion and a rounded weight after
+  restoration. Check the original date and server state each time.
   In v118 repeat for a profile edit, timezone, language, theme, inert
   integration preferences and My foods. Check the restored profile,
   targets, settings and foods remain unchanged. Confirm language and

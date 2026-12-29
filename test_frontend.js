@@ -3407,7 +3407,7 @@ test('delete controls keep the displayed meal or weight through silent diary ref
     button.dataset=kind==='meal'?{deleteMeal:'0'}:{deleteWeight:'2026-01-01'};
     ctx.day={meals:[structuredClone(original),other],weight:71.275};
     run('DATA.days[current]=day');
-    ctx.wireDeletion(button);
+    ctx.wireDeletion(button,structuredClone(ctx.day.meals));
     ctx.day.meals[0].items[0].qty='150 g';
     ctx.day.weight=73.25;
     await button.click();
@@ -3424,8 +3424,104 @@ test('delete controls keep the displayed meal or weight through silent diary ref
     button.isConnected=true;
     await button.click();
     assert.deepEqual(sent.splice(0),[{date:'2026-01-01',kind,...(kind==='meal'?
-      {index:0,expected:original}:{expected:71.275})}]);
+      {index:0,copies:1,expected:original}:{expected:71.275})}]);
     assert.deepEqual(messages.splice(0),['Entry changed. Reload the diary.']);
+  }
+});
+
+test('meal deletion checks the displayed number of full matches after a silent refresh',async()=>{
+  const {ctx,element,run}=app();
+  const pear={name:'Pear',items:[{override:true,kcal:1}]};
+  const other={name:'Pear',items:[{override:1,kcal:1}]};
+  const displayed=[pear,structuredClone(pear),other];
+  const button=element('delete');
+  Object.assign(button,{isConnected:true,dataset:{deleteMeal:'0'}});
+  const sent=[],messages=[];
+  ctx.apiPost=async(path,payload)=>{sent.push(payload);throw Object.assign(Error(),{status:409})};
+  ctx.showToast=text=>messages.push(text);
+  ctx.wireDeletion(button,displayed);
+  ctx.day={meals:[pear,other]};
+  run('DATA.days[current]=day');
+  await button.click();
+  assert.deepEqual(messages,['Entry changed. Reload the diary.']);
+  assert.equal(sent.length,0);
+  ctx.day.meals.push(pear,{name:'Lunch'});
+  await button.click();
+  assert.deepEqual(structuredClone(sent),[{kind:'meal',index:0,date:'2026-01-01',expected:pear,copies:2}]);
+});
+
+test('delete and undo require a completed reply for the original date, target and action',()=>{
+  const {ctx}=app();
+  const date='2026-01-01',meal={name:'Pear',items:[{override:true}]},other={name:'Other'};
+  const offer={id:'a'.repeat(32),seconds:30};
+  for(const kind of ['meal','weight'])for(const restoring of [true,false]){
+    const target=kind==='meal'?{date,kind,index:1,expected:meal,copies:2}:{date,kind,expected:71.275};
+    const day=kind==='meal'?{meals:restoring?[meal,meal,other]:[meal,other]}:restoring?{weight:71.275}:{};
+    const data={days:{[date]:day},updated:date,settings:{},profile:{},targets:{}};
+    const body=restoring?{data}:{data,undo:offer};
+    const valid=(changes={},response={})=>ctx.deletionConfirmed({
+      res:{status:200,...response},body:{...body,...changes}
+    },target,restoring);
+    assert.ok(valid());
+    assert.ok(!valid({},{status:202}));
+    assert.ok(!valid({},{redirected:true}));
+    assert.ok(!valid({error:null}));
+    const wrongDay=kind==='meal'?{meals:restoring?[meal,other,meal]:[meal,meal]}:
+      {weight:restoring?71.28:null};
+    for(const changes of [{updated:'2026-01-02'},{error:false},{days:{}},{days:{[date]:[]}},
+      {days:{[date]:wrongDay}},{profile:null},{settings:null},{targets:[]}]){
+      assert.ok(!valid({data:{...data,...changes}}));
+    }
+    if(kind==='meal'){
+      const meals=restoring?[other,meal]:[];
+      assert.ok(!valid({data:{...data,days:{[date]:{meals}}}}));
+    }
+    if(restoring)assert.ok(!valid({undo:offer}));
+    else for(const undo of [null,{},'undo',{...offer,id:'x'.repeat(32)},{...offer,seconds:'30'},
+      {...offer,seconds:0},{...offer,seconds:31}])assert.ok(!valid({undo}));
+  }
+});
+
+test('a lost or inconsistent deletion reply pauses further deletes without replacing the diary',async()=>{
+  for(const mode of ['loss','unchanged','bad undo','conflict','unknown 409','preflight']){
+    const {ctx,element,run}=app('de'),date='2026-01-01';
+    const button=element('delete'),other=element('next'),sent=[];
+    for(const b of [button,other])Object.assign(b,{isConnected:true,dataset:{deleteWeight:date},setAttribute(){}});
+    element('root').querySelectorAll=()=>[button];
+    element('dismissUndo').setAttribute=()=>{};
+    ctx.showToast=()=>{};
+    const original=run('DATA.days[current]={weight:71.275,water:200};DATA');
+    ctx.wireDeletion(button);
+    const data={days:{[date]:{}},updated:date,settings:{language:'de'},targets:{},profile:{}};
+    ctx.fetch=async(path,options)=>{
+      if(path==='/api/diary/sync')return {status:mode==='preflight'?202:200,json:async()=>({generation:'fixture'})};
+      assert.equal(options.redirect,'error');
+      sent.push(path);
+      if(mode==='loss')throw Error();
+      if(mode==='conflict'||mode==='unknown 409')return {
+        status:409,ok:false,json:async()=>({error:mode==='conflict'?'entry changed':'unexpected'})
+      };
+      if(path==='/api/diary/undo')return {status:200,ok:true,json:async()=>({data:structuredClone(data)})};
+      if(mode==='unchanged')data.days[date].weight=71.275;
+      return {status:200,ok:true,json:async()=>({data,undo:{id:'b'.repeat(32),seconds:30}})};
+    };
+    await button.click();
+    if(mode==='bad undo'){
+      assert.equal(element('undoBar').hidden,false);
+      await ctx.undoDeletion();
+    }
+    assert.equal(run('pendingUndo'),null);
+    assert.equal(run('DATA'),mode==='bad undo'?data:original);
+    assert.equal(run('DATA.days[current].weight'),mode==='bad undo'?undefined:71.275);
+    const paused=!['conflict','preflight'].includes(mode);
+    assert.equal(button.disabled,paused);
+    ctx.wireDeletion(other);
+    assert.equal(other.disabled,paused);
+    if(paused){
+      assert.match(element('deletionWarning').textContent,/2026-01-01.*pausiert/);
+      await other.click();
+    }
+    assert.equal(sent.length,mode==='preflight'?0:mode==='bad undo'?2:1);
   }
 });
 
@@ -3449,7 +3545,8 @@ test('one deletion at a time across meals, weights, rerenders and an in-flight U
     buttons=[{deleteMeal:'0'},{deleteWeight:date}].map(dataset=>({
       dataset,isConnected:true,addEventListener(event,fn){this[event]=fn},
     }));
-    buttons.forEach(ctx.wireDeletion);
+    const snapshot=structuredClone(ctx.day.meals);
+    buttons.forEach(button=>ctx.wireDeletion(button,snapshot));
     return buttons;
   };
   const [meal,weight]=redraw();
@@ -3545,20 +3642,21 @@ for (const language of ['en', 'de']) {
       const request = JSON.parse(options.body);
       if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
       if (path === '/api/diary/delete') {
-        assert.deepEqual(request,{date:'2026-01-01',kind:'meal',index:0,expected:{name:'Example'},generation:'fixture'});
+        assert.deepEqual(request,{date:'2026-01-01',kind:'meal',index:0,copies:1,expected:{name:'Example'},generation:'fixture'});
       } else {
         assert.equal(path, '/api/diary/undo');
-        assert.deepEqual(request,{id:'example'});
+        assert.deepEqual(request,{id:'a'.repeat(32)});
         restored = true;
       }
-      return {ok:true, json:async () => ({
-        data:{days:{},settings:{language}},undo:{id:'example',seconds:30},
+      return {ok:true,status:200,json:async () => ({
+        data:{updated:'2026-01-01',days:{'2026-01-01':{meals:restored?[{name:'Example'}]:[]}},profile:{},targets:{},settings:{language}},
+        ...(!restored?{undo:{id:'a'.repeat(32),seconds:30}}:{}),
       })};
     };
     const button=element('delete');
     button.isConnected=true;
     button.dataset={deleteMeal:'0'};
-    ctx.wireDeletion(button);
+    ctx.wireDeletion(button,[{name:'Example'}]);
     await button.click();
     assert.equal(element('undoButton').textContent,language === 'de' ? 'Rückgängig' : 'Undo');
     assert.equal(element('dismissUndo').textContent,language==='de'?'Fertig':'Done');
@@ -3567,6 +3665,7 @@ for (const language of ['en', 'de']) {
     run("current='2026-01-02'");
     await ctx.undoDeletion();
     assert.equal(restored,true);
+    assert.equal(run("DATA.days['2026-01-01'].meals[0].name"),'Example');
     assert.equal(run('current'),'2026-01-02');
     assert.equal(element('undoBar').hidden,true);
   });

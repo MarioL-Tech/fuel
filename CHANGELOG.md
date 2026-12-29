@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect identical meals after an uncertain deletion
+
+- Check how many identical meals were displayed before removing one. A stale delete cannot silently remove a second copy after the first one disappears.
+- Check the server's reply before showing **Undo** or reporting a restore. If the result is uncertain, pause meal and weight deletions in the tab and show the date to check.
+
 ## [Unreleased] - Protect the last deletion
 
 - Pause meal and weight deletion in this tab while a deletion or undo is in progress and while **Undo** is available. A repeated click can no longer delete the next meal and replace the first undo in that window. **Done** closes the offer without restoring the entry.

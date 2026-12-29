@@ -593,6 +593,14 @@ the expected value when applying the request. This compares a weight
 on its date or a meal at its original position, not a permanent ID.
 An identical replacement cannot be distinguished.
 
+From shell v217, deleting a meal also checks the count of identical
+meals displayed for that date. If another tab removes one, the same
+position can still show an identical meal. The server now refuses the
+stale request even then. The check compares the whole meal, not just
+its name. It cannot detect a removal followed by an identical addition
+that restores the count. Older servers reject the new `copies` field;
+update the server and shell together. Do not retry without the count.
+
 From shell v138, **Favorites** → **Log** uses the displayed meal, not
 whatever now occupies that position. If the loaded row changed, reload
 and check the list. Logging copies portions; it does not fetch the latest
@@ -1325,6 +1333,19 @@ restoring anything. After it closes and any request finishes, select
 another entry explicitly to delete it. No extra clicks are queued.
 Other tabs can still replace the session's undo. If a deletion or undo
 is unconfirmed, reload and check the original date before acting again.
+
+From v217 Fuel checks a direct HTTP 200, the returned date and the
+specific change before accepting a delete or restore reply. A delete
+must return an undo ID and the 30-second window. For a meal, the count
+must drop by one or, on restore, return to its original value with the
+meal back in its slot. For weight, the reading must be absent or
+restored exactly. This does not verify every diary field or later edits.
+
+If a request loses its reply, times out or returns an unexpected result,
+the tab pauses meal and weight deletions and shows the date to check.
+Copy unsaved work before reloading. The warning is not stored; losing
+it on reload or sign-out does not mean the operation failed. Check the
+diary before taking any new action. Other tabs are not paused.
 
 ### Private offline startup
 
