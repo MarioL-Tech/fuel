@@ -324,6 +324,12 @@ boundaries, identical rows, diary zone, and absence of IDs, notes, history
 and proposals. Record a synthetic dose separately: the schedule result
 must stay unchanged. Disable the chronic profile and verify denial. Check
 that combined dose read/write grants alone still cannot read schedules.
+For dose review in v192, create two synthetic schedules differing
+only in leading, trailing or repeated spaces. Propose both on their
+shared date and time. Check the separate name and dose space counts
+in the summary, accessible description and confirmation. Approve only
+the second and verify its exact record and an empty first slot.
+Repeat with taken and skipped reports in English and German.
 With only `attacks:read`, verify start-date migraine records without
 trigger or medication notes, daily symptoms, wellbeing or proposals.
 Add `analysis:read` and `sleep:read`: compare sleep with migraine, then
