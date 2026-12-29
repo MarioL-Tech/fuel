@@ -1457,6 +1457,114 @@ function generationReply(){
   return {ok:true,status:200,json:async()=>({generation:'fixture-generation'})};
 }
 
+test('only an explicit send can override an offline signal, and only for the existing batch',async()=>{
+  const date='2026-01-01';
+  for(const language of ['en','de']){
+    const {ctx,run,pending,element,timers}=offlineApp(language);
+    const calls=[];
+    let release;
+    const held=new Promise(resolve=>{release=resolve});
+    ctx.fetch=async(path,options)=>{
+      assert.equal(path,'/api/diary/sync');
+      const op=JSON.parse(options.body);
+      calls.push(op);
+      if(op.start){await held;return generationReply()}
+      const day={water:op.value===125?125:375};
+      if(op.field==='note')day.note=op.value;
+      return {ok:true,status:200,json:async()=>({id:op.id,data:{settings:{language},days:{[date]:day}}})};
+    };
+    await ctx.adjustWater(date,125);
+    await ctx.adjustWater(date,250);
+    const batch=pending();
+    assert.equal(batch.length,2);
+    for(const tick of [...timers])await tick();
+    await ctx.requestSync();
+    assert.deepEqual(calls,[]);
+    const button=element('retrySync');
+    button.isConnected=true;
+    const sending=button.onclick();
+    assert.deepEqual(calls,[{start:true}]);
+    assert.equal(run('syncBusy'),true);
+    const repeated=ctx.requestSync('retry');
+    await ctx.apiPost('/api/data',{day:date,set:{note:'later'}});
+    const last=pending()[2];
+    release();await Promise.all([sending,repeated]);
+    assert.deepEqual(calls,[{start:true},...batch]);
+    assert.deepEqual(pending(),[last]);
+    assert.equal(run('DATA.days[current].note'),'later');
+    assert.match(element('syncBar').innerHTML,language==='de'?/Alle senden/:/Send all/);
+    await ctx.requestSync();
+    assert.equal(calls.length,3);
+    await ctx.requestSync('retry');
+    assert.deepEqual(calls,[{start:true},...batch,{start:true},last]);
+    assert.deepEqual(pending(),[]);
+    assert.equal(run('getWater()'),375);
+    assert.match(element('syncBar').textContent,language==='de'?/Browser meldet offline/:/Browser reports offline/);
+  }
+});
+
+test('a send started online still stops at the next edit if the browser reports offline',async()=>{
+  const {ctx,pending}=offlineApp();
+  const date='2026-01-01',calls=[];
+  await ctx.adjustWater(date,125);
+  await ctx.adjustWater(date,250);
+  const batch=pending();
+  ctx.navigator.onLine=true;
+  ctx.fetch=async(_,options)=>{
+    const op=JSON.parse(options.body);
+    if(op.start)return generationReply();
+    calls.push(op);
+    ctx.navigator.onLine=false;
+    return {ok:true,status:200,json:async()=>({id:op.id,data:{days:{[date]:{water:125}}}})};
+  };
+  await ctx.requestSync('retry');
+  await ctx.requestSync();
+  assert.deepEqual(calls,[batch[0]]);
+  assert.deepEqual(pending(),batch.slice(1));
+});
+
+test('manual tab sends despite an offline hint still require the original diary and exact receipts',async()=>{
+  const {ctx,run,pending}=offlineApp();
+  const date='2026-01-01',calls=[];
+  await ctx.adjustWater(date,125);
+  await ctx.apiPost('/api/data',{day:date,set:{note:'next'}});
+  const batch=pending();
+  run("resetSync();loadedGeneration='fixture-generation';restoreOutbox()");
+  let mode='changed';
+  ctx.fetch=async(_,options)=>{
+    const op=JSON.parse(options.body);
+    calls.push(op);
+    if(op.start){
+      if(mode==='changed')return {ok:true,status:200,json:async()=>({generation:'other'})};
+      if(mode==='unreachable')throw Error('offline');
+      return generationReply();
+    }
+    return {ok:true,status:mode==='ambiguous'?202:200,
+      json:async()=>({id:op.id,data:{days:{[date]:{water:125,note:'next'}}}})};
+  };
+  await ctx.requestSync();
+  assert.equal(run('syncIssue'),'resume');
+  assert.deepEqual(calls,[]);
+  await ctx.requestSync('retry');
+  assert.equal(run('syncIssue'),'generation');
+  assert.deepEqual(calls,[{start:true}]);
+  mode='unreachable';
+  await ctx.requestSync('retry');
+  await ctx.requestSync();
+  assert.deepEqual(calls,[{start:true},{start:true}]);
+  assert.deepEqual(pending(),batch);
+  mode='ambiguous';
+  await ctx.requestSync('retry');
+  assert.equal(run('syncIssue'),'receipt');
+  assert.deepEqual(pending(),batch);
+  mode='ok';
+  await ctx.requestSync();
+  assert.equal(calls.length,4);
+  await ctx.requestSync('retry');
+  assert.deepEqual(calls.slice(2),[{start:true},batch[0],{start:true},...batch]);
+  assert.deepEqual(pending(),[]);
+});
+
 test('ambiguous start replies with the right generation cannot release diary values',async()=>{
   for(const mode of ['accepted','redirect','error']){
     const {ctx,run,pending}=offlineApp();

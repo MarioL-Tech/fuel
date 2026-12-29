@@ -1253,6 +1253,14 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,
    confirm exactly one entry and check conflict handling with a second
    synthetic session. Verify no unreviewed delivery after reauthentication.
+   In v215 keep Fuel reachable while the browser reports offline. Queue
+   two edits. Expect no automatic sync requests. Choose **Send all**,
+   hold the start-only response and add a third edit. Verify that only
+   the original two arrive. Send the third separately. After signing
+   in again with a paused queue, check that **Send all** works without
+   an online signal. Test an unreachable server, a changed diary and
+   a lost reply. Verify the original operation IDs and confirm no
+   duplicate changes after manual retry.
    Queue a sleep entry, a glass of water and deletion of that sleep entry.
    Save an identical night in the second session. On reconnect cancel
    **Keep server**, verify all three edits remain, then confirm. The other
