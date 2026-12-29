@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Verify schedule changes
+
+- Check the returned meal or medication schedule and diary time zone before reporting success. Keep edits visible if the reply does not confirm the change.
+
 ## [Unreleased] - Confirm direct health edits
 
 - Check the returned sleep, check-in, dose or migraine record before reporting success. Unexpected replies keep the editor open for review.

@@ -1705,6 +1705,13 @@ Offline schedule changes are available in the encrypted editor, not the tab queu
 
 Sleep records, daily check-ins, migraine attacks, medication schedules, doses and notes are sensitive. Disabling chronic illness hides the controls and prevents new sleep, attack, check-in and medication writes; it does not erase records or restrict access to the shared diary. Stored records remain in authenticated diary responses, JSON exports and nutrition snapshots. If you enable offline logging, pending health edits and prior values are also in unencrypted tab storage. Schedule changes require a connection. Confirm each dose explicitly. The printed health report omits dose history unless selected, and excludes dose notes even then. Resolve pending edits before disabling the profile option.
 
+From v203, direct meal and medication schedule changes require a
+non-redirected HTTP 200 without an error field, the reviewed diary zone
+and the exact schedule under its ID (or that ID absent for removal).
+This checks neither other schedules nor later changes. If unconfirmed,
+copy edits and reload to check before creating another schedule. A lost
+reply does not mean the save failed. No automatic retry or new receipt.
+
 From v202, direct sleep, check-in, attack and dose changes require a
 non-redirected HTTP 200 without an error field, the updated date and
 the exact returned record (or its absence for removal). This checks
