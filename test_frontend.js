@@ -1397,6 +1397,49 @@ for (const language of ['en', 'de']) {
   });
 }
 
+test('legacy oversized notes stop before transmission and discard only same-date note edits',async()=>{
+  for(const lang of ['en','de'])for(const leading of [false,true]){
+    const {ctx,run,element,store,pending}=offlineApp(lang);
+    const date='2026-03-29',other='2026-03-30',long='\n</textarea>🍎'+'a'.repeat(20000);
+    const ops=[
+      ...(leading?[['water',other,50,null]]:[]),
+      ['note',date,long,null],['water',date,125,null],['note',date,'short',long],
+      ['note',other,'elsewhere',null],['note',date,null,'short']
+    ].map(([field,date,value,expected],i)=>({id:String(i).padStart(32,'0'),
+      date,field,value,expected,generation:'fixture-generation'}));
+    store.set('fuel.pending.v1',JSON.stringify(ops));
+    const calls=[],inputs=[0,1].map(noteCopy=>({dataset:{noteCopy}}));
+    element('syncBar').querySelectorAll=()=>inputs;
+    ctx.navigator.onLine=true;
+    ctx.syncPost=async op=>{
+      calls.push(op.field||'start');
+      return {res:{ok:true},body:op.start?{generation:'fixture-generation'}:{id:op.id,data:{days:{}}}};
+    };
+    ctx.restoreOutbox();
+    await ctx.requestSync('retry');
+    const remaining=ops.slice(leading?1:0);
+    assert.deepEqual(pending(),remaining);
+    assert.equal(run('syncIssue'),'oversizeNote');
+    assert.deepEqual(inputs.map(x=>x.value),[long,'short']);
+    const html=element('syncBar').innerHTML;
+    assert.doesNotMatch(html,/elsewhere|2026-03-30|retrySync|🍎/);
+    assert.match(html,lang==='de'?/Notiz löschen/:/Clear note/);
+    ctx.confirm=()=>false;
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),remaining);
+    ctx.confirm=()=>true;
+    ctx.apiGet=async()=>{throw Error('offline')};
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),remaining);
+    ctx.apiGet=async()=>({days:{},settings:{language:lang}});
+    await ctx.requestSync('skip');
+    assert.deepEqual(pending(),[remaining[1],remaining[3]]);
+    assert.equal(run('syncIssue'),'resume');
+    await ctx.requestSync();
+    assert.deepEqual(calls,leading?['start','water']:[]);
+  }
+});
+
 test('daily note limits preserve oversized input and count Unicode code points before save or queue',async()=>{
   const full='🍎'.repeat(10000)+'a'.repeat(10000);
   for(const lang of ['en','de'])for(const tab of [false,true]){

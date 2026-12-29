@@ -487,9 +487,15 @@ From v179 the Diary and encrypted daily note editors check the server's
 20,000 code point limit before saving. The encrypted editor no longer
 cuts pasted text at 20,000 UTF-16 units. Previously lost text cannot
 be recovered automatically. This does not rewrite pending operations.
-An oversized note already queued by an older tab may still block sync.
-Check the diary and preserve all needed edits privately before discarding
-anything: **Discard queue** removes unrelated pending entries too.
+From v180 an oversized note at the head of the tab queue is held locally
+without sending that edit. This does not establish whether an earlier
+attempt reached the server. Check the original diary. Copy needed text
+from the read-only fields to a private location before discarding.
+**Discard these note edits** requires confirmation and a successful
+diary refresh, then drops all queued notes for that date, even later
+shorter edits and clears. Other entries wait for review. A second
+oversized note at the front requires its own review. Other queue issues
+can still offer **Discard queue**, removing unrelated entries too.
 
 From v141 direct daily note saves use `POST /api/data` with
 `{generation,noteEdit:{date,expected,value}}`. The server compares the

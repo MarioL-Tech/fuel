@@ -490,6 +490,13 @@ saving or queuing it. Shorten it before reloading or leaving. In the
 encrypted editor, save the corrected draft before the copy locks.
 An earlier saved note or draft stays unchanged.
 
+If an older tab queued a note over the limit, Fuel pauses when it
+reaches that note. Copy needed text privately and check the diary.
+**Discard these note edits** removes all queued note changes for the
+displayed date, including later corrections or a clear. Other entries
+stay pending. Review them before **Send all**, then re-enter a shorter
+note if needed. This is separate from encrypted drafts.
+
 ## Editing an attack after a time zone change
 
 Use the local date and time in the recorded zone. During a clock

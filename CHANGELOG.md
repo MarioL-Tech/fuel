@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Recover older tab queues with oversized notes
+
+- Stop before sending a note over the limit. Show the related note edits for copying and let users discard just that date’s queued note edits without losing other entries.
+
 ## [Unreleased] - Preserve daily notes at the character limit
 
 - Check the 20,000-character limit before saving, queuing or encrypting a note. Keep the full paste for correction instead of truncating it or blocking tab sync.
