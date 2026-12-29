@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Explain recorded zeros in diary comparisons
+
+- Distinguish zero sleep from an unrated night and zero water from a missing entry in **Why dates were excluded**. Scores and matched dates are unchanged.
+
 ## [Unreleased] - Compare label readings without rounding
 
 - Prevent false matches when different decimal readings in the offline reference and Fuel response round to the same floating-point value. Equivalent spellings such as 1.25 and 1.250 still match.
