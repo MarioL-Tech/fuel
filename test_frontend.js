@@ -6954,6 +6954,8 @@ async function photoFixture(){
     drawImage(...args){draws.push(args)}});
   const review=node('.vision-result'),button=node('[data-analyze]');
   review.replaceChildren=child=>{review.firstElementChild=child};
+  const typed=node('.local-label-fields');
+  typed.replaceChildren=()=>{typed.firstElementChild=null};
   node('#photoTools').closest=node;
   node('.meal-photo').open=node('.vision').open=true;
   node('.vision').querySelectorAll=()=>[button];
@@ -6974,6 +6976,48 @@ async function photoFixture(){
   await node('input').onchange();
   return {ctx,node,canvas,draws,decoded,closed,review,button};
 }
+
+test('typed photo label stays separate from suggestions and follows the preview, not the disclosure',async()=>{
+  const {ctx,node,review}=await photoFixture();
+  const panel=node('.local-label'),host=node('.local-label-fields'),model={edited:'original'};
+  review.firstElementChild=model;
+  assert.match(ctx.photoPanel(),/Enter label per 100 g/);
+  assert.match(ctx.photoPanel(),/Enter portion totals/);
+  assert.match(ctx.foodLoggerPanel(),/totals for the whole portion/);
+  let created=0;
+  ctx.fetch=()=>assert.fail('typed label must stay local');
+  ctx.labelForm=(target,reading)=>{
+    assert.equal(target,host);
+    assert.equal(reading,undefined);
+    target.firstElementChild={id:++created};
+  };
+  function toggle(open){panel.open=open;panel.ontoggle()}
+  toggle(true);
+  assert.equal(created,1);
+  const first=host.firstElementChild;
+  first.grams=75;
+  toggle(false);toggle(true);
+  assert.equal(host.firstElementChild,first);
+  assert.equal(first.grams,75);
+  assert.equal(review.firstElementChild,model);
+  node('#startCrop').onclick();
+  assert.ok(panel.hidden);
+  node('#cancelCrop').onclick();
+  assert.ok(!panel.hidden&&panel.open);
+  assert.equal(host.firstElementChild,first);
+  const decode=ctx.createImageBitmap;
+  ctx.createImageBitmap=async()=>{throw Error('decode')};
+  await node('#turnPhoto').onclick();
+  assert.equal(host.firstElementChild,first);
+  ctx.createImageBitmap=decode;
+  for(const action of ['#applyCrop','#turnPhoto','#originalPhoto','#clearPhoto']){
+    if(action==='#applyCrop')node('#startCrop').onclick();
+    await node(action).onclick();
+    assert.ok(!panel.open&&!host.firstElementChild,action);
+    if(action!=='#clearPhoto')toggle(true);
+  }
+  assert.equal(created,4);
+});
 
 test('photo crop draws the reviewed rectangle directly from the oriented file decode',async()=>{
   const {node,canvas,draws,decoded,closed}=await photoFixture();
@@ -7302,6 +7346,66 @@ test('label name review keeps oversized edits and counts Unicode before opening 
     assert.equal(picked.length,0);
     form.onsubmit({preventDefault(){}});
     assert.equal(picked[0].name,exact);
+  }
+});
+
+test('local per-100 g form starts blank and checks printed salt before scaling a portion',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),picked=[],alert={};
+    run(decoder);
+    const fields={product:{value:'Fig Bar'},barcode:{value:'04184188'},
+      servingGrams:{value:'32.5',valueAsNumber:32.5,reportValidity:()=>true}};
+    const values={kcal:208,protein:12,carbs:22,fat:8,sugars:0,sat_fat:3,salt_g:1.25};
+    for(const key of [...Object.keys(values),'fiber','sodium_mg']){
+      fields[key]={value:String(values[key]??''),valueAsNumber:values[key]??NaN};
+    }
+    const form={elements:fields,querySelector:()=>alert},host={querySelector:()=>form};
+    ctx.wireLabelCode=()=>()=>{};
+    ctx.fetch=()=>assert.fail('no model, lookup or save');
+    ctx.showFoodPicker=food=>picked.push(food);
+    ctx.labelForm(host);
+    assert.match(ctx.photoPanel(),language==='de'?/Etikett pro 100 g eingeben/:/Enter label per 100 g/);
+    assert.match(host.innerHTML,language==='de'?/kein Foto/:/does not send a photo/);
+    assert.equal([...host.innerHTML.matchAll(/type="number" step="any"[^>]+value=""/g)].length,9);
+    assert.equal([...host.innerHTML.matchAll(/required\s+type="number"/g)].length,4);
+    assert.doesNotMatch(host.innerHTML,/reading-|Model:|Modell:|id="label/);
+    assert.equal(fields.protein.oninput,undefined);
+    const submit=()=>form.onsubmit({preventDefault(){}});
+    fields.sodium_mg={value:'500',valueAsNumber:500};
+    submit();
+    assert.equal(picked.length,0);
+    assert.match(alert.textContent,language==='de'?/Salz oder Natrium/:/salt or sodium/);
+    fields.sodium_mg.value='';
+    fields.protein.valueAsNumber=NaN;
+    submit();
+    assert.equal(picked.length,0);
+    fields.protein.valueAsNumber=12;
+    submit();
+    assert.equal(picked.length,1);
+    const [food]=picked;
+    assert.equal(food.source,language==='de'?'Manuell eingegebenes Etikett':'Typed label');
+    assert.equal(food.code,'04184188');
+    assert.equal(food.serving.g,32.5);
+    assert.deepEqual({...food.per100},{kcal:208,protein:12,carbs:22,fat:8,sugars:0,sat_fat:3,sodium_mg:500});
+    const portion=ctx.localFoodPortion(food,75);
+    assert.deepEqual([portion.kcal,portion.protein,portion.sodium_mg,portion.sugars],[156,9,375,0]);
+    assert.ok(!('fiber' in portion));
+    const suggested={querySelector:()=>form};
+    ctx.visionLabel(suggested,values);
+    const ids=new Set();
+    for(const html of [host.innerHTML,suggested.innerHTML]){
+      for(const [,id] of html.matchAll(/ id="([^"]+)"/g)){
+        assert.ok(!ids.has(id),id);
+        ids.add(id);
+      }
+      for(const [,id] of html.matchAll(/aria-describedby="([^"]+)"/g)){
+        assert.ok(html.includes(' id="'+id+'"'),id);
+      }
+    }
+    for(const element of [/<form [^>]*aria-label="([^"]+)"/,/<button type="submit" [^>]*aria-label="([^"]+)"/]){
+      const local=host.innerHTML.match(element)?.[1],model=suggested.innerHTML.match(element)?.[1];
+      assert.ok(local&&model&&local!==model);
+    }
   }
 });
 

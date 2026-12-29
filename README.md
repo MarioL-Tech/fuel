@@ -528,6 +528,12 @@ For example, after changing 200 to 300 kcal per 100 g, a 75 g
 portion should show 225 kcal. If you already added the portion,
 remove it from the plate first. No new photo analysis is needed.
 
+To use a package **without sending the photo**, choose the photo, then
+**Enter label per 100 g**. Type the printed values, choose **Check portion**
+and set the weight you ate. For example, 208 kcal per 100 g becomes
+156 kcal for 75 g. **Enter portion totals** opens Manual instead: for
+that same portion, enter 75 g and **156** kcal there, not 208.
+
 In label review, enter a food name of up to 200 characters. If it is
 too long, shorten it yourself and check the product before continuing.
 Your nutrient edits stay in the form.

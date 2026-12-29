@@ -1251,6 +1251,8 @@ function foodLoggerPanel(){
       <small class="off-credit">${copy('EAN-8 / EAN-13 · 30 seconds. Frames stay on this device. Lookup may send the code to Open Food Facts.','EAN-8 / EAN-13 · 30 Sekunden. Bilder bleiben auf diesem Gerät. Die Suche kann den Code an Open Food Facts senden.')}</small>
     </div>
     <div data-log-panel="manual" hidden>
+      <p class="settings-note">${copy('Enter totals for the whole portion, not per 100 g.',
+        'Gesamtwerte für die ganze Portion eingeben, nicht pro 100 g.')}</p>
       <form id="manualFoodForm"><div class="manual-fields"><label class="logger-field name-field">Food name<input name="name" required></label><label class="logger-field">Quantity (g)<input name="grams" type="number" min="0.1" step="0.1" value="100" required></label><label class="logger-field">kcal<input name="kcal" type="number" min="0" step="0.1" required></label><label class="logger-field">Protein (g)<input name="protein" type="number" min="0" step="0.1" value="0" required></label><label class="logger-field">Carbs (g)<input name="carbs" type="number" min="0" step="0.1" value="0" required></label><label class="logger-field">Fat (g)<input name="fat" type="number" min="0" step="0.1" value="0" required></label><label class="logger-field name-field">${copy('Barcode for My foods (optional)','Barcode für eigene Lebensmittel (optional)')}<input name="code" inputmode="numeric" pattern="[0-9]{1,24}"></label></div><button class="logger-add" type="submit">Add to diary</button><button class="small-btn" type="submit" id="saveManual">${copy('Save to My foods only','Nur als eigenes Lebensmittel speichern')}</button></form>
     </div>
     <div class="logger-status" id="foodStatus" role="status"></div>

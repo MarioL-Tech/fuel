@@ -65,10 +65,19 @@ function labelReading(input,original,key){
 
 function visionLabel(host,label){
   if(!label){
-    host.textContent=copy('No clear per-100 g table. Try a sharper crop or enter manually.',
-      'Keine klare Tabelle pro 100 g. Schärferen Ausschnitt wählen oder manuell eingeben.');
+    host.textContent=copy('No clear per-100 g table. Try a sharper crop or choose “Enter label per 100 g”.',
+      'Keine klare Tabelle pro 100 g. Schärferen Ausschnitt wählen oder „Etikett pro 100 g eingeben“ öffnen.');
     return;
   }
+  labelForm(host,label);
+}
+
+// Both forms can be open at once. Only a model review has original readings.
+function labelForm(host,label=null){
+  const prefix=label?'label':'typedLabel';
+  const title=label?copy('Suggested label per 100 g','Vorgeschlagene Werte pro 100 g'):
+    copy('Typed label per 100 g','Eingegebene Werte pro 100 g');
+  const check=copy('Check portion','Portion prüfen');
   const fields={kcal:'kcal',protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
   const extra={sugars:copy('Sugars','Zucker')+' (g)',sat_fat:copy('Saturated fat','Gesättigte Fettsäuren')+' (g)',
     fiber:copy('Fibre','Ballaststoffe')+' (g)',salt_g:copy('Salt','Salz')+' (g)',sodium_mg:copy('Sodium','Natrium')+' (mg)'};
@@ -77,23 +86,25 @@ function visionLabel(host,label){
     return Object.entries(group).map(([key,title])=>{
       const max=labelLimits[key];
       return `<div class="label-nutrient"><label>${title}<input class="logger-input" name="${key}" ${required?'required':''}
-        type="number" step="any" min="0" max="${max}" value="${esc(label[key]??'')}" aria-describedby="reading-${key}"></label>
-        <small id="reading-${key}" role="status"></small></div>`;
+        type="number" step="any" min="0" max="${max}" value="${esc(label?.[key]??'')}"${label?` aria-describedby="reading-${key}"`:''}></label>
+        ${label?`<small id="reading-${key}" role="status"></small>`:''}</div>`;
     }).join('');
   }
-  host.innerHTML=`<form class="vision-label">
-    <p>${copy('Check the 100 g column. Use kcal, not kJ. Enter the name and all four values below.',
-      'Spalte pro 100 g prüfen. kcal statt kJ verwenden. Name und alle vier Werte unten eingeben.')}</p>
-    <div class="label-nutrient"><label>${copy('Food name','Lebensmittel')}<input class="logger-input" required name="product" aria-describedby="labelNameError"></label>
-      <small id="labelNameError" role="status"></small></div>
+  host.innerHTML=`<form class="vision-label" aria-label="${title}">
+    <p>${label?copy('Check the 100 g column. Use kcal, not kJ. Enter the name and all four values below.',
+      'Spalte pro 100 g prüfen. kcal statt kJ verwenden. Name und alle vier Werte unten eingeben.'):
+      copy('Typing here does not send a photo. Enter all four values per 100 g, not per serving or 100 ml. Use kcal, not kJ. Changing the preview clears these fields.',
+        'Diese Eingabe sendet kein Foto. Alle vier Werte pro 100 g eingeben, nicht pro Portion oder 100 ml. kcal statt kJ verwenden. Eine geänderte Vorschau leert diese Felder.')}</p>
+    <div class="label-nutrient"><label>${copy('Food name','Lebensmittel')}<input class="logger-input" required name="product" aria-describedby="${prefix}NameError"></label>
+      <small id="${prefix}NameError" role="status"></small></div>
     ${inputs(fields,true)}
     <p>${copy('Optional · leave unknowns blank. Use salt in g OR sodium in mg. Fuel stores 1 g salt as 400 mg sodium.',
       'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
     ${inputs(extra,false)}
     <label class="label-serving">${copy('Printed serving (g, optional)','Portion laut Packung (g, optional)')}
-      <input class="logger-input" type="number" name="servingGrams" min="0.1" max="100000" step="0.1" autocomplete="off" aria-describedby="labelServingHint">
+      <input class="logger-input" type="number" name="servingGrams" min="0.1" max="100000" step="0.1" autocomplete="off" aria-describedby="${prefix}ServingHint">
     </label>
-    <p id="labelServingHint">${copy(
+    <p id="${prefix}ServingHint">${copy(
       'Leave blank if unknown. Nutrients above stay per 100 g. Saving to My foods uses the portion you choose next.',
       'Wenn unbekannt, leer lassen. Nährwerte oben bleiben pro 100 g. Für eigene Lebensmittel gilt die im nächsten Schritt gewählte Portion.')}</p>
     <label class="label-barcode">${copy('Barcode (optional) · EAN-8 or EAN-13','Barcode (optional) · EAN-8 oder EAN-13')}
@@ -102,16 +113,16 @@ function visionLabel(host,label){
     <p>${copy('Check the digits on the package. No lookup. Choose Save to My foods in the next step to reuse this label by barcode.',
       'Ziffern auf der Packung prüfen. Keine Abfrage. Im nächsten Schritt als eigenes Lebensmittel speichern, um das Etikett per Barcode wiederzufinden.')}</p>
     <label class="label-barcode">${copy('Read a separate barcode photo locally','Separates Barcode-Foto lokal lesen')}
-      <input type="file" name="barcodePhoto" accept="image/jpeg,image/png,image/webp" aria-describedby="labelPhotoHint">
+      <input type="file" name="barcodePhoto" accept="image/jpeg,image/png,image/webp" aria-describedby="${prefix}PhotoHint">
     </label>
-    <p id="labelPhotoHint">${copy('No upload. One upright barcode, up to 12 MiB. Clear the barcode field first.',
+    <p id="${prefix}PhotoHint">${copy('No upload. One upright barcode, up to 12 MiB. Clear the barcode field first.',
       'Kein Upload. Ein aufrechter Barcode, bis 12 MiB. Zuerst das Barcodefeld leeren.')}</p>
     <p role="status" data-code-status></p>
     <button type="button" class="small-btn" data-use-code hidden></button>
-    <button type="submit" class="small-btn">${copy('Check portion','Portion prüfen')}</button><div role="alert"></div></form>`;
+    <button type="submit" class="small-btn" aria-label="${check} · ${title}">${check}</button><div role="alert"></div></form>`;
   const form=host.querySelector('form');
   const clearCode=wireLabelCode(form);
-  const product=form.elements.product,nameError=form.querySelector('#labelNameError');
+  const product=form.elements.product,nameError=form.querySelector('#'+prefix+'NameError');
   function checkName(){
     const name=product.value.trim();
     const message=name?foodNameLimit(name,copy):copy('Enter a food name.','Lebensmittel eingeben.');
@@ -120,7 +131,7 @@ function visionLabel(host,label){
     return message?'':name;
   }
   product.oninput=checkName;
-  for(const key of Object.keys(nutrients)){
+  if(label)for(const key of Object.keys(nutrients)){
     const input=form.elements[key],original=label[key],hint=form.querySelector('#reading-'+key);
     input.oninput=()=>{
       const message=labelReading(input,original,key);
@@ -168,7 +179,7 @@ function visionLabel(host,label){
     if(!serving.reportValidity())return;
     showFoodPicker({foodId:code?'barcode:'+code:customId(),code,name,per100,
       serving:{g:serving.value===''?null:serving.valueAsNumber},
-      source:copy('Reviewed label','Geprüftes Etikett')});
+      source:label?copy('Reviewed label','Geprüftes Etikett'):copy('Typed label','Manuell eingegebenes Etikett')});
   };
 }
 
