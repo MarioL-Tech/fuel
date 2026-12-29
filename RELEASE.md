@@ -927,6 +927,13 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    against clearing site data. Reopen Settings and review the draft.
    Cancel deletion, send the draft once, then check that a deliberate
    local deletion leaves the logged value intact.
+   In v211 queue two 125 ml glasses and one 250 ml glass for the same
+   day. Verify distinct entry numbers in the visible list, accessible
+   actions and confirmations in both languages. Cancel first, discard
+   the second glass, then check the remaining entries are numbered 1
+   and 2. Send 250 ml first. Expect 375 ml added after both sends.
+   For a correction containing moved portions, check that local discard
+   warns about losing them. Cancel and verify the draft stays intact.
    When creating and editing an encrypted manual meal, insert a
    201-character name with a distinct ending. Require the complete
    input and unchanged encrypted record after attempted save. Correct

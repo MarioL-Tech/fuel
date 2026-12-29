@@ -84,7 +84,7 @@ function privatePlanSummary(plan){
 }
 function privatePlanForm(row,index,zone){
   const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
-  return `<details class="private-plan"><summary>${tr('Make a weekly schedule instead','Stattdessen Wochenplan erstellen')}</summary>
+  return `<details class="private-plan"><summary>${tr('Make a weekly schedule instead','Stattdessen Wochenplan erstellen')} · ${vaultEntryNumber(index)}</summary>
     <form data-plan="${index}" autocomplete="off">
       <p>${tr('Replaces this draft. No intake is recorded. Confirm meals separately.',
         'Ersetzt diesen Entwurf. Kein Verzehr wird erfasst. Mahlzeiten separat bestätigen.')}</p>
@@ -94,7 +94,7 @@ function privatePlanForm(row,index,zone){
       <fieldset><legend>${tr('Repeat on','Wiederholen am')}</legend>
         ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
       </fieldset>
-      <button class="small-btn" type="submit">${tr('Save schedule only','Nur Plan speichern')}</button>
+      <button class="small-btn" type="submit">${tr('Save schedule only','Nur Plan speichern')} · ${vaultEntryNumber(index)}</button>
     </form></details>`;
 }
 function privateRoutineBusy(data,key){

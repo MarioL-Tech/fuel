@@ -237,6 +237,22 @@ function wireMealCorrection(form,data,choices,save){
       'Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row,move);
   };
 }
+// List positions distinguish even identical drafts. Keep free text (especially
+// notes) in the review, not in every button name and local discard prompt.
+function vaultEntryNumber(index){
+  return vaultText('Entry ','Eintrag ')+(index+1);
+}
+function vaultEntryHeading(entry,index){
+  const {field,date,value}=entry,tr=vaultText,number=vaultEntryNumber(index);
+  if(field==='routinePlan'||field==='routineChange')return number+' · '+tr('Meal schedule','Mahlzeitenplan');
+  if(field==='medicationPlan')return number+' · '+tr('Medication schedule','Medikamentenplan');
+  const kind=field==='water'?tr('Water','Wasser')+' +'+value+' ml':{
+    waterTotal:tr('Water total','Wassermenge gesamt'),
+    meal:tr('Meal','Mahlzeit'),mealCorrection:tr('Meal correction','Mahlzeitenkorrektur'),
+    mealRemoval:tr('Meal','Mahlzeit'),dose:tr('Medication','Medikament'),attack:tr('Migraine attack','Migräneattacke')
+  }[field]||vaultLabels()[field];
+  return [number,date,kind,isVaultRemoval(entry)&&tr('Removal draft','Vorgemerkte Löschung')].filter(Boolean).join(' · ');
+}
 function vaultEntrySummary(entry){
   if(entry.field==='mealRemoval')return vaultText('Remove entire meal','Gesamte Mahlzeit entfernen')+' #'+(entry.value.index+1)+
     '\n'+mealCorrectionText(entry.expected)+'\n'+vaultText(
@@ -548,7 +564,7 @@ function processedMealCorrection(){
 }
 function mountVaultEditor(host,data,password,record,online,readerActive,onPersist){
   const tr=vaultText,epoch=authEpoch;
-  let busy=false,healthRefused=false;
+  let busy=false,healthRefused=false,view=0;
   const catalogs={};
   const healthEntry=entry=>['sleep','wellbeing','dose','medicationPlan','attack','dailySymptoms'].includes(entry.field);
   const healthPaused=entry=>online&&healthEntry(entry)&&(healthRefused||DATA?.profile?.chronic_illness!==true);
@@ -639,6 +655,10 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
   }
   function draw(message=''){
     const rows=data.pending;
+    // A previous draw still closes over its old rows, even after persist
+    // advances the shared record. Retire its actions before prompting or writing.
+    const listVersion=++view,ready=()=>listVersion===view&&!busy&&currentCopy();
+    const headings=rows.map(vaultEntryHeading);
     // Signed-in review uses the original dates; only new edits need a local clock.
     const readOnly=!online&&!vaultZoneAvailable(data.zone);
     const editingAllowed=!online&&!readOnly;
@@ -655,11 +675,13 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       <h2>${tr('Pending','Ausstehend')} · ${rows.length}</h2>
       <div id="privateQueue">${rows.map((entry,i)=>{
         const disabled=healthPaused(entry);
+        const action=(key,label)=>`<button type="button" class="small-btn" data-${key}="${i}"
+          aria-label="${esc(label+' · '+headings[i])}">${label}</button>`;
         const plan=['routinePlan','routineChange','medicationPlan'].includes(entry.field);
         const correction=entry.field==='mealCorrection'||entry.field==='mealRemoval';
         const editable=!plan&&!correction&&!isVaultRemoval(entry)&&!entry.sent&&!entry.value?.routineId&&!entry.portions&&(!vaultLabels()[entry.field]||data.scope?.includes(entry.field));
         return `<section>
-        <b>${plan?tr('Schedule','Zeitplan'):esc(entry.date)}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
+        <b>${esc(headings[i])}</b><p class="vault-value">${esc(vaultEntrySummary(entry))}</p>
         ${editingAllowed&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i,data.zone):''}
         ${!plan&&!correction&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
@@ -683,11 +705,11 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
           'Check the diary before discarding. Do not enter this again.',
           'Vor dem Verwerfen das Tagebuch prüfen. Nicht erneut erfassen.')}</p>`:entry.sent?`<p>${tr('Delivery uncertain. Retry the same entry; do not re-enter it.',
           'Zustellung unklar. Diesen Eintrag erneut senden, nicht neu erfassen.')}</p>`:''}
-        ${online&&!disabled&&!entry.conflict?`<button class="small-btn" data-send="${i}">${entry.sent?tr('Retry','Erneut senden'):tr('Send once','Einmal senden')}</button>`:''}
-        ${combine&&vaultSingleMeal(entry)?`<label class="vault-join"><input type="checkbox" data-join="${i}">${tr('Combine','Kombinieren')} · ${esc(entry.value.name)}</label>`:''}
-        ${editingAllowed&&entry.portions&&!entry.sent?`<button class="small-btn" data-split="${i}">${tr('Split to edit portions','Zum Bearbeiten aufteilen')}</button>`:''}
-        ${editingAllowed&&editable?`<button class="small-btn" data-edit="${i}">${tr('Edit','Ändern')}</button>`:''}
-        ${readOnly?'':`<button class="small-btn" data-discard="${i}">${tr('Discard local entry','Lokalen Eintrag verwerfen')}</button>`}
+        ${online&&!disabled&&!entry.conflict?action('send',entry.sent?tr('Retry','Erneut senden'):tr('Send once','Einmal senden')):''}
+        ${combine&&vaultSingleMeal(entry)?`<label class="vault-join"><input type="checkbox" data-join="${i}">${tr('Combine','Kombinieren')} · ${vaultEntryNumber(i)} · ${esc(entry.value.name)}</label>`:''}
+        ${editingAllowed&&entry.portions&&!entry.sent?action('split',tr('Split to edit portions','Zum Bearbeiten aufteilen')):''}
+        ${editingAllowed&&editable?action('edit',tr('Edit','Ändern')):''}
+        ${readOnly?'':action('discard',tr('Discard local entry','Lokalen Eintrag verwerfen'))}
       </section>`}).join('')}</div>
       ${combine?`<form id="privateCombine" autocomplete="off">
         <p>${tr('Check 2–20 portions from one date above.','Oben 2–20 Portionen desselben Tages auswählen.')}</p>
@@ -703,7 +725,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
     if(readOnly)return;
     const status=host.querySelector('[role=status]');
     async function change(action){
-      if(busy||!currentCopy())return;
+      if(!ready())return;
       busy=true;
       host.inert=true;
       status.textContent=tr('Working…','In Bearbeitung…');
@@ -718,15 +740,15 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       }finally{host.inert=false;busy=false}
     }
     host.querySelectorAll('[data-send]').forEach(button=>button.onclick=()=>{
-      const entry=rows[button.dataset.send];
-      if(!confirm(entry.field==='mealRemoval'?tr('Delete this entire meal from Fuel?','Diese gesamte Mahlzeit aus Fuel löschen?')+'\n'+
-        entry.date+' · '+vaultEntrySummary(entry):
-        isVaultRemoval(entry)?tr('Remove this saved record from Fuel?','Diesen Eintrag aus Fuel löschen?')+'\n'+
-        entry.date+' · '+vaultEntrySummary({...entry,value:entry.expected}):
-        entry.field==='waterTotal'?tr('Replace the saved water total?','Gespeicherte Wassermenge ersetzen?')+'\n'+
-        entry.date+' · '+entry.expected+' ml → '+entry.value+' ml':
-        tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?')+'\n'+
-        (['routinePlan','routineChange','medicationPlan'].includes(entry.field)?'':entry.date+' · ')+vaultEntrySummary(entry)))return;
+      if(!ready())return;
+      const index=Number(button.dataset.send),entry=rows[index];
+      const question=entry.field==='mealRemoval'?tr('Delete this entire meal from Fuel?','Diese gesamte Mahlzeit aus Fuel löschen?'):
+        isVaultRemoval(entry)?tr('Remove this saved record from Fuel?','Diesen Eintrag aus Fuel löschen?'):
+        entry.field==='waterTotal'?tr('Replace the saved water total?','Gespeicherte Wassermenge ersetzen?'):
+        tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?');
+      const detail=entry.field==='water'?'':entry.field==='waterTotal'?entry.expected+' ml → '+entry.value+' ml':
+        isVaultRemoval(entry)&&entry.field!=='mealRemoval'?vaultEntrySummary({...entry,value:entry.expected}):vaultEntrySummary(entry);
+      if(!confirm([question,headings[index],detail].filter(Boolean).join('\n')))return;
       change(()=>{
         const work=writeQueue.then(()=>send(entry));
         writeQueue=work.catch(()=>{});
@@ -734,8 +756,13 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       });
     });
     host.querySelectorAll('[data-discard]').forEach(button=>button.onclick=()=>{
-      if(!confirm(tr('Discard locally? This cannot undo delivery.','Lokal verwerfen? Bereits gesendete Einträge bleiben erhalten.')))return;
-      change(()=>persist({...data,pending:rows.filter((_,i)=>i!==Number(button.dataset.discard))}));
+      if(!ready())return;
+      const index=Number(button.dataset.discard),entry=rows[index];
+      if(!confirm([tr('Discard locally? This cannot undo delivery.','Lokal verwerfen? Bereits gesendete Einträge bleiben erhalten.'),
+        headings[index],entry.field==='mealCorrection'&&entry.value.add&&tr('Moved portions will also be lost.',
+          'Verschobene Portionen gehen ebenfalls verloren.'),
+        !online&&tr('Unsaved fields will reset.','Ungespeicherte Felder werden zurückgesetzt.')].filter(Boolean).join('\n')))return;
+      change(()=>persist({...data,pending:rows.filter((_,i)=>i!==index)}));
     });
     if(online)return;
     const saveDraft=(row,move=[])=>change(async()=>{
@@ -752,6 +779,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
     }
     function replaceWithPlan(event,planForm,checkName){
       event.preventDefault();
+      if(!ready())return;
       const index=Number(planForm.dataset.plan),pending=rows.slice(),f=planForm.elements;
       if(!checkName(f.planName.value.trim()))return;
       try{
@@ -764,7 +792,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       }
       if(!confirm(tr('Replace this draft with a schedule? No meal will be logged. Unsaved fields will reset.',
         'Entwurf durch Zeitplan ersetzen? Kein Verzehr wird erfasst. Ungespeicherte Felder werden zurückgesetzt.')+
-        '\n'+vaultEntrySummary(pending[index])))return;
+        '\n'+headings[index]+'\n'+vaultEntrySummary(pending[index])))return;
       change(async()=>{
         await persist({...data,pending});
         return tr('Schedule saved locally. Confirm intake separately.','Plan lokal gespeichert. Verzehr separat bestätigen.');
@@ -853,7 +881,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       });
       groupForm.onsubmit=event=>{
         event.preventDefault();
-        if(!checkName())return;
+        if(!ready()||!checkName())return;
         const indices=Array.from(host.querySelectorAll('[data-join]:checked'),box=>Number(box.dataset.join));
         let pending;
         try{
@@ -866,12 +894,13 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         }
         const meal=pending[indices[0]];
         if(confirm(tr('Combine saved portions? Unsaved fields will reset.','Gespeicherte Portionen kombinieren? Ungespeicherte Felder werden zurückgesetzt.')+
-            '\n'+meal.date+' · '+vaultEntrySummary(meal)))change(()=>persist({...data,pending}));
+            '\n'+indices.map(vaultEntryNumber).join(', ')+'\n'+meal.date+' · '+vaultEntrySummary(meal)))change(()=>persist({...data,pending}));
       };
     }
     host.querySelectorAll('[data-split]').forEach(button=>button.onclick=()=>{
+      if(!ready())return;
       if(confirm(tr('Restore separate portions with their original times? Unsaved fields will reset.',
-          'Einzelne Portionen mit Originalzeiten wiederherstellen? Ungespeicherte Felder werden zurückgesetzt.')))
+          'Einzelne Portionen mit Originalzeiten wiederherstellen? Ungespeicherte Felder werden zurückgesetzt.')+'\n'+headings[button.dataset.split]))
         change(()=>persist({...data,pending:splitVaultMeal(rows,Number(button.dataset.split))}));
     });
     const base=host.querySelector('#privateBase');
@@ -953,8 +982,9 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       };
     }
     const cancel=host.querySelector('#cancelPrivateEdit');
-    cancel.onclick=()=>draw();
+    cancel.onclick=()=>{if(ready())draw()};
     host.querySelectorAll('[data-edit]').forEach(button=>button.onclick=()=>{
+      if(!ready())return;
       editing=Number(button.dataset.edit);
       const entry=rows[editing];
       if(groupForm)groupForm.hidden=true;
@@ -984,7 +1014,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       }
       const notice=form.querySelector('#privateEditing');
       notice.hidden=false;
-      notice.querySelector('strong').textContent=tr('Editing draft','Entwurf bearbeiten')+' · '+entry.date+' · '+fields.kind.selectedOptions[0].textContent;
+      notice.querySelector('strong').textContent=tr('Editing draft','Entwurf bearbeiten')+' · '+vaultEntryNumber(editing)+' · '+entry.date+' · '+fields.kind.selectedOptions[0].textContent;
       form.querySelector('[type=submit]').textContent=tr('Update encrypted draft','Verschlüsselten Entwurf aktualisieren');
       form.scrollIntoView({block:'nearest'});
       if(!fields.date.disabled)fields.date.focus();

@@ -578,6 +578,11 @@ times or end an ongoing attack.
 
 ## Editing an encrypted draft
 
+Check the **Entry** number under **Pending** before sending or discarding
+a draft. Even identical glasses of water have different numbers. Numbers
+can change when the list changes. Discarding an entry locally cannot
+undo a delivery.
+
 If the offline copy changed in another tab, leave Settings and return
 to **Private offline startup → Review offline entries** before replacing
 or deleting it. If deletion is not confirmed, check browser storage.

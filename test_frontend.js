@@ -2035,6 +2035,75 @@ test('offline settings keep deletion failures reviewable and never recommend cle
   }
 });
 
+test('encrypted pending actions identify identical glasses and retire the previous list',async()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language),date='2026-03-29',de=language==='de';
+    const pending=['a','b','c'].map(key=>({date,id:key.repeat(32),field:'water',value:125}));
+    const data={generation:'fixture',scope:[],pending,days:[]};
+    let stored='original',allow=false;
+    const prompts=[],writes=[],sends=[];
+    ctx.savedDiary=()=>stored;
+    ctx.confirm=text=>{prompts.push(text);return allow};
+    ctx.sealVaultDrafts=async next=>structuredClone(next);
+    ctx.commitVault=async(prior,next)=>{writes.push(next);stored=next};
+    ctx.syncPost=async op=>{sends.push(op);throw Error('Unexpected send')};
+    const controls={};
+    const host={isConnected:true,querySelector:()=>({}),querySelectorAll:s=>{
+      if(s!=='[data-send]'&&s!=='[data-discard]')return [];
+      const action=s==='[data-send]'?'send':'discard';
+      const count=stored==='original'?pending.length:stored.pending.length;
+      return controls[action]=Array.from({length:count},(_,i)=>({dataset:{[action]:String(i)}}));
+    }};
+    ctx.mountVaultEditor(host,data,'fixture',stored,true,()=>true);
+    const {discard,send}=controls;
+    for(let i=0;i<2;i++){
+      send[i].onclick();
+      discard[i].onclick();
+    }
+    assert.equal(new Set(prompts).size,4);
+    for(const [j,text] of prompts.entries()){
+      const label=(de?'Eintrag ':'Entry ')+(1+Math.floor(j/2))+' · '+date;
+      assert.ok(text.includes(label)&&text.includes('125 ml'));
+      assert.ok(host.innerHTML.includes('aria-label="'+(j%2?(de?'Lokalen Eintrag verwerfen':'Discard local entry'):
+        (de?'Einmal senden':'Send once'))+' · '+label));
+    }
+    assert.equal(stored,'original');
+    allow=true;
+    discard[1].onclick();
+    discard[0].onclick(); // busy
+    await new Promise(resolve=>setImmediate(resolve));
+    discard[0].onclick(); // detached, previously closed over the original three rows
+    send[1].onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(prompts.length,5);
+    assert.equal(writes.length,1);
+    assert.deepEqual(stored.pending,[pending[0],pending[2]]);
+    assert.deepEqual(sends,[]);
+    controls.discard[1].onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(stored.pending,[pending[0]]);
+  }
+});
+
+test('encrypted pending discard identifies moved portions without repeating private notes',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language),de=language==='de',date='2026-03-29';
+    const portion={name:'Rice',qty:'100 g'},expected={time:'12:00',items:[portion],name:'Lunch',note:'private'};
+    const value={time:'12:05',name:'Lunch',index:0,keep:[],add:[portion]};
+    const pending=[{field:'note',date,value:'private note'},{field:'mealCorrection',date,value,expected}];
+    const buttons=pending.map((_,i)=>({dataset:{discard:String(i)}})),prompts=[];
+    const host={isConnected:true,querySelector:()=>({}),querySelectorAll:s=>s==='[data-discard]'?buttons:[]};
+    ctx.savedDiary=()=>'before';
+    ctx.confirm=text=>{prompts.push(text);return false};
+    ctx.mountVaultEditor(host,{pending,days:[]},'fixture','before',true,()=>true);
+    for(const button of buttons)button.onclick();
+    assert.match(prompts[0],de?/Eintrag 1.*Tagesnotiz/:/Entry 1.*Daily note/);
+    assert.match(prompts[1],de?/Eintrag 2.*Mahlzeitenkorrektur/:/Entry 2.*Meal correction/);
+    assert.match(prompts[1],de?/Verschobene Portionen/:/Moved portions/);
+    assert.doesNotMatch(prompts.join(' '),/private/);
+  }
+});
+
 test('signed-in review refreshes offline settings only after the new copy commits',async()=>{
   const {ctx,element,status}=copySetup('en',[]);
   const entry={id:'a'.repeat(32),date:'2026-03-21',field:'water',value:125};
@@ -3831,6 +3900,7 @@ test('editing an encrypted draft cannot replace it with a different entry type',
     })[s],querySelectorAll:s=>s==='[data-edit]'?[edit]:[]};
     const entry={id:'a'.repeat(32),date,field:'note',value:'Keep this draft',expected:null};
     const data={days:[],zone:'UTC',pending:[entry],scope:['note']};
+    ctx.savedDiary=()=>'original';
     ctx.mountVaultEditor(host,data,'fixture','original',false,()=>true);
     edit.onclick();
     assert.equal(fields.kind.value,'note');
@@ -3838,6 +3908,8 @@ test('editing an encrypted draft cannot replace it with a different entry type',
     assert.equal(fields.date.disabled,false);
     assert.equal(fields.note.value,entry.value);
     assert.ok(title.textContent.includes(date));
+    assert.match(title.textContent,language==='de'?/Eintrag 1/:/Entry 1/);
+    assert.match(host.innerHTML,language==='de'?/aria-label="Ändern · Eintrag 1/:/aria-label="Edit · Entry 1/);
     assert.match(save.textContent,language==='de'?/aktualisieren/:/Update/);
     fields.kind.value='water';
     fields.kind.onchange();
@@ -3866,6 +3938,7 @@ test('moving an encrypted draft keeps edited answers while refreshing the destin
     })[s],querySelectorAll:s=>s==='[data-edit]'?[edit]:[]};
     const data={zone:'UTC',scope:['dailySymptoms'],days:[{date:next,water:333,dailySymptoms:{pain:8,nausea:true}}],
       pending:[{field,date,value,expected}]};
+    ctx.savedDiary=()=>'original';
     ctx.mountVaultEditor(host,data,'fixture','original',false,()=>true);
     edit.onclick();
     const input=symptoms?fields.dailyPain:fields.waterTotal;

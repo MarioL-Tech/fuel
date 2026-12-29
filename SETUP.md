@@ -1316,6 +1316,14 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+From shell v211, each **Pending** row in the encrypted copy has an
+entry number. Check it against the current list and read the row before
+confirming. Numbers are positions, not receipt IDs or meal numbers in
+the diary. After a send or discard the remaining entries can move.
+**Discard local entry** drops that draft, including any portions moved
+into a meal correction. It resets unsaved form fields while offline.
+It does not reverse a change already made on the server.
+
 From shell v210, **Save encrypted copy** and **Delete local copy** check
 that the encrypted record still matches the one used by the current
 Settings form. Fuel checks again under the browser lock before writing.
