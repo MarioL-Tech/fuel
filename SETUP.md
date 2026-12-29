@@ -4,6 +4,17 @@ Fuel uses Python 3.13+ and its standard library; there are no pip packages, exte
 
 ## Weekly schedules and diary time
 
+From v220, if you save a time zone while viewing today's records and
+stay in Settings until the save is confirmed, the selected day follows
+**Today** in the new zone. A different selected date stays selected.
+If you leave Settings while saving, the displayed date stays selected,
+even if it's now tomorrow in the new zone. Check the date before logging.
+Choose **Today** to switch to the new local day.
+
+Leaving Settings does not cancel the save. If Fuel cannot confirm the
+reply, copy unsaved edits, reload and check the zone and date before
+logging. A missing reply doesn't mean the server kept the old zone.
+
 From v177, browser checks for migraine times, taken doses and custom
 plate times keep four-digit years and check the start of the minute,
 including historical offsets with seconds. Both local and UTC dates

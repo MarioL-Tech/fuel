@@ -2455,6 +2455,105 @@ test('failed selected edits block replacement without retry; unselected fields s
   assert.equal(b.saves[0].days.length,0);
 });
 
+function timezoneEditor(language){
+  const {ctx,run,element,refreshSelect}=app(language);
+  run("Date=class extends Date {constructor(...args){super(...(args.length?args:['2026-03-20T12:00:00Z']))}}");
+  run("DATA.settings.timezone='Pacific/Honolulu';current=todayKey()");
+  const form=element('timezoneForm'),input={value:' Pacific/Kiritimati '},button={},msg=element('timezoneMessage');
+  form.isConnected=true;
+  form.elements={timezone:input};
+  form.querySelector=selector=>selector==='button'?button:null;
+  msg.classList={add(){},remove(){}};
+  ctx.wireMcpReviews=()=>{};
+  ctx.refreshSelect=refreshSelect;
+  const notices=[];
+  ctx.showToast=text=>notices.push(text);
+  ctx.wireView('settings');
+  const submit=()=>form.submit({currentTarget:form,preventDefault(){}});
+  return {ctx,run,element,form,input,button,msg,notices,submit};
+}
+
+test('a late timezone save never moves the visible diary date behind open forms',async()=>{
+  for(const language of ['en','de'])for(const page of ['diary','analysis','settings','earlier','signed-out']){
+    const {ctx,run,element,form,msg,notices,submit,input,button}=timezoneEditor(language);
+    let redraws=0;
+    ctx.render=()=>redraws++;
+    if(page==='earlier')run("current='2026-03-04'");
+    const shown=run('current'),picker=element('daySelect');
+    let release;
+    const post=ctx.fetch;
+    ctx.fetch=(path,options)=>{
+      if(path!=='/api/settings')return post(path,options);
+      const {timezone}=JSON.parse(options.body);
+      assert.equal(timezone,'Pacific/Kiritimati');
+      return new Promise(resolve=>{
+        release=()=>resolve({ok:true,status:200,json:async()=>({
+          timezone,language,theme:'dark',ai_provider:'none',mcp_access:'disabled',legacy:'keep',
+        })});
+      });
+    };
+    const saved=submit();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(input.readOnly&&button.disabled);
+    assert.equal(msg.textContent,ctx.i18n('saving'));
+    if(page!=='settings'&&page!=='earlier')form.isConnected=false;
+    if(page==='analysis')ctx.document.getElementById=id=>id==='diaryTitle'?null:element(id);
+    if(page==='signed-out')run('authEpoch++;DATA=null;current=null');
+    picker.value=shown;
+    release();
+    await saved;
+    assert.equal(redraws,0,'must not rebuild open forms');
+    assert.equal(input.readOnly,false);
+    assert.equal(button.disabled,false);
+    if(page==='signed-out'){
+      assert.equal(notices.length,0);
+      assert.equal(run('current'),null);
+      continue;
+    }
+    const today=ctx.todayKey();
+    assert.equal(run('DATA.settings.legacy'),'keep');
+    assert.notEqual(today,shown);
+    assert.equal(run('current'),page==='settings'?today:shown,page);
+    if(form.isConnected){
+      assert.equal(msg.textContent,ctx.i18n('timezoneSaved'));
+    }else{
+      assert.equal(picker.value,shown);
+      assert.ok(picker.innerHTML.includes(today));
+      assert.equal(element('nextDayBtn').disabled,false);
+      if(page==='diary'){
+        assert.equal(element('diaryTitle').textContent,ctx.dateLabel(shown));
+        assert.equal(element('loggerDate').textContent,shown);
+      }
+      assert.match(notices[0],/Pacific\/Kiritimati/);
+    }
+  }
+});
+
+test('only a confirmed timezone save can change the diary clock or follow Today',async()=>{
+  const modes=['accepted','redirected','wrong','error','lost','timezone','language','theme','ai_provider','mcp_access'];
+  for(const language of ['en','de'])for(const mode of modes){
+    const {ctx,run,submit,msg,button}=timezoneEditor(language);
+    const before=run('DATA'),shown=run('current'),post=ctx.fetch;
+    let writes=0;
+    ctx.fetch=async(path,options)=>{
+      if(path!=='/api/settings')return post(path,options);
+      writes++;
+      const body={timezone:'Pacific/Kiritimati',language,theme:'dark',ai_provider:'none',mcp_access:'disabled'};
+      if(mode==='wrong')body.timezone='UTC';
+      if(Object.hasOwn(body,mode))delete body[mode];
+      if(mode==='error')body.error=null;
+      if(mode==='lost')throw Error('offline');
+      return {ok:true,status:mode==='accepted'?202:200,redirected:mode==='redirected',json:async()=>body};
+    };
+    await Promise.all([submit(),submit()]);
+    assert.equal(writes,1);
+    assert.equal(run('DATA'),before,mode);
+    assert.equal(run('current'),shown);
+    assert.equal(button.disabled,false);
+    assert.match(msg.textContent,language==='de'?/nicht bestätigt/:/not confirmed/);
+  }
+});
+
 test('unavailable diary clocks have no Today, streak or inferred date selection',()=>{
   const {ctx,run,element,refreshSelect}=app();
   for(ctx.zone of [undefined,null,'','Missing/Zone']){
