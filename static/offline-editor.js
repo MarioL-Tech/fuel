@@ -523,6 +523,11 @@ function vaultFields(zone,scope=[],search=false){
 function vaultZoneAvailable(zone){
   return attackClock(zone)!==null;
 }
+function processedMealCorrection(){
+  return vaultText(
+    'Correction processed. The full meal no longer matches at this position. Even a changed note counts. Check the diary; do not send again.',
+    'Korrektur verarbeitet. Die vollständige Mahlzeit stimmt an dieser Stelle nicht mehr überein. Auch eine geänderte Notiz zählt. Tagebuch prüfen, nicht erneut senden.');
+}
 function mountVaultEditor(host,data,password,record,online,readerActive){
   const tr=vaultText,epoch=authEpoch;
   let busy=false,catalogs,healthRefused=false;
@@ -603,7 +608,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       'Zeitplan in der neuen Tagebuchzeitzone prüfen.');
     if(differs&&plan)return tr('Check the current schedule. It differs or was removed.',
       'Aktuellen Plan prüfen. Er wurde geändert oder entfernt.');
-    if(differs&&!['meal','mealCorrection'].includes(op.field))
+    if(differs&&op.field==='mealCorrection')return processedMealCorrection();
+    if(differs&&op.field!=='meal')
       return tr('Entry processed. Check this date before discarding the local copy.',
         'Eintrag verarbeitet. Vor dem lokalen Verwerfen das Datum prüfen.');
     if(differs)return tr('Review this date. The diary does not match your saved meal.',
@@ -644,7 +650,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
           'Zeitplan verarbeitet. Zeitzone geändert. Tagebuch prüfen; nicht erneut senden.')}</p>`:
         entry.conflict==='plan'?`<p>${tr('Schedule changed or removed after delivery. Do not send again.',
           'Plan nach Übertragung geändert oder entfernt. Nicht erneut senden.')}</p>`:
-        entry.conflict==='routine'&&!['meal','mealCorrection'].includes(entry.field)?
+        entry.conflict==='routine'&&entry.field==='mealCorrection'?`<p>${esc(processedMealCorrection())}</p>`:
+        entry.conflict==='routine'&&entry.field!=='meal'?
           `<p>${tr('Entry processed, but changed or missing in the diary. Check the record. Do not send again.',
             'Eintrag verarbeitet, aber im Tagebuch geändert oder nicht mehr vorhanden. Eintrag prüfen. Nicht erneut senden.')}</p>`:
         entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',

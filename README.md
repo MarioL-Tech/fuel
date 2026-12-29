@@ -571,6 +571,11 @@ Check the queued changes against the server value. **Discard these
 local edits** removes the listed edits for that record only, not the
 server entry. Review the remaining queue before choosing **Send all**.
 
+For encrypted meal corrections, **Correction processed** means the server
+confirmed the correction, but the full meal no longer matches at the
+reviewed position. Even a changed note can cause this warning. Check the
+diary before discarding the local copy. Do not send the correction again.
+
 If a dose, attack or daily record changed or disappeared after an
 encrypted edit was processed, Fuel keeps the original draft for review.
 Check the diary before discarding it. A receipt confirms processing,
