@@ -993,6 +993,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    0999-12-31 to 1000-01-01. Reload and verify the exact dates and times.
    In Europe/Vienna, check 02:15 on 2026-03-29 is rejected and 02:15 on
    2026-10-25 is allowed for doses, attacks and custom plate times.
+   Enter a 121-character schedule name ending in a distinguishing
+   digit in the signed-in and offline editors and while converting an
+   encrypted meal draft. Keep the whole name. Expect no write or
+   confirmation. Correct to 120 Unicode code points including emoji,
+   save, sync and verify exact names, portions and unchanged history.
    Create two lunch schedules at the same time with identical calories
    but different products. Check both numbered Log and Edit actions,
    expand to compare brands and barcodes, and resize just one product.

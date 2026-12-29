@@ -427,6 +427,7 @@ html[data-theme="light"] .stars {display:none}
 #routineForm fieldset label {display:flex;align-items:center;gap:8px;min-height:46px;cursor:pointer;overflow-wrap:anywhere}
 #routineForm fieldset input {width:20px;height:20px;flex-shrink:0}
 #routineForm small {display:block;color:var(--muted)}
+#routineForm small[hidden] {display:none}
 #routineForm input.logger-input {width:100%;min-width:0}
 #routineForm .routine-choice {min-width:0}
 #routineForm .routine-grams label {display:grid;grid-template-columns:minmax(0,1fr) 7em;cursor:auto}

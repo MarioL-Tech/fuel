@@ -3616,6 +3616,38 @@ test('encrypted logged meal corrections retain the original name unless renamed'
   }
 });
 
+test('recurring names retain oversized edits and accept 120 Unicode points across schedule paths',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language);
+    ctx.crypto=require('node:crypto').webcrypto;
+    const data={zone:'UTC',scope:['routine'],pending:[],routines:{}};
+    const name='🍎'.repeat(119)+'2',row={field:'meal',date:'2026-03-29',value:{
+      name,time:'08:15',items:[{name:'Oats',kcal:100}]}};
+    const create=value=>ctx.privatePlanDraft(data,row,value,'08:15',[7]);
+    assert.equal(create(' '+name+' ').value.name,name);
+    assert.doesNotMatch(ctx.privatePlanForm(row,3,data.zone),/maxlength/);
+    assert.doesNotMatch(ctx.savedRoutineEditor(data),/maxlength/);
+    const input={value:name,focus(){this.focused=true}},hint={};
+    const check=ctx.wireRoutineName({querySelector:()=>hint},input,ctx.copy);
+    for(const bad of ['A'.repeat(119)+' 2','🍎'.repeat(121)]){
+      input.value=bad;
+      input.focused=false;
+      input.oninput();
+      assert.equal(input.ariaInvalid,'true');
+      assert.match(hint.textContent,/120/);
+      assert.equal(check(input.value),false);
+      assert.ok(input.focused);
+      assert.equal(input.value,bad);
+      assert.throws(()=>create(bad));
+      input.value=name;
+      input.oninput();
+      assert.equal(input.ariaInvalid,'false');
+      assert.equal(check(name),true);
+      assert.ok(hint.hidden);
+    }
+  }
+});
+
 test('time-only routine edits preserve the exact saved name in both schedule editors',()=>{
   const {ctx,run,element}=app();
   ctx.crypto=require('node:crypto').webcrypto;
@@ -3641,6 +3673,11 @@ test('time-only routine edits preserve the exact saved name in both schedule edi
       host.querySelector=()=>form;
       if(online)ctx.routineEditor(data.through,key);
       else ctx.wireSavedRoutine(form,data,row=>saved.push(row.value.plan));
+      title.value='B'.repeat(121);
+      title.focus=()=>{title.focused=true};
+      form.onsubmit({preventDefault(){}});
+      assert.ok(title.focused);
+      assert.equal(saved.length,0);
       title.value=text;
       form.onsubmit({preventDefault(){}});
       const changed=saved.pop();

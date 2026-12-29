@@ -41,9 +41,34 @@ function matchesOneRoutine(recorded,meal){
 function privatePlanEligible(row){
   return row.field==='meal'&&!row.sent&&!row.conflict&&!row.value.routineId;
 }
+// Match Python len() without allocating an array for a long paste.
+function routineNameTooLong(name){
+  let length=0;
+  for(const character of name)if(++length>120)return true;
+  return false;
+}
+function wireRoutineName(form,input,tr){
+  const hint=form.querySelector('[data-name-limit]');
+  function check(name){
+    const invalid=routineNameTooLong(name);
+    const message=invalid?tr('Shorten the schedule name to 120 characters or fewer.',
+      'Zeitplannamen auf höchstens 120 Zeichen kürzen.'):'';
+    if(hint.textContent!==message)hint.textContent=message;
+    hint.hidden=!invalid;
+    input.ariaInvalid=String(invalid);
+    return !invalid;
+  }
+  input.oninput=()=>check(input.value.trim());
+  input.oninput();
+  return name=>{
+    if(check(name))return true;
+    input.focus();
+    return false;
+  };
+}
 function privatePlanDraft(data,row,name,time,weekdays){
   name=name.trim();
-  if(!data.scope?.includes('routine')||!data.zone||!privatePlanEligible(row)||!name||name.length>120||
+  if(!data.scope?.includes('routine')||!data.zone||!privatePlanEligible(row)||!name||routineNameTooLong(name)||
      !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!weekdays.length||new Set(weekdays).size!==weekdays.length||
      !weekdays.every(d=>Number.isInteger(d)&&d>=1&&d<=7))throw Error();
   return {id:crypto.randomUUID().replaceAll('-',''),date:row.date,field:'routinePlan',
@@ -63,7 +88,8 @@ function privatePlanForm(row,index,zone){
     <form data-plan="${index}" autocomplete="off">
       <p>${tr('Replaces this draft. No intake is recorded. Confirm meals separately.',
         'Ersetzt diesen Entwurf. Kein Verzehr wird erfasst. Mahlzeiten separat bestätigen.')}</p>
-      <label>${tr('Meal name','Name der Mahlzeit')}<input name="planName" required maxlength="120" value="${esc(row.value.name)}"></label>
+      <label>${tr('Meal name','Name der Mahlzeit')}<input name="planName" required aria-describedby="draftNameLimit${index}" value="${esc(row.value.name)}"></label>
+      <small id="draftNameLimit${index}" data-name-limit role="status" hidden></small>
       <label>${tr('Time','Uhrzeit')} · ${esc(zone)}<input name="planTime" type="time" required value="${esc(row.value.time)}"></label>
       <fieldset><legend>${tr('Repeat on','Wiederholen am')}</legend>
         ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
@@ -89,8 +115,7 @@ function privateRoutineChange(data,key,plan,indices=[],resize={}){
     plan={...plan,add:indices.map(i=>sources[i].item)};
   }
   const count=plan&&plan.keep.length+indices.length;
-  // Match Python's character count for existing names, including non-BMP text.
-  if(plan&&(!plan.name.trim()||[...plan.name].length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
+  if(plan&&(!plan.name.trim()||routineNameTooLong(plan.name)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
      !plan.weekdays.length||count<1||count>100||plan.keep.some((i,j)=>!Number.isInteger(i)||i<0||
        i>=expected.items.length||(j>0&&i<=plan.keep[j-1]))))throw Error();
   if(Object.keys(resize).length){
@@ -150,7 +175,8 @@ function savedRoutineEditor(data){
         ${Object.keys(data.routines).map(id=>`<option value="${esc(id)}" ${privateRoutineBusy(data,id)?'disabled':''}>${esc(labels.get(id))}</option>`).join('')}
         </select></label>
       <div hidden>
-        <label>${tr('Name','Name')}<input name="planName" required maxlength="120"></label>
+        <label>${tr('Name','Name')}<input name="planName" required aria-describedby="savedNameLimit"></label>
+        <small id="savedNameLimit" data-name-limit role="status" hidden></small>
         <label>${tr('Time','Uhrzeit')}<input name="clock" type="time" required></label>
         <fieldset><legend>${tr('Repeat on','Wiederholen am')}</legend>
           ${week.map((label,i)=>`<label class="vault-join"><input type="checkbox" name="weekday" value="${i+1}">${label}</label>`).join('')}
@@ -167,12 +193,14 @@ function savedRoutineEditor(data){
 }
 function wireSavedRoutine(form,data,save){
   const f=form.elements,tr=vaultText,error=form.querySelector('[role=alert]');
+  const checkName=wireRoutineName(form,f.planName,tr);
   f.key.onchange=()=>{
     const plan=data.routines[f.key.value];
     form.querySelector('div').hidden=!plan;
     error.textContent='';
     if(!plan)return;
     f.planName.value=plan.name;
+    f.planName.oninput();
     f.clock.value=plan.time;
     for(const box of f.weekday)box.checked=plan.weekdays.includes(Number(box.value));
     showSavedPortions(form,plan.items);
@@ -197,6 +225,7 @@ function wireSavedRoutine(form,data,save){
   form.onsubmit=event=>{
     event.preventDefault();
     const name=editedMealName(f.planName.value,data.routines[f.key.value]?.name);
+    if(!checkName(name))return;
     draft({name,time:f.clock.value,weekdays:checked('weekday'),keep:checked('keep')});
   };
   form.querySelector('[data-remove-routine]').onclick=()=>draft(null);
@@ -358,7 +387,8 @@ function routineEditor(date,key){
   host.innerHTML=`<form id="routineForm">
     <h2>${title}</h2>
     <small>${copy('Diary time zone','Tagebuch-Zeitzone')}: ${esc(timezone)}</small>
-    <label class="field">${copy('Name','Name')}<input class="logger-input" name="title" maxlength="120" required></label>
+    <label class="field">${copy('Name','Name')}<input class="logger-input" name="title" required aria-describedby="routineNameLimit"></label>
+    <small id="routineNameLimit" data-name-limit role="status" hidden></small>
     <label class="field">${copy('Meal time','Uhrzeit')}<input class="logger-input" type="time" required name="clock" value="${esc(previous?.time||'08:00')}"></label>
     <fieldset class="routine-week"><legend>${copy('Repeat on','Wiederholen am')}</legend>
       ${routineWeek().map((day,i)=>`<label><input name="weekday" type="checkbox" value="${i+1}" ${(previous?.weekdays||[routineWeekday(date)]).includes(i+1)?'checked':''}>${day}</label>`).join('')}
@@ -374,6 +404,7 @@ function routineEditor(date,key){
   </form>`;
   const form=host.querySelector('form'),error=form.querySelector('[role=alert]');
   form.elements.title.value=previous?.name||'';
+  const checkName=wireRoutineName(form,form.elements.title,copy);
   const selected=name=>Array.from(form.querySelectorAll('input[name="'+name+'"]:checked'),box=>Number(box.value));
   const groups=form.querySelectorAll('.routine-choice');
   function portions(){
@@ -427,6 +458,7 @@ function routineEditor(date,key){
   form.onsubmit=event=>{
     event.preventDefault();
     const name=editedMealName(form.elements.title.value,previous?.name),time=form.elements.clock.value;
+    if(!checkName(name))return;
     const weekdays=selected('weekday'),items=portions();
     if(!items){error.textContent=checkGrams;return}
     if(!name||!weekdays.length||!items.length||items.length>100){

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve recurring meal names during review
+
+- Keep oversized schedule names for correction and accept all 120 Unicode code points, including when converting a meal draft offline.
+
 ## [Unreleased] - Preserve manual meal names in encrypted drafts
 
 - Keep oversized names available for correction instead of saving a shortened meal. Check the same 200-character limit as label review.

@@ -72,9 +72,13 @@ gram fields show the saved product name, brand and barcode when present.
 From v171, editing a recurring schedule without changing its displayed
 name preserves the original name, including outer spaces and line
 breaks. New or renamed schedules still trim outer whitespace. When
-editing offline, saved names are checked against the server's 120
-Unicode code point limit. Browser typing limits can be stricter.
-Existing drafts and previously saved changes are not rewritten.
+creating or editing a recurring meal, the server limit is 120 Unicode
+code points. From v186, the signed-in editor, encrypted schedule editor
+and **Make a weekly schedule instead** keep overlong input for correction
+rather than cutting it off. A manual meal draft can have a longer name.
+Shorten the proposed schedule name, then save and review the replacement.
+The original portions keep their names. Existing drafts and previously
+saved changes are not rewritten.
 
 From shell v96 the signed-in recurring meal form also lets you adjust
 individual portions in grams when creating or editing a schedule.
