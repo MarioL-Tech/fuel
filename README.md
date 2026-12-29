@@ -571,6 +571,10 @@ Check the queued changes against the server value. **Discard these
 local edits** removes the listed edits for that record only, not the
 server entry. Review the remaining queue before choosing **Send all**.
 
+For migraine attacks, **Possible triggers** and **Medication and time**
+each allow 1,000 characters. If an entry is too long, Fuel keeps it in
+the form for correction. Shorten it and save again before leaving.
+
 Medication names and doses each allow 120 characters, and a dose note
 allows 1,000. In both signed-in and encrypted editors, shorten an overlong
 entry and check the full name, dose and unit before saving again. Earlier

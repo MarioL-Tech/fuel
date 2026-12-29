@@ -92,6 +92,13 @@ and check the new portions before editing again.
 
 ## Editing an ongoing migraine attack
 
+From shell v195, both the signed-in and encrypted editors retain
+overlong trigger and medication notes for correction. Save checks
+each note separately against 1,000 Unicode code points. Shorten the
+indicated note and save again. A rejected edit is not queued or saved
+in the encrypted copy. Earlier versions may have clipped long text;
+check those records against your original notes.
+
 From shell v130, setting an end time or updating peak pain leaves the
 original trigger and medication notes intact. In the encrypted editor,
 reopening a pending draft uses its latest notes, while sync still checks

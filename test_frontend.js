@@ -4252,6 +4252,29 @@ test('unsupported historical attack zones lock the exact times without blocking 
   }
 });
 
+test('migraine notes retain overlong edits and accept 1000 Unicode code points per field',()=>{
+  for(const language of ['de','en']){
+    const {ctx}=app(language);
+    const tr=ctx.copy,date='2026-03-28';
+    assert.doesNotMatch(ctx.attackFields(date,null,null,tr),/maxlength/i);
+    const input=value=>({value,focus(){this.focused=true}});
+    for(const key of ['triggers','medication']){
+      const fields={triggers:input(''),medication:input('')},error={};
+      const note=fields[key],valid='💊'.repeat(998)+'\nZ';
+      note.value=valid+'!';
+      assert.equal(ctx.checkAttackNotes(fields,error,tr),false);
+      assert.equal(note.value,valid+'!');
+      assert.equal(note.focused,true);
+      const label=key==='triggers'?tr('Possible triggers','Mögliche Auslöser'):tr('Medication and time','Medikamente und Uhrzeit');
+      assert.ok(error.textContent.startsWith(label)&&error.textContent.includes('1000'));
+      note.value=' '+valid+' ';
+      assert.equal(ctx.checkAttackNotes(fields,error,tr),true);
+      assert.equal(error.textContent,'');
+      assert.equal(ctx.healthFormText(note.value),valid);
+    }
+  }
+});
+
 test('ending an attack preserves untouched notes and compares draft edits with the displayed version',()=>{
   const {ctx}=app();
   ctx.crypto=require('node:crypto').webcrypto;
