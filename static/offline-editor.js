@@ -9,7 +9,7 @@ function vaultSingleMeal(row){
 function combineVaultMeals(rows,indices,title,time){
   const name=title.trim(),chosen=new Set(indices);
   const parts=rows.filter((_,i)=>chosen.has(i));
-  if(!name||name.length>120||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
+  if(!name||mealTitleTooLong(name)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||
      parts.length<2||parts.length>20||parts.length!==indices.length||
      parts.some(row=>!vaultSingleMeal(row)||row.date!==parts[0].date))throw Error();
   const group={id:crypto.randomUUID().replaceAll('-',''),date:parts[0].date,field:'meal',
@@ -126,6 +126,18 @@ function mealRemovalDraft(data,{date,index,meal}){
 function movableMeals(data,date){
   return data.pending.filter(row=>row.date===date&&privatePlanEligible(row));
 }
+// Also trim Python's extra whitespace. An unchanged original may be longer
+// or include whitespace that must survive a time or portion correction.
+function correctionTitle(text,original){
+  const name=editedMealName(text,original);
+  const space=/[\s\u001c-\u001f\u0085]/;
+  let start=0,end=name.length;
+  while(start<end&&space.test(name[start]))start++;
+  while(end>start&&space.test(name[end-1]))end--;
+  const rename=name.slice(start,end);
+  const keepName=name===original&&(name!==rename||mealTitleTooLong(name));
+  return {name:keepName?name:rename,keepName};
+}
 function mealCorrectionDraft(data,choice,name,time,keep,move=[],resize={}){
   const {date,index,meal}=choice;
   const eligible=movableMeals(data,date);
@@ -133,12 +145,9 @@ function mealCorrectionDraft(data,choice,name,time,keep,move=[],resize={}){
   const add=move.flatMap(row=>row.value.items.map(privateRoutinePortion));
   const count=keep.length+add.length;
   const changes=Object.keys(resize);
-  name=editedMealName(name,meal.name);
-  // Python strip also recognizes U+001C–1F and U+0085. Preview renames as
-  // saved, but never silently normalize the original on a portion edit.
-  const rename=name.length>120?'':name.replace(/^[\s\u001c-\u001f\u0085]+|[\s\u001c-\u001f\u0085]+$/g,'');
-  const keepName=name===meal.name&&name!==rename;
-  if(!keepName)name=rename;
+  const title=correctionTitle(name,meal.name);
+  name=title.name;
+  if(!title.keepName&&mealTitleTooLong(name))throw Error();
   if(!mealCorrectionChoices(data).some(c=>c.date===date&&c.index===index&&c.meal===meal)||
      !name||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||count<1||count>100||
      keep.some((i,j)=>!Number.isInteger(i)||!meal.items[i]||(j&&keep[j-1]>=i))||
@@ -146,7 +155,7 @@ function mealCorrectionDraft(data,choice,name,time,keep,move=[],resize={}){
      (!changes.length&&!add.length&&name===meal.name&&time===meal.time&&keep.length===meal.items.length))throw Error();
   const row={field:'mealCorrection',date,id:crypto.randomUUID().replaceAll('-',''),
     expected:structuredClone(meal),value:{index,name,time,keep}};
-  if(keepName)row.value.keepName=true;
+  if(title.keepName)row.value.keepName=true;
   if(add.length)row.value.add=add;
   if(changes.length)row.value.resize={...resize};
   if(new TextEncoder().encode(JSON.stringify(vaultOperation(data,row))).length>1000000)throw Error();
@@ -164,7 +173,8 @@ function mealCorrectionForm(choices){
         ${choices.map(({date,index,meal},i)=>`<option value="${i}">${esc(date+' · #'+(index+1)+' · '+(meal.time||'—')+' · '+meal.name)}</option>`).join('')}
       </select></label>
       <div hidden>
-        <label>${tr('Meal name','Name der Mahlzeit')}<input name="titleText" maxlength="120" required></label>
+        <label>${tr('Meal name','Name der Mahlzeit')}<input name="titleText" aria-describedby="correctionTitleLimit" required></label>
+        <small id="correctionTitleLimit" data-name-limit role="status" hidden></small>
         <label>${tr('Time','Uhrzeit')}<input name="clock" type="time" required></label>
         <fieldset class="private-keep"></fieldset>
         <small>${tr('Edit grams only where saved per-100 g values match the original portion. For other changes, move a replacement below.',
@@ -180,6 +190,10 @@ function mealCorrectionForm(choices){
 }
 function wireMealCorrection(form,data,choices,save){
   const f=form.elements,tr=vaultText,error=form.querySelector('[role=alert]');
+  const checkName=wireMealTitle(form,f.titleText,tr,()=>{
+    const title=correctionTitle(f.titleText.value,choices[f.slot.value]?.meal.name);
+    return title.keepName?'':title.name;
+  });
   form.querySelector('[data-remove-meal]').onclick=()=>{
     const choice=choices[f.slot.value];
     if(!choice)return;
@@ -198,6 +212,7 @@ function wireMealCorrection(form,data,choices,save){
     error.textContent='';
     if(!choice)return;
     f.titleText.value=choice.meal.name;
+    f.titleText.oninput();
     f.clock.value=choice.meal.time||'';
     showSavedPortions(form,choice.meal.items);
     form.querySelector('.private-add').innerHTML=`<legend>${tr('Move portions here','Portionen hierher verschieben')}</legend>
@@ -209,7 +224,7 @@ function wireMealCorrection(form,data,choices,save){
   form.onsubmit=event=>{
     event.preventDefault();
     const choice=choices[f.slot.value];
-    if(!choice)return;
+    if(!choice||!checkName())return;
     const sources=movableMeals(data,choice.date);
     const move=Array.from(form.querySelectorAll('[name=move]:checked'),box=>sources[Number(box.value)]);
     const keep=Array.from(form.querySelectorAll('[name=keep]:checked'),box=>Number(box.value));
@@ -648,7 +663,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
       </section>`}).join('')}</div>
       ${combine?`<form id="privateCombine" autocomplete="off">
         <p>${tr('Check 2–20 portions from one date above.','Oben 2–20 Portionen desselben Tages auswählen.')}</p>
-        <label>${tr('Meal name','Name der Mahlzeit')}<input class="logger-input" name="titleText" maxlength="120" required></label>
+        <label>${tr('Meal name','Name der Mahlzeit')}<input class="logger-input" name="titleText" aria-describedby="combinedTitleLimit" required></label>
+        <small id="combinedTitleLimit" data-name-limit role="status" hidden></small>
         <label>${tr('Meal time','Uhrzeit der Mahlzeit')}<input class="logger-input" name="mealTime" type="time" required></label>
         <button class="small-btn" type="submit">${tr('Combine into one meal','Zu einer Mahlzeit kombinieren')}</button>
       </form>`:''}
@@ -703,7 +719,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     if(medForm)wireVaultPlan(medForm,data,saveDraft);
     if(mealForm)wireSavedRoutine(mealForm,data,saveDraft);
     for(const planForm of host.querySelectorAll('[data-plan]')){
-      const checkName=wireRoutineName(planForm,planForm.elements.planName,tr);
+      const checkName=wireMealTitle(planForm,planForm.elements.planName,tr);
       planForm.onsubmit=event=>replaceWithPlan(event,planForm,checkName);
     }
     function replaceWithPlan(event,planForm,checkName){
@@ -797,12 +813,14 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     let editing=-1;
     const groupForm=host.querySelector('#privateCombine');
     if(groupForm){
+      const checkName=wireMealTitle(groupForm,groupForm.elements.titleText,tr);
       host.querySelectorAll('[data-join]').forEach(box=>box.onchange=()=>{
         const time=groupForm.elements.mealTime;
         if(box.checked&&!time.value)time.value=rows[box.dataset.join].value.time;
       });
       groupForm.onsubmit=event=>{
         event.preventDefault();
+        if(!checkName())return;
         const indices=Array.from(host.querySelectorAll('[data-join]:checked'),box=>Number(box.dataset.join));
         let pending;
         try{

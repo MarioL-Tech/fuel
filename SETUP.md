@@ -1271,6 +1271,13 @@ the encrypted format is unchanged. Pending corrections created earlier
 retain their original intent and may already contain altered names.
 Check both names before sending. This does not repair earlier changes.
 
+From v187, **Combine into one meal** and **Correct a logged meal**
+keep overlong titles for correction rather than clipping the ending.
+New combined titles and deliberate renames accept up to 120 Unicode
+code points after trimming. Correcting the title alone does not save it.
+Review and confirm separately. The limit does not apply to an unchanged
+historical title, and individual portion names are not shortened.
+
 From shell v86, **Correct a logged meal** also offers gram fields for
 retained portions whose saved per-100 g values exactly reproduce their
 logged nutrients. Change the quantity (0.1–100000 g in 0.1 g steps)

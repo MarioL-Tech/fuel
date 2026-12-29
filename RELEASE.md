@@ -831,6 +831,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    offline. Check ambiguous labels and late results after a query edit
    or lock cannot replace the selection. Verify no photo is sent, and
    only the selected portion arrives after review and Send once.
+   For both Combine and Correct a logged meal, try a 121-character
+   title. Require no confirmation and no encrypted write. Correct to
+   120 Unicode code points including emoji, then confirm and send.
+   Verify the exact titles and unchanged portion names. Also change
+   only the time on a meal with a longer title and verify it survives.
    Combine same-date portions, restart offline, split, edit and recombine.
    Verify all items and totals after one send and a lost-response retry.
    Before rollback resolve combined drafts or keep a compatible shell
