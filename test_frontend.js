@@ -3033,6 +3033,91 @@ test('device checks inspect the active worker, not a waiting shell',async()=>{
   assert.equal((await ctx.deviceChecks())[1][1],false);
 });
 
+test('device report distinguishes the controlling worker from an update or rollback',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,element,timers}=app(language);
+    run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+    ctx.MessageChannel=MessageChannel;
+    const button=element('checkDevice'),list=element('deviceResults'),rows=[],opened=[];
+    button.isConnected=true;
+    list.append=row=>rows.push(row.textContent);
+    ctx.document.createElement=()=>({});
+    const worker=name=>({postMessage(message,[port]){
+      assert.equal(message,'fuel-shell-version');
+      port.postMessage(name);
+      port.close();
+    }});
+    const registration={},service={getRegistration:async()=>registration};
+    ctx.navigator.serviceWorker=service;
+    ctx.caches={has:async name=>{opened.push(name);return false}};
+    ctx.offlineCatalogChecks=async()=>[true,true];
+    ctx.devicePhotoCheck=async()=>true;
+    ctx.wireDeviceCheck();
+    for(const [active,waiting,lower] of [['fuel-v99','fuel-v100',false],['fuel-v100','fuel-v99',true],
+      ['fuel-v99','<invalid>',false],[null,'fuel-v100',false],['fuel-v99',null,false]]){
+      rows.length=opened.length=0;
+      service.controller=active&&worker(active);
+      registration.waiting=waiting&&worker(waiting);
+      await button.onclick();
+      const missing=language==='en'?'Unavailable':'Nicht verfügbar';
+      assert.equal(rows[0],(language==='en'?'Worker for this window: ':'Service Worker für dieses Fenster: ')+(active||missing));
+      if(waiting){
+        assert.equal(rows[1],(language==='en'?'Waiting worker: ':'Wartender Service Worker: ')+
+          (waiting==='<invalid>'?missing:waiting));
+        assert.match(rows[2],lower?/rollback|niedrigere Version/:/Update ready|Update bereit/);
+      }else assert.equal(rows.length,1);
+      assert.deepEqual(opened,active?[active]:[]);
+      assert.equal(timers.size,0);
+      assert.equal(button.disabled,false);
+    }
+  }
+});
+
+test('device report drops results after worker changes or leaving settings mid-check',async()=>{
+  for(const changed of ['controller','waiting','detached']){
+    const {ctx,run,element}=app();
+    run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+    const button=element('checkDevice'),list=element('deviceResults');
+    button.isConnected=true;
+    const rows=[];
+    ctx.document.createElement=()=>({});
+    list.append=row=>rows.push(row.textContent);
+    const registration={waiting:{}},service={controller:{},getRegistration:async()=>registration};
+    ctx.navigator.serviceWorker=service;
+    ctx.deviceChecks=async()=>[];
+    ctx.workerShellName=async worker=>{
+      if(worker===service.controller)return 'fuel-v99';
+      if(changed==='controller')service.controller={};
+      else if(changed==='waiting')registration.waiting=null;
+      else button.isConnected=false;
+      return 'fuel-v100';
+    };
+    ctx.wireDeviceCheck();
+    await button.onclick();
+    assert.deepEqual(rows,[]);
+    assert.match(list.textContent,changed==='detached'?/Checking…/:/Run the check again/);
+    assert.equal(button.disabled,false);
+  }
+});
+
+test('an unanswered worker version closes its port and never substitutes another marker',async()=>{
+  const {ctx,run,timers}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  let closed=0,reply;
+  ctx.MessageChannel=class{
+    port1={close(){closed++}};
+    port2={postMessage:data=>this.port1.onmessage({data})};
+  };
+  const pending=ctx.workerShellName({postMessage(_,ports){reply=ports[0]}});
+  assert.equal(timers.size,1);
+  for(const expire of timers)expire();
+  assert.equal(await pending,null);
+  reply.postMessage('fuel-v999');
+  assert.equal(await pending,null);
+  assert.equal(timers.size,0);
+  assert.equal(closed,1);
+});
+
 test('device cache results match the worker and separate all installation icons',async()=>{
   const {ctx,run}=app();
   run(fs.readFileSync(__dirname+'/static/device.js','utf8'));

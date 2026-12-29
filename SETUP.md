@@ -625,7 +625,17 @@ Starting with v30, controlled tabs load the dashboard and scripts from their
 active cache. The Austrian catalog still revalidates independently. A new
 worker waits until all previous Fuel tabs and app windows close. Resolve
 unsent tab edits first. Settings → Backup & export → Device check reports a
-waiting update. Reopen online and rerun the check. Keep old clients compatible
+waiting update. From v207, **Worker for this window** shows the shell
+marker reported by the controlling service worker. **Waiting worker**
+appears separately if an installed worker is waiting. A lower number
+triggers a rollback warning. Check the planned release before closing
+Fuel. The check neither requests an update nor activates a worker. It
+tests only the controlling worker’s cache. **Unavailable** means the
+marker could not be read, not that storage is empty. If a worker changes
+during the check, run it again. The markers do not identify the server
+build or verify the loaded page bytes.
+
+Reopen online and rerun the check. Keep old clients compatible
 with the API during the transition. Older workers have different update
 behavior; rehearse the exact upgrade and rollback pair before deployment.
 Maintainers: use a new numbered `CACHE_NAME` in `static/sw.js` for every

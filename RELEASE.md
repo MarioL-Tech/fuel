@@ -552,6 +552,12 @@ candidate cannot validate the previous version's latest backup.
   test a running tab while the next worker waits, check Device check for a
   pending update, then close every client and relaunch. Check the actual HTML
   and script versions before and after the switch, not just cache names.
+  From v207 compare **Worker for this window** with **Waiting worker**
+  before closing. A lower waiting number should show a rollback warning.
+  Test a waiting worker that does not answer: report its version as
+  unavailable, never substitute it for the controller. After relaunch,
+  verify the new controller and check that the waiting row is gone.
+  Older releases may show only the generic update notice.
   Verify a cold launch both with the network disconnected and with the proxy
   returning 503 while only the backend is stopped. With a saved copy, check
   that offline unlock actually works, not just that the shell opens. A v29
@@ -571,7 +577,9 @@ stalls. Expect a streak of 1,460. Leave only sleep and steps today and
 expect 1,459. Add a note today and verify 1,460 returns after saving.
 
 1. Open Settings → Backup & export → Device check. Run it in the browser and
-   installed app. It checks API availability, small temporary storage writes,
+   installed app. Record the controlling and any waiting shell markers
+   for each, separately from the deployed revision. It checks API
+   availability, small temporary storage writes,
    cached scripts, both offline catalog indexes, a temporary lock and a
    generated encryption round trip. It does not open the
    camera, measure disk capacity, upload results or prove offline startup.
