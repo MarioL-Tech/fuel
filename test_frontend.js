@@ -3609,6 +3609,12 @@ test('encrypted logged meal corrections retain the original name unless renamed'
     assert.equal(row.value.keepName,['Pear','A\nB'].includes(name)?undefined:true);
     assert.throws(()=>draft(shown,meal.time));
     assert.throws(()=>draft('B'.repeat(121)));
+    assert.throws(()=>draft('🍎'.repeat(121)));
+    const exact='🍎'.repeat(119)+'2';
+    const boundary=draft('\u0085 '+exact+' \u001c');
+    assert.equal(boundary.value.name,exact);
+    assert.equal(boundary.value.keepName,undefined);
+    assert.doesNotMatch(ctx.mealCorrectionForm([choice]),/maxlength/);
     const rename=draft(' \u0085 Lunch \u001c ');
     assert.throws(()=>draft('\u0085'));
     assert.equal(rename.value.name,'Lunch');
@@ -3628,7 +3634,7 @@ test('recurring names retain oversized edits and accept 120 Unicode points acros
     assert.doesNotMatch(ctx.privatePlanForm(row,3,data.zone),/maxlength/);
     assert.doesNotMatch(ctx.savedRoutineEditor(data),/maxlength/);
     const input={value:name,focus(){this.focused=true}},hint={};
-    const check=ctx.wireRoutineName({querySelector:()=>hint},input,ctx.copy);
+    const check=ctx.wireMealTitle({querySelector:()=>hint},input,ctx.copy);
     for(const bad of ['A'.repeat(119)+' 2','🍎'.repeat(121)]){
       input.value=bad;
       input.focused=false;
@@ -4705,6 +4711,11 @@ test('offline meal grouping is encrypted, reversible and sends only the selected
     items:[{name:'Rice',qty:'50 g',foodId:'sample',per100:{kcal:351},kcal:175.5}]}};
   const water={id:'c',date,field:'water',value:100};
   const rows=[first,water,second];
+  const exact='🍎'.repeat(119)+'2';
+  assert.throws(()=>ctx.combineVaultMeals(rows,[0,2],exact+'3','12:05'));
+  const boundary=ctx.combineVaultMeals(rows,[0,2],' '+exact+' ','12:05');
+  assert.equal(boundary[0].value.name,exact);
+  assert.equal(boundary[1],water);
   const pending=ctx.combineVaultMeals(rows,[0,2],' Lunch <test> ','12:05');
   const grouped=pending[0];
   assert.equal(pending.length,2);

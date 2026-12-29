@@ -42,25 +42,25 @@ function privatePlanEligible(row){
   return row.field==='meal'&&!row.sent&&!row.conflict&&!row.value.routineId;
 }
 // Match Python len() without allocating an array for a long paste.
-function routineNameTooLong(name){
+function mealTitleTooLong(name){
   let length=0;
   for(const character of name)if(++length>120)return true;
   return false;
 }
-function wireRoutineName(form,input,tr){
+function wireMealTitle(form,input,tr,readName=()=>input.value.trim()){
   const hint=form.querySelector('[data-name-limit]');
   function check(name){
-    const invalid=routineNameTooLong(name);
-    const message=invalid?tr('Shorten the schedule name to 120 characters or fewer.',
-      'Zeitplannamen auf höchstens 120 Zeichen kürzen.'):'';
+    const invalid=mealTitleTooLong(name);
+    const message=invalid?tr('Shorten the name to 120 characters or fewer.',
+      'Namen auf höchstens 120 Zeichen kürzen.'):'';
     if(hint.textContent!==message)hint.textContent=message;
     hint.hidden=!invalid;
     input.ariaInvalid=String(invalid);
     return !invalid;
   }
-  input.oninput=()=>check(input.value.trim());
+  input.oninput=()=>check(readName());
   input.oninput();
-  return name=>{
+  return (name=readName())=>{
     if(check(name))return true;
     input.focus();
     return false;
@@ -68,7 +68,7 @@ function wireRoutineName(form,input,tr){
 }
 function privatePlanDraft(data,row,name,time,weekdays){
   name=name.trim();
-  if(!data.scope?.includes('routine')||!data.zone||!privatePlanEligible(row)||!name||routineNameTooLong(name)||
+  if(!data.scope?.includes('routine')||!data.zone||!privatePlanEligible(row)||!name||mealTitleTooLong(name)||
      !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!weekdays.length||new Set(weekdays).size!==weekdays.length||
      !weekdays.every(d=>Number.isInteger(d)&&d>=1&&d<=7))throw Error();
   return {id:crypto.randomUUID().replaceAll('-',''),date:row.date,field:'routinePlan',
@@ -115,7 +115,7 @@ function privateRoutineChange(data,key,plan,indices=[],resize={}){
     plan={...plan,add:indices.map(i=>sources[i].item)};
   }
   const count=plan&&plan.keep.length+indices.length;
-  if(plan&&(!plan.name.trim()||routineNameTooLong(plan.name)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
+  if(plan&&(!plan.name.trim()||mealTitleTooLong(plan.name)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(plan.time)||
      !plan.weekdays.length||count<1||count>100||plan.keep.some((i,j)=>!Number.isInteger(i)||i<0||
        i>=expected.items.length||(j>0&&i<=plan.keep[j-1]))))throw Error();
   if(Object.keys(resize).length){
@@ -193,7 +193,7 @@ function savedRoutineEditor(data){
 }
 function wireSavedRoutine(form,data,save){
   const f=form.elements,tr=vaultText,error=form.querySelector('[role=alert]');
-  const checkName=wireRoutineName(form,f.planName,tr);
+  const checkName=wireMealTitle(form,f.planName,tr);
   f.key.onchange=()=>{
     const plan=data.routines[f.key.value];
     form.querySelector('div').hidden=!plan;
@@ -404,7 +404,7 @@ function routineEditor(date,key){
   </form>`;
   const form=host.querySelector('form'),error=form.querySelector('[role=alert]');
   form.elements.title.value=previous?.name||'';
-  const checkName=wireRoutineName(form,form.elements.title,copy);
+  const checkName=wireMealTitle(form,form.elements.title,copy);
   const selected=name=>Array.from(form.querySelectorAll('input[name="'+name+'"]:checked'),box=>Number(box.value));
   const groups=form.querySelectorAll('.routine-choice');
   function portions(){

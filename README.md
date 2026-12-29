@@ -535,6 +535,10 @@ Manual meal names can contain up to 200 characters. If a name is too
 long, shorten it and save again. Your previous draft stays unchanged.
 Correct it before leaving the tab: locking discards unsaved edits.
 
+When combining portions or renaming a logged meal, use up to 120
+characters for the meal title. If you only change the time or portions,
+leave the existing title untouched to keep it, even if it is longer.
+
 If your browser cannot use the diary time zone, choose the date
 explicitly after signing in. **Date** replaces **Today** in Diary and
 Analysis. Check that date before logging. A new encrypted copy asks
