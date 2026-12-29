@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect the last deletion
+
+- Pause meal and weight deletion in this tab while a deletion or undo is in progress and while **Undo** is available. A repeated click can no longer delete the next meal and replace the first undo in that window. **Done** closes the offer without restoring the entry.
+
 ## [Unreleased] - Try sending queued edits on a local network
 
 - **Send all** can now reach a local Fuel server even when the browser reports offline. Only an explicit send can override the offline signal, and only for edits already in the tab queue. The diary and receipt checks still apply.
