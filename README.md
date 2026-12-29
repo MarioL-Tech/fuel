@@ -110,6 +110,11 @@ still reveal eating patterns across dates.
 
 Server vision is separate. Only an operator configuration enables it. A signed-in user can then explicitly send a preview to the Fuel server and its loopback model. No stored provider credential is read. This requires a trusted local-only model service and a review of its data handling. Fuel rejects short replies with a declared length and ambiguous model JSON such as repeated portion weights or label fields. A well-formed response can still be wrong; review every suggestion.
 
+From v204, an unexpected model or diary check stops the photo upload.
+If analysis fails after sending starts, the photo may already have reached
+Fuel. There is no automatic retry. An unexpected status or error field
+does not replace your existing review of the same photo.
+
 In a label review, change or clear a nutrient to see the model’s
 original reading beside it. **Model: no reading** means the model
 gave no value, not zero. Check the package before choosing a portion.

@@ -6129,31 +6129,32 @@ test('a cancelled, failed or empty analysis preserves edits on the same photo on
   const section={open:true,querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:review};
   const tools={isConnected:true,querySelector:()=>section,closest:()=>({open:true})};
   const reset=ctx.wireVision(tools,{});
-  ctx.apiGet=async()=>({model:'fixture'});
-  ctx.syncPost=async()=>({res:{ok:true},body:{generation:'fixture'}});
+  ctx.apiGet=async(path,accept)=>{accept({status:200});return {model:'fixture'}};
+  ctx.syncPost=async()=>({res:{status:200},body:{generation:'fixture'}});
   ctx.visionJpeg=async()=>'abc';
   let calls=0,mode='decline';
   ctx.confirm=message=>{assert.match(message,/replace the review/);return mode!=='decline'};
   ctx.fetch=async()=>{
     calls++;
-    return {ok:mode!=='failure',json:async()=>({label:mode==='empty'?null:{kcal:100}})};
+    return {ok:mode!=='failure',status:mode==='accepted'?202:200,redirected:mode==='redirect',
+      json:async()=>({label:mode==='empty'?null:{kcal:100},...(mode==='error'?{error:''}:{})})};
   };
   ctx.visionLabel=(host,label)=>{
     if(label)host.firstElementChild=label;
     else host.textContent='No label';
   };
-  for(mode of ['decline','failure','empty']){
+  for(mode of ['decline','failure','empty','accepted','redirect','error']){
     await button.onclick();
     assert.equal(review.firstElementChild,original);
     assert.equal(review.inert,false);
     assert.equal(button.disabled,false);
     if(mode!=='decline')assert.match(status.textContent,/Previous review kept/);
   }
-  assert.equal(calls,2);
+  assert.equal(calls,5);
   mode='success';
   await button.onclick();
   assert.equal(review.firstElementChild.firstElementChild.kcal,100);
-  assert.equal(calls,3);
+  assert.equal(calls,6);
   reset();
   assert.equal(review.firstElementChild,undefined);
   assert.equal(status.textContent,'');
@@ -6181,7 +6182,7 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   let encoded=0,confirmed=0,sent=0,displayed=0,finish;
   ctx.document.createElement=()=>({});
   ctx.AbortController=AbortController;
-  ctx.apiGet=async()=>({model:null});
+  ctx.apiGet=async(path,accept)=>{accept({status:200});return {model:null}};
   ctx.confirm=()=>{confirmed++;return false};
   let finishEncoding;
   ctx.FileReader=class{readAsDataURL(){this.result='data:image/jpeg;base64,abc';this.onload()}};
@@ -6193,7 +6194,15 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   }});
   await button.onclick();
   assert.equal(confirmed,0);
-  ctx.apiGet=async()=>({model:'fixture'});
+  for(const [response,body] of [[{status:202},{model:'fixture'}],[{status:200,redirected:true},{model:'fixture'}],
+    [{status:200},{model:'fixture',error:''}],...[{},'cloud','test\nmodel','a'.repeat(82),'fixture:'].map(model=>[{status:200},{model}])]){
+    ctx.apiGet=async(path,accept)=>{accept(response);return body};
+    await button.onclick();
+    assert.match(status.textContent,/No photo sent/);
+    assert.equal(confirmed,0);
+    assert.equal(encoded,0);
+  }
+  ctx.apiGet=async(path,accept)=>{accept({status:200});return {model:'fixture'}};
   tools.framing=true;
   await button.onclick();
   assert.equal(confirmed,0);
@@ -6230,13 +6239,14 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
     assert.equal(result.firstElementChild,edited);
     assert.equal(result.inert,false);
   }
-  for(const mode of ['unavailable','mismatch','changed','closed']){
+  for(const mode of ['unavailable','mismatch','changed','closed','accepted','redirect','error']){
     ctx.syncPost=async payload=>{
       assert.deepEqual({...payload},{start:true});
       if(mode==='unavailable')throw Error();
       if(mode==='changed')run("loadedGeneration='next'");
       if(mode==='closed')panel.open=false;
-      return {res:{ok:true},body:{generation:mode==='mismatch'?'next':'fixture'}};
+      return {res:{ok:true,status:mode==='accepted'?202:200,redirected:mode==='redirect'},
+        body:{generation:mode==='mismatch'?'next':'fixture',...(mode==='error'?{error:null}:{})}};
     };
     await button.onclick();
     assert.equal(sent,0);
@@ -6245,7 +6255,7 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
     panel.open=true;
     run("loadedGeneration='fixture'");
   }
-  ctx.syncPost=async()=>({res:{ok:true},body:{generation:'fixture'}});
+  ctx.syncPost=async()=>({res:{status:200},body:{generation:'fixture'}});
   ctx.fetch=(path,options)=>{
     sent++;
     assert.equal(path,'/api/vision');

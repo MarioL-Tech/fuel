@@ -951,6 +951,13 @@ prove which entry survived.
 
 ### Optional server vision
 
+From v204 the model lookup, diary check and analysis must return direct
+HTTP 200 responses without an error field. Fuel also checks the configured
+model name against the local naming rules before asking for confirmation.
+An unexpected lookup or diary reply prevents upload. An unexpected
+analysis status or error field leaves the current review intact but
+cannot recall the upload. These checks do not verify model accuracy.
+
 From shell v170, after confirmation and local JPEG preparation, Fuel
 checks the loaded diary with a start-only sync request. Preserve
 `X-Fuel-Generation` on diary loads and allow `POST /api/diary/sync`.
