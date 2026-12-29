@@ -185,6 +185,13 @@ offsets. For Vienna on 2026-03-29 expect 00:00+01:00 through the next
 with the JVM fixtures. On the phone use dates in the allowed window.
 Record time zone rule differences separately from arithmetic errors.
 Check that neither boundary appears in the file.
+In the signed-in import review, select a file and require no upload.
+Choose **Check server day**: expect a start-only verification then
+only date and generation, no measurements or diary changes. Compare
+both limits with Bridge, including Vienna and Lord Howe transitions.
+Check a deliberate browser/server offset disagreement produces a
+warning. Replace the file during each request; stale replies must not
+change the new review. Verify import still requires separate selection.
 On Bridge 0.9, compare the **Saved** message with the preview in both
 languages: same date, zone, start and exclusive end, no measurements
 or session counts. Verify Save is disabled and changing selection clears

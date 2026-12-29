@@ -91,6 +91,9 @@ class AuthIntegration(unittest.TestCase):
         self.assertEqual(self.request('POST', '/api/auth/login', {'password': 'bad'}, {'Origin': self.origin})[0], 401)
         cookie, csrf = self.login()
         self.assertEqual(self.request('GET', '/api/auth/session', headers={'Cookie': cookie})[2]['csrf_token'], csrf)
+        path = '/api/diary/connect-window'
+        self.assertEqual(self.request('POST', path, {}, {'Origin': self.origin})[0], 401)
+        self.assertEqual(self.request('POST', path, {}, {'Origin': self.origin, 'Cookie': cookie})[0], 403)
         self.assertEqual(self.request('POST', '/api/unknown', {}, {'Origin': self.origin, 'Cookie': cookie})[0], 403)
         self.assertEqual(self.request('POST', '/api/unknown', {}, {'Origin': self.origin, 'Cookie': cookie, 'X-CSRF-Token': csrf})[0], 404)
         self.assertEqual(self.request('POST', '/api/auth/logout', headers={'Origin': self.origin, 'Cookie': cookie, 'X-CSRF-Token': csrf})[0], 200)

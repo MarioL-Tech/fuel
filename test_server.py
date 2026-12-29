@@ -347,6 +347,27 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertNotIn("steps", before["days"][date])
         self.assertEqual(before["days"]["2026-03-30"], dict(values, meals=[]))
 
+    def test_connect_window_checks_destination_without_importing(self):
+        path = "/api/diary/connect-window"
+        for zone, start, end in [
+            ("Europe/Vienna", "2026-03-29T00:00:00+01:00", "2026-03-30T00:00:00+02:00"),
+            ("Australia/Lord_Howe", "2026-04-05T00:00:00+11:00", "2026-04-06T00:00:00+10:30"),
+            ("America/Sao_Paulo", "2018-11-04T01:00:00-02:00", "2018-11-05T00:00:00-02:00"),
+            ("Pacific/Apia", "2011-12-29T00:00:00-10:00", "2011-12-31T00:00:00+14:00"),
+        ]:
+            self.assertEqual(self.request("POST", "/api/settings", {"timezone": zone})[0], 200)
+            _, headers, before = self.request("GET", "/api/data")
+            request = dict(date=start[:10], generation=headers["X-Fuel-Generation"])
+            status, _, reply = self.request("POST", path, request)
+            self.assertEqual((status, reply), (200, dict(date=start[:10], timezone=zone, start=start, end=end)))
+            self.assertEqual(self.request("GET", "/api/data")[2], before)
+        for invalid in [dict(request, date="2011-12-30"), dict(request, date="9999-12-31"),
+                        dict(request, values={"steps": 0}), dict(date=start[:10]), dict(request, generation=None)]:
+            self.assertEqual(self.request("POST", path, invalid)[0], 400)
+        db.write_data(self.db_path, before, reset_sync=True)
+        self.assertEqual(self.request("POST", path, request)[0], 409)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
     def test_connect_checks_reviewed_diary_zone_before_any_import(self):
         path, date = "/api/diary/connect", "2026-03-29"
         profile = dict(age=31, sex="other", height_cm=175, activity=1.55,

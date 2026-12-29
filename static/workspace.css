@@ -379,6 +379,8 @@ html[data-theme="light"] .stars {display:none}
 .connect-tool input[type=file] {min-width:0;max-width:100%;padding-block:10px}
 .connect-tool input[type=checkbox] {width:22px;height:22px}
 #connectReview {overflow-wrap:anywhere}
+#connectReview [data-window-result] {white-space:pre-line}
+#dayCheckHint {display:block}
 #connectReview label span {flex:1;min-width:0}
 .connect-tool button:disabled {opacity:.55}
 .step-history .section-head {flex-wrap:wrap;gap:8px}

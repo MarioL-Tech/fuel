@@ -227,6 +227,24 @@ measurements, in the temporary result. Check it before reading again.
 It is not a file identifier, proof of import or a check against the
 server's time zone rules. If the day is uncertain, do not import.
 
+Web shell v178 adds optional **Check server day**. Selecting a file
+still reads it locally. On request the browser verifies the loaded
+diary with a start-only sync, then sends the date and diary generation
+to authenticated, CSRF-checked `POST /api/diary/connect-window`.
+No measurements, filename or raw file. Do not log request bodies.
+Serve both endpoints directly without redirects. A restore after
+preflight can still receive the date; a generation mismatch is refused.
+The response contains only date, current diary zone and ISO start and
+exclusive end with offsets. Midnight gaps use the first available time,
+overlaps the earlier occurrence. Skipped dates and unrepresentable
+boundaries cannot be verified. No data is imported by this check.
+
+Compare both boundaries with the phone. Z means +00:00. Fuel also
+compares the browser's clock in that zone at those two server instants,
+not every minute or the phone's clock. This is advisory, not a required
+step or an automatic correction. A later import checks the diary and
+zone name independently; it does not pin the time zone rules.
+
 Bridge 0.8 counts usable and skipped sleep records in the preview
 only. Check these counts on the phone before exporting. They cover
 returned sessions ending on the selected day, not unique nights or

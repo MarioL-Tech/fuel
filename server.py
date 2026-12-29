@@ -24,7 +24,7 @@ import urllib.error
 import urllib.request
 from contextlib import ExitStack, closing, nullcontext
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from http.client import HTTPException
 from http.cookies import SimpleCookie, CookieError
@@ -389,6 +389,35 @@ def validate_date(value: Any) -> str:
         raise ValueError("date must use YYYY-MM-DD")
     time.strptime(value, "%Y-%m-%d")
     return value
+
+
+def bridge_window(date: str, timezone: str) -> dict[str, str]:
+    """Mirror Bridge's atStartOfDay: earlier overlap, first instant after a gap."""
+    validate_settings({"timezone": timezone})
+    zone = ZoneInfo(timezone)
+    midnight = datetime.fromisoformat(date)
+
+    def boundary(day):
+        local = day.replace(tzinfo=zone)
+        stamp = int(local.timestamp())
+        actual = datetime.fromtimestamp(stamp, zone)
+        if actual != local:
+            # Midnight can be inside (not just at the start of) a gap.
+            low = int(local.replace(fold=1).timestamp())
+            while stamp - low > 1:
+                mid = (low + stamp) // 2
+                if datetime.fromtimestamp(mid, zone).date() < day.date():
+                    low = mid
+                else:
+                    stamp = mid
+            actual = datetime.fromtimestamp(stamp, zone)
+        return actual
+
+    start = boundary(midnight)
+    end = boundary(midnight + timedelta(days=1))
+    if start.date() != midnight.date() or start >= end:
+        raise ValueError("unavailable calendar day")
+    return {"date": date, "timezone": timezone, "start": start.isoformat(), "end": end.isoformat()}
 
 
 def validate_item(item: Any) -> None:
@@ -1262,6 +1291,16 @@ class FuelHandler(BaseHTTPRequestHandler):
                     self._adjust_water(data, date, delta)
                     db.write_data(self.config.db_path, data)
                 self._json(HTTPStatus.OK, {"data": data})
+                return
+            if path == "/api/diary/connect-window":
+                if set(payload) != {"date", "generation"}:
+                    raise ValueError("expected date and diary generation")
+                date = validate_date(payload["date"])
+                with DATA_LOCK:
+                    if not self._matches_generation(payload):
+                        return
+                    timezone = read_data(self.config.db_path)["settings"]["timezone"]
+                self._json(HTTPStatus.OK, bridge_window(date, timezone))
                 return
             if path == "/api/diary/connect":
                 self._connect_day(payload)
