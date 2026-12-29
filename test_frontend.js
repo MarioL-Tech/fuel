@@ -2567,6 +2567,32 @@ test('device checks inspect the active worker, not a waiting shell',async()=>{
   assert.equal((await ctx.deviceChecks())[1][1],false);
 });
 
+test('device cache results match the worker and separate all installation icons',async()=>{
+  const {ctx,run}=app();
+  run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
+  const worker=vm.runInNewContext(workerSource+';({matchesShell,APP_SHELL})',{self:{addEventListener(){}}});
+  const icons=Array.from(worker.APP_SHELL).filter(path=>path.startsWith('/static/icons/'));
+  assert.equal(icons.length,4);
+  ctx.activeShellName=async()=>shellName;
+  ctx.document.querySelectorAll=()=>[{src:'/static/vault.js'}];
+  const valid=new Response('',{headers:{'X-Fuel-Shell':shellName,'Content-Security-Policy':"default-src 'self'"}});
+  const empty=new Response('',{headers:{'X-Fuel-Shell':shellName,'Content-Security-Policy':''}});
+  const rejected=[undefined,new Response(null,{status:204,headers:valid.headers}),
+    {status:200,redirected:true,headers:valid.headers},new Response('')];
+  let target,replacement,requests=0;
+  ctx.fetch=()=>{requests++;throw Error()};
+  ctx.caches={has:async()=>true,open:async()=>({match:async path=>path===target?replacement:valid})};
+  for(target of ['/nutrition-overlay.html','/manifest.webmanifest','/static/workspace.css','/static/vault.js',...icons]){
+    for(replacement of [valid,empty,...rejected]){
+      const expected=worker.matchesShell(target,replacement);
+      const checks=await ctx.deviceChecks();
+      assert.equal(checks[1][1],icons.includes(target)||expected,target);
+      assert.equal(checks.find(row=>row[2]==='icons')[1],!icons.includes(target)||expected,target);
+    }
+  }
+  assert.equal(requests,0);
+});
+
 test('device check exercises a disposable lock and both offline indexes without a fetch',async()=>{
   const {ctx,run}=app();
   run(fs.readFileSync(__dirname+'/static/device.js','utf8'));
@@ -2658,7 +2684,7 @@ test('device checks report blocked storage and missing capabilities without prom
   let prompts=0;
   ctx.navigator.mediaDevices={getUserMedia(){prompts++}};
   const checks=await ctx.deviceChecks();
-  assert.equal(checks.length,11);
+  assert.equal(checks.length,12);
   assert.deepEqual(Array.from(checks.filter(([,ok])=>ok),r=>r[0]),['Camera API available']);
   assert.equal(prompts,0);
 });

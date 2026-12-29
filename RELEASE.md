@@ -547,6 +547,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    bitmap decode and a blank JPEG. Both must fail the barcode test
    even with the API available. Restore decoding and repeat. This does
    not substitute for the physical photo or camera checks below.
+   In an isolated test profile, substitute a cached 204 for a script
+   and an empty CSP header for the dashboard, one at a time. Expect
+   **Cached app and scripts** unavailable. Restore each response, then
+   evict each of the four icons separately. Only **Cached installation
+   icons** should fail. Verify the check makes no network requests and
+   rerun after restoring the original responses.
    In a disposable browser profile only, remove the cached dashboard,
    vault script and both public catalogs. Verify missing results without
    network requests during the check. Reload online, search locally
