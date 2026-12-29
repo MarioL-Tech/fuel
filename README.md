@@ -420,6 +420,10 @@ that can erase the encrypted offline copy.
 
 ## Checking photo portions
 
+Each photo suggestion has a number. Check the selected product and
+grams beside **Add to plate**. Suggestion numbers follow the analysis
+result, while plate numbers follow the order you add portions.
+
 Before **Log plate**, check each numbered portion. The brand and
 barcode appear when available. Two products with the same name and
 calories can have different nutrients. **Remove** takes only that
