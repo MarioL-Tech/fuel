@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compare the server day before a Bridge import
+
+- Optionally check the diary day's start and exclusive end without sending measurements. Warn when the browser and server disagree at either boundary.
+
 ## [Unreleased] - Fuel Bridge 0.9
 
 - Keep the exported phone day and its UTC offsets visible after a successful save, without repeating measurements. No file or permission changes.

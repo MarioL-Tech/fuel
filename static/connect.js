@@ -102,6 +102,27 @@ function bridgeImportError(date,error){
   }
   return date+' · '+message;
 }
+// Compare the two instants, not zone names or a guessed 24-hour duration.
+// The file itself supplies neither offset.
+function bridgeWindowText(body,date,timezone){
+  if(body?.date!==date||body.timezone!==timezone)throw Error();
+  const {start,end}=body;
+  const stamp=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d(?::\d\d)?$/;
+  if(typeof start!=='string'||typeof end!=='string'||!stamp.test(start)||!stamp.test(end)||
+     start.slice(0,10)!==date||end.slice(0,10)<=date)throw Error();
+  const lines=[copy('Server day starts: ','Tagesbeginn laut Server: ')+start,
+    copy('Until (exclusive): ','Bis (exklusiv): ')+end];
+  if(attackClock(timezone)===null||![start,end].every(value=>Number.isFinite(Date.parse(value)))){
+    lines.push(copy('Browser comparison unavailable.','Browservergleich nicht verfügbar.'));
+  }else if([start,end].some(value=>attackNow(timezone,new Date(value),true)!==value.slice(0,19))){
+    lines.push(copy('Browser and server clocks differ at a boundary. Check time zone updates before importing.',
+      'Browser und Server zeigen an einer Tagesgrenze verschiedene Uhrzeiten. Vor dem Import Zeitzonen-Updates prüfen.'));
+  }
+  lines.push(copy('Compare both times and offsets with Bridge. If unsure, do not import.',
+    'Beide Uhrzeiten und UTC-Abstände mit Bridge vergleichen. Im Zweifel nicht importieren.'));
+  return lines.join('\n');
+}
+
 function wireConnect(){
   const file=document.getElementById('connectFile'),host=document.getElementById('connectReview');
   if(!file)return;
@@ -139,18 +160,44 @@ function wireConnect(){
         <p>${copy('Diary time zone','Tagebuch-Zeitzone')}: <b>${esc(timezone)}</b></p>
         <p>${copy('Check the date against the phone preview. The file has no time zone. Fuel will not convert the date.',
           'Datum mit der Vorschau am Handy vergleichen. Die Datei enthält keine Zeitzone. Fuel rechnet das Datum nicht um.')}</p>
+        <button type="button" class="small-btn" data-window aria-describedby="dayCheckHint">${copy('Check server day','Servertag prüfen')}</button>
+        <small id="dayCheckHint">${copy('Sends the date, not the measurements.','Sendet das Datum, keine Messwerte.')}</small>
+        <p data-window-result></p>
         ${hasSleep&&!values.sleep?`<p>${copy('Sleep disabled · omitted','Schlaf deaktiviert · ausgelassen')}</p>`:''}
         ${Object.keys(values).some(key=>key in day)?`<p>${copy('Compared with the loaded diary. Existing entries stay unchanged.',
           'Vergleich mit dem geladenen Tagebuch. Bestehende Einträge bleiben unverändert.')}</p>`:''}
         ${Object.keys(values).map(key=>bridgeChoice(key,values[key],day)).join('')}
         ${values.weight?`<p>${copy('Weight may recalculate targets. Steps do not affect calories.',
           'Gewicht kann Ziele neu berechnen. Schritte ändern keine Kalorienziele.')}</p>`:''}
-        <button type="button" class="small-btn" disabled>${copy('Import selected','Auswahl importieren')}</button>
+        <button type="button" class="small-btn" data-import disabled>${copy('Import selected','Auswahl importieren')}</button>
         <p role="alert"></p>`;
-      const button=host.querySelector('button'),chosen=()=>Array.from(host.querySelectorAll('input:checked:enabled'));
-      host.onchange=()=>button.disabled=!chosen().length;
+      const button=host.querySelector('[data-import]'),chosen=()=>Array.from(host.querySelectorAll('input:checked:enabled'));
+      const check=host.querySelector('[data-window]'),result=host.querySelector('[data-window-result]');
+      host.onchange=()=>button.disabled=check.disabled||!chosen().length;
+      check.onclick=async()=>{
+        const active=()=>currentReview()&&check.isConnected&&!file.disabled;
+        const matches=()=>matchesLoadedDiary({generation:reviewedDiary})&&DATA.settings.timezone===timezone;
+        if(!active()||check.disabled)return;
+        check.disabled=button.disabled=true;
+        result.textContent=copy('Checking…','Prüfung läuft…');
+        try{
+          if(!matches())throw Error();
+          const preflight=await syncPost({start:true},epoch);
+          if(!active())return;
+          if(!matches()||!preflight.res.ok||!matchesLoadedDiary(preflight.body))throw Error();
+          const {res,body}=await diaryRequest('/api/diary/connect-window',{date,generation:reviewedDiary},epoch);
+          if(!active())return;
+          if(!matches()||!res.ok)throw Error();
+          result.textContent=bridgeWindowText(body,date,timezone);
+        }catch{
+          if(active())result.textContent=copy('Server day not verified. Reload and check the date and zone.',
+            'Servertag nicht bestätigt. Neu laden und Datum und Zeitzone prüfen.');
+        }finally{
+          if(active()){check.disabled=false;host.onchange()}
+        }
+      };
       button.onclick=async()=>{
-        if(!currentReview()||file.disabled||!button.isConnected||!chosen().length)return;
+        if(!currentReview()||file.disabled||check.disabled||!button.isConnected||!chosen().length)return;
         const selected=Object.fromEntries(chosen().map(box=>[box.value,values[box.value]]));
         host.inert=file.disabled=true;
         try{

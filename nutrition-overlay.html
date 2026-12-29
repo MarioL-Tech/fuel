@@ -253,8 +253,11 @@ function offlinePanel(){
     <span>${copy('Private devices only. Pending entries and previous field values stay unencrypted in this tab. Keep it open until synced.','Nur auf privaten Geräten. Offene Einträge und vorherige Feldwerte bleiben unverschlüsselt in diesem Tab. Bis zum Abgleich geöffnet lassen.')}</span></div>
     <button class="small-btn" id="toggleOffline" type="button" aria-pressed="${!!generation}">${generation?copy('Disable','Deaktivieren'):copy('Enable for tab','Für Tab aktivieren')}</button></div>`;
 }
-async function syncPost(payload,epoch){
-  const res=await fetch('/api/diary/sync',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(8000),
+function syncPost(payload,epoch){
+  return diaryRequest('/api/diary/sync',payload,epoch);
+}
+async function diaryRequest(path,payload,epoch){
+  const res=await fetch(path,{method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
     headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify(payload)});
   if(epoch!==authEpoch)throw new Error('Session changed');
   if(res.status===401){expireSession();throw new Error('Session expired')}

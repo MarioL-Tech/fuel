@@ -2711,6 +2711,50 @@ test('unselected Bridge measurements and disabled sleep do not block a steps-onl
   assert.deepEqual(sent,[{start:true},payload]);
 });
 
+test('optional Bridge server day sends no measurements and ignores stale checks',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language);
+    const file=element('connectFile'),host=element('connectReview'),nodes={};
+    host.isConnected=true;
+    host.querySelector=selector=>nodes[selector]??={isConnected:true};
+    host.querySelectorAll=()=>[{value:'steps'}];
+    run("DATA.settings.timezone='Europe/Vienna'");
+    const date='2026-03-29',timezone='Europe/Vienna',requests=[];
+    const body={date,timezone,start:date+'T00:00:00+01:00',end:'2026-03-30T00:00:00+02:00'};
+    ctx.wireConnect();
+    file.files=[{size:90,text:async()=>JSON.stringify({format:'fuel.day.1',date,steps:1234,weight:71.25})}];
+    ctx.fetch=async(path,opt)=>{
+      requests.push([path,JSON.parse(opt.body)]);
+      return {ok:true,json:async()=>path==='/api/diary/sync'?{generation:'fixture'}:body};
+    };
+    await file.onchange();
+    assert.deepEqual(requests,[]);
+    const check=nodes['[data-window]'],result=nodes['[data-window-result]'];
+    await Promise.all([check.onclick(),check.onclick()]);
+    assert.deepEqual(requests,[['/api/diary/sync',{start:true}],['/api/diary/connect-window',{date,generation:'fixture'}]]);
+    requests.length=0;
+    assert.ok(result.textContent.includes(body.start)&&result.textContent.includes(body.end));
+    assert.doesNotMatch(result.textContent,/differ|verschiedene/);
+    const mismatch=ctx.bridgeWindowText({...body,end:'2026-03-30T00:00:00+01:00'},date,timezone);
+    assert.match(mismatch,language==='de'?/verschiedene/:/clocks differ/);
+    assert.throws(()=>ctx.bridgeWindowText(body,date,'UTC'));
+    ctx.syncPost=async()=>({res:{ok:true},body:{generation:'other'}});
+    await check.onclick();
+    assert.match(result.textContent,language==='de'?/nicht bestätigt/:/not verified/);
+    assert.equal(requests.length,0);
+    let resume;
+    ctx.syncPost=()=>new Promise(resolve=>{resume=resolve});
+    const pending=check.onclick();
+    file.files=[];
+    await file.onchange();
+    result.textContent='new review';
+    resume({res:{ok:true},body:{generation:'fixture'}});
+    await pending;
+    assert.equal(requests.length,0);
+    assert.equal(result.textContent,'new review');
+  }
+});
+
 test('Bridge review distinguishes saved values from file values without offering replacement',async()=>{
   for(const language of ['en','de']){
     const {ctx,element,run}=app(language);
@@ -2752,7 +2796,7 @@ test('Bridge distinguishes atomic refusals from uncertain delivery and keeps the
     const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};
     host.isConnected=true;
     host.replaceChildren=()=>{host.textContent=host.innerHTML=''};
-    host.querySelector=()=>button;
+    host.querySelector=selector=>selector==='[data-import]'?button:{};
     host.querySelectorAll=()=>[{value:'steps'},{value:'sleep'}];
     run("DATA.settings.timezone='UTC';DATA.profile={chronic_illness:true}");
     file.files=[{size:85,text:async()=>'{"format":"fuel.day.1","date":"2026-03-29","steps":0,"minutes":421}'}];
@@ -2782,7 +2826,7 @@ test('Bridge import uses the diary zone displayed at review, never a later setti
   const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};
   host.isConnected=true;
   host.replaceChildren=()=>{host.textContent=host.innerHTML=''};
-  host.querySelector=()=>button;
+  host.querySelector=selector=>selector==='[data-import]'?button:{};
   host.querySelectorAll=()=>[{value:'steps'}];
   file.files=[{size:70,text:async()=>'{"format":"fuel.day.1","date":"2026-03-29","steps":0,"weight":70}'}];
   ctx.wireConnect();

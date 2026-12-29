@@ -566,6 +566,14 @@ entries. If a measurement is already in the loaded diary, Fuel shows
 whether the value matches and keeps the entry locked. For example, if
 the file says 7 h 01 min and the diary says 7 h 00 min, both durations
 are shown. You can still import missing steps without changing sleep.
+
+**Check server day** is optional. It sends the file's date to your
+Fuel server, not the file or measurements. Compare the start and
+exclusive end, including UTC offsets, with the Bridge preview or
+**Saved** message. A browser warning means the clocks disagree at a
+boundary. No warning does not verify the phone. If unsure, stop before
+**Import selected**. Fuel never shifts the file to another day.
+
 If Fuel says **No measurements sent this time**, it detected a change
 before uploading the selection. Reload, check the date and reopen the
 file. Select only missing values. Changes not yet loaded in this tab

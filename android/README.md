@@ -80,6 +80,10 @@ health files or APKs. No signing or installation occurs in the script.
    Shell v80 displays the diary zone and checks it again at import. Compare
    it with the phone preview or Saved message yourself: the file carries no time zone. If the
    day boundaries differ, do not assume the measurements cover the same day.
+   In web shell v178, **Check server day** sends the date without the
+   measurements. Compare both server times and UTC offsets with Bridge.
+   The browser cannot read the phone's offsets from the file. If the
+   clocks disagree, check time zone updates before importing.
    Only tick measurements you want to send to this Fuel instance. The file is not
    authenticated. Never trust values merely because the file was accepted.
 4. Import selected with a connection and no pending edits. From web shell
