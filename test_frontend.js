@@ -6595,7 +6595,7 @@ test('plate time uses the selected diary date and never substitutes now for a re
   }
 });
 
-test('photo crop draws the reviewed rectangle directly from the oriented file decode',async()=>{
+async function photoFixture(){
   const {ctx}=app();
   const nodes=new Map();
   function node(id){
@@ -6607,9 +6607,16 @@ test('photo crop draws the reviewed rectangle directly from the oriented file de
   node('#cropControls').querySelectorAll=()=>edges;
   const draws=[],decoded=[],closed=[];
   const canvas=node('canvas');
+  canvas.scrollIntoView=options=>{canvas.scroll={...options}};
   canvas.getContext=()=>({fillRect(){},translate(){},rotate(){},resetTransform(){},
     drawImage(...args){draws.push(args)}});
-  ctx.wireVision=()=>()=>{};
+  const review=node('.vision-result'),button=node('[data-analyze]');
+  review.replaceChildren=child=>{review.firstElementChild=child};
+  node('#photoTools').closest=node;
+  node('.meal-photo').open=node('.vision').open=true;
+  node('.vision').querySelectorAll=()=>[button];
+  button.dataset.analyze='label';
+  node('#startCrop').focus=()=>{node('#startCrop').focused=true};
   ctx.stopScanner=()=>{};
   const file={type:'image/jpeg',size:1024};
   ctx.createImageBitmap=async source=>{
@@ -6623,8 +6630,14 @@ test('photo crop draws the reviewed rectangle directly from the oriented file de
   ctx.wirePhoto(node('host'));
   node('input').files=[file];
   await node('input').onchange();
+  return {ctx,node,canvas,draws,decoded,closed,review,button};
+}
+
+test('photo crop draws the reviewed rectangle directly from the oriented file decode',async()=>{
+  const {node,canvas,draws,decoded,closed}=await photoFixture();
   assert.deepEqual([canvas.width,canvas.height],[1600,960]);
   node('#startCrop').onclick();
+  assert.deepEqual(canvas.scroll,{block:'center',behavior:'instant'});
   await node('#applyCrop').onclick();
   assert.deepEqual([canvas.width,canvas.height],[1400,840]);
   assert.deepEqual(draws[1],[decoded[1],400,240,1400,840,-700,-420,1400,840]);
@@ -6634,6 +6647,76 @@ test('photo crop draws the reviewed rectangle directly from the oriented file de
   await node('#originalPhoto').onclick();
   assert.deepEqual(draws[3],[decoded[3],0,0,2000,1200,-800,-480,1600,960]);
   assert.deepEqual(closed,decoded);
+});
+
+test('cancel crop keeps the same edited review until the preview changes',async()=>{
+  const {ctx,node,review,draws}=await photoFixture();
+  const edited={name:'Edited',protein:0};
+  review.firstElementChild=edited;
+  node('.vision-state').textContent='Previous review kept.';
+  const decode=ctx.createImageBitmap;
+  for(const fail of [false,true]){
+    node('#startCrop').onclick();
+    assert.ok(node('.vision').hidden);
+    if(fail){
+      ctx.createImageBitmap=async()=>{throw Error('decode')};
+      await node('#applyCrop').onclick();
+      assert.match(node('#cropStatus').textContent,/Preview failed/);
+    }
+    node('#cancelCrop').onclick();
+    assert.equal(review.firstElementChild,edited);
+    assert.equal(node('.vision-state').textContent,'Previous review kept.');
+    assert.ok(!node('.vision').hidden&&node('#startCrop').focused);
+    assert.equal(draws.length,1);
+  }
+  ctx.createImageBitmap=decode;
+  for(const action of ['#applyCrop','#turnPhoto','#originalPhoto','#clearPhoto']){
+    review.firstElementChild=edited;
+    node('.vision-state').textContent='Previous review kept.';
+    if(action==='#applyCrop')node('#startCrop').onclick();
+    await node(action).onclick();
+    assert.equal(review.firstElementChild,undefined,action);
+    assert.equal(node('.vision-state').textContent,'');
+  }
+});
+
+test('cancelling a crop never resumes an earlier image send or accepts its late reply',async()=>{
+  for(const dispatched of [false,true]){
+    const {ctx,node,review,button}=await photoFixture();
+    ctx.window.isSecureContext=true;
+    ctx.window.removeEventListener=ctx.document.removeEventListener=()=>{};
+    ctx.MutationObserver=class{observe(){} disconnect(){} takeRecords(){return []}};
+    ctx.AbortController=AbortController;
+    ctx.apiGet=async(path,accept)=>{accept({status:200});return {model:'fixture'}};
+    ctx.confirm=()=>true;
+    let resume,signal,checks=0,uploads=0;
+    const held=new Promise(resolve=>{resume=resolve});
+    ctx.visionJpeg=async()=>{if(!dispatched)await held;return 'abc'};
+    ctx.syncPost=async()=>{checks++;return {res:{status:200},body:{generation:'fixture'}}};
+    ctx.fetch=async(path,options)=>{
+      uploads++;
+      signal=options.signal;
+      await held;
+      return {ok:true,status:200,json:async()=>({label:{kcal:100,protein:2,carbs:3,fat:4}})};
+    };
+    ctx.document.createElement=()=>({});
+    ctx.visionLabel=host=>{host.firstElementChild={}};
+    const edited={grams:75};
+    review.firstElementChild=edited;
+    const pending=button.onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(button.disabled&&review.inert);
+    node('#startCrop').onclick();
+    node('#cancelCrop').onclick();
+    assert.ok(!button.disabled&&!review.inert);
+    if(dispatched)assert.ok(signal.aborted);
+    resume();
+    await pending;
+    assert.equal(review.firstElementChild,edited);
+    assert.equal(checks,Number(dispatched));
+    assert.equal(uploads,Number(dispatched));
+    assert.equal(node('.vision-state').textContent,'');
+  }
 });
 
 test('photo framing maps each displayed edge to original pixels after rotation',()=>{

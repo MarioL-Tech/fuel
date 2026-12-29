@@ -21,8 +21,8 @@ function photoPanel(){
         <button type="button" class="small-btn" id="originalPhoto" hidden>${copy('Restore original','Original wiederherstellen')}</button>
       </div>
       <div id="cropControls" hidden>
-        <p>${copy('Drag a box on the photo or trim the edges below. Only the outlined area will remain.',
-          'Rahmen auf dem Foto ziehen oder Ränder unten kürzen. Nur der markierte Bereich bleibt.')}</p>
+        <p>${copy('Drag a box or trim the edges below. Applying the crop keeps only the outlined area and clears the analysis and edits. Portions on the plate stay.',
+          'Rahmen ziehen oder Ränder unten kürzen. Beim Übernehmen bleibt nur der markierte Bereich. Analyse und Änderungen werden gelöscht. Tellerportionen bleiben erhalten.')}</p>
         <div class="crop-edges">${[copy('Left','Links'),copy('Right','Rechts'),copy('Top','Oben'),copy('Bottom','Unten')].map(label=>
           `<label>${label} <output></output><input type="range" min="0" max="99" value="0"></label>`).join('')}</div>
         <div role="status" id="cropStatus"></div>
@@ -333,7 +333,8 @@ function wirePhoto(host){
     controls.hidden=box.hidden=!on;
     actions.hidden=tools.querySelector('.vision').hidden=barcode.hidden=on;
     canvas.style.touchAction=on?'none':'auto';
-    if(on)resetVision();
+    // Stop pending analysis, but keep the live review behind the crop controls.
+    if(on)resetVision(false);
   }
   function selection(){
     return cropRegion(region,turns,edges.map(edge=>edge.valueAsNumber));
@@ -351,13 +352,18 @@ function wirePhoto(host){
     edge.value=Math.min(edge.valueAsNumber,99-opposite.valueAsNumber);
     outline();
   });
-  tools.querySelector('#startCrop').onclick=()=>{
+  const startCrop=tools.querySelector('#startCrop');
+  startCrop.onclick=()=>{
     framing(true);
     for(const edge of edges)edge.value=0;
     outline();
-    canvas.scrollIntoView({block:'nearest'});
+    // Don't animate the photo under a starting drag or align it behind the sync bar.
+    canvas.scrollIntoView({block:'center',behavior:'instant'});
   };
-  tools.querySelector('#cancelCrop').onclick=()=>framing(false);
+  tools.querySelector('#cancelCrop').onclick=()=>{
+    framing(false);
+    startCrop.focus();
+  };
   function point(event){
     const r=canvas.getBoundingClientRect();
     const percent=n=>Math.max(0,Math.min(100,Math.round(n*100)));
@@ -382,7 +388,7 @@ function wirePhoto(host){
   // should not be cropped out of an already downscaled preview.
   async function preview(next,rotation){
     const turn=++version;
-    resetVision();
+    resetVision(false);
     tools.inert=true;
     status.textContent='';
     let bitmap;
@@ -393,6 +399,8 @@ function wirePhoto(host){
       const size=previewSize(bounds,rotation);
       if(!size)throw Error();
       const cropped=bounds.x!==0||bounds.y!==0||bounds.w!==bitmap.width||bounds.h!==bitmap.height;
+      // A failed decode leaves the old pixels and their corrections intact.
+      resetVision();
       [canvas.width,canvas.height]=size;
       ctx.fillStyle='white';
       ctx.fillRect(0,0,...size);
