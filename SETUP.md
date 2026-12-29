@@ -1207,6 +1207,11 @@ the schedule grant alone permits neither history nor proposals.
 
 For medication records, grant `medication:write` independently. This does not grant medication history or schedule access. `propose_dose` is for documenting explicit reports, never advice, dose calculation or automatic logging. Requires the chronic-illness profile. Turning it off clears pending dose requests.
 
+From shell v192 the request and **Add once** confirmation also count
+leading, trailing and repeated spaces in medication names and doses.
+These differences matter for exact schedule matching. The counts
+describe the proposal, not whether a matching plan exists.
+
 - Provide `date`, a fresh `requestId`, exact `name`, `dose` including units (both printable text, 1–120 characters), `scheduled` (HH:MM for a plan or null for as-needed intake), `status`, `time` and `effect`. Do not send notes, plan IDs or a timezone. Fuel uses its configured timezone; check it in the review.
 - For `taken`, send the reported actual local time (HH:MM) and reported relief (`none`, `partial`, `helped`, `unsure` or null if unreported). For an explicitly `skipped` scheduled dose, actual time and effect must both be null. Never assume a skipped dose from a blank record.
 - Pending does not establish that a plan exists. Approval requires one unchanged matching plan for scheduled entries (exact name, dose, scheduled time and applicable date), an empty slot and unchanged timezone. Fuel also rejects another taken entry with the same exact name and actual minute on that date. Different spellings or times may evade this check. Review the diary first; use the normal medication editor for corrections, ambiguous matches or different doses.

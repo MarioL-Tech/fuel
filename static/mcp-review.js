@@ -15,6 +15,7 @@ function mcpDescription(row){
     return [copy('Medication record only','Nur Dokumentation'),
       copy('Medication','Medikament')+': \u2068'+value.name+'\u2069',
       copy('Dose','Dosis')+': \u2068'+value.dose+'\u2069',
+      ...medicationSpaceHints(value,copy),
       (value.scheduled?copy('Planned ','Geplant ')+value.scheduled:copy('As needed','Bei Bedarf'))+' · '+value.timezone,
       taken?copy('Taken ','Eingenommen ')+value.time:copy('Skipped','Ausgelassen'),
       ...(taken?[doseEffects()[value.effect]||copy('Effect not recorded','Wirkung nicht erfasst')]:[])

@@ -5470,6 +5470,25 @@ test('MCP request review requires the loaded diary on listing and decision',asyn
   }
 });
 
+test('MCP dose review explains exact spacing without changing the reported medication',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language);
+    for(const script of ['medication','mcp-review'])run(fs.readFileSync(__dirname+'/static/'+script+'.js','utf8'));
+    const describe=value=>ctx.mcpDescription({tool:'propose_dose',value});
+    for(const detail of [{status:'skipped',scheduled:'08:15'},{status:'taken',scheduled:null,time:'09:45',effect:'partial'}]){
+      const dose={...detail,timezone:'Europe/Vienna',name:'Demo Sample',dose:'1 unit'};
+      assert.doesNotMatch(describe(dose),/Spaces|Leerzeichen/);
+      const text=describe({...dose,name:' Demo  Sample ',dose:'1  unit '});
+      assert.ok(text.includes('\u2068 Demo  Sample \u2069'));
+      assert.ok(text.includes('\u20681  unit \u2069'));
+      assert.ok(text.includes(language==='de'?
+        'Name · Leerzeichen: 1 am Anfang, 2 nach Wort 1, 1 am Ende\nDosis · Leerzeichen: 2 nach Wort 1, 1 am Ende':
+        'Name · Spaces: 1 at start, 2 after word 1, 1 at end\nDose · Spaces: 2 after word 1, 1 at end'));
+      assert.deepEqual(text.split('\n').slice(5),describe(dose).split('\n').slice(3));
+    }
+  }
+});
+
 test('MCP request review shows the date-independent portion description and fails closed on unknown tools',()=>{
   const {ctx,run}=app('de');
   run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
