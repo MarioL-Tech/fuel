@@ -970,6 +970,13 @@ They do not change the API or revalidate existing drafts on delivery.
 
 Authenticated `GET /api/vision` returns the configured model or null; it does not contact the model. CSRF-protected `POST /api/vision` takes `{model,task,language,image,confirmed:true}` with task `plate` or `label`, language `en` or `de` and up to 900,000 base64 characters. It returns suggestions only, never modifies the diary, and is not part of offline sync. No automatic retry. Fuel does not save the image to its database. Like other HTTP payloads it can be buffered outside Fuel by infrastructure. Validate both tasks on synthetic or nonpersonal examples before enabling for real use. Label results are null if no usable per-100 g table was reported, otherwise `label` includes `kcal`, `protein`, `carbs`, `fat` and optionally `sugars`, `sat_fat`, `fiber`, `salt_g`, `sodium_mg`. Missing readings may be null. All quantities except kcal and sodium are grams. The API returns printed amounts, not converted sodium.
 
+From v183, photo suggestions are numbered within each analysis result.
+The heading shows the initial estimate until you add the portion. Check
+the current grams, brand and barcode (when available) in the preview
+beside **Add to plate**. The brand and code come from the selected food,
+not the model. The number in the suggestion stays the same when you add
+or remove that portion. Draft plate positions are separate and can change.
+
 From v157, enter **Printed serving** manually in grams (0.1–100,000
 in 0.1 g steps) or leave it blank. This is not a model reading or a
 conversion from a per-serving nutrition table. The picker starts at

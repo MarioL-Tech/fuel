@@ -445,6 +445,44 @@ test('queued picker logs recheck corrections without moving to the newly selecte
   }
 });
 
+test('duplicate photo suggestions keep separate review labels before and after staging',async()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language),rows=[],staged=[];
+    ctx.loadCore=ctx.loadAustria=async()=>null;
+    ctx.document.createElement=()=>{
+      const food=austria.products[rows.length?'4005096027012':'4002566010260'];
+      const amount={valueAsNumber:100,validity:{valid:true}},preview={},add={};
+      const review={querySelector:s=>({input:amount,p:preview,'[data-add]':add,'[data-review]':{}})[s]};
+      const choice={dataset:{choice:0},isConnected:true,setAttribute(){}};
+      const list={querySelectorAll:()=>[choice]},summary={focus(){}};
+      const controls={summary,input:{value:food.code},'.vision-options':list,'.vision-change':{},'.vision-portion':review};
+      return {isConnected:true,open:true,food,choice,summary,add,preview,querySelector:s=>controls[s]};
+    };
+    ctx.visionMatches=(_,code)=>[austria.products[code]];
+    const guess={name:'Halloumi',grams:120};
+    await ctx.visionFoods({append:row=>rows.push(row)},[guess,guess],{
+      addPortion(item,remove){staged.push({item,remove});return true}
+    },()=>true);
+    for(const i of [1,0]){
+      const row=rows[i],ref='visionFood'+i;
+      const prefix=(language==='de'?'Vorschlag ':'Suggestion ')+(i+1);
+      assert.equal(row.summary.textContent,prefix+' · Halloumi · ≈ 120 g');
+      for(const action of ['Add','More'])
+        assert.ok(row.innerHTML.includes('aria-labelledby="'+ref+action+' '+ref+'Preview"'));
+      row.ontoggle();
+      row.choice.onclick();
+      const product='Halloumi · '+row.food.brand+' · '+row.food.code+' · 100 g';
+      assert.ok(row.preview.textContent.startsWith(prefix+' · '+product));
+      row.add.onclick();
+      assert.ok(row.summary.textContent.endsWith(product));
+      assert.equal(staged.at(-1).item.code,row.food.code);
+    }
+    staged[0].remove();
+    assert.ok(rows[1].summary.textContent.endsWith('≈ 120 g'));
+    assert.ok(rows[0].summary.textContent.includes(rows[0].food.code));
+  }
+});
+
 test('edited photo match must be chosen again before staging, with grams preserved',async()=>{
   const {ctx,run}=app();
   const food={foodId:'custom:demo',name:'Demo',brand:'',code:'',per100:{kcal:200}};

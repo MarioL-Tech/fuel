@@ -204,23 +204,25 @@ async function visionFoods(host,foods,tools,active){
   if(!active())return;
   host.textContent=copy('Choose each match and check the grams. Add portions here, then log the plate below.',
     'Treffer auswählen und Gramm prüfen. Portionen hier hinzufügen, dann unten den Teller eintragen.');
-  for(const {name,grams} of foods){
+  for(const [index,{name,grams}] of foods.entries()){
+    const ref='visionFood'+index;
+    const suggestion=copy('Suggestion ','Vorschlag ')+(index+1);
     const row=document.createElement('details');
     row.className='vision-food';
     row.innerHTML=`<summary></summary>
-      <label>${copy('Find a match locally','Lokal suchen')}<input class="logger-input" type="search" value="${esc(name)}" maxlength="80"></label>
+      <label>${copy('Find a match locally','Lokal suchen')} · ${suggestion}<input class="logger-input" type="search" value="${esc(name)}" maxlength="80"></label>
       <div class="vision-change" role="status"></div>
       <div class="vision-options"></div>
       <div class="vision-portion" hidden>
-        <label>${copy('Portion (g)','Portion (g)')}<input class="logger-input" type="number" min="0.1" max="100000" step="0.1" required value="${grams}"></label>
-        <p role="status"></p>
-        <button type="button" class="small-btn" data-review>${copy('More options','Weitere Optionen')}</button>
-        <button type="button" class="small-btn" data-add>${copy('Add to plate','Auf den Teller')}</button>
+        <label>Portion (g) · ${suggestion}<input class="logger-input" type="number" min="0.1" max="100000" step="0.1" required value="${grams}"></label>
+        <p role="status" id="${ref}Preview"></p>
+        <button type="button" class="small-btn" data-review id="${ref}More" aria-labelledby="${ref}More ${ref}Preview">${copy('More options','Weitere Optionen')}</button>
+        <button type="button" class="small-btn" data-add id="${ref}Add" aria-labelledby="${ref}Add ${ref}Preview">${copy('Add to plate','Auf den Teller')}</button>
       </div>`;
     const summary=row.querySelector('summary'),input=row.querySelector('input'),list=row.querySelector('.vision-options');
     const review=row.querySelector('.vision-portion'),amount=review.querySelector('input'),preview=review.querySelector('p');
     const add=review.querySelector('[data-add]'),more=review.querySelector('[data-review]');
-    const title=name+' · ≈ '+grams+' g';
+    const title=suggestion+' · '+name+' · ≈ '+grams+' g';
     summary.textContent=title;
     const changeNotice=row.querySelector('.vision-change');
     let selected=null,added=false,loaded=false,choices=[];
@@ -238,9 +240,9 @@ async function visionFoods(host,foods,tools,active){
     function update(){
       const item=portion();
       add.disabled=more.disabled=!item;
-      preview.textContent=added?copy('Remove the portion from the plate to change it.','Zum Ändern die Portion vom Teller entfernen.'):
-        item?item.name+' · '+item.qty+' · '+searchNutrient(item.kcal,1)+' kcal':
-        copy('Check the portion.','Portion prüfen.');
+      preview.textContent=suggestion+' · '+(added?copy('Remove the portion from the plate to change it.','Zum Ändern die Portion vom Teller entfernen.'):
+        item?plateProductText(item)+' · '+searchNutrient(item.kcal,1)+' kcal':
+        copy('Check the portion.','Portion prüfen.'));
     }
     function suggest(start=0){
       selected=null;
@@ -328,7 +330,7 @@ async function visionFoods(host,foods,tools,active){
       }))return false;
       input.disabled=amount.disabled=list.hidden=added=true;
       amount.value=parseFloat(item.qty);
-      summary.textContent=copy('On plate','Auf dem Teller')+' · '+item.name+' · '+item.qty;
+      summary.textContent=suggestion+' · '+copy('On plate','Auf dem Teller')+' · '+plateProductText(item);
       row.open=false;
       update();
       summary.focus();

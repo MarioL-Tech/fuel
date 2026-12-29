@@ -652,6 +652,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    check the digits and choose Use barcode. Verify the original preview
    and edited nutrients are unchanged and there was no request. Try
    typing while decoding and check that manual digits win.
+   Simulate two identical suggestions and choose different products
+   with equal calories. Verify the selected brand, barcode and adjusted
+   grams before adding. Check the accessible names of Add to plate and
+   More options. Add in reverse order, remove one and verify only its
+   suggestion reopens for editing. Log and verify the remaining product.
    In a simulated plate review select a personal food with 200 kcal
    per 100 g. Set 75 g, open **More options**, change 150 to 225 kcal
    for that portion and update My foods. Check the original suggestion

@@ -144,8 +144,11 @@ function offerPlate(host){
   button.onclick=()=>addSelectedFood(tools);
   host.querySelector('#addFoodButton').before(button);
 }
+function plateProductText(item){
+  return [item.name,item.brand,item.code,item.qty].filter(Boolean).join(' · ');
+}
 function platePortionText(item){
-  return [item.name,item.brand,item.code,item.qty,searchNutrient(item.kcal,0)+' kcal'].filter(Boolean).join(' · ');
+  return [plateProductText(item),searchNutrient(item.kcal,0)+' kcal'].filter(Boolean).join(' · ');
 }
 function platePortionRow(item,index){
   const label='platePortion'+index,button='removePortion'+index;

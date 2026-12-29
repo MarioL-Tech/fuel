@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish photo suggestions before adding portions
+
+- Number suggestions, show the selected brand and barcode beside the reviewed grams, and label both actions with the current portion.
+
 ## [Unreleased] - Check offline cache readiness against worker rules
 
 - Device check rejects redirected or non-200 cached shell responses and empty dashboard policy headers. Report the four cached installation icons separately.
