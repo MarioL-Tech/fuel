@@ -177,7 +177,7 @@ function submitPlate(attempt,active){
     if(!ready()||outbox.length||!verifiedDiaryStart(check))throw Error();
     attempt.sent=true;
     const {res,body}=await syncPost(op,epoch);
-    if(epoch!==authEpoch||!res.ok||body?.id!==op.id||!body.data?.days)throw Error();
+    if(epoch!==authEpoch||!verifiedSyncReceipt(res,body,op))throw Error();
     DATA=body.data;
     refreshSelect();
     render();
