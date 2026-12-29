@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect offline entries during sign-out
+
+- If the browser refuses to discard this tab's pending edits, continue signing out and warn that unencrypted edits may remain. Review the queue after signing in instead of clearing site data, which can erase the separate encrypted copy.
+
 ## [Unreleased] - Faster diary downloads
 
 - Read each day's weight directly when preparing a JSON export instead of rebuilding and sorting the full weight history for every date. The exported fields and weight precision are unchanged.

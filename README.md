@@ -741,6 +741,10 @@ weight uses normal target recalculation.
 Finish edits in all tabs before signing out. Fuel also asks other open
 tabs to clear their signed-in view, but local notification is best effort.
 Other tabs retain stored pending edits for review after signing back in.
+If Fuel cannot discard edits in the tab where you sign out, they may
+remain **unencrypted**. Keep the device private. Sign back in to the
+same tab and review the queue. Do not clear site data: that can erase
+the separate encrypted offline copy and its unsent entries.
 
 **JSON exports are sensitive.** Save only on a private device. Signing
 out clears temporary export links in that tab, not files already saved.

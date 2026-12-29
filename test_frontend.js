@@ -66,6 +66,75 @@ test('confirmed logout sends only a fixed notice; failed or stale logout does no
   }
 });
 
+test('sign-out warns about a failed tab discard without blocking logout or risking offline entries',async()=>{
+  for(const language of ['en','de'])for(const mode of ['cancel','cleared','blocked','failed']){
+    const {ctx,run,element}=app(language);
+    const screen=element('authScreen'),de=language==='de';
+    const left=mode==='blocked'||mode==='failed';
+    const warning=de?/Keine Websitedaten löschen/:/Do not clear site data/;
+    let removes=0,sent=0,release;
+    const held=new Promise(resolve=>{release=resolve});
+    const row={field:'note',date:'2026-03-29',value:'synthetic private note'};
+    let saved=JSON.stringify([row]);
+    ctx.sessionStorage={
+      getItem(key){assert.equal(key,'fuel.pending.v1');return saved},
+      removeItem(key){
+        assert.equal(key,'fuel.pending.v1');
+        removes++;
+        if(left)throw Error('refused');
+        saved=null;
+      },
+    };
+    ctx.confirm=question=>{
+      assert.match(question,de?/diesem Tab/:/this tab/);
+      assert.match(question,de?/Offline-Kopie/:/offline copy/);
+      return mode!=='cancel';
+    };
+    ctx.alert=()=>assert.fail('a modal alert would delay sign-out');
+    ctx.clearUserData=()=>run('authEpoch++;csrfToken=null;DATA=null;resetSync()');
+    ctx.document.documentElement={};
+    element('authPassword').focus=()=>{};
+    ctx.fetch=async path=>{
+      assert.equal(path,'/api/auth/logout');
+      sent++;
+      await held;
+      return {ok:mode!=='failed',status:mode==='failed'?503:200,json:async()=>({authenticated:false})};
+    };
+    run("authLanguage=navigator.language==='de'?'en':'de';outbox=JSON.parse(sessionStorage.getItem(outboxKey))");
+    const pending=ctx.logout();
+    if(mode==='cancel'){
+      await pending;
+      assert.equal(removes+sent,0);
+      assert.equal(run('outbox.length'),1);
+      continue;
+    }
+    assert.equal(removes,1);
+    assert.equal(sent,1);
+    assert.equal(run('DATA'),null);
+    const check=()=>{
+      assert.equal(screen.innerHTML.includes('id="tabStorageWarning"'),left);
+      assert.equal(warning.test(screen.innerHTML),left);
+      assert.doesNotMatch(screen.innerHTML,/synthetic private note/);
+      assert.equal(screen.innerHTML.includes('aria-describedby="tabStorageWarning"'),left);
+      if(left)assert.match(screen.innerHTML,de?/unverschlüsselt/:/unencrypted/);
+    };
+    check();
+    release();await pending;
+    check();
+    assert.equal(screen.innerHTML.includes(run('authCopy[authLanguage].logoutFailed')),mode==='failed');
+    assert.equal(saved,left?JSON.stringify([row]):null);
+    if(left){
+      element('authLanguage').onchange({target:{value:de?'en':'de'}});
+      assert.match(screen.innerHTML,de?/Do not clear site data/:/Keine Websitedaten löschen/);
+      ctx.showSync=()=>{};
+      ctx.restoreOutbox();
+      assert.equal(run('syncIssue'),'resume');
+      ctx.showAuth();
+      assert.doesNotMatch(screen.innerHTML,/tabStorageWarning/);
+    }
+  }
+});
+
 test('session cleanup revokes every export link, even when downloads overlap',async()=>{
   const {resolveObjectURL}=require('node:buffer');
   const {ctx,run,timers,element}=app();

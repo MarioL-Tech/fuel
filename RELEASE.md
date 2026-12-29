@@ -487,6 +487,12 @@ candidate cannot validate the previous version's latest backup.
   Verify only an explicit Send all applies the note. With cross-tab messaging
   blocked, require local cleanup and server revocation, then a 401 on the
   other tab's next authenticated read.
+  For v214, keep a separate encrypted draft and refuse removal of the
+  pending tab queue in a disposable browser. Cancel sign-out once, then
+  confirm. Check that the warning does not block sign-out or expose entry
+  contents. Verify both languages, including when server sign-out is
+  unconfirmed. Restore tab storage access, sign in again and check for
+  paused edits. Discard just the tab queue and reopen the encrypted draft.
   Export twice in one tab using synthetic notes. Verify both JSON files
   before sign-out. After sign-out neither old download link should work.
   Repeat with a server-side sign-out followed by a 401 in the exporting tab.
