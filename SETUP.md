@@ -974,6 +974,18 @@ An unexpected lookup or diary reply prevents upload. An unexpected
 analysis status or error field leaves the current review intact but
 cannot recall the upload. These checks do not verify model accuracy.
 
+From v209, the browser checks the parsed analysis against the requested
+task before replacing the review. A plate can have up to 12 suggestions,
+each with a nonblank name of up to 80 Unicode code points and an
+estimate of 1–5,000 whole grams. Browser and server Unicode versions
+can disagree on newly assigned characters in food names.
+A label must include all four energy and macro
+fields, each a number or null. Unknown readings stay blank. A label
+with no readings is returned as `label: null`, not an empty form.
+An unexpected field, out-of-range value or malformed suggestion stops
+the entire replacement. The browser does not retry. Conflicting
+subtotals or salt and sodium together still appear for manual correction.
+
 From shell v170, after confirmation and local JPEG preparation, Fuel
 checks the loaded diary with a start-only sync request. Preserve
 `X-Fuel-Generation` on diary loads and allow `POST /api/diary/sync`.

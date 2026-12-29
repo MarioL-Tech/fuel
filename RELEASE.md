@@ -665,6 +665,12 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    lookup, no upload on a bad lookup or check and no replacement of edits
    after a bad analysis reply. Check both tasks, both languages, no retry
    and a fresh confirmed request after recovery.
+   In v209 repeat with a 200 containing two valid foods followed by a
+   third without grams, then a label missing a required field. Check
+   that neither replaces the edited review, even when switching tasks.
+   Verify that a label with all four required fields null and sugars
+   recorded as zero opens for review. Empty foods and a null label
+   should keep earlier edits without reporting an analysis failure.
    In label review, clear a suggested zero, enter zero for an unknown,
    and change 1.25 g salt. Check for distinct original readings (zero,
    no reading and 1.25 g, not 500 mg). Verify no new request, the
