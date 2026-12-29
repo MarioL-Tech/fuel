@@ -2284,6 +2284,51 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request("GET", diary)[2], before)
         self.assertEqual(save(saved, 71.275, age=31)[2]["profile"]["age"], 31)
 
+    def test_profile_checks_exactly_the_targets_it_recalculates(self):
+        path = "/api/data"
+        generation = self.request("GET", path)[1]["X-Fuel-Generation"]
+        keys = ("kcal", "protein", "carbs", "fat")
+        initial = dict(age=30, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", weight_kg=72, generation=generation)
+        default = {key: server.DEFAULT_TARGETS[key] for key in keys}
+
+        def save(targets, profile=None, **extra):
+            expected = dict(profile=profile or {}, latestWeight=None, targets=targets, **extra)
+            return self.request("POST", "/api/profile", dict(initial, expected=expected))
+
+        def edit(key, old, new):
+            change = dict(expected={key: old}, values={key: new})
+            self.assertEqual(self.request("POST", path, dict(generation=generation, targetEdit=change))[0], 200)
+
+        current = default.copy()
+        for key in keys:
+            edit(key, current[key], current[key]+1)
+            before = self.request("GET", path)[2]
+            status, _, reply = save(current)
+            self.assertEqual((status, reply), (409, {"error": "targets changed"}), key)
+            self.assertEqual(self.request("GET", path)[2], before)
+            current[key] += 1
+        for invalid in (None, [], {}, {"kcal": 2001}, dict(current, water=2500)):
+            self.assertEqual(save(invalid)[0], 400)
+        self.assertEqual(save(current, other=None)[0], 400)
+        self.assertEqual(self.request("GET", path)[2], before)
+
+        edit("iron_mg", 14, 27)
+        edit("water", 2500, 2750)
+        edit("weightGoal", None, 70.5)
+        status, _, first = save(current)
+        self.assertEqual(status, 200)
+        self.assertNotIn("targets", first["profile"])
+        self.assertEqual(save(current)[2], {"error": "profile or weight changed"})
+        targets = {key: first["targets"][key] for key in keys}
+        edit("fat", targets["fat"], 1)
+        self.assertEqual(save(dict(targets, fat=True), first["profile"])[0], 409)
+        status, _, second = save(dict(targets, fat=1.0), first["profile"])
+        self.assertEqual(status, 200)
+        self.assertEqual(second["targets"], first["targets"])
+        self.assertEqual({key: second["targets"][key] for key in ("iron_mg", "water", "weightGoal")},
+                         {"iron_mg": 27, "water": 2750, "weightGoal": 70.5})
+
     def test_profile_uses_explicit_weight_and_persists_calculated_targets(self):
         profile = {
             "age": 30, "sex": "male", "height_cm": 180, "activity": 1.55,

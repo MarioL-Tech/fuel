@@ -95,6 +95,7 @@ PROFILE_FIELDS = {
     "chronic_illness_note", "protein_per_kg", "weight_change_per_week",
 }
 MICRONUTRIENT_FIELDS = set(RDI_TARGETS)
+RECALCULATED_TARGETS = {"kcal", "protein", "carbs", "fat"}
 OFF_NUTRIENTS: dict[str, tuple[str, float]] = {
     "energy-kcal_100g": ("kcal", 1),
     "proteins_100g": ("protein", 1),
@@ -2003,13 +2004,22 @@ class FuelHandler(BaseHTTPRequestHandler):
             existing = data["profile"]
             if "expected" in payload:
                 expected = payload["expected"]
-                if (not isinstance(expected, dict) or set(expected) != {"profile", "latestWeight"}
+                if (not isinstance(expected, dict)
+                        or expected.keys() not in ({"profile", "latestWeight"}, {"profile", "latestWeight", "targets"})
                         or not isinstance(expected["profile"], dict)):
+                    raise ValueError("invalid profile comparison")
+                if "targets" in expected and (not isinstance(expected["targets"], dict)
+                                              or expected["targets"].keys() != RECALCULATED_TARGETS):
                     raise ValueError("invalid profile comparison")
                 if (not same_json_record(existing, expected["profile"])
                         or not same_json_record(latest_weight(data["days"]), expected["latestWeight"])):
                     self._error(HTTPStatus.CONFLICT, "profile or weight changed")
                     return
+                if "targets" in expected:
+                    current = {k: data["targets"][k] for k in RECALCULATED_TARGETS}
+                    if not same_json_record(current, expected["targets"]):
+                        self._error(HTTPStatus.CONFLICT, "targets changed")
+                        return
             merged = {key: value for key, value in existing.items() if key in PROFILE_FIELDS}
             merged.update({key: value for key, value in payload.items() if key in PROFILE_FIELDS})
             profile = validate_profile(merged)

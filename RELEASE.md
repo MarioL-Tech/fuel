@@ -947,6 +947,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    then edit only age in the other. Expect refusal, no change to targets
    and tracking still off. Repeat after a new latest weight. Check two
    competing first-time setups and two successive fresh Settings saves.
+   In v222, check the four targets shown before saving a profile. With
+   the form open, change just calories, protein, carbs or fat in another
+   session. Try saving a different age or disabling chronic tracking.
+   Expect a conflict, the draft still visible, and no change to the new
+   goals, profile or pending health reviews. Repeat in first-time setup
+   with a separate target edit. Change only water, iron or the weight
+   goal instead: save twice, verifying the four displayed values update
+   and the other edit survives. Check older servers refuse without a
+   second, unchecked attempt.
    Open Analysis with 71.275 kg saved. From a second session replace
    it with 73.25 kg. Submit the first form unchanged. Expect a warning,
    with 73.25 kg and its targets intact. Repeat with a blank form and
