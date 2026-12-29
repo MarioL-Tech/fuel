@@ -1161,6 +1161,13 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    simulate a lost response and recreate the entry. Retry must preserve
    the recreated entry and schedule. Test shifted positions and identical
    duplicates separately. Check v70 refusal and v71 recovery of v12.
+   In v202 with tab logging off, save sleep (421 min, quality 4),
+   a check-in with zero energy, a dose and a migraine. After each real
+   disposable commit, alter just the selected record in the response.
+   Expect no success, unchanged prior view and a reload warning. Copy
+   edits and reload to verify the commit. Repeat for deletion with the
+   old record reinserted in the response. Verify intact replies, sibling
+   entries and no automatic retries in both languages.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,
    confirm exactly one entry and check conflict handling with a second
    synthetic session. Verify no unreviewed delivery after reauthentication.

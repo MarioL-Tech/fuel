@@ -263,7 +263,8 @@ function editMedication(date,key,planMode){
         copy('Schedule changed. Not recorded. Reload and check your records.',
           'Zeitplan geändert. Nicht erfasst. Neu laden und Einträge prüfen.'):
         err.status===409?copy('Entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'):
-        copy('Not confirmed. Check entries and connection.','Nicht bestätigt. Angaben und Verbindung prüfen.');
+        planMode?copy('Not confirmed. Check entries and connection.','Nicht bestätigt. Angaben und Verbindung prüfen.'):
+        healthUnconfirmed();
     }finally{busy=false;form.inert=false}
   }
   form.onsubmit=event=>{

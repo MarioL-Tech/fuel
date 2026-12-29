@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Confirm direct health edits
+
+- Check the returned sleep, check-in, dose or migraine record before reporting success. Unexpected replies keep the editor open for review.
+
 ## [Unreleased] - Check both sides of Health Connect day boundaries
 
 - Warn when the browser was already in the new day before a reported boundary. Compare offsets with seconds and reject malformed or unsuccessful server-day replies.

@@ -2583,6 +2583,43 @@ for (const language of ['en', 'de']) {
   });
 }
 
+test('direct health changes require the reviewed record or deletion before replacing the diary',async()=>{
+  const date='2026-03-29',key='a'.repeat(32);
+  for(const field of ['sleep','attack','dose','wellbeing']){
+    const keyed=['attack','dose'].includes(field);
+    const original={sleep:{minutes:421,quality:4},attack:{pain:7},dose:{status:'taken'},wellbeing:{energy:0}}[field];
+    for(const entry of [original,null]){
+      const {ctx,run,pending}=offlineApp();
+      const change={date,value:keyed?{key,entry}:entry,expected:entry?null:original};
+      const dayWith=v=>keyed?{[field+'s']:{[key]:v}}:{[field]:v};
+      const day=entry?dayWith(entry):{};
+      const data={profile:{chronic_illness:true},updated:date,days:{[date]:day}};
+      run('generation=null');
+      const previous=run('DATA');
+      let reply,writes=0;
+      ctx.fetch=async url=>{
+        if(url==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture-generation'})};
+        writes++;
+        const [body,status=200,redirected=false]=reply;
+        return {ok:true,status,redirected,json:async()=>body};
+      };
+      const save=()=>ctx.apiPost('/api/diary/'+field,change,false);
+      for(reply of [[{data},202],[{data},200,true],[{data,error:''}],[{data:{...data,updated:'other'}}],
+        [{data:{...data,days:{}}}],[{data:{...data,profile:{}}}],
+        ...[[],dayWith(null),dayWith(entry?{...entry,changed:true}:original)].map(bad=>[
+          {data:{...data,days:{[date]:bad}}}])]){
+        await assert.rejects(save(),/Unconfirmed health change/);
+        assert.equal(run('DATA'),previous);
+      }
+      reply=[{data}];
+      await save();
+      assert.equal(run('DATA'),data);
+      assert.equal(writes,10);
+      assert.deepEqual(pending(),[]);
+    }
+  }
+});
+
 test('direct health and schedule saves distinguish diary replacement from a changed record',async()=>{
   for(const path of ['/api/diary/sleep','/api/diary/attack','/api/diary/dose','/api/diary/wellbeing',
     '/api/routines','/api/medication-plans']){
@@ -2590,7 +2627,9 @@ test('direct health and schedule saves distinguish diary replacement from a chan
       const {ctx,run,pending}=offlineApp();
       run('generation=null');
       if(mode==='missing')run('loadedGeneration=null');
-      const calls=[],entry={expected:null,value:{name:'Example'}};
+      const field=path.split('/').pop(),keyed=['attack','dose'].includes(field);
+      const value={name:'Example'},calls=[];
+      const entry={date:'fresh',expected:null,value:keyed?{key:'id',entry:value}:value};
       ctx.fetch=async(url,options)=>{
         const body=JSON.parse(options.body);
         calls.push(url);
@@ -2600,8 +2639,9 @@ test('direct health and schedule saves distinguish diary replacement from a chan
         }
         assert.deepEqual(body,{...entry,generation:'fixture-generation'});
         if(mode!=='ok')return {ok:false,status:409,json:async()=>({error:mode==='late'?'diary changed':'changed'})};
-        const data={days:{fresh:{}}};
-        return {ok:true,json:async()=>url.startsWith('/api/diary/')?{data}:data};
+        const day=keyed?{[field+'s']:{id:value}}:{[field]:value};
+        const data={days:{fresh:day},updated:'fresh',profile:{chronic_illness:true}};
+        return {ok:true,status:200,json:async()=>url.startsWith('/api/diary/')?{data}:data};
       };
       const save=ctx.apiPost(path,entry,false);
       if(mode==='queued')run("loadedGeneration='other'");

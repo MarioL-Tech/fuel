@@ -623,6 +623,9 @@ async function sendPost(path,payload,rerender){
     error.status=res.status;
     throw error;
   }
+  if(healthWrites.has(path)&&!healthChangeConfirmed(res,body,path.split('/').pop(),payload)){
+    throw new Error('Unconfirmed health change');
+  }
   if(path==='/api/diary/connect'&&!bridgeChangeConfirmed(res,body,payload)){
     throw new Error('Unconfirmed Health Connect change');
   }

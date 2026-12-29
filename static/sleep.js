@@ -84,7 +84,7 @@ function editSleep(date,ratingOnly=false){
     }catch(err){
       error.textContent=err.diaryChanged?err.message:
         err.status===409?copy('Sleep entry changed. Reload first.','Eintrag geändert. Bitte neu laden.'):
-        copy('Save not confirmed. Check connection.','Nicht bestätigt. Verbindung prüfen.');
+        healthUnconfirmed();
     }finally{form.inert=false}
   }
   form.onsubmit=event=>{
