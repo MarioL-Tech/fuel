@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Exercise the packaged NixOS service commands
+
+- The module check now starts the default Fuel package with temporary state, both directly and with a configured HTTPS origin. It does not activate a system service.
+
 ## [Unreleased] - Explain migraine peak ratings in comparisons
 
 - Distinguish dates with no logged attack starts from dates with unrated starts only. Show how many attacks had a peak rating alongside the daily maximum.
