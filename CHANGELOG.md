@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Verify the diary before releasing edits
+
+- Require a completed diary check before offline setup, tab sync, encrypted sends and direct writes. A matching generation in an unexpected reply is not enough.
+
 ## [Unreleased] - Check photo analysis replies
 
 - Stop before uploading a photo if model or diary checks return unexpected replies. Keep the current review when an ambiguous analysis reply arrives.

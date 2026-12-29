@@ -174,7 +174,7 @@ function submitPlate(attempt,active){
     }
     if(outbox.length)throw Error();
     const check=await syncPost({start:true},epoch);
-    if(!ready()||outbox.length||!check.res.ok||!matchesLoadedDiary(check.body))throw Error();
+    if(!ready()||outbox.length||!verifiedDiaryStart(check))throw Error();
     attempt.sent=true;
     const {res,body}=await syncPost(op,epoch);
     if(epoch!==authEpoch||!res.ok||body?.id!==op.id||!body.data?.days)throw Error();

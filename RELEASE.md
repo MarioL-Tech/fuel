@@ -1180,6 +1180,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    edits and reload to verify the commit. Repeat for deletion with the
    old record reinserted in the response. Verify intact replies, sibling
    entries and no automatic retries in both languages.
+   In v205 return the correct generation with HTTP 202, a redirect flag
+   or an error field during a start-only check. Verify no offline setup,
+   direct write or queued edit follows. Check unchanged encrypted bytes
+   for both an unsent draft and a frozen retry. Verify the tab queue
+   remains paused and a fresh manual retry with HTTP 200 can proceed.
 5. Separately enable tab logging. Log offline on a previous date. Reconnect,
    confirm exactly one entry and check conflict handling with a second
    synthetic session. Verify no unreviewed delivery after reauthentication.

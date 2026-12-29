@@ -481,7 +481,7 @@ function wireVision(tools,canvas){
       // part of the check, or revive a cancelled review while it runs.
       status.textContent=copy('Checking diary…','Tagebuch wird geprüft…');
       const verified=destination&&destination===loadedGeneration&&
-        await syncPost({start:true},epoch).then(({res,body})=>visionReply(res,body)&&body.generation===destination,()=>false);
+        await syncPost({start:true},epoch).then(check=>verifiedDiaryStart(check)&&check.body.generation===destination,()=>false);
       if(!ready())return;
       if(!verified||destination!==loadedGeneration){
         status.textContent=copy('Diary changed or not verified. No photo sent. Reload and check the diary.',

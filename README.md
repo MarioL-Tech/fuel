@@ -167,6 +167,9 @@ From shell v58 the authenticated `GET /api/data` response header
 `X-Fuel-Generation` ties offline setup to the loaded database. Preserve it
 through the proxy. The tab checks the generation before sending a batch;
 each operation still requires the server-side generation check.
+From v205 all start-only checks require a direct HTTP 200 without an
+error field. An unverified check does not send the pending edit. Keep
+the original tab or encrypted copy and verify the diary before retrying.
 
 From shell v115, direct `POST /api/meals` writes include the loaded
 `generation` after a start-only sync check. The server checks this optional

@@ -1701,6 +1701,11 @@ overwrite a newer total. Close old tabs after resolving pending edits.
 Before sending a batch of tab edits, including on reconnect or manual
 retry, Fuel sends only `{"start":true}` as the request body and compares
 the current database generation with the loaded diary and queued entries.
+From v205 all start-only checks, including offline setup, direct writes
+and photo plate saves, require a non-redirected HTTP 200 without an error
+field. A matching generation in a 202 does not release an edit. A failed
+check before an encrypted send does not freeze a new draft or unfreeze
+a previous attempt. It says nothing about an earlier delivery.
 The encrypted editor checks before each send. This helps avoid disclosing
 queued values to a replacement diary. It cannot detect a raw database
 clone retaining its generation or prevent transmission if the database

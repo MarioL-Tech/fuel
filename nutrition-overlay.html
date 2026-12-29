@@ -276,6 +276,11 @@ async function diaryRequest(path,payload,epoch){
 function matchesLoadedDiary(body){
   return !!loadedGeneration&&body?.generation===loadedGeneration;
 }
+// A start-only check authorizes neither a write nor a retry. Require a
+// completed response for this diary before sending any queued values.
+function verifiedDiaryStart({res,body}){
+  return res.status===200&&!res.redirected&&matchesLoadedDiary(body)&&!Object.hasOwn(body,'error');
+}
 async function toggleOffline(event){
   const button=event.currentTarget,epoch=authEpoch;
   if(outbox.length){showToast(queuedMessage());return}
@@ -286,8 +291,7 @@ async function toggleOffline(event){
       saveOutbox([]);
       const {res,body}=await syncPost({start:true},epoch);
       if(epoch!==authEpoch)return;
-      if(!res.ok)throw Error();
-      if(!matchesLoadedDiary(body)){
+      if(!verifiedDiaryStart({res,body})){
         showToast(copy('Cannot verify diary. Reload before enabling offline logging.',
           'Tagebuch nicht bestätigt. Vor dem Offline-Erfassen neu laden.'));
         return;
@@ -442,7 +446,7 @@ async function requestSync(action='',op=outbox[0]){
       if(!verified){
         const check=await syncPost({start:true},epoch);
         if(epoch!==authEpoch)return;
-        if(check.res.ok&&matchesLoadedDiary(check.body))verified=check.body.generation;
+        if(verifiedDiaryStart(check))verified=check.body.generation;
       }
       if(!verified||op.generation!==verified){
         syncIssue='generation';
@@ -608,7 +612,7 @@ async function sendPost(path,payload,rerender){
     if(!matchesLoadedDiary(payload))throw changed();
     if(path==='/api/diary/connect')checkBridgeSelection(payload);
     const check=await syncPost({start:true},epoch);
-    if(epoch!==authEpoch||!check.res.ok||!matchesLoadedDiary(check.body)||
+    if(epoch!==authEpoch||!verifiedDiaryStart(check)||
        !matchesLoadedDiary(payload)||outbox.length)throw changed();
     if(path==='/api/diary/connect')checkBridgeSelection(payload);
   }

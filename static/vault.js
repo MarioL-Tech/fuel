@@ -221,8 +221,7 @@ function wireVault(){
       }
       const snapshot=vaultSnapshot(DATA,through,scope,includeFoods,editMeals);
       const {res,body}=await syncPost({start:true},epoch);
-      if(!res.ok)throw Error();
-      if(!matchesLoadedDiary(body)){
+      if(!verifiedDiaryStart({res,body})){
         status.textContent=copy('Cannot verify diary. Reload before saving a copy.',
           'Tagebuch nicht bestätigt. Vor dem Speichern der Kopie neu laden.');
         return;
