@@ -546,7 +546,7 @@ function processedMealCorrection(){
     'Correction processed. The full meal no longer matches at this position. Even a changed note counts. Check the diary; do not send again.',
     'Korrektur verarbeitet. Die vollständige Mahlzeit stimmt an dieser Stelle nicht mehr überein. Auch eine geänderte Notiz zählt. Tagebuch prüfen, nicht erneut senden.');
 }
-function mountVaultEditor(host,data,password,record,online,readerActive){
+function mountVaultEditor(host,data,password,record,online,readerActive,onPersist){
   const tr=vaultText,epoch=authEpoch;
   let busy=false,healthRefused=false;
   const catalogs={};
@@ -562,6 +562,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     await commitVault(record,sealed,active);
     data=next;
     record=sealed;
+    // A send may have redrawn Settings before this tab finished updating its copy.
+    onPersist?.(sealed);
   }
   async function send(entry){
     if(!online||!csrfToken||!currentCopy()||outbox.length)throw Error();

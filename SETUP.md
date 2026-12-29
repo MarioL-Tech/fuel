@@ -1316,6 +1316,15 @@ This clock does not govern browser timers or persistent login sessions.
 
 ### Private offline startup
 
+From shell v210, **Save encrypted copy** and **Delete local copy** check
+that the encrypted record still matches the one used by the current
+Settings form. Fuel checks again under the browser lock before writing.
+If another tab changed the copy, leave Settings and return to check
+**Review offline entries**. A change during a save or deletion can also
+produce a storage error. Check browser storage and review the copy;
+do not clear site data. A confirmed local deletion removes all pending
+entries in that copy, not records already sent to the server.
+
 From shell v153, if a browser cannot use the saved time zone or the
 zone is missing, the offline editor opens read-only. You can still
 check the saved days and pending entries. Do not enter them again or

@@ -1959,8 +1959,10 @@ function copySetup(language,scope){
   ctx.syncPost=async()=>({res:{ok:true,status:200},body:{generation:'fixture'}});
   ctx.navigator.serviceWorker={controller:{}};
   ctx.caches={match:async()=>true};
-  ctx.sealDiary=async data=>data;
-  ctx.commitVault=async(prior,data)=>saves.push(data);
+  let stored=null;
+  ctx.savedDiary=()=>stored;
+  ctx.sealDiary=async data=>JSON.stringify(data);
+  ctx.commitVault=async(prior,data)=>{saves.push(JSON.parse(data));stored=data};
   const fetch=ctx.fetch;
   ctx.fetch=async(...args)=>{
     const response=await fetch(...args);
@@ -1976,6 +1978,92 @@ function copySetup(language,scope){
   element('dailyNote').input();
   return {...a,submit,saves,status};
 }
+
+test('offline settings do not adopt a changed copy for deletion or replacement',async()=>{
+  for(const language of ['en','de']){
+    for(const [shown,next] of [['old','pending:v16.new'],['pending:old','pending:new'],
+        ['old','new'],['old',null],[null,'new']]){
+      const {ctx,element,submit,saves,status}=copySetup(language,[]);
+      const remove=element('removeVault');
+      let stored=shown,asked=0,starts=0;
+      ctx.savedDiary=()=>stored;
+      ctx.confirm=()=>{asked++;return true};
+      ctx.syncPost=async()=>{starts++;return {res:{ok:true,status:200},body:{generation:'fixture'}}};
+      ctx.wireVault();
+      stored=next;
+      if(shown){
+        await remove.onclick();
+        await remove.onclick();
+        assert.match(status.textContent,language==='de'?/Kopie geändert/:/copy changed/);
+      }
+      await submit();
+      assert.match(status.textContent,language==='de'?/Kopie geändert/:/copy changed/);
+      assert.deepEqual({asked,starts,saves},{asked:0,starts:0,saves:[]});
+    }
+  }
+});
+
+test('offline settings keep deletion failures reviewable and never recommend clearing storage',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,status,submit,saves}=copySetup(language,[]);
+    let stored='pending:v16.original',allow=false;
+    const remove=element('removeVault'),review=element('reviewVault');
+    ctx.savedDiary=()=>stored;
+    ctx.confirm=()=>allow;
+    ctx.wireVault();
+    await submit();
+    await remove.onclick();
+    assert.deepEqual(saves,[]);
+    allow=true;
+    ctx.commitVault=async()=>{stored='pending:v16.new';throw Error('Copy changed')};
+    await remove.onclick();
+    assert.match(status.textContent,language==='de'?/Keine Websitedaten löschen/:/Do not clear site data/);
+    assert.equal(remove.hidden,false);
+    assert.equal(review.hidden,false);
+    ctx.commitVault=async(prior,next)=>{saves.push([prior,next]);stored=next};
+    await remove.onclick();
+    assert.deepEqual(saves,[]);
+    ctx.wireVault();
+    await remove.onclick();
+    assert.equal(remove.hidden,true);
+    assert.equal(review.hidden,true);
+    ctx.sealDiary=async()=>'saved';
+    await submit();
+    assert.equal(remove.hidden,false);
+    await remove.onclick();
+    assert.deepEqual(saves,[['pending:v16.new',null],[null,'saved'],['saved',null]]);
+  }
+});
+
+test('signed-in review refreshes offline settings only after the new copy commits',async()=>{
+  const {ctx,element,status}=copySetup('en',[]);
+  const entry={id:'a'.repeat(32),date:'2026-03-21',field:'water',value:125};
+  const data={generation:'fixture',scope:[],pending:[entry],days:[]};
+  const discard={dataset:{discard:'0'}},remove=element('removeVault');
+  const host={isConnected:true,querySelector:()=>({}),querySelectorAll:s=>s==='[data-discard]'?[discard]:[]};
+  let stored='pending:before',fail=true;
+  ctx.savedDiary=()=>stored;
+  ctx.confirm=()=>true;
+  ctx.sealVaultDrafts=async()=>'after';
+  ctx.commitVault=async(prior,next)=>{
+    if(fail)throw Error('Storage unavailable');
+    if(prior!==stored)throw Error('Copy changed');
+    stored=next;
+  };
+  ctx.wireVault();
+  ctx.mountVaultEditor(host,data,'fixture',stored,true,()=>true,ctx.wireVault);
+  discard.onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(stored,'pending:before');
+  assert.match(status.textContent,/need review/);
+  fail=false;
+  discard.onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(stored,'after');
+  assert.equal(status.textContent,'');
+  await remove.onclick();
+  assert.equal(stored,null);
+});
 
 test('encrypted setup waits for selected notes and pain without repeating timers',async()=>{
   const a=copySetup('en',['note','dailySymptoms']);
@@ -2036,6 +2124,7 @@ test('encrypted setup needs an explicit window without Today and rechecks after 
     a.run("current='2026-03-21';DATA.settings.timezone='Missing/Zone'");
     let accept=false;
     a.ctx.confirm=text=>{
+      if(/Replace the existing local copy|Vorhandene lokale Kopie ersetzen/.test(text))return true;
       assert.match(text,/2026-03-21/);
       assert.match(text,language==='de'?/Schreibgeschützte/:/read-only/);
       return accept;
@@ -2060,6 +2149,7 @@ test('encrypted setup leaves out-of-window timers alone and stops for queued edi
   assert.equal(a.writes.length,0);
   assert.equal(a.timers.size,1);
   a.ctx.todayKey=()=>'2026-01-30';
+  a.ctx.confirm=()=>true;
   a.ctx.apiPost=async()=>{a.run('outbox.push({})');return {queued:true}};
   await a.submit();
   assert.equal(a.saves.length,1);

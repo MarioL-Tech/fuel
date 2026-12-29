@@ -578,6 +578,11 @@ times or end an ongoing attack.
 
 ## Editing an encrypted draft
 
+If the offline copy changed in another tab, leave Settings and return
+to **Private offline startup → Review offline entries** before replacing
+or deleting it. If deletion is not confirmed, check browser storage.
+**Do not clear site data**: that can erase unsent drafts.
+
 Manual meal names can contain up to 200 characters. If a name is too
 long, shorten it and save again. Your previous draft stays unchanged.
 Correct it before leaving the tab: locking discards unsaved edits.

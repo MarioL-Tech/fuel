@@ -136,7 +136,7 @@ function vaultSettings(){
   return `<details class="settings-tool vault-options"><summary>${copy('Private offline startup','Privater Offline-Start')}</summary>
     <p>${copy('Save 30 days of meals and water. Add entries offline, then sign in and review them here. The copy survives sign-out. Use a separate long, unique passphrase. No recovery.',
       '30 Tage Mahlzeiten und Wasser speichern. Offline ergänzen, dann anmelden und hier prüfen. Bleibt nach Abmeldung verfügbar. Eigene lange Passphrase verwenden. Keine Wiederherstellung.')}</p>
-    <button class="small-btn" id="reviewVault" type="button" ${savedDiary()?'':'hidden'}>${copy('Review offline entries','Offline-Einträge prüfen')}</button>
+    <button class="small-btn" id="reviewVault" type="button" hidden>${copy('Review offline entries','Offline-Einträge prüfen')}</button>
     <form id="vaultForm" autocomplete="off">
       <fieldset><legend>${copy('Also save and edit offline (optional)','Auch offline speichern und bearbeiten (optional)')}</legend>
         <label class="vault-choice"><input type="checkbox" name="editMeals"> ${copy('Correct logged meals · include full meal records, notes and metadata',
@@ -148,15 +148,26 @@ function vaultSettings(){
       <label>${copy('Offline passphrase · 16+ characters','Offline-Passphrase · mind. 16 Zeichen')}<input class="logger-input" name="phrase" type="password" minlength="16" required autocomplete="new-password"></label>
       <label>${copy('Repeat passphrase','Passphrase wiederholen')}<input class="logger-input" name="repeat" type="password" minlength="16" required autocomplete="new-password"></label>
       <button class="small-btn" type="submit">${copy('Save encrypted copy','Verschlüsselte Kopie speichern')}</button>
-      <button class="small-btn" id="removeVault" type="button" ${savedDiary()?'':'hidden'}>${copy('Delete local copy','Lokale Kopie löschen')}</button>
+      <button class="small-btn" id="removeVault" type="button" hidden>${copy('Delete local copy','Lokale Kopie löschen')}</button>
       <div role="status"></div>
     </form></details>`;
 }
-function wireVault(){
-  const form=document.getElementById('vaultForm'),remove=form.querySelector('#removeVault');
+function wireVault(shown=savedDiary()){
+  const form=document.getElementById('vaultForm');
+  if(!form)return;
+  const remove=form.querySelector('#removeVault');
   const status=form.querySelector('[role=status]');
   const review=document.getElementById('reviewVault');
-  if(savedDiary()?.startsWith(pendingVault))status.textContent=copy('Offline entries need review.','Offline-Einträge prüfen.');
+  remove.hidden=review.hidden=!shown;
+  status.textContent=shown?.startsWith(pendingVault)?copy('Offline entries need review.','Offline-Einträge prüfen.'):'';
+  // Don't adopt another tab's copy at click time. commitVault checks again under the lock.
+  function copyStillCurrent(){
+    if(!form.isConnected||remove.disabled)return false;
+    if(savedDiary()===shown)return true;
+    status.textContent=copy('Offline copy changed or unavailable. Leave Settings, return and review offline entries. Do not clear site data.',
+      'Offline-Kopie geändert oder nicht verfügbar. Einstellungen verlassen, erneut öffnen und Offline-Einträge prüfen. Keine Websitedaten löschen.');
+    return false;
+  }
   review.onclick=()=>{
     if(outbox.length){showToast(copy('Sync tab edits first.','Zuerst Tab-Änderungen abgleichen.'));return}
     unlockDiary(document.getElementById('drawerContent'),true);
@@ -164,19 +175,25 @@ function wireVault(){
     presentDrawer();
   };
   remove.onclick=async()=>{
-    const prior=savedDiary();
+    if(!shown||!copyStillCurrent())return;
+    const prior=shown,epoch=authEpoch;
     if(!confirm(copy('Delete the encrypted copy and ALL pending entries? Sent changes may already be on the server.',
       'Verschlüsselte Kopie und ALLE offenen Einträge löschen? Gesendete Änderungen können bereits auf dem Server sein.')))return;
+    for(const input of form.elements)input.disabled=true;
     try{
-      await commitVault(prior,null,()=>form.isConnected);
+      await commitVault(prior,null,()=>form.isConnected&&epoch===authEpoch);
+      shown=null;
       remove.hidden=review.hidden=true;
       form.reset();
       status.textContent=copy('Local copy deleted.','Lokale Kopie gelöscht.');
-    }catch{status.textContent=copy('Deletion failed. Clear browser site data.','Löschen fehlgeschlagen. Websitedaten löschen.')}
+    }catch{
+      status.textContent=copy('Deletion not confirmed. Check browser storage and review offline entries. Do not clear site data.',
+        'Löschung nicht bestätigt. Browserspeicher und Offline-Einträge prüfen. Keine Websitedaten löschen.');
+    }finally{for(const input of form.elements)input.disabled=false}
   };
   form.onsubmit=async event=>{
     event.preventDefault();
-    const password=form.elements.phrase.value,epoch=authEpoch,prior=savedDiary();
+    const password=form.elements.phrase.value,epoch=authEpoch,prior=shown;
     const scope=Array.from(form.querySelectorAll('[name=scope]:checked'),box=>box.value);
     const includeFoods=form.elements.includeFoods.checked,editMeals=form.elements.editMeals.checked;
     if(password.trim().length<16||password!==form.elements.repeat.value){
@@ -184,6 +201,7 @@ function wireVault(){
       return;
     }
     form.elements.phrase.value=form.elements.repeat.value='';
+    if(!copyStillCurrent())return;
     if(prior?.startsWith(pendingVault)){
       status.textContent=copy('Review pending entries before replacing this copy.','Vor dem Ersetzen offene Einträge prüfen.');
       return;
@@ -232,6 +250,7 @@ function wireVault(){
       const sealed=await sealDiary(snapshot,password);
       if(!form.isConnected||epoch!==authEpoch)return;
       await commitVault(prior,sealed,()=>form.isConnected&&epoch===authEpoch);
+      shown=sealed;
       form.reset();
       remove.hidden=review.hidden=false;
       status.textContent=copy('Offline copy saved.','Offline-Kopie gespeichert.');
@@ -305,7 +324,7 @@ function unlockDiary(screen,online=false){
           ${Object.values(day.doses||{}).map(entry=>`<p class="vault-value">${esc(vaultDoseSummary(entry))}</p>`).join('')}
           ${day.meals.map(meal=>`<h3>${esc(meal.name)}</h3>
             ${meal.items.map(item=>`<p>${esc(item.name)} · ${esc(item.qty)}<br>${vaultAmount(item.kcal)} kcal · ${vaultAmount(item.protein)} g ${tr('protein','Eiweiß')} · ${vaultAmount(item.carbs)} g ${tr('carbs','Kohlenhydrate')} · ${vaultAmount(item.fat)} g ${tr('fat','Fett')}</p>`).join('')}`).join('')}</details>`).join('')}`;
-      if(data.generation&&navigator.locks)mountVaultEditor(editor,data,password,record,online,active);
+      if(data.generation&&navigator.locks)mountVaultEditor(editor,data,password,record,online,active,online?wireVault:null);
       else editor.textContent=tr('Read only. Save a new copy online in a browser with Web Locks to edit.',
         'Nur Lesen. Zum Bearbeiten online eine neue Kopie in einem Browser mit Web Locks speichern.');
       if(!active())return;
