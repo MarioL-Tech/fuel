@@ -205,8 +205,7 @@ function wireConnect(){
           if(!matches())throw Error();
           const preflight=await syncPost({start:true},epoch);
           if(!active())return;
-          if(!matches()||preflight.res.status!==200||preflight.res.redirected||
-             !matchesLoadedDiary(preflight.body)||Object.hasOwn(preflight.body,'error'))throw Error();
+          if(!matches()||!verifiedDiaryStart(preflight))throw Error();
           const {res,body}=await diaryRequest('/api/diary/connect-window',{date,generation:reviewedDiary},epoch);
           if(!active())return;
           if(!matches()||res.status!==200||res.redirected)throw Error();

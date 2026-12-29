@@ -568,8 +568,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive){
     if(healthPaused(entry))return pausedMessage();
     // Check generation before disclosing the edit to a restored/replaced diary.
     const check=await syncPost({start:true},epoch);
-    if(!check.res.ok||!currentCopy())throw Error();
-    if(!matchesLoadedDiary(check.body)||check.body.generation!==data.generation)
+    if(!currentCopy())throw Error();
+    if(!verifiedDiaryStart(check)||check.body.generation!==data.generation)
       return tr('Diary changed or not verified. Check the original diary before retrying.',
         'Tagebuch geändert oder nicht bestätigt. Vor erneutem Versuch das ursprüngliche Tagebuch prüfen.');
     if(healthPaused(entry))return pausedMessage();

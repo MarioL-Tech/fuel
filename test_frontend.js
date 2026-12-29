@@ -158,7 +158,7 @@ function app(language='en') {
   ctx.fetch = async (path, options) => {
     if(path==='/api/diary/sync'){
       assert.deepEqual(JSON.parse(options.body),{start:true});
-      return {ok:true,json:async()=>({generation:'fixture'})};
+      return {ok:true,status:200,json:async()=>({generation:'fixture'})};
     }
     assert.equal(JSON.parse(options.body).generation,'fixture');
     if(path==='/api/diary/water'){
@@ -1202,7 +1202,7 @@ test('a direct plate retries one frozen operation, never as an outbox addition',
   const calls=[];
   ctx.syncPost=async payload=>{
     calls.push(structuredClone(payload));
-    if(payload.start)return {res:{ok:true},body:{generation:op.generation}};
+    if(payload.start)return {res:{ok:true,status:200},body:{generation:op.generation}};
     if(calls.length===2)throw Error('lost');
     return {res:{ok:true},body:{id:op.id,data:{days:{}}}};
   };
@@ -1229,7 +1229,7 @@ test('plate receipt checks the submitted date and shows original portions, not a
     ]};
     const op={generation:'fixture-generation',id:'a'.repeat(32),date,field:'meal',expected:null,value};
     const data={settings:{language},days:{[date]:{meals:[{...value,time:'12:00',notes:'private change'}]},'2026-01-02':{meals:[value]}}};
-    ctx.syncPost=async payload=>({res:{ok:true},body:payload.start?{generation:op.generation}:{id:op.id,data}});
+    ctx.syncPost=async payload=>({res:{ok:true,status:200},body:payload.start?{generation:op.generation}:{id:op.id,data}});
     const attempt={epoch:run('authEpoch'),op,sent:true};
     assert.equal((await ctx.submitPlate(attempt,()=>true)).missing,true);
     const summary=ctx.plateNotice(op);
@@ -1273,7 +1273,7 @@ test('plate preflight blocks unverified destinations, detached previews and chan
       calls.push(structuredClone(payload));
       if(mode==='detached')active=false;
       if(mode==='expired')run('authEpoch++');
-      return {res:{ok:true},body:{generation:mode==='changed'?'other':attempt.op.generation,
+      return {res:{ok:true,status:200},body:{generation:mode==='changed'?'other':attempt.op.generation,
         id:'b'.repeat(32),data:{days:{unexpected:{}}}}};
     };
     await assert.rejects(ctx.submitPlate(attempt,()=>active));
@@ -1308,8 +1308,36 @@ test('offline outbox records only selected edits and waits for review after relo
 });
 
 function generationReply(){
-  return {ok:true,json:async()=>({generation:'fixture-generation'})};
+  return {ok:true,status:200,json:async()=>({generation:'fixture-generation'})};
 }
+
+test('ambiguous start replies with the right generation cannot release diary values',async()=>{
+  for(const mode of ['accepted','redirect','error']){
+    const {ctx,run,pending}=offlineApp();
+    const calls=[],date='2026-01-01';
+    ctx.fetch=async(path,options)=>{
+      calls.push([path,JSON.parse(options.body)]);
+      return {ok:true,status:mode==='accepted'?202:200,redirected:mode==='redirect',
+        json:async()=>({generation:'fixture-generation',...(mode==='error'?{error:''}:{})})};
+    };
+    run('generation=null');
+    await ctx.toggleOffline({currentTarget:{}});
+    assert.equal(run('generation'),null);
+    await assert.rejects(ctx.apiPost('/api/data',{day:date,set:{note:'private'}}),e=>e.diaryChanged);
+    const attempt={epoch:run('authEpoch'),op:{generation:'fixture-generation',field:'meal',date}};
+    await assert.rejects(ctx.submitPlate(attempt,()=>true));
+    assert.equal(attempt.sent,undefined);
+    run('generation=loadedGeneration');
+    await ctx.apiPost('/api/data',{day:date,set:{note:'private'}});
+    const before=pending();
+    assert.equal(before.length,1);
+    ctx.navigator.onLine=true;
+    await ctx.requestSync();
+    assert.equal(run('syncIssue'),'generation');
+    assert.deepEqual(pending(),before);
+    assert.deepEqual(calls,Array(4).fill(['/api/diary/sync',{start:true}]));
+  }
+});
 
 test('tab sync withholds values from a replacement diary, including after reload and retry',async()=>{
   const {ctx,run,pending,element}=offlineApp();
@@ -1318,7 +1346,7 @@ test('tab sync withholds values from a replacement diary, including after reload
   ctx.navigator.onLine=true;
   ctx.fetch=async(_,options)=>{
     requests.push(JSON.parse(options.body));
-    return {ok:true,json:async()=>({generation:'replacement'})};
+    return {ok:true,status:200,json:async()=>({generation:'replacement'})};
   };
   await ctx.requestSync();
   assert.equal(run('syncIssue'),'generation');
@@ -1636,7 +1664,7 @@ test('HTTP 400 in a tab isolates the rejected record and pauses unrelated operat
     ctx.navigator.onLine=true;
     let attempts=0;
     ctx.syncPost=async entry=>{
-      if(entry.start)return {res:{ok:true},body:{generation:rows[0].generation}};
+      if(entry.start)return {res:{ok:true,status:200},body:{generation:rows[0].generation}};
       assert.equal(entry.id,rows[0].id);
       attempts++;
       return {res:{status:400},body:{error:'invalid'}};
@@ -1687,7 +1715,7 @@ test('legacy oversized notes stop before transmission and discard only same-date
     ctx.navigator.onLine=true;
     ctx.syncPost=async op=>{
       calls.push(op.field||'start');
-      return {res:{ok:true},body:op.start?{generation:'fixture-generation'}:{id:op.id,data:{days:{}}}};
+      return {res:{ok:true,status:200},body:op.start?{generation:'fixture-generation'}:{id:op.id,data:{days:{}}}};
     };
     ctx.restoreOutbox();
     await ctx.requestSync('retry');
@@ -1852,7 +1880,7 @@ function copySetup(language,scope){
   form.reset=()=>{};
   ctx.showToast=()=>{};
   ctx.todayKey=()=>'2026-01-02';
-  ctx.syncPost=async()=>({res:{ok:true},body:{generation:'fixture'}});
+  ctx.syncPost=async()=>({res:{ok:true,status:200},body:{generation:'fixture'}});
   ctx.navigator.serviceWorker={controller:{}};
   ctx.caches={match:async()=>true};
   ctx.sealDiary=async data=>data;
@@ -2004,7 +2032,7 @@ test('health review does not retry failed saves or show stale ratings',async()=>
     const messages=[];
     ctx.showToast=text=>messages.push(text);
     ctx.fetch=async path=>{
-      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+      if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
       saves++;throw Error('offline');
     };
     symptomCard(a)(9);
@@ -2172,7 +2200,7 @@ for(const field of ['sleep','wellbeing','dose','attack']){
     ctx.navigator.onLine=true;
     let error='unrelated',count=0;
     ctx.syncPost=async op=>{
-      if(op.start)return {res:{ok:true},body:{generation:rows[0].generation}};
+      if(op.start)return {res:{ok:true,status:200},body:{generation:rows[0].generation}};
       count++;
       return {res:{status:403},body:{error}};
     };
@@ -2211,7 +2239,7 @@ test('disabled symptom sync keeps unrelated entries and compares old and new que
   ctx.navigator.onLine=true;
   const sent=[];
   ctx.syncPost=async op=>{
-    if(op.start)return {res:{ok:true},body:{generation:rows[0].generation}};
+    if(op.start)return {res:{ok:true,status:200},body:{generation:rows[0].generation}};
     sent.push(structuredClone(op));
     return {res:{status:403},body:{error:'health logging disabled'}};
   };
@@ -2259,7 +2287,7 @@ test('My foods checks the exact returned change before replacing the list, witho
     ctx.refreshVisionChoices=()=>{};
     let calls=0,reply;
     ctx.fetch=async url=>{
-      if(url==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+      if(url==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
       assert.equal(url,'/api/my-foods');
       calls++;
       return reply;
@@ -2302,7 +2330,7 @@ test('profile, settings and My foods guard their original destination and do not
         calls.push(url);
         if(url==='/api/diary/sync'){
           assert.deepEqual(payload,{start:true});
-          return {ok:true,json:async()=>({generation:mode==='early'?'other':'fixture'})};
+          return {ok:true,status:200,json:async()=>({generation:mode==='early'?'other':'fixture'})};
         }
         assert.equal(payload.generation,'fixture');
         return {ok:false,status:409,json:async()=>({error:'diary changed'})};
@@ -2318,7 +2346,7 @@ test('a refused language change restores the visible choice and leaves the diary
     const {ctx,run}=app(language),warnings=[];
     const select={value:language==='de'?'en':'de'};
     ctx.showToast=text=>warnings.push(text);
-    ctx.fetch=async()=>({ok:true,json:async()=>({generation:'other'})});
+    ctx.fetch=async()=>({ok:true,status:200,json:async()=>({generation:'other'})});
     await ctx.changeLanguage({currentTarget:select});
     assert.equal(select.value,language);
     assert.equal(select.disabled,false);
@@ -2333,7 +2361,7 @@ test('daily changes send only a destination check after a restore',async()=>{
   const calls=[];
   ctx.fetch=async(path,options)=>{
     calls.push([path,JSON.parse(options.body)]);
-    return {ok:true,json:async()=>({generation:'replacement'})};
+    return {ok:true,status:200,json:async()=>({generation:'replacement'})};
   };
   const date='2026-01-01';
   for(const [path,body] of [
@@ -2384,7 +2412,7 @@ test('uncertain water change warns instead of repeating or falling back to repla
   let warning='';
   ctx.fetch=async path=>{
     calls.push(path);
-    if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+    if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
     throw Error();
   };
   ctx.showToast=text=>{warning=text};
@@ -2461,7 +2489,7 @@ test('profile saves keep the reviewed profile and latest weight, not a silent re
     const expected=ctx.profileComparison();
     ctx.profilePayload=()=>({age:31,chronic_illness_note:'\n A\nB '});
     ctx.fetch=async(path,options)=>{
-      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+      if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
       assert.equal(path,'/api/profile');
       sent.push(JSON.parse(options.body));
       return {ok:false,status:409,json:async()=>({error:'profile or weight changed'})};
@@ -2598,7 +2626,7 @@ test('direct health changes require the reviewed record or deletion before repla
       const previous=run('DATA');
       let reply,writes=0;
       ctx.fetch=async url=>{
-        if(url==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture-generation'})};
+        if(url==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture-generation'})};
         writes++;
         const [body,status=200,redirected=false]=reply;
         return {ok:true,status,redirected,json:async()=>body};
@@ -2636,7 +2664,7 @@ test('direct schedules require the reviewed zone and exact plan or removal befor
         [field]:{[other]:plan,...(value?{[id]:plan}:{})}};
       let reply,writes=0;
       ctx.fetch=async url=>{
-        if(url==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture-generation'})};
+        if(url==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture-generation'})};
         assert.equal(url,path);
         writes++;
         const [body,status=200,redirected=false]=reply;
@@ -2678,7 +2706,7 @@ test('direct health and schedule saves distinguish diary replacement from a chan
         calls.push(url);
         if(url==='/api/diary/sync'){
           assert.deepEqual(body,{start:true});
-          return {ok:true,json:async()=>({generation:mode==='replaced'?'other':'fixture-generation'})};
+          return {ok:true,status:200,json:async()=>({generation:mode==='replaced'?'other':'fixture-generation'})};
         }
         assert.deepEqual(body,{...entry,generation:'fixture-generation'});
         if(mode!=='ok')return {ok:false,status:409,json:async()=>({error:mode==='late'?'diary changed':'changed'})};
@@ -2812,7 +2840,7 @@ test('direct meal saves check the original diary before sending any portions',as
       if(path==='/api/diary/sync'){
         assert.deepEqual(body,{start:true});
         if(mode==='during')run("loadedGeneration='other'");
-        return {ok:true,json:async()=>({generation:mode==='changed'?'other':'fixture-generation'})};
+        return {ok:true,status:200,json:async()=>({generation:mode==='changed'?'other':'fixture-generation'})};
       }
       assert.equal(body.generation,'fixture-generation');
       return {ok:false,status:409,json:async()=>({error:'diary changed'})};
@@ -2832,7 +2860,7 @@ test('food writes use the selected date, even across a queued date change', asyn
   ctx.showToast = () => {};
   let date;
   ctx.fetch = async (path,options) => {
-    if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture-generation'})};
+    if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture-generation'})};
     assert.equal(path, '/api/meals');
     assert.equal(JSON.parse(options.body).generation,'fixture-generation');
     date = JSON.parse(options.body).date;
@@ -2891,7 +2919,7 @@ for (const language of ['en', 'de']) {
     element('dismissUndo').setAttribute = () => {};
     ctx.fetch = async (path,options) => {
       const request = JSON.parse(options.body);
-      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:'fixture'})};
+      if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
       if (path === '/api/diary/delete') {
         assert.deepEqual(request,{date:'2026-01-01',kind:'meal',index:0,expected:{name:'Example'},generation:'fixture'});
       } else {
@@ -3199,7 +3227,7 @@ test('Bridge checks the reply before replacing the diary, including zero steps a
     const before=run('DATA'),sent=[];
     ctx.fetch=async path=>{
       sent.push(path);
-      return path.endsWith('/sync')?{ok:true,json:async()=>({generation})}:
+      return path.endsWith('/sync')?{ok:true,status:200,json:async()=>({generation})}:
         {ok:true,status,redirected,json:async()=>body};
     };
     await assert.rejects(ctx.apiPost('/api/diary/connect',request),/Unconfirmed/);
@@ -3219,7 +3247,7 @@ test('Bridge rechecks selected fields, zone and sleep permission before transmit
     ctx.fetch=async(path,options)=>{
       sent.push(JSON.parse(options.body));
       if(phase==='during')run(change);
-      return {ok:true,json:async()=>({generation:'fixture',data:{days:{}}})};
+      return {ok:true,status:200,json:async()=>({generation:'fixture',data:{days:{}}})};
     };
     const payload={date,values:{steps:12,weight:71.25,sleep:{minutes:421,quality:null}},
       timezone:'Europe/Vienna',generation:'fixture'};
@@ -4679,7 +4707,7 @@ test('tab receipt only confirms matching routine portions; keep other edits on m
 });
 
 test('encrypted health review rechecks the profile and distinguishes disabled tracking from an uncertain send',async()=>{
-  for(const phase of ['loaded','preflight','storage','server','other']){
+  for(const phase of ['loaded','preflight','storage','server','other','unverified']){
     const {ctx,run}=app();
     const send={dataset:{send:'0'}},date='2026-03-21';
     const host={isConnected:true,querySelector:()=>({}),querySelectorAll:s=>s==='[data-send]'?[send]:[]};
@@ -4698,7 +4726,8 @@ test('encrypted health review rechecks the profile and distinguishes disabled tr
     ctx.syncPost=async op=>{
       calls.push(op.field||'start');
       if(phase==='preflight')disable();
-      if(op.start)return {res:{ok:true},body:{generation:'fixture'}};
+      if(phase==='unverified')return {res:{ok:true,status:202},body:{generation:'fixture'}};
+      if(op.start)return {res:{ok:true,status:200},body:{generation:'fixture'}};
       return {res:{status:403},body:{error:phase==='other'?'unrelated':'health logging disabled'}};
     };
     ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
@@ -4707,10 +4736,13 @@ test('encrypted health review rechecks the profile and distinguishes disabled tr
     await run('writeQueue');
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(calls,phase==='loaded'?[]:['server','other'].includes(phase)?['start','sleep']:['start']);
-    if(['loaded','preflight'].includes(phase))assert.equal(saved,'before');
+    if(['loaded','preflight','unverified'].includes(phase))assert.equal(saved,'before');
     else assert.deepEqual(saved.pending,[{...entry,sent:true},...pending.slice(1)]);
     assert.match(host.innerHTML,/data-send="2"/);
-    if(phase==='other'){
+    if(phase==='unverified'){
+      assert.match(host.innerHTML,/Diary changed or not verified/);
+      assert.match(host.innerHTML,/data-send="0"/);
+    }else if(phase==='other'){
       assert.match(host.innerHTML,/Not confirmed/);
       assert.match(host.innerHTML,/data-send="0"/);
     }else{
@@ -4732,7 +4764,7 @@ test('encrypted sync keeps the previous window when the returned diary clock is 
   ctx.sealVaultDrafts=async next=>structuredClone(next);
   ctx.commitVault=async(prior,next)=>{saved=next};
   const days={[date]:{water:250},'2026-02-20':{water:50},'2026-02-19':{water:100},'2026-03-22':{water:500}};
-  ctx.syncPost=async op=>op.start?{res:{ok:true},body:{generation:'fixture'}}:{
+  ctx.syncPost=async op=>op.start?{res:{ok:true,status:200},body:{generation:'fixture'}}:{
     res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'Missing/Zone'},days}}
   };
   ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
@@ -4759,7 +4791,7 @@ test('encrypted meal correction distinguishes a later note change from a refused
     ctx.sealVaultDrafts=async next=>structuredClone(next);
     ctx.commitVault=async(prior,next)=>{saved=next};
     const days={[date]:{meals:[{...expected,time:value.time,note:'later note'}]}};
-    ctx.syncPost=async op=>op.start?{res:{ok:true},body:{generation:'fixture'}}:processed?
+    ctx.syncPost=async op=>op.start?{res:{ok:true,status:200},body:{generation:'fixture'}}:processed?
       {res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'UTC',language},days}}}:
       {res:{status:409},body:{error:'meal changed'}};
     const open=copy=>ctx.mountVaultEditor(host,copy,'fixture',saved,true,()=>true);
@@ -4792,7 +4824,7 @@ test('encrypted grouped meal retry keeps an absent original for review without r
   ctx.confirm=()=>true;
   ctx.sealVaultDrafts=async next=>structuredClone(next);
   ctx.commitVault=async(prior,next)=>{saved=next};
-  ctx.syncPost=async op=>op.start?{res:{ok:true},body:{generation:'fixture'}}:{
+  ctx.syncPost=async op=>op.start?{res:{ok:true,status:200},body:{generation:'fixture'}}:{
     res:{ok:true},body:{id:entry.id,data:{settings:{timezone:'UTC'},days:{[date]:{meals:[{...value,time:'13:00'}]}}}}
   };
   ctx.mountVaultEditor(host,data,'fixture',saved,true,()=>true);
@@ -5857,7 +5889,7 @@ test('MCP request review requires the loaded diary on listing and decision',asyn
         return {ok:true,headers:{get:()=>mode==='stripped'?null:mode==='different'?'other':'fixture'},
           json:async()=>({pending:[{tool:'propose_water',id:'review',value:125,date:'2026-03-29'}]})};
       }
-      if(path==='/api/diary/sync')return {ok:true,json:async()=>({generation:mode==='decision'?'other':'fixture'})};
+      if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:mode==='decision'?'other':'fixture'})};
       assert.deepEqual(JSON.parse(options.body),{id:'review',approve:true,generation:'fixture'});
       return {ok:true,json:async()=>({data:{days:{}}})};
     };
