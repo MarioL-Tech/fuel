@@ -384,8 +384,17 @@ an actual health diary to validate a new client.
 ```
 
 The example builds x86_64 Linux. Evaluate and build on the intended architecture.
-An evaluation is not a booted service. The package check verifies the shell
-inventory. The separate `regressions` check runs Python discovery and the
+The package check verifies the shell inventory. The `module` check
+evaluates the NixOS defaults and overrides, including the private state
+and service restrictions. Building it also runs the packaged commands
+for direct loopback and an example HTTPS origin. It uses disposable
+state and an OS-assigned loopback port, not the configured state or port.
+Check both launches with `nix log .#checks.x86_64-linux.module` after a
+local build. Expect the packaged dashboard, a private database and
+authentication unavailable before provisioning. The example origin
+uses simulated proxy headers; no proxy or systemd service is started.
+
+The separate `regressions` check runs Python discovery and the
 Node suite against the installed package's modules, dashboard and static
 files. It also runs the separate sleep comparison check. Only tests and
 the source-only migration and vision scoring helpers
