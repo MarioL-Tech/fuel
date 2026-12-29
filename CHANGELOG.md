@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect offline copies changed in another tab
+
+- Stop an older Settings form from deleting or replacing a newer encrypted copy. If deletion is unconfirmed, direct users to review offline entries instead of clearing browser data.
+
 ## [Unreleased] - Keep photo corrections on malformed results
 
 - Check every food estimate or label reading before replacing the current review. A malformed suggestion no longer discards corrected portions or label edits.

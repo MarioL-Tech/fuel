@@ -918,6 +918,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    nothing was sent before review. Confirm each entry and verify exact dates,
    quantities and counts. With Food search enabled, check a saved correction,
    an Austrian barcode and an edited portion after an offline restart.
+   In v210 leave Settings open in one tab. Change the encrypted copy
+   in another tab in the same browser profile. Try **Delete local copy**
+   in the first tab with a new draft in the second, and **Save encrypted
+   copy** with a changed copy without drafts. Expect no confirmation
+   or write. Separately change the copy while deletion waits for the
+   browser lock. Verify the newer copy survives and the message warns
+   against clearing site data. Reopen Settings and review the draft.
+   Cancel deletion, send the draft once, then check that a deliberate
+   local deletion leaves the logged value intact.
    When creating and editing an encrypted manual meal, insert a
    201-character name with a distinct ending. Require the complete
    input and unchanged encrypted record after attempted save. Correct
