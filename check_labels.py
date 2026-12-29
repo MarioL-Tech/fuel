@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+from decimal import Decimal
 from pathlib import Path
 import subprocess
 
@@ -94,8 +95,16 @@ def label(document, *, reference=False):
         return None
     if not isinstance(values, dict) or "basis" in values:
         raise ValueError
+    # Validate the API shape and macro sum with Fuel's usual numeric types.
+    # Keep the original decimals for bounds, part/total checks and scoring.
+    candidate = dict(values, basis="100g")
+    for key, number in values.items():
+        if isinstance(number, Decimal):
+            if not 0 <= number <= vision.label_limit(key):
+                raise ValueError
+            candidate[key] = float(number)
     # Only the API's null label is an abstention, never a malformed object.
-    if vision.result("label", dict(values, basis="100g"))["label"] is None:
+    if vision.result("label", candidate)["label"] is None:
         raise ValueError
     if reference:
         # Require explicit unknowns. Keep contradictory model readings scoreable.
