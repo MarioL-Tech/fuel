@@ -1,9 +1,10 @@
 // Attack IDs are scoped to the start date. Times are local to the recorded zone.
-function attackNow(zone,instant=new Date()){
+function attackNow(zone,instant=new Date(),seconds=false){
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',
-    day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(instant);
+    day:'2-digit',hour:'2-digit',minute:'2-digit',second:seconds?'2-digit':undefined,hourCycle:'h23'}).formatToParts(instant);
   const get=key=>parts.find(p=>p.type===key).value;
-  return get('year')+'-'+get('month')+'-'+get('day')+'T'+get('hour')+':'+get('minute');
+  return get('year').padStart(4,'0')+'-'+get('month')+'-'+get('day')+'T'+get('hour')+':'+get('minute')+
+    (seconds?':'+get('second'):'');
 }
 function attackClock(zone){
   if(typeof zone!=='string'||!zone)return null; // undefined substitutes the device clock
@@ -18,12 +19,19 @@ function attackTimesValid(date,start,end,zone,previous){
 function validAttackTime(stamp,zone){
   // Try the offsets either side of a daylight-saving transition. A skipped
   // wall minute has no matching instant; a repeated minute may have two.
+  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(stamp))return false;
   const wall=Date.parse(stamp+'Z');
-  if(!Number.isFinite(wall))return false;
+  if(!Number.isFinite(wall)||new Date(wall).toISOString().slice(0,16)!==stamp)return false;
+  const first=Date.parse('0001-01-01T00:00Z'),last=Date.parse('9999-12-31T23:59:59Z');
+  if(wall<first)return false;
   return [-86400000,86400000].some(delta=>{
-    const sample=wall+delta;
-    const offset=Date.parse(attackNow(zone,new Date(sample))+'Z')-sample;
-    return attackNow(zone,new Date(wall-offset))===stamp;
+    // Keep probes away from year zero and year 10000 even after localization.
+    // Historical offsets can include seconds. The server checks the exact
+    // start of the minute and requires the UTC instant to fit its calendar.
+    const sample=Math.max(first+86400000,Math.min(last-86400000,wall+delta));
+    const offset=Date.parse(attackNow(zone,new Date(sample),true)+'Z')-sample;
+    const instant=wall-offset;
+    return instant>=first&&instant<=last&&attackNow(zone,new Date(instant),true)===stamp+':00';
   });
 }
 function attackHistory(){
@@ -190,7 +198,8 @@ function editAttack(date,key){
       return;
     }
     if(!attackTimesValid(date,start,end,timezone,previous)){
-      error.textContent=copy('Check the local time. That minute does not exist in this time zone.','Ortszeit prüfen. Diese Minute gibt es in dieser Zeitzone nicht.');
+      error.textContent=copy('Check the date and local time. This minute is unavailable in the diary calendar or time zone.',
+        'Datum und Ortszeit prüfen. Diese Minute ist im Tagebuchkalender oder in der Zeitzone nicht verfügbar.');
       return;
     }
     save(attackValues(fields,timezone,previous));

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Validate local minutes across the diary calendar
+
+- Fix silent time-check failures for attacks, taken doses and custom plate times near early years. Reject minutes outside the supported UTC calendar without changing the entered time.
+
 ## [Unreleased] - Identify products in recurring meals
 
 - Check available brands and barcodes in expanded schedules and gram controls. Log and Edit actions identify their numbered schedule for assistive technology.

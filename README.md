@@ -484,6 +484,11 @@ even when the records differ. Don't log the meal a second time.
 
 ## Editing an attack after a time zone change
 
+Use the local date and time in the recorded zone. During a clock
+change, a skipped minute is unavailable and a repeated minute cannot
+distinguish the two occurrences. Fuel does not move your entry to
+another minute.
+
 Fuel keeps the original zone. If the browser does not recognize it,
 you can still correct peak pain, aura and notes. Start and end are
 read-only. Use a browser that supports the recorded zone to change

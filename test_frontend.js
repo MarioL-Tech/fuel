@@ -809,6 +809,22 @@ for(const language of ['en','de']){
   });
 }
 
+test('local minutes round-trip four-digit years and stay within the server calendar',()=>{
+  const {ctx}=app();
+  for(const [date,zone,time,valid] of [
+    ['0001-01-01','UTC','00:00',true],['0999-12-31','Europe/Vienna','23:59',true],
+    ['1000-01-01','UTC','12:00',true],['9999-12-31','UTC','23:59',true],
+    ['0001-01-01','Europe/Vienna','00:00',false],['9999-12-31','America/New_York','23:59',false],
+    ['0000-01-01','UTC','00:00',false],['2026-03-29','UTC','24:00',false],
+    ['2026-10-04','Australia/Lord_Howe','02:15',false],['2026-04-05','Australia/Lord_Howe','01:45',true],
+    ['1972-01-07','Africa/Monrovia','00:44',false],['1972-01-07','Africa/Monrovia','00:45',true]
+  ]){
+    assert.equal(ctx.attackTimesValid(date,time,null,zone,null),valid,date+' '+time);
+    assert.equal(ctx.doseTimeValid(date,'taken',time,zone,null),valid,date+' '+time);
+  }
+  assert.equal(ctx.attackTimesValid('0999-12-31','23:59','1000-01-01T00:00','UTC',null),true);
+});
+
 test('patterns reject incomplete meals independently for each nutrient',()=>{
   const {ctx}=app();
   const day={meals:[{items:[{protein:0,kcal:200},{protein:4.5,kcal:null}]}]};
