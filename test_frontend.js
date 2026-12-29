@@ -5397,6 +5397,39 @@ test('photo framing maps each displayed edge to original pixels after rotation',
   assert.equal(ctx.previewSize({w:160,h:5000},1),null);
 });
 
+test('MCP actions and confirmation identify the reviewed client even for identical proposals',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,element}=app(language),rows=[],prompts=[];
+    run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
+    const button={},list={replaceChildren(){rows.length=0},append(section){rows.push(section)}};
+    Object.assign(element('mcpReviews'),{isConnected:true,dataset:{},querySelector:s=>
+      s==='#checkMcp'?button:s==='[role=status]'?{}:list});
+    ctx.document.createElement=()=>({isConnected:true,actions:{},querySelector(s){return this.actions[s]={}}});
+    const pending=['first','second'].map(client=>({client,name:'Same <name>',tool:'propose_water',
+      date:'2026-03-29',value:125,id:'private-'+client}));
+    ctx.fetch=async path=>{
+      assert.equal(path,'/api/mcp/reviews');
+      return {ok:true,headers:{get:()=>'fixture'},json:async()=>({pending})};
+    };
+    ctx.confirm=message=>{prompts.push(message);return false};
+    ctx.wireMcpReviews();
+    await button.onclick();
+    assert.equal(rows.length,2);
+    for(const [i,row] of rows.entries()){
+      const heading=(language==='en'?'Request ':'Anfrage ')+(i+1)+' · 2026-03-29';
+      assert.equal(row.innerHTML.split(heading).length-1,3);
+      assert.equal(row.innerHTML.split(`aria-describedby="mcpReview${i}Client mcpReview${i}Summary"`).length-1,2);
+      assert.match(row.innerHTML,/Same &lt;name&gt;/);
+      assert.doesNotMatch(row.innerHTML,/private-|<name>/);
+      await row.actions['[data-approve]'].onclick();
+      assert.ok(prompts[i].includes(heading));
+      assert.ok(prompts[i].includes(pending[i].client+' · \u2068Same <name>\u2069'));
+      assert.match(prompts[i],/125 ml/);
+      assert.doesNotMatch(prompts[i],/private-/);
+    }
+  }
+});
+
 test('MCP request review requires the loaded diary on listing and decision',async()=>{
   for(const mode of ['missing','stripped','different','changed','decision','ok']){
     const {ctx,run,element}=app();
