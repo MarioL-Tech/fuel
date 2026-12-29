@@ -129,13 +129,25 @@ function samePrivateRoutine(snapshot,row){
 function editedMealName(value,saved){
   return saved!=null&&value===saved.replace(/[\r\n]/g,'')?saved:value.trim();
 }
+// Number before weekday filtering, pending removals and time sorting so
+// both pickers refer to the same saved schedule in this copy.
+function privateRoutineLabels(data){
+  const labels=new Map();
+  const add=([id,r])=>labels.set(id,(labels.size+1)+'. '+r.time+' · '+r.name);
+  Object.entries(data.routines||{}).forEach(add);
+  for(const entry of Object.entries(privateMealPlans(data))){
+    if(!labels.has(entry[0]))add(entry);
+  }
+  return labels;
+}
 function savedRoutineEditor(data){
+  const labels=privateRoutineLabels(data);
   const tr=vaultText,week=tr(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],['Mo','Di','Mi','Do','Fr','Sa','So']);
   return `<details class="private-plan" id="privateSavedRoutine"><summary>${tr('Edit recurring meals','Regelmäßige Mahlzeiten bearbeiten')}</summary>
     <form autocomplete="off">
       <label>${tr('Saved schedule','Gespeicherter Zeitplan')} · ${esc(data.zone)}
         <select name="key" required><option value="">${tr('Choose','Auswählen')}</option>
-        ${Object.entries(data.routines).map(([id,r])=>`<option value="${esc(id)}" ${privateRoutineBusy(data,id)?'disabled':''}>${esc(r.time+' · '+r.name)}</option>`).join('')}
+        ${Object.keys(data.routines).map(id=>`<option value="${esc(id)}" ${privateRoutineBusy(data,id)?'disabled':''}>${esc(labels.get(id))}</option>`).join('')}
         </select></label>
       <div hidden>
         <label>${tr('Name','Name')}<input name="planName" required maxlength="120"></label>
@@ -217,14 +229,15 @@ function privateRoutineEntry(fields,data){
 function wirePrivateRoutines(form,data){
   const tr=vaultText,f=form.elements,select=f.routine;
   const choices=privateRoutineChoices(data,f.date.value);
+  const labels=privateRoutineLabels(data);
   const preview=form.querySelector('#privateRoutinePreview');
   select.replaceChildren(new Option(choices.length?tr('Choose','Auswählen'):tr('None scheduled','Nicht geplant'),''));
-  for(const {id,routine,logged,matches,pending} of choices){
+  for(const {id,logged,matches,pending} of choices){
     const state=pending?tr('Pending','Ausstehend'):!logged?'':
       matches===true?tr('In diary','Im Tagebuch'):
       matches===false?tr('Different version in diary','Andere Version im Tagebuch'):
       tr('Logged · version unknown','Erfasst · Version unbekannt');
-    const option=new Option([state,routine.time,routine.name].filter(Boolean).join(' · '),id);
+    const option=new Option([state,labels.get(id)].filter(Boolean).join(' · '),id);
     option.disabled=logged||pending;
     select.add(option);
   }

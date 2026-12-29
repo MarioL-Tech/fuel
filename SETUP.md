@@ -63,6 +63,12 @@ each saved portion, including brand and barcode when available. The
 editor repeats those details beside gram controls. Positions are not
 stored; logging and editing still use the original schedule ID.
 
+From v181 the encrypted copy numbers saved schedules before filtering
+by weekday or sorting by time. Both menus use those numbers, so gaps
+are normal. New schedule drafts follow the saved schedules. Numbers
+are local to the current copy, not identifiers for later use. Offline
+gram fields show the saved product name, brand and barcode when present.
+
 From v171, editing a recurring schedule without changing its displayed
 name preserves the original name, including outer spaces and line
 breaks. New or renamed schedules still trim outer whitespace. When

@@ -4240,6 +4240,25 @@ test('signed-in routines resize copies using the original reference, not the cur
   assert.deepEqual(ctx.routinePortions(items,{}),before);
 });
 
+test('private schedule numbers survive date filtering, time sorting and pending changes',()=>{
+  const {ctx}=app();
+  ctx.Option=class {constructor(text,value){this.text=text;this.value=value}};
+  const plan={name:'Oats <same>',time:'08:00',weekdays:[7],items:[{name:'Oats'}]};
+  const data={days:[],zone:'UTC',routines:{a:plan,b:{...plan,weekdays:[1]},c:plan,d:plan},
+    pending:[{field:'routineChange',value:{key:'c'}},{id:'e',field:'routinePlan',value:{...plan,time:'07:00'}}]};
+  const html=ctx.savedRoutineEditor(data);
+  assert.match(html,/value="c" disabled>3\. 08:00 · Oats &lt;same&gt;/);
+  assert.match(html,/4\. 08:00 · Oats &lt;same&gt;/);
+  const options=[],select={replaceChildren(){},add(option){options.push(option)}};
+  const fields={date:{value:'2026-03-29'},routine:select,consumed:{checked:true}};
+  ctx.wirePrivateRoutines({elements:fields,querySelector:()=>({})},data);
+  assert.deepEqual(options.map(o=>[o.value,o.text]),[
+    ['e','5. 07:00 · Oats <same>'],['a','1. 08:00 · Oats <same>'],['d','4. 08:00 · Oats <same>']]);
+  select.value='d';
+  select.onchange();
+  assert.equal(fields.consumed.checked,false);
+});
+
 test('offline weekly picker distinguishes changed, matching and older logged versions without copying private details',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
@@ -4266,7 +4285,7 @@ test('offline weekly picker distinguishes changed, matching and older logged ver
     ctx.wirePrivateRoutines({elements:{date:fields.date,routine:select,consumed:{}},querySelector:()=>({})},saved);
     assert.equal(select.option.disabled,true);
     const label=want===undefined?'Logged · version unknown':want?'In diary':'Different version in diary';
-    assert.equal(select.option.text,label+' · 08:00 · Oats');
+    assert.equal(select.option.text,label+' · 1. 08:00 · Oats');
     assert.throws(()=>ctx.privateRoutineEntry(fields,saved));
   }
   plan.items[0].qty='75 g';
