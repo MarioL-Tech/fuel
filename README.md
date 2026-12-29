@@ -643,8 +643,8 @@ are shown. You can still import missing steps without changing sleep.
 **Check server day** is optional. It sends the file's date to your
 Fuel server, not the file or measurements. Compare the start and
 exclusive end, including UTC offsets, with the Bridge preview or
-**Saved** message. A browser warning means the clocks disagree at a
-boundary. No warning does not verify the phone. If unsure, stop before
+**Saved** message. Fuel checks the browser clock at each boundary and
+the date just before it. No warning does not verify the phone. If unsure, stop before
 **Import selected**. Fuel never shifts the file to another day.
 
 If Fuel says **No measurements sent this time**, it detected a change

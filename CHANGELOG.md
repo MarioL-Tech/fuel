@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check both sides of Health Connect day boundaries
+
+- Warn when the browser was already in the new day before a reported boundary. Compare offsets with seconds and reject malformed or unsuccessful server-day replies.
+
 ## [Unreleased] - Keep complete local food searches
 
 - Preserve long search terms in photo review and the encrypted editor so details like fortification are not silently dropped. Ask for a shorter query above 300 Unicode code points.

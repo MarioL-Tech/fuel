@@ -112,19 +112,30 @@ function bridgeImportError(date,error){
   }
   return date+' · '+message;
 }
-// Compare the two instants, not zone names or a guessed 24-hour duration.
-// The file itself supplies neither offset.
+// Python's ISO offsets can include seconds, which Date.parse does not support.
+function bridgeInstant(value){
+  const stamp=/^(\d{4}-\d\d-\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d([+-])([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+  const parts=typeof value==='string'&&stamp.exec(value);
+  if(!parts||!validDiaryDate(parts[1]))throw Error();
+  const offset=Number(parts[3])*3600+Number(parts[4])*60+Number(parts[5]||0);
+  return Date.parse(value.slice(0,19)+'Z')-(parts[2]==='+'?offset:-offset)*1000;
+}
+// A clock can agree at 01:00 even when only one side skipped midnight.
+// Check which day the browser shows immediately before each boundary too.
 function bridgeWindowText(body,date,timezone){
-  if(body?.date!==date||body.timezone!==timezone)throw Error();
+  if(body?.date!==date||body.timezone!==timezone||Object.hasOwn(body,'error'))throw Error();
   const {start,end}=body;
-  const stamp=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d(?::\d\d)?$/;
-  if(typeof start!=='string'||typeof end!=='string'||!stamp.test(start)||!stamp.test(end)||
-     start.slice(0,10)!==date||end.slice(0,10)<=date)throw Error();
+  const first=bridgeInstant(start),until=bridgeInstant(end);
+  // The next civil date can be skipped entirely (Apia, December 2011).
+  if(start.slice(0,10)!==date||!(first<until)||
+     ![offsetDateKey(date,1),offsetDateKey(date,2)].includes(end.slice(0,10)))throw Error();
   const lines=[copy('Server day starts: ','Tagesbeginn laut Server: ')+start,
     copy('Until (exclusive): ','Bis (exklusiv): ')+end];
-  if(attackClock(timezone)===null||![start,end].every(value=>Number.isFinite(Date.parse(value)))){
+  const local=instant=>attackNow(timezone,new Date(instant),true);
+  if(attackClock(timezone)===null){
     lines.push(copy('Browser comparison unavailable.','Browservergleich nicht verfügbar.'));
-  }else if([start,end].some(value=>attackNow(timezone,new Date(value),true)!==value.slice(0,19))){
+  }else if(local(first)!==start.slice(0,19)||local(until)!==end.slice(0,19)||
+           local(first-1000).slice(0,10)===date||local(until-1000).slice(0,10)!==date){
     lines.push(copy('Browser and server clocks differ at a boundary. Check time zone updates before importing.',
       'Browser und Server zeigen an einer Tagesgrenze verschiedene Uhrzeiten. Vor dem Import Zeitzonen-Updates prüfen.'));
   }
@@ -194,10 +205,11 @@ function wireConnect(){
           if(!matches())throw Error();
           const preflight=await syncPost({start:true},epoch);
           if(!active())return;
-          if(!matches()||!preflight.res.ok||!matchesLoadedDiary(preflight.body))throw Error();
+          if(!matches()||preflight.res.status!==200||preflight.res.redirected||
+             !matchesLoadedDiary(preflight.body)||Object.hasOwn(preflight.body,'error'))throw Error();
           const {res,body}=await diaryRequest('/api/diary/connect-window',{date,generation:reviewedDiary},epoch);
           if(!active())return;
-          if(!matches()||!res.ok)throw Error();
+          if(!matches()||res.status!==200||res.redirected)throw Error();
           result.textContent=bridgeWindowText(body,date,timezone);
         }catch{
           if(active())result.textContent=copy('Server day not verified. Reload and check the date and zone.',
