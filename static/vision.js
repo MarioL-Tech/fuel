@@ -80,7 +80,8 @@ function visionLabel(host,label){
   host.innerHTML=`<form class="vision-label">
     <p>${copy('Check the 100 g column. Use kcal, not kJ. Enter the name and all four values below.',
       'Spalte pro 100 g prüfen. kcal statt kJ verwenden. Name und alle vier Werte unten eingeben.')}</p>
-    <label>${copy('Food name','Lebensmittel')}<input class="logger-input" required maxlength="200" name="product"></label>
+    <div class="label-nutrient"><label>${copy('Food name','Lebensmittel')}<input class="logger-input" required name="product" aria-describedby="labelNameError"></label>
+      <small id="labelNameError" role="status"></small></div>
     ${inputs(fields,true)}
     <p>${copy('Optional · leave unknowns blank. Use salt in g OR sodium in mg. Fuel stores 1 g salt as 400 mg sodium.',
       'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
@@ -106,6 +107,18 @@ function visionLabel(host,label){
     <button type="submit" class="small-btn">${copy('Check portion','Portion prüfen')}</button><div role="alert"></div></form>`;
   const form=host.querySelector('form');
   const clearCode=wireLabelCode(form);
+  const product=form.elements.product,nameError=form.querySelector('#labelNameError');
+  function checkName(){
+    const name=product.value.trim();
+    let length=0;
+    for(const character of name)if(++length>200)break;
+    const message=!length?copy('Enter a food name.','Lebensmittel eingeben.'):
+      length>200?copy('Shorten the name to 200 characters or fewer.','Namen auf höchstens 200 Zeichen kürzen.'):'';
+    if(nameError.textContent!==message)nameError.textContent=message;
+    product.ariaInvalid=String(!!message);
+    return message?'':name;
+  }
+  product.oninput=checkName;
   for(const key of Object.keys(nutrients)){
     const input=form.elements[key],original=label[key],hint=form.querySelector('#reading-'+key);
     input.oninput=()=>{
@@ -115,8 +128,9 @@ function visionLabel(host,label){
   }
   form.onsubmit=event=>{
     event.preventDefault();
+    const name=checkName();
+    if(!name){product.focus();return}
     clearCode();
-    const name=form.elements.product.value.trim();
     const barcode=form.elements.barcode,code=barcode.value.trim();
     const error=form.querySelector('[role=alert]');
     error.textContent='';
@@ -138,7 +152,6 @@ function visionLabel(host,label){
     }
     let per100;
     try{
-      if(!name)throw Error();
       per100=reviewedLabel(values);
     }catch{
       error.textContent=values.salt_g!=null&&values.sodium_mg!=null?

@@ -977,6 +977,12 @@ beside **Add to plate**. The brand and code come from the selected food,
 not the model. The number in the suggestion stays the same when you add
 or remove that portion. Draft plate positions are separate and can change.
 
+From v184, the reviewed label's food name accepts 1–200 Unicode code
+points after trimming outer whitespace. Fuel keeps longer input visible
+for correction instead of letting the browser cut off the end. Correct
+the name and choose **Check portion** separately. This does not restore
+names shortened in earlier versions.
+
 From v157, enter **Printed serving** manually in grams (0.1–100,000
 in 0.1 g steps) or leave it blank. This is not a model reading or a
 conversion from a per-serving nutrition table. The picker starts at

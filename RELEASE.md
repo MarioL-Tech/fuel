@@ -647,6 +647,11 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    and 375 mg sodium each. In Recent foods check that only the second
    offers Use serving, at 32.5 g. Test saving a chosen personal serving
    separately and confirm that it does not change the logged portion.
+   In label review, adjust protein, barcode and printed serving. Insert
+   a 201-character food name ending in a distinguishing digit. Require
+   the full name and edits to remain, with an error at the name and no
+   picker. Correct to 200 Unicode code points including emoji, choose
+   Check portion and verify the exact logged name and adjusted values.
    After a simulated label reading, choose a separate barcode photo.
    Verify competing codes leave the field blank. With one valid code,
    check the digits and choose Use barcode. Verify the original preview
