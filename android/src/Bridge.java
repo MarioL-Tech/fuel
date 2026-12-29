@@ -236,9 +236,11 @@ public final class Bridge extends Activity {
         picking = false;
         if (status != RESULT_OK || data == null || data.getData() == null
                 || !"content".equals(data.getData().getScheme())) { reset(); return; }
-        Day.Save outcome = day.save(previewJson, this::checkAccess,
+        // checkAccess can reset the activity during the provider call.
+        Day reviewed = day;
+        Day.Save outcome = reviewed.save(previewJson, this::checkAccess,
             () -> getContentResolver().openOutputStream(data.getData(), "wt"));
         reset();
-        result.setText(outcome.message(de));
+        result.setText(reviewed.saveMessage(outcome, de));
     }
 }

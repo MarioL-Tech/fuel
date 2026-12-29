@@ -558,6 +558,9 @@ The file does not include these boundaries or convert between zones.
 Bridge 0.8 also shows how many sleep records were usable or skipped.
 Only the longest usable sleep duration goes into the file. Multiple
 records can describe the same night; their durations are never added.
+After a successful export, Bridge 0.9 repeats the date, zone and both
+day boundaries without the measurements. Check them against the day
+you intend to import. **Saved** does not mean **Imported**.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
 entries. If a measurement is already in the loaded diary, Fuel shows
 whether the value matches and keeps the entry locked. For example, if
