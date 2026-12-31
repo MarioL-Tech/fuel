@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Rehearse scheduled backup failures
+
+- The optional NixOS service test checks that a damaged daily snapshot stops rotation without blocking diary edits. It verifies retention and receipt replay after recovery from a separate copy. No runtime change.
+
 ## [Unreleased] - Review sleep session times in Android Bridge 0.11
 
 - The phone preview shows the recorded end and UTC offset for the longest sleep duration. If records tie in whole minutes but end at different times, it flags the difference. The transfer still includes only one sleep duration, without timestamps.

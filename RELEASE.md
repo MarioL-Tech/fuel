@@ -542,7 +542,7 @@ and the write-ahead log (WAL) must contain more than its header. A manual
 snapshot taken while the reader is open must restore the 500 ml day to
 a separate guest database without copying local sync receipts.
 
-Require all thirteen success messages, plus the systemd log showing Fuel's
+Require all fifteen success messages, plus the systemd log showing Fuel's
 main process killed with signal 9 and one scheduled restart. This failure
 is **intentional in the guest only**. After the reader exits and the
 service is killed, a new process must serve the same generation, diary
@@ -572,10 +572,10 @@ more clean stops and starts (five starts so far):
    may remain in the local sync log. A fresh 25 ml addition followed by
    an identical replay must leave exactly 525 ml.
 
-Finally, check **storage exhaustion**. Only after the earlier checks, the
+Next, check **storage exhaustion**. Only after the earlier checks, the
 guest stops Fuel, resets the unit's start counter and starts the same unit
 a sixth time on a separate 8 MiB tmpfs with fresh credentials and diary.
-Never reproduce this on a host. Look for both final messages:
+Never reproduce this on a host. Look for both messages:
 
 - **Full filesystem:** a 200 ml entry and manual snapshot are saved first.
   With an older SQLite reader open and only two 4 KiB blocks left, a new
@@ -588,6 +588,26 @@ Never reproduce this on a host. Look for both final messages:
   its ID is reused with another amount. Restore the two manual snapshots
   to separate fresh paths and check for 200 and 275 ml respectively.
 
+Finally, check **scheduled rotation** on that guest filesystem. Look for
+two more starts of the default service, one expected daily backup failure
+in the service log and both final messages:
+
+- **Failed rotation:** the guest seeds eight older daily files from the
+  200 ml manual copy. The newest of the eight has an incorrect checksum
+  but passes SQLite integrity checking. The CLI must reject it. On startup,
+  require a failed scheduled status, a new restorable 275 ml daily file
+  and all ten existing files unchanged. The oldest must still restore
+  200 ml. Replaying the 75 ml edit must not add water.
+- **Rotation resumed:** a new 25 ml edit succeeds despite that failure.
+  With the service stopped, the guest preserves the damaged file separately
+  and replaces it from its verified original. Expect verified status on
+  startup, the newest seven daily files and both manual copies. The 275 ml
+  daily file must be unchanged even though the live diary now contains
+  300 ml. If UTC midnight intervenes, check the next day's copy separately.
+  Confirm the new edit replays without changing the diary or receipts.
+
+These are startup checks, not a wait for the hourly timer. They exercise
+verification before pruning, not interrupted deletion or off-site recovery.
 This covers one partial WAL write on a bounded test filesystem and process
 loss after a separate confirmed write. It does not simulate a machine crash,
 power loss, physical media faults or every failure point. It does not check

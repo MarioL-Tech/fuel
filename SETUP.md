@@ -884,9 +884,12 @@ To rehearse the default unit without configuring the host, see the
 only a temporary guest, not your password, database or production paths.
 It intentionally terminates the guest service after a confirmed edit to
 check automatic restart and WAL recovery. It also replaces the guest
-diary and rolls back that restore. The last check uses a fresh, size-limited
+diary and rolls back that restore. The last checks use a fresh, size-limited
 in-memory filesystem to test a failed diary write and manual backup when
-space runs out. Never run the guest script, mount over a live data directory,
+space runs out, then a failed rotation with a damaged test snapshot.
+The guest checks that the service can still save an edit while the
+scheduled check reports failure. A working diary is not proof of working
+backups. Never run the guest script, mount over a live data directory,
 fill a host filesystem or repeat the forced termination on your host.
 
 If the server runs out of space, preserve the database, its SQLite sidecars,
