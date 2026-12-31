@@ -1,5 +1,7 @@
 """Guest-only checks for the default NixOS unit, using a fresh VM diary."""
 
+import errno
+import hashlib
 import http.client
 import json
 import os
@@ -11,8 +13,9 @@ import sqlite3
 import stat
 import subprocess
 import sys
+import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 
@@ -145,12 +148,8 @@ def check_wal_backup(cli, path, days):
     print("Live manual snapshot restored 500 ml without local sync receipts")
 
 
-def crash_with_wal(package, pid, op, auth, revoked):
-    path = state / "fuel.db"
-    lock = state / "fuel.db.server.lock"
-    private(lock)
-    inode = lock.stat().st_ino
-    restarts = automatic_restarts()
+@contextmanager
+def pinned_reader(path):
     # Fuel closes SQLite after each request. Pin an older snapshot as the
     # service user so the last writer cannot checkpoint on close. Stop the
     # reader without SQLite cleanup, leaving no connection to aid recovery.
@@ -168,14 +167,24 @@ sys.stdin.read()
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
         try:
             assert select.select([reader.stdout], [], [], 10)[0] and reader.stdout.readline() == b"ready\n"
-            before = path.read_bytes()
-            receipt, _ = request("diary/sync", 200, op, auth)
-            assert receipt["id"] == op["id"]
-            assert receipt["data"]["days"] == {op["date"]: {"water": 500, "meals": []}}
-            check_wal_backup(package / "bin/fuel", path, receipt["data"]["days"])
+            yield
             assert reader.poll() is None
         finally:
             reader.kill()
+
+
+def crash_with_wal(package, pid, op, auth, revoked):
+    path = state / "fuel.db"
+    lock = state / "fuel.db.server.lock"
+    private(lock)
+    inode = lock.stat().st_ino
+    restarts = automatic_restarts()
+    with pinned_reader(path):
+        before = path.read_bytes()
+        receipt, _ = request("diary/sync", 200, op, auth)
+        assert receipt["id"] == op["id"]
+        assert receipt["data"]["days"] == {op["date"]: {"water": 500, "meals": []}}
+        check_wal_backup(package / "bin/fuel", path, receipt["data"]["days"])
 
     wal = state / "fuel.db-wal"
     private(wal)
@@ -283,6 +292,90 @@ def restore_round_trip(package, snapshot, earlier, latest, op, auth, revoked):
     print("Stale edits refused, sessions preserved and new 25 ml edit replayed once at 525 ml")
 
 
+def start_bounded_diary(package):
+    # Keep the original boot and recovery checks on the VM's normal disk.
+    # Use a new, bounded filesystem and fresh credentials for this last test.
+    pid = check_process(package)
+    subprocess.run(["systemctl", "stop", "fuel"], check=True, timeout=20)
+    assert not (Path("/proc") / pid).exists()
+    # The five earlier boots can consume systemd's entire start burst.
+    subprocess.run(["systemctl", "reset-failed", "fuel"], check=True, timeout=10)
+    owner = state.stat()
+    options = f"size=8M,mode=0700,uid={owner.st_uid},gid={owner.st_gid}"
+    subprocess.run(["mount", "-t", "tmpfs", "-o", options, "fuel-test", state], check=True, timeout=10)
+    assert state.is_mount() and state.stat().st_dev != owner.st_dev and not any(state.iterdir())
+    private(state, directory=True)
+    subprocess.run(["systemctl", "start", "fuel"], check=True, timeout=20)
+    return wait_for_replacement(package, pid)
+
+
+def full_diary(package):
+    pid = start_bounded_diary(package)
+    cli, path = package / "bin/fuel", state / "fuel.db"
+    session, csrf = login(provision(cli))
+    auth = {**session, "X-CSRF-Token": csrf}
+    backup_status(session, "waiting")
+    data, meta = request("data", 200, headers=session)
+    assert not data["days"]
+    first = dict(generation=meta["X-Fuel-Generation"], id=secrets.token_hex(16),
+                 date="2026-03-26", field="water", expected=None, value=200)
+    saved, _ = request("diary/sync", 200, first, auth)
+    before = local_state(path)
+    assert before[0] == saved["data"]["days"] == {first["date"]: {"water": 200, "meals": []}}
+    assert before[1]["generation"] == first["generation"] and set(before[1]) == {"generation", first["id"]}
+    change = dict(first, id=secrets.token_hex(16), value=75)
+    digest = hashlib.sha256(json.dumps(change, sort_keys=True).encode()).hexdigest()
+    expected_log = {**before[1], change["id"]: digest}
+    folder = state / "fuel.db.backups"
+    wal = state / "fuel.db-wal"
+    with pinned_reader(path), tempfile.TemporaryFile(dir=state) as filler:
+        as_fuel(cli, "--db", path, "--backup-now")
+        original, = folder.glob("manual-*.sqlite3")
+        contents = original.read_bytes()
+        # Leave room for a partial WAL, not enough to commit this operation.
+        fs = os.fstatvfs(filler.fileno())
+        assert fs.f_blocks * fs.f_frsize == 8 * 1024**2 and fs.f_frsize == 4096
+        assert wal.stat().st_size == 0
+        os.posix_fallocate(filler.fileno(), 0, (fs.f_bavail - 2) * fs.f_frsize)
+        assert os.statvfs(state).f_bavail == 2
+        assert request("data", 200, headers=session)[0] == saved["data"]
+        assert request("diary/sync", 500, change, auth)[0] == {"error": "data store unavailable"}
+        # A 32-byte header, one complete 24+4096 byte frame without a
+        # commit marker, and only part of the second frame fit.
+        partial = wal.read_bytes()
+        assert len(partial) == 8192 and os.statvfs(state).f_bavail == 0
+        assert int.from_bytes(partial[8:12]) == 4096 and int.from_bytes(partial[36:40]) == 0
+        try:
+            os.pwrite(filler.fileno(), b"x", os.fstat(filler.fileno()).st_size)
+        except OSError as error:
+            assert error.errno == errno.ENOSPC
+        else:
+            raise AssertionError("test filesystem was not full")
+        assert local_state(path) == before
+        assert request("data", 200, headers=session)[0] == saved["data"]
+        result = as_fuel(cli, "--db", path, "--backup-now", check=False)
+        assert result.returncode == 2 and "backup operation failed" in result.stderr
+        assert list(folder.iterdir()) == [original] and original.read_bytes() == contents
+        print("Full filesystem: partial WAL, 500 response, no new receipt or published snapshot")
+
+    assert check_process(package) == pid
+    assert local_state(path) == before
+    assert request("diary/sync", 200, first, auth)[0] == saved
+    receipt, _ = request("diary/sync", 200, change, auth)
+    assert receipt["id"] == change["id"]
+    assert receipt["data"]["days"] == {first["date"]: {"water": 275, "meals": []}}
+    assert request("diary/sync", 200, change, auth)[0] == receipt
+    assert request("diary/sync", 409, dict(change, value=76), auth)[0] == {"error": "operation unavailable"}
+    assert request("data", 200, headers=session)[0] == receipt["data"]
+    days, log = local_state(path)
+    assert days == receipt["data"]["days"] and log == expected_log
+    as_fuel(cli, "--db", path, "--backup-now")
+    snapshot, = set(folder.glob("manual-*.sqlite3")) - {original}
+    verify_copy(cli, original, state / "original.db", before[0])
+    verify_copy(cli, snapshot, state / "recovered.db", days)
+    print("Space restored: exact retry and replay left 275 ml, both manual snapshots restored")
+
+
 def main():
     if (not __debug__ or __file__ != "/etc/fuel-boot-test.py" or os.listdir("/sys/class/net") != ["lo"]
             or "fuel.test_guest=1" not in Path("/proc/cmdline").read_text().split()):
@@ -356,6 +449,7 @@ def main():
     print("Earlier daily snapshot still contains the original 375 ml")
     restore_round_trip(package, snapshot, stored, latest, change, auth, revoked)
     assert snapshot.read_bytes() == original
+    full_diary(package)
 
 
 if __name__ == "__main__":

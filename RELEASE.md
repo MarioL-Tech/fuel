@@ -484,7 +484,7 @@ and the write-ahead log (WAL) must contain more than its header. A manual
 snapshot taken while the reader is open must restore the 500 ml day to
 a separate guest database without copying local sync receipts.
 
-Require all eleven success messages, plus the systemd log showing Fuel's
+Require all thirteen success messages, plus the systemd log showing Fuel's
 main process killed with signal 9 and one scheduled restart. This failure
 is **intentional in the guest only**. After the reader exits and the
 service is killed, a new process must serve the same generation, diary
@@ -494,8 +494,8 @@ sessions must remain invalid and the earlier daily snapshot must still
 contain 375 ml. A later successful check does not update an existing
 daily snapshot.
 
-Finally, check the guest's **offline restore and rollback**. Expect two
-more clean stops and starts (five starts in total):
+Next, check the guest's **offline restore and rollback**. Expect two
+more clean stops and starts (five starts so far):
 
 1. The installed CLI verifies the daily copy and restores it to a new
    test path. Replacing the running guest diary must fail. After stopping
@@ -514,9 +514,26 @@ more clean stops and starts (five starts in total):
    may remain in the local sync log. A fresh 25 ml addition followed by
    an identical replay must leave exactly 525 ml.
 
-This tests process loss after a confirmed write, not interruption during
-a commit, a machine crash or power loss. It does not check your host,
-overrides, HTTPS proxy, backup custody, device or external clients.
+Finally, check **storage exhaustion**. Only after the earlier checks, the
+guest stops Fuel, resets the unit's start counter and starts the same unit
+a sixth time on a separate 8 MiB tmpfs with fresh credentials and diary.
+Never reproduce this on a host. Look for both final messages:
+
+- **Full filesystem:** a 200 ml entry and manual snapshot are saved first.
+  With an older SQLite reader open and only two 4 KiB blocks left, a new
+  75 ml edit must return HTTP 500. Check for a partial 8192-byte WAL,
+  no free blocks and an independent write failing with ENOSPC. The
+  original day, generation and receipts must remain unchanged. A manual
+  backup must fail without publishing a file or changing the earlier copy.
+- **Space restored:** without restarting Fuel, retry the same operation
+  and replay it. Require 275 ml, the expected receipt and a conflict if
+  its ID is reused with another amount. Restore the two manual snapshots
+  to separate fresh paths and check for 200 and 275 ml respectively.
+
+This covers one partial WAL write on a bounded test filesystem and process
+loss after a separate confirmed write. It does not simulate a machine crash,
+power loss, physical media faults or every failure point. It does not check
+your host, overrides, HTTPS proxy, backup custody, device or external clients.
 
 ## 2. Prepare a separate staging site
 
