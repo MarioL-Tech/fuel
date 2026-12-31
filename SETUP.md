@@ -772,8 +772,17 @@ To rehearse the default unit without configuring the host, see the
 only a temporary guest, not your password, database or production paths.
 It intentionally terminates the guest service after a confirmed edit to
 check automatic restart and WAL recovery. It also replaces the guest
-diary and rolls back that restore. Never run the guest script or repeat
-the forced termination on your host.
+diary and rolls back that restore. The last check uses a fresh, size-limited
+in-memory filesystem to test a failed diary write and manual backup when
+space runs out. Never run the guest script, mount over a live data directory,
+fill a host filesystem or repeat the forced termination on your host.
+
+If the server runs out of space, preserve the database, its SQLite sidecars,
+authentication files and backups. Free space elsewhere on the affected
+filesystem. A failed response does not tell you whether an edit was saved.
+Keep pending edits, check the diary and retry a queued edit only as the
+same operation. Do not enter a second copy or clear site data. Verify a
+fresh backup after recovery.
 
 ### Interactive NixOS password provisioning
 

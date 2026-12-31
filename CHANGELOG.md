@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Rehearse a full filesystem in the optional NixOS VM
+
+- Check a partial SQLite write, failed manual backup, exact retry after space is available and both restored snapshots. No service or application changes.
+
 ## [Unreleased] - Review Favorites before repeating or removing them
 
 - Expand a Favorite to check its saved portions. Log still takes one tap.

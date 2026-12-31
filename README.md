@@ -156,6 +156,11 @@ Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules
 
 Before deployment, you can [boot the default service in a disposable VM](RELEASE.md#boot-the-default-service-in-a-test-vm) on x86_64 Linux with KVM. The test checks private state, login, clean and automatic restarts, recovery of a confirmed diary edit from SQLite's write-ahead log, and daily and manual snapshots. It also restores an older diary and checks that the pre-restore safety copy brings back the newer records without reviving stale edits. It does not activate the module on the host.
 
+The VM also fills a separate 8 MiB test filesystem during a diary write.
+It checks that neither the edit nor its sync receipt was committed, then
+retries the same operation after freeing space. A failed request on a real
+server can still have committed. Check the diary before adding anything again.
+
 ## API
 
 Use valid Unicode in JSON keys and strings. Unpaired surrogate escapes
