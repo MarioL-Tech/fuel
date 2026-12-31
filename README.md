@@ -649,6 +649,12 @@ An unreadable table and a failed analysis are different. If the model
 reports an unclear column, Fuel discards the readings. If the readings
 are malformed, Fuel reports that analysis is unavailable instead.
 
+Check the **per 100 g** heading even when the serving column comes
+first. A dash in that column is not zero. Check kcal separately from
+kJ and salt in grams separately from sodium in milligrams. The
+[fictional label examples](RELEASE.md#optional-synthetic-label-check)
+show which readings should stay blank.
+
 If you correct a displayed match in **My foods**, choose the match
 again before adding it. The photo review keeps your gram amount.
 For example, after changing 200 to 300 kcal per 100 g, a 75 g

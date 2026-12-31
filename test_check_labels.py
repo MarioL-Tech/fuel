@@ -25,7 +25,7 @@ class LabelChecks(unittest.TestCase):
                 continue
             self.assertFalse(check_labels.score(ref, {"label": None})["match"])
             for key in fields:
-                changed = dict(values, **{key: None if key in values else 0})
+                changed = dict(values, **{key: None if values.get(key) is not None else 0})
                 result = check_labels.score(ref, {"label": changed})
                 self.assertFalse(result["match"], (case, key))
                 self.assertEqual(len(result["differences"]), 1)
@@ -105,6 +105,52 @@ class LabelChecks(unittest.TestCase):
                             self.assertEqual(difference, "salt_g: expected 1.25, got 1.2500000000000001")
                         else:
                             self.assertEqual(difference, "sugars: expected 0, got 22.000000000000001")
+
+    def test_serving_first_and_unsupported_units(self):
+        diff = check_labels.differences
+        per100 = dict(kcal=196, fat=8, carbs=22, sugars=0, fiber=3.5, protein=9, sodium_mg=420)
+        serving = dict(kcal=98, fat=4, sat_fat=1.5, carbs=11, sugars=0, fiber=1.75, protein=4.5, sodium_mg=210)
+        partial = dict(kcal=None, fat=8, sat_fat=3, carbs=22, fiber=3.5, protein=9)
+        self.assertIn("en-serving-first", check_labels.CASES)
+        self.assertIn("de-units", check_labels.CASES)
+        self.assertEqual(diff("en-serving-first", per100), [])
+        self.assertEqual(len(diff("en-serving-first", serving)), 7)
+        for value in (0, 1.5, 3):
+            self.assertTrue(diff("en-serving-first", dict(per100, sat_fat=value)))
+        self.assertEqual(diff("de-units", partial), [])
+        self.assertTrue(diff("de-units", None))
+        for change in (dict(kcal=820), dict(kcal=196), dict(salt_g=0.75),
+                       dict(sodium_mg=750), dict(sodium_mg=300), dict(sugars=0.5)):
+            self.assertEqual(len(diff("de-units", partial | change)), 1, change)
+
+    @patch("check_labels.subprocess.run")
+    def test_competing_columns_and_units_reach_the_renderer(self, run):
+        def table(case):
+            check_labels.render(case)
+            command = run.call_args.args[0]
+            # Inspect the rows as positioned, without requiring ImageMagick.
+            rows = {}
+            for i, arg in enumerate(command):
+                if arg == "-annotate":
+                    x, y = map(int, command[i + 1].lstrip("+").split("+"))
+                    row = rows.setdefault(y, {})
+                    self.assertNotIn(x, row)
+                    row[x] = command[i + 2]
+            columns = sorted(rows[min(rows)])
+            return [[rows[y][x] for x in columns] for y in sorted(rows)]
+
+        english = table("en-serving-first")
+        self.assertEqual(english[0], ["Nutrition facts", "per serving (50 g)", "per 100 g"])
+        self.assertIn(["Energy", "410 kJ / 98 kcal", "820 kJ / 196 kcal"], english)
+        self.assertIn(["Saturated fat", "1.5 g", "—"], english)
+        self.assertIn(["Sugars", "0 g", "0 g"], english)
+        self.assertIn(["Sodium", "210 mg", "420 mg"], english)
+        german = table("de-units")
+        self.assertEqual(german[0], ["Nährwerte", "je 100 g"])
+        self.assertIn(["Energie", "820 kJ"], german)
+        self.assertIn(["davon Zucker", "< 0,5 g"], german)
+        self.assertIn(["Ballaststoffe", "3,5 g"], german)
+        self.assertIn(["Salz", "750 mg"], german)
 
     def test_scoring_before_correction(self):
         salt = dict(kcal=208, protein=12, carbs=22, fat=8, sat_fat=3, sugars=0, salt_g=1.25)

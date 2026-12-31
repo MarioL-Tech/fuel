@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check competing nutrition label columns and units
+
+- Two new fictional labels test a serving column before the 100 g column, a missing reading, kJ-only energy and salt printed in milligrams. The source-only checks now cover six cases. No model or app change.
+
 ## [Unreleased] - Rehearse scheduled backup failures
 
 - The optional NixOS service test checks that a damaged daily snapshot stops rotation without blocking diary edits. It verifies retention and receipt replay after recovery from a separate copy. No runtime change.

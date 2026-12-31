@@ -51,6 +51,36 @@ CASES = {
          ("Carbohydrates", "11 g"), ("Protein", "6 g")],
         None,
     ),
+    "en-serving-first": (
+        ("Nutrition facts", "per serving (50 g)", "per 100 g"),
+        [
+            ("Energy", "410 kJ / 98 kcal", "820 kJ / 196 kcal"),
+            ("Fat", "4 g", "8 g"),
+            ("Saturated fat", "1.5 g", "—"),
+            ("Carbohydrates", "11 g", "22 g"),
+            ("Sugars", "0 g", "0 g"),
+            ("Fiber", "1.75 g", "3.5 g"),
+            ("Protein", "4.5 g", "9 g"),
+            ("Sodium", "210 mg", "420 mg"),
+        ],
+        # Do not borrow the serving's saturated fat or double it.
+        dict(kcal=196, fat=8, carbs=22, sugars=0, fiber=3.5, protein=9, sodium_mg=420),
+    ),
+    "de-units": (
+        ("Nährwerte", "je 100 g"),
+        [
+            ("Energie", "820 kJ"),
+            ("Fett", "8 g"),
+            ("davon gesättigt", "3 g"),
+            ("Kohlenhydrate", "22 g"),
+            ("davon Zucker", "< 0,5 g"),
+            ("Ballaststoffe", "3,5 g"),
+            ("Eiweiß", "9 g"),
+            ("Salz", "750 mg"),
+        ],
+        # The adapter requests printed kcal and grams of salt, not conversions.
+        dict(kcal=None, fat=8, sat_fat=3, carbs=22, fiber=3.5, protein=9),
+    ),
 }
 
 
