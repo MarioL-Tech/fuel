@@ -66,11 +66,6 @@ function bridgeChoice(key,incoming,day,expectedTargets){
     ${note?`<br><strong>${esc(note)}</strong>`:''}</span></label>
     ${review?`<p id="bridgeGoals">${esc(bridgeWeightNotice(expectedTargets))}</p>`:''}`;
 }
-function bridgeWeightTargets(){
-  const targets=profileTargets(DATA.targets||{});
-  return Object.values(targets).every(value=>Number.isFinite(value)||
-    typeof value==='string'&&value.trim()&&Number.isFinite(Number(value)))?targets:null;
-}
 function bridgeWeightNotice(targets){
   if(!targets)return copy('Weight import unavailable. Reload to check your targets.',
     'Gewichtsimport nicht verfügbar. Neu laden und Ziele prüfen.');
@@ -91,7 +86,7 @@ function checkBridgeSelection({date,values,timezone,expectedTargets}){
   }else if(Object.keys(values).some(key=>key in (DATA.days[date]||{}))){
     reason=copy('A selected measurement is already in the diary.',
       'Ein ausgewählter Messwert ist bereits im Tagebuch.');
-  }else if('weight' in values&&(!expectedTargets||!sameSavedRecord(expectedTargets,bridgeWeightTargets()))){
+  }else if('weight' in values&&(!expectedTargets||!sameSavedRecord(expectedTargets,reviewedWeightTargets()))){
     reason=copy('Nutrition targets changed or unavailable.','Nährstoffziele geändert oder nicht verfügbar.');
   }
   if(reason)throw Object.assign(new Error(reason),{bridgeStopped:true});
@@ -198,7 +193,7 @@ function wireConnect(){
         return;
       }
       const day=DATA.days[date]||{};
-      const expectedTargets='weight' in values&&!('weight' in day)?bridgeWeightTargets():null;
+      const expectedTargets='weight' in values&&!('weight' in day)?reviewedWeightTargets():null;
       host.innerHTML=`<h3>${esc(date)}</h3>
         <p>${copy('Diary time zone','Tagebuch-Zeitzone')}: <b>${esc(timezone)}</b></p>
         <p>${copy('Check the date against the phone preview. The file has no time zone. Fuel will not convert the date.',

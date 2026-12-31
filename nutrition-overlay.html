@@ -807,7 +807,7 @@ function deletionRefused(reply,restoring){
   return res?.status===409&&!res.redirected&&body&&Object.keys(body).length===1&&
     (restoring?body.error==='undo unavailable':['entry changed','diary changed'].includes(body.error));
 }
-function deletionConfirmed(reply,{date,kind,index,expected,copies},restoring){
+function deletionConfirmed(reply,{date,kind,index,expected,copies,expectedTargets},restoring){
   const {res,body}=reply||{};
   const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
   const data=body?.data,day=data?.days?.[date];
@@ -820,7 +820,11 @@ function deletionConfirmed(reply,{date,kind,index,expected,copies},restoring){
     const offer=body.undo;
     if(!record(offer)||typeof offer.id!=='string'||!/^[0-9a-f]{32}$/.test(offer.id)||offer.seconds!==30)return false;
   }
-  if(kind==='weight')return restoring?sameSavedRecord(day.weight,expected):!Object.hasOwn(day,'weight');
+  if(kind==='weight'){
+    if(!restoring)return !Object.hasOwn(day,'weight');
+    return sameSavedRecord(day.weight,expected)&&
+      (!expectedTargets||sameSavedRecord(profileTargets(data.targets),expectedTargets));
+  }
   return Array.isArray(day.meals)&&day.meals.length>=index&&
     mealCopies(day.meals,expected)===(restoring?copies:copies-1)&&
     (!restoring||sameSavedRecord(day.meals[index],expected));
@@ -874,12 +878,21 @@ function wireDeletion(button,displayedMeals){
   const date=weightDate||current,kind=weightDate?'weight':'meal';
   const index=Number(button.dataset.deleteMeal);
   const expected=weightDate?DATA.days[date].weight:displayedMeals[index];
+  const targets=weightDate?reviewedWeightTargets():null;
   button.addEventListener('click',()=>{
     const request={date,kind,expected};
     // Count only on activation, not once per meal on each redraw.
-    if(!weightDate)Object.assign(request,{index,copies:mealCopies(displayedMeals,expected)});
+    if(weightDate)request.expectedTargets=targets;
+    else Object.assign(request,{index,copies:mealCopies(displayedMeals,expected)});
     return deleteEntry(button,request);
   });
+}
+function weightRemovalQuestion({date,expected,expectedTargets}){
+  const reading=date+' · '+weightReading(expected)+' kg';
+  return copy('Delete weight for '+reading+'?',reading+' löschen?')+'\n'+
+    copy('The latest remaining weight can replace these targets, including manual edits:',
+      'Das letzte verbleibende Gewicht kann diese Ziele ersetzen, auch manuelle Änderungen:')+
+    '\n'+profileTargetValues(expectedTargets);
 }
 async function deleteEntry(button,request){
   if(deletionBusy||pendingUndo||uncertainDeletion||button.disabled||!button.isConnected)return;
@@ -890,6 +903,15 @@ async function deleteEntry(button,request){
     showToast(changed);
     return;
   }
+  const conflict=kind==='weight'?copy('Weight or nutrition targets changed. Reload the diary.',
+    'Gewicht oder Ziele geändert. Tagebuch neu laden.'):changed;
+  if(kind==='weight'){
+    if(!request.expectedTargets||!sameSavedRecord(request.expectedTargets,reviewedWeightTargets())){
+      showToast(conflict);
+      return;
+    }
+    if(!confirm(weightRemovalQuestion(request)))return;
+  }
   setDeletionBusy(true);
   try{
     const result=await apiPost('/api/diary/delete',request);
@@ -899,7 +921,7 @@ async function deleteEntry(button,request){
     showUndo();
     undoTimer=setTimeout(dismissUndo,result.undo.seconds*1000);
   }catch(error){
-    if(epoch===authEpoch)showToast(error.diaryChanged?error.message:error.status===409?changed:
+    if(epoch===authEpoch)showToast(error.diaryChanged?error.message:error.status===409?conflict:
       date+' · '+copy('Deletion not confirmed. Reload to check.','Löschen nicht bestätigt. Bitte neu laden.'));
   }finally{
     if(epoch===authEpoch)setDeletionBusy(false);
@@ -2206,6 +2228,11 @@ function wireWeightChange(form){
 function targetResults(targets){return `<div class="results-grid">${[['kcal','Energy','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],...MICRO].map(([key,label,unit])=>`<div class="result-tile"><b>${fmt(targets[key],n(targets[key])<10?1:0)}</b><span>${esc(label)} · ${unit}</span></div>`).join('')}</div>`}
 function profileTargets({kcal,protein,carbs,fat}){
   return {kcal,protein,carbs,fat};
+}
+function reviewedWeightTargets(){
+  const targets=profileTargets(DATA.targets||{});
+  return Object.values(targets).every(value=>Number.isFinite(value)||
+    typeof value==='string'&&value.trim()&&Number.isFinite(Number(value)))?targets:null;
 }
 function profileTargetValues(targets){
   const value=key=>lang()==='de'?String(targets[key]).replace('.',','):String(targets[key]);

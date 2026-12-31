@@ -3924,8 +3924,64 @@ test('food writes use the selected date, even across a queued date change', asyn
   assert.equal(run('current'),'2026-01-02');
 });
 
+const deleteGoals={kcal:2111.125,protein:82.5,carbs:254,fat:70};
+function allowWeightDelete(ctx,run){
+  run('DATA.targets='+JSON.stringify({...deleteGoals,water:2400,weightGoal:65}));
+  ctx.confirm=()=>true;
+}
+
+test('weight deletion reviews the precise reading and four original targets before any request',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language),de=language==='de',date='2026-03-29';
+    const button=element('delete'),sent=[],questions=[],notices=[];
+    Object.assign(button,{isConnected:true,dataset:{deleteWeight:date}});
+    allowWeightDelete(ctx,run);
+    run('DATA.days["2026-03-29"]={weight:71.275}');
+    ctx.wireDeletion(button);
+    let accept=false;
+    ctx.confirm=message=>{questions.push(message);return accept};
+    ctx.showToast=message=>notices.push(message);
+    ctx.fetch=async(path,options)=>{
+      sent.push([path,JSON.parse(options.body)]);
+      return path==='/api/diary/sync'?{status:200,json:async()=>({generation:'fixture'})}:
+        {status:409,json:async()=>({error:'entry changed'})};
+    };
+    for(const key of Object.keys(deleteGoals)){
+      run('DATA.targets.'+key+'+=0.125');
+      await button.click();
+      assert.match(notices.pop(),de?/Ziele geändert/:/targets changed/);
+      run('DATA.targets.'+key+'-=0.125');
+    }
+    assert.equal(questions.length,0);
+    run('DATA.targets.water=2600;DATA.targets.weightGoal=60');
+    await button.click();
+    assert.equal(questions.length,1);
+    assert.match(questions[0],de?/2026-03-29.*71,275 kg.*löschen/:/Delete.*2026-03-29.*71\.275 kg/);
+    assert.match(questions[0],de?/2111,125 kcal.*82,5 g Eiweiß.*254 g Kohlenhydrate.*70 g Fett/:
+      /2111\.125 kcal.*82\.5 g protein.*254 g carbs.*70 g fat/);
+    assert.doesNotMatch(questions[0],/2600/);
+    assert.deepEqual(sent,[]);
+    accept=true;
+    await button.click();
+    assert.deepEqual(sent.splice(0),[['/api/diary/sync',{start:true}],['/api/diary/delete',{
+      kind:'weight',date,expected:71.275,expectedTargets:deleteGoals,generation:'fixture'}]]);
+    assert.equal(questions.length,2);
+    assert.match(notices.pop(),de?/Ziele geändert/:/targets changed/);
+    assert.ok(!button.disabled&&!run('pendingUndo||uncertainDeletion'));
+    for(const missing of ['null','{}','{kcal:1,protein:2,carbs:3,fat:false}']){
+      run('DATA.targets='+missing);
+      ctx.wireDeletion(button);
+      await button.click();
+      assert.match(notices.pop(),de?/Ziele/:/targets/);
+    }
+    assert.equal(questions.length,2);
+    assert.deepEqual(sent,[]);
+  }
+});
+
 test('delete controls keep the displayed meal or weight through silent diary refreshes',async()=>{
   const {ctx,element,run}=app();
+  allowWeightDelete(ctx,run);
   const messages=[],sent=[];
   ctx.showToast=text=>messages.push(text);
   ctx.apiPost=async(path,payload)=>{
@@ -3956,8 +4012,8 @@ test('delete controls keep the displayed meal or weight through silent diary ref
     button.isConnected=true;
     await button.click();
     assert.deepEqual(sent.splice(0),[{date:'2026-01-01',kind,...(kind==='meal'?
-      {index:0,copies:1,expected:original}:{expected:71.275})}]);
-    assert.deepEqual(messages.splice(0),['Entry changed. Reload the diary.']);
+      {index:0,copies:1,expected:original}:{expected:71.275,expectedTargets:deleteGoals})}]);
+    assert.match(messages.pop(),kind==='meal'?/Entry changed/:/targets changed/);
   }
 });
 
@@ -4015,8 +4071,9 @@ test('delete and undo require a completed reply for the original date, target an
 });
 
 test('a lost or inconsistent deletion reply pauses further deletes without replacing the diary',async()=>{
-  for(const mode of ['loss','unchanged','bad undo','conflict','unknown 409','preflight']){
+  for(const mode of ['loss','unchanged','bad undo','bad goals','conflict','unknown 409','preflight']){
     const {ctx,element,run}=app('de'),date='2026-01-01';
+    allowWeightDelete(ctx,run);
     const button=element('delete'),other=element('next'),sent=[];
     for(const b of [button,other])Object.assign(b,{isConnected:true,dataset:{deleteWeight:date},setAttribute(){}});
     element('root').querySelectorAll=()=>[button];
@@ -4024,7 +4081,7 @@ test('a lost or inconsistent deletion reply pauses further deletes without repla
     ctx.showToast=()=>{};
     const original=run('DATA.days[current]={weight:71.275,water:200};DATA');
     ctx.wireDeletion(button);
-    const data={days:{[date]:{}},updated:date,settings:{language:'de'},targets:{},profile:{}};
+    const data={days:{[date]:{}},updated:date,settings:{language:'de'},targets:{...deleteGoals,kcal:2000},profile:{}};
     ctx.fetch=async(path,options)=>{
       if(path==='/api/diary/sync')return {status:mode==='preflight'?202:200,json:async()=>({generation:'fixture'})};
       assert.equal(options.redirect,'error');
@@ -4033,18 +4090,24 @@ test('a lost or inconsistent deletion reply pauses further deletes without repla
       if(mode==='conflict'||mode==='unknown 409')return {
         status:409,ok:false,json:async()=>({error:mode==='conflict'?'entry changed':'unexpected'})
       };
-      if(path==='/api/diary/undo')return {status:200,ok:true,json:async()=>({data:structuredClone(data)})};
+      if(path==='/api/diary/undo'){
+        const restored=structuredClone(data);
+        if(mode==='bad goals')restored.days[date].weight=71.275;
+        else restored.targets=deleteGoals;
+        return {status:200,ok:true,json:async()=>({data:restored})};
+      }
       if(mode==='unchanged')data.days[date].weight=71.275;
       return {status:200,ok:true,json:async()=>({data,undo:{id:'b'.repeat(32),seconds:30}})};
     };
     await button.click();
-    if(mode==='bad undo'){
+    const restoring=mode.startsWith('bad ');
+    if(restoring){
       assert.equal(element('undoBar').hidden,false);
       await ctx.undoDeletion();
     }
     assert.equal(run('pendingUndo'),null);
-    assert.equal(run('DATA'),mode==='bad undo'?data:original);
-    assert.equal(run('DATA.days[current].weight'),mode==='bad undo'?undefined:71.275);
+    assert.equal(run('DATA'),restoring?data:original);
+    assert.equal(run('DATA.days[current].weight'),restoring?undefined:71.275);
     const paused=!['conflict','preflight'].includes(mode);
     assert.equal(button.disabled,paused);
     ctx.wireDeletion(other);
@@ -4053,12 +4116,13 @@ test('a lost or inconsistent deletion reply pauses further deletes without repla
       assert.match(element('deletionWarning').textContent,/2026-01-01.*pausiert/);
       await other.click();
     }
-    assert.equal(sent.length,mode==='preflight'?0:mode==='bad undo'?2:1);
+    assert.equal(sent.length,mode==='preflight'?0:restoring?2:1);
   }
 });
 
 test('one deletion at a time across meals, weights, rerenders and an in-flight Undo',async()=>{
   const {ctx,element,run,timers}=app();
+  allowWeightDelete(ctx,run);
   const date='2026-01-01',first={name:'North'},second={name:'South'};
   ctx.day={meals:[first,second],weight:71.275};
   run('DATA.days[current]=day');
@@ -4136,6 +4200,7 @@ test('a late deletion reply does not reopen Undo or release the next session’s
   element('dismissUndo').setAttribute=()=>{};
   const load=()=>{
     run('DATA={settings:{language:"en"},days:{[current]:{weight:70}}}');
+    allowWeightDelete(ctx,run);
     const b={dataset:{deleteWeight:'2026-01-01'},isConnected:true,addEventListener(e,fn){this[e]=fn}};
     element('root').querySelectorAll=()=>[b];
     ctx.wireDeletion(b);

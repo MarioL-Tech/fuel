@@ -668,6 +668,22 @@ the expected value when applying the request. This compares a weight
 on its date or a meal at its original position, not a permanent ID.
 An identical replacement cannot be distinguished.
 
+From v232, deleting a weight in Analysis asks you to check the date,
+reading and current calorie, protein, carb and fat goals. Cancel to
+keep them. With a profile, deletion recalculates those goals using the
+latest remaining weight, even if you delete an older reading. With
+no remaining reading, the goals stay as they are.
+
+The button keeps the four goals from when it was displayed. Fuel
+compares the reading and goals locally and under the diary lock.
+A mismatch returns 409 `entry changed`. Copy unsaved edits before
+reloading. These are value checks, not a check of the profile or the
+entire weight history. Water, micronutrients and weight goals are
+independent. Logging a weight and syncing a private offline removal
+are separate operations and do not gain this protection. Upgrade
+both ends together: older servers reject `expectedTargets`. Do not
+retry without it.
+
 From shell v217, deleting a meal also checks the count of identical
 meals displayed for that date. If another tab removes one, the same
 position can still show an identical meal. The server now refuses the
@@ -1505,7 +1521,8 @@ specific change before accepting a delete or restore reply. A delete
 must return an undo ID and the 30-second window. For a meal, the count
 must drop by one or, on restore, return to its original value with the
 meal back in its slot. For weight, the reading must be absent or
-restored exactly. This does not verify every diary field or later edits.
+restored exactly. From v232 a weight restore must also return all four
+reviewed goals unchanged. This does not verify every diary field or later edits.
 
 If a request loses its reply, times out or returns an unexpected result,
 the tab pauses meal and weight deletions and shows the date to check.

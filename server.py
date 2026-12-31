@@ -875,6 +875,11 @@ def delete_entry(data, payload):
             keys.add("copies")
             if type(payload["copies"]) is not int or payload["copies"] < 1:
                 raise ValueError("invalid meal count")
+    elif kind == "weight" and "expectedTargets" in payload:
+        keys.add("expectedTargets")
+        targets = payload["expectedTargets"]
+        if not isinstance(targets, dict) or targets.keys() != RECALCULATED_TARGETS:
+            raise ValueError("invalid target comparison")
     if kind not in ("meal", "weight") or set(payload) != keys:
         raise ValueError("invalid diary deletion")
     day = data["days"].get(date, {})
@@ -893,7 +898,8 @@ def delete_entry(data, payload):
         removed = meals.pop(index)
         after = backups.digest(meals)
     else:
-        if "weight" not in day or not same_json_record(day["weight"], payload["expected"]):
+        if ("weight" not in day or not same_json_record(day["weight"], payload["expected"])
+                or ("expectedTargets" in payload and not recalculated_targets_match(data, payload["expectedTargets"]))):
             return None
         removed = day.pop("weight")
         previous = data["targets"]

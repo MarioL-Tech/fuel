@@ -614,6 +614,14 @@ your host, overrides, HTTPS proxy, backup custody, device or external clients.
   one identical meal. Check for an unconfirmed result, not success.
   Test an unchanged weight after deletion and a rounded weight after
   restoration. Check the original date and server state each time.
+  In v232 enter 71.275 kg and 80 kg on consecutive days. With a profile,
+  edit a macro goal in a second tab. Cancel deleting the older reading
+  in the first tab: expect no request. Confirm from that same stale view:
+  expect 409 and both weights and the new goal intact. Repeat for all
+  four goals. Reload, confirm the updated values and delete. Verify
+  recalculation from 80 kg and Undo restoring the reading and manual goals.
+  Change a goal only in the Undo response: expect an unconfirmed restore
+  and paused deletions. Check both languages and both widths.
   In v118 repeat for a profile edit, timezone, language, theme, inert
   integration preferences and My foods. Check the restored profile,
   targets, settings and foods remain unchanged. Confirm language and
