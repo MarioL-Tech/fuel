@@ -3,7 +3,23 @@
 function vaultOperation(data,entry){
   const op={generation:data.generation,id:entry.id,date:entry.date,field:entry.field,value:entry.value,expected:entry.expected??null};
   if(entry.copies!==undefined)op.copies=entry.copies;
+  if(entry.field==='weight'&&entry.expectedTargets!==undefined)op.expectedTargets=entry.expectedTargets;
   return op;
+}
+function vaultWeightConflict(){
+  return vaultText('Nutrition targets changed. Weight not updated. Reload and compare the diary before discarding.',
+    'Ziele geändert. Gewicht nicht aktualisiert. Neu laden und vor dem Verwerfen das Tagebuch vergleichen.');
+}
+function vaultWeightQuestion(entry){
+  const tr=vaultText,targets=entry.expectedTargets;
+  const action=entry.value===null?tr('Remove this weight from Fuel?','Dieses Gewicht aus Fuel löschen?'):
+    tr('Save this weight in Fuel?','Dieses Gewicht in Fuel speichern?');
+  if(!targets)return action+'\n'+tr('Older request without a target check. Retrying can replace manual targets.',
+    'Ältere Anfrage ohne Zielprüfung. Erneutes Senden kann manuelle Ziele ersetzen.');
+  const notice=entry.sent?tr('Retry the same request. Original targets:','Dieselbe Anfrage erneut senden. Ursprüngliche Ziele:'):
+    tr('With a profile, the latest remaining weight can replace these targets, including manual edits:',
+      'Mit Profil kann das neueste verbleibende Gewicht diese Ziele ersetzen, auch manuelle Änderungen:');
+  return action+'\n'+notice+' '+profileTargetValues(targets);
 }
 function vaultScheduleCopies(entry){
   const medication=entry.field==='medicationPlan';
@@ -664,9 +680,11 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       return tr('Health tracking disabled. Server refused this change. Reload and check the profile.',
         'Gesundheitserfassung deaktiviert. Server hat diese Änderung abgelehnt. Neu laden und Profil prüfen.');
     }
-    if(res.status===409&&['changed','schedule changed','schedule count changed','meal changed'].includes(body.error)){
+    const goalConflict=op.field==='weight'&&op.expectedTargets&&!res.redirected&&body.error==='targets changed';
+    if(res.status===409&&(goalConflict||['changed','schedule changed','schedule count changed','meal changed'].includes(body.error))){
       const pending=data.pending.map(row=>row.id===entry.id?{...row,conflict:body.error}:row);
       await persist({...data,pending});
+      if(goalConflict)return vaultWeightConflict();
       if(body.error==='schedule count changed')return vaultScheduleConflict(false);
       return tr('No overwrite. Check the current diary before reconciling manually.',
         'Nichts überschrieben. Vor dem manuellen Abgleich das aktuelle Tagebuch prüfen.');
@@ -748,7 +766,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         ${editingAllowed&&data.scope?.includes('routine')&&privatePlanEligible(entry)?privatePlanForm(entry,i,data.zone):''}
         ${!plan&&!correction&&entry.expected!=null?`<p class="vault-value">${isVaultRemoval(entry)?tr('Removes','Entfernt'):tr('Replaces','Ersetzt')}: ${esc(vaultEntrySummary({...entry,value:entry.expected}))}</p>`:''}
         ${disabled?`<p>${tr('Health tracking disabled.','Gesundheitserfassung deaktiviert.')}</p>`:''}
-        ${entry.conflict==='waterChanged'?`<p>${tr('Correction processed. Water total changed again. Check the diary; do not retry.',
+        ${entry.conflict==='targets changed'?`<p>${vaultWeightConflict()}</p>`:
+        entry.conflict==='waterChanged'?`<p>${tr('Correction processed. Water total changed again. Check the diary; do not retry.',
           'Korrektur verarbeitet. Wassermenge erneut geändert. Tagebuch prüfen, nicht erneut senden.')}</p>`:
         entry.conflict==='recreated'?`<p>${tr('Removal processed. A record exists again. Check the diary; do not retry.',
           'Löschung verarbeitet. Es gibt wieder einen Eintrag. Tagebuch prüfen, nicht erneut senden.')}</p>`:
@@ -810,8 +829,15 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       // snapshot. Capture before queuing. Never retrofit a frozen operation.
       const medication=entry.field==='medicationPlan';
       const creation=entry.field==='routinePlan'||(medication&&entry.expected==null);
-      const reviewed=creation&&!entry.sent?{...entry,copies:vaultScheduleCopies(entry)}:entry;
-      const question=creation&&entry.sent&&entry.copies===undefined?
+      const weight=entry.field==='weight';
+      const reviewed=weight&&!entry.sent?{...entry,expectedTargets:reviewedWeightTargets()}:
+        creation&&!entry.sent?{...entry,copies:vaultScheduleCopies(entry)}:entry;
+      if(weight&&!entry.sent&&!reviewed.expectedTargets){
+        status.textContent=weightGoalNotice(null);
+        return;
+      }
+      const question=weight?vaultWeightQuestion(reviewed):
+        creation&&entry.sent&&entry.copies===undefined?
         tr('Older request without a duplicate check. Retry this same request?',
           'Ältere Anfrage ohne Prüfung auf Duplikate. Dieselbe Anfrage erneut senden?'):
         creation&&!entry.sent&&reviewed.copies?scheduleCopyQuestion(reviewed.copies,medication):

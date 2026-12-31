@@ -6755,6 +6755,63 @@ test('vault commits compare under a browser lock and refuse stale or expired wri
   assert.equal(value,null);
 });
 
+test('encrypted weight sync freezes signed-in goals for additions, changes and removals',async()=>{
+  for(const language of ['en','de'])for(const [expected,value] of [[null,71.25],[71,72.375],[71,null]]){
+    const {ctx,run}=app(language),de=language==='de';
+    const date='2026-03-29',id='a'.repeat(32);
+    const entry={id,date,field:'weight',expected,value};
+    const data={generation:'fixture',scope:['weight'],pending:[entry],days:[],zone:'UTC',through:date};
+    const button={dataset:{send:'0'}},questions=[],ops=[],status={};
+    const host={isConnected:true,querySelector:()=>status,querySelectorAll:s=>s==='[data-send]'?[button]:[]};
+    let saved='before',allow=true,starts=0;
+    ctx.savedDiary=()=>saved;
+    ctx.confirm=message=>{questions.push(message);return allow};
+    ctx.sealVaultDrafts=async next=>structuredClone(next);
+    ctx.commitVault=async(prior,next)=>{saved=next};
+    ctx.syncPost=async op=>{
+      if(op.start){starts++;return {res:{ok:true,status:200},body:{generation:'fixture'}}}
+      ops.push(structuredClone(op));
+      if(ops.length===1)throw Error('lost');
+      return {res:{status:409},body:{error:'targets changed'}};
+    };
+    const open=copy=>ctx.mountVaultEditor(host,copy,'fixture',saved,true,()=>true);
+    const settle=async()=>{await run('writeQueue');await new Promise(resolve=>setImmediate(resolve))};
+    const loaded=run('DATA'),expectedTargets={kcal:2111.125,protein:100,carbs:230,fat:70};
+    loaded.targets={...expectedTargets,fat:null};
+    open(data);
+    button.onclick();await settle();
+    assert.equal(questions.length,0);
+    assert.match(status.textContent,de?/Nährstoffziele nicht verfügbar/:/targets unavailable/);
+    loaded.targets={...expectedTargets,water:2400};
+    allow=false;
+    button.onclick();await settle();
+    assert.equal(saved,'before');
+    assert.equal(starts,0);
+    assert.ok(questions[0].includes(ctx.profileTargetValues(expectedTargets)));
+    assert.ok(questions[0].includes(date));
+    if(value===null)assert.match(questions[0],de?/löschen/:/Remove/);
+    allow=true;
+    button.onclick();
+    loaded.targets.protein++;
+    await settle();
+    assert.deepEqual(saved.pending,[{...entry,sent:true,expectedTargets}]);
+    assert.deepEqual(ops,[{generation:'fixture',...entry,expectedTargets}]);
+    open(saved);
+    button.onclick();await settle();
+    assert.match(questions.at(-1),de?/Ursprüngliche Ziele/:/Original targets/);
+    assert.ok(questions.at(-1).includes(ctx.profileTargetValues(expectedTargets)));
+    assert.deepEqual(ops,[ops[0],ops[0]]);
+    assert.equal(saved.pending[0].conflict,'targets changed');
+    open(saved);
+    assert.match(host.innerHTML,de?/Ziele geändert/:/targets changed/);
+    assert.doesNotMatch(host.innerHTML,/data-send/);
+    open({...data,pending:[{...entry,sent:true}]});
+    button.onclick();await settle();
+    assert.match(questions.at(-1),/Older request|Ältere Anfrage/);
+    assert.deepEqual(ops[2],{generation:'fixture',...entry});
+  }
+});
+
 test('encrypted schedule creation reviews loaded copies before queuing and freezes that count on retry',async()=>{
   for(const language of ['en','de'])for(const medication of [false,true])for(const copies of [0,1]){
     const {ctx,run}=app(language);
@@ -6823,7 +6880,12 @@ test('encrypted reviewed schedule counts survive a cold unlock and take preceden
   const record=await ctx.sealVaultDrafts({pending},password);
   assert.match(record,/^pending:v18\./);
   assert.deepEqual(structuredClone((await ctx.readDiary(record,password)).pending),pending);
-  await assert.rejects(ctx.readDiary(record.replace('v18.','v19.'),password));
+  const weight={field:'weight',value:null,expected:71,expectedTargets:{kcal:2100,protein:100,carbs:225,fat:70},
+    sent:true,conflict:'targets changed'};
+  const mixed=await ctx.sealVaultDrafts({pending:[weight,...pending]},password);
+  assert.match(mixed,/^pending:v19\./);
+  assert.deepEqual(structuredClone((await ctx.readDiary(mixed,password)).pending),[weight,...pending]);
+  await assert.rejects(ctx.readDiary(record.replace('v18.','v20.'),password));
 });
 
 test('offline schedule creation is opt-in and separates the plan from its intake',async()=>{

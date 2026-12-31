@@ -505,6 +505,34 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         day = self.request("POST", path, note)[2]["data"]["days"][date]
         self.assertEqual((day["note"], day["water"]), ("prior", 250))
 
+    def test_guarded_weight_removal_checks_goals_only_before_first_delivery(self):
+        path, first, last = "/api/diary/sync", "2026-03-28", "2026-03-29"
+        data = server.default_data()
+        data["profile"] = server.validate_profile(dict(age=31, goal="maintain", sex="other",
+                                                        height_cm=175, activity=1.55))
+        data["days"] = {first: dict(meals=[], weight=66), last: dict(meals=[], weight=68, water=250)}
+        goals = dict(kcal=2110.5, protein=100, carbs=225, fat=70)
+        data["targets"].update(goals)
+        db.write_data(self.db_path, data)
+        generation, _ = db.sync_state(self.db_path)
+        op = dict(generation=generation, id="a"*32, date=last, field="weight", expected=68,
+                  value=None, expectedTargets=goals)
+        stale = dict(op, expectedTargets=dict(goals, carbs=226))
+        status, _, reply = self.request("POST", path, stale)
+        self.assertEqual((status, reply), (409, {"error": "targets changed", "currentTargets": goals}))
+        self.assertEqual(db.read_data(self.db_path), data)
+        self.assertEqual(db.sync_state(self.db_path, op["id"]), (generation, None))
+        removed = self.request("POST", path, op)[2]["data"]
+        self.assertEqual(removed["days"][last], dict(meals=[], water=250))
+        self.assertEqual(removed["targets"], server.calculate_targets(data["profile"], 66, data["targets"]))
+        manual = self.request("POST", "/api/data", {"targets": goals})[2]
+        self.assertEqual(self.request("POST", path, op)[2], {"id": op["id"], "data": manual})
+        self.assertEqual(self.request("POST", path, stale)[2], {"error": "operation unavailable"})
+        final = dict(op, id="b"*32, date=first, expected=66)
+        saved = self.request("POST", path, final)[2]["data"]
+        self.assertNotIn("weight", saved["days"][first])
+        self.assertEqual(saved["targets"], manual["targets"])
+
     def test_deep_meal_metadata_compares_without_recursive_generators(self):
         def metadata(value):
             return json.loads('{"items":' + '['*550 + value + ']'*550 + '}')

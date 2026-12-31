@@ -304,6 +304,15 @@ New tab entries include these values **unencrypted** in session storage.
 Update app and server together. Older servers reject the extra field;
 older entries and requests without it do not check for changed goals.
 
+From v236 **Review offline entries** also sends `expectedTargets`
+for new weight submissions, including removals. Check the goals from
+the signed-in diary before confirming. They stay encrypted with the
+attempted entry until resolved. If the goals changed, compare the diary
+before discarding the local draft. Retry uncertain deliveries only with
+the original comparison. Already attempted older requests keep their
+original payload without this check. Resolve reviewed weight entries
+before rolling back: v235 and earlier cannot unlock that pending copy.
+
 From v225, encrypted review adds an optional top-level `copies` to
 sync requests for new `routinePlan` and `medicationPlan` schedules only.
 This nonnegative integer counts matching schedules in the loaded diary
