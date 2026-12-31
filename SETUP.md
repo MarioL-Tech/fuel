@@ -143,6 +143,19 @@ cannot recover formatting already lost.
 
 ## Review medication effects
 
+From shell v244, saving **Skipped** over **Taken** asks before removing
+the actual time and any reported effect. Check the original date, local
+time, zone and effect. Cancel leaves the editor open with your changes.
+Switch back to **Taken** to see the time and effect fields. This also
+applies when editing a saved encrypted draft. Saving locally does not
+change the server diary.
+
+If the server entry was marked **Taken**, check the warning in the
+encrypted draft's first **Send once** confirmation or when choosing
+**Use mine** after a tab conflict. A retry of a frozen draft uses the
+same operation; check the diary before retrying. These are review
+prompts, not an undo history. They cannot recover earlier edits.
+
 From shell v155, when the recorded zone is unavailable, the signed-in
 and encrypted editors keep the displayed status and intake time fixed.
 An effect edit preserves the original time and zone. Skipped entries

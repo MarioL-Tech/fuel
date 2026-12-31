@@ -868,7 +868,8 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?');
       const detail=entry.field==='water'?'':entry.field==='waterTotal'?entry.expected+' ml → '+entry.value+' ml':
         isVaultRemoval(entry)&&entry.field!=='mealRemoval'?vaultEntrySummary({...entry,value:entry.expected}):vaultEntrySummary(entry);
-      if(!confirm([question,headings[index],detail].filter(Boolean).join('\n')))return;
+      const warning=entry.field==='dose'&&!entry.sent&&doseSkipWarning(entry.date,entry.expected,entry.value.entry,tr);
+      if(!confirm([warning,question,headings[index],detail].filter(Boolean).join('\n')))return;
       change(()=>{
         const work=writeQueue.then(()=>send(reviewed));
         writeQueue=work.catch(()=>{});
@@ -1233,6 +1234,12 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         }
         // A different send may have refreshed the snapshot since this draft was made.
         if(same(rows[editing]))entry.expected=rows[editing].expected;
+      }
+      if(dose){
+        // When revising a draft, it may be the only copy of the intake.
+        const previous=editing<0?entry.expected:rows[editing].value.entry;
+        const warning=doseSkipWarning(entry.date,previous,entry.value.entry,tr);
+        if(warning&&!confirm(warning+'\n'+tr('Save this draft locally?','Diesen Entwurf lokal speichern?')))return;
       }
       pending[editing<0?rows.length:editing]=entry;
       change(async()=>{

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Confirm changing a medication record from taken to skipped
+
+- Review the time and effect that will be removed before saving this change, including in an encrypted draft. Check them again if a tab conflict would replace a different taken record.
+
 ## [Unreleased] - Review label nutrients for the chosen portion
 
 - The portion picker shows sugars, saturated fat, fibre and sodium at the selected weight when any are known. Missing values stay distinct from zero. The preview clears while a change of grams needs a decision.
