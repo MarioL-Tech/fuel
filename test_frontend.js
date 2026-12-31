@@ -6292,6 +6292,77 @@ test('vault commits compare under a browser lock and refuse stale or expired wri
   assert.equal(value,null);
 });
 
+test('encrypted schedule creation reviews loaded copies before queuing and freezes that count on retry',async()=>{
+  for(const language of ['en','de'])for(const medication of [false,true])for(const copies of [0,1]){
+    const {ctx,run}=app(language);
+    const date='2026-03-29',zone='UTC',id='a'.repeat(32),de=language==='de';
+    const base={name:'Example',time:'09:00',weekdays:[1,7]};
+    const plan=medication?{...base,dose:'2 units',start:date,end:null}:{...base,items:[{name:'Rice',kcal:120}]};
+    const entry=medication?{date,id,field:'medicationPlan',expected:null,value:{plan,key:id,timezone:zone}}:
+      {date,id,field:'routinePlan',expected:{timezone:zone},value:plan};
+    const field=medication?'medicationPlans':'routines',loaded=run('DATA');
+    loaded.profile={chronic_illness:true};
+    loaded[field]=copies?{other:{...plan,weekdays:[7,1]}}:{};
+    const data={generation:'fixture',scope:['dose','routine'],pending:[entry],days:[],zone,through:date};
+    const button={dataset:{send:'0'}},questions=[],ops=[];
+    const host={isConnected:true,querySelector:()=>({}),querySelectorAll:s=>s==='[data-send]'?[button]:[]};
+    let saved='before',allow=false;
+    ctx.savedDiary=()=>saved;
+    ctx.confirm=message=>{questions.push(message);return allow};
+    ctx.sealVaultDrafts=async next=>structuredClone(next);
+    ctx.commitVault=async(prior,next)=>{saved=next};
+    ctx.syncPost=async op=>{
+      if(op.start)return {res:{ok:true,status:200},body:{generation:'fixture'}};
+      ops.push(structuredClone(op));
+      if(ops.length===1)throw Error('lost');
+      if(!copies)return {res:{status:409},body:{error:'schedule count changed'}};
+      const plans={[id]:plan,b:plan,c:plan};
+      return {res:{ok:true,status:200},body:{id,data:{...loaded,settings:{timezone:zone,language},days:{},[field]:plans}}};
+    };
+    const open=copy=>ctx.mountVaultEditor(host,copy,'fixture',saved,true,()=>true);
+    const settle=async()=>{await run('writeQueue');await new Promise(resolve=>setImmediate(resolve))};
+    open(data);
+    button.onclick();
+    await settle();
+    assert.equal(saved,'before');
+    assert.equal(ops.length,0);
+    const duplicate=de?/Weitere Kopie anlegen/:/Create another copy/;
+    assert.equal(duplicate.test(questions[0]),!!copies);
+    if(copies)assert.match(questions[0],medication?/dose|Dosis/:/logged separately|separat eingetragen/);
+    allow=true;
+    button.onclick();
+    loaded[field]=copies?{}:{other:plan};
+    await settle();
+    assert.deepEqual(saved.pending,[{...entry,sent:true,copies}]);
+    assert.deepEqual(ops,[{generation:'fixture',...entry,copies}]);
+    open(saved);
+    button.onclick();
+    await settle();
+    assert.doesNotMatch(questions.at(-1),duplicate);
+    assert.deepEqual(ops,[ops[0],ops[0]]);
+    assert.equal(saved.pending[0].conflict,copies?'copies':'schedule count changed');
+    open(saved);
+    assert.match(host.innerHTML,copies?/Schedule processed|Zeitplan verarbeitet/:/Not added|Nicht hinzugefügt/);
+    assert.doesNotMatch(host.innerHTML,/data-send/);
+    open({...data,pending:[{...entry,sent:true}]});
+    button.onclick();
+    await settle();
+    assert.match(questions.at(-1),/Older request|Ältere Anfrage/);
+    assert.deepEqual(ops[2],{generation:'fixture',...entry});
+  }
+});
+
+test('encrypted reviewed schedule counts survive a cold unlock and take precedence over label drafts',async()=>{
+  const {ctx}=app();
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  const password='offline fixture';
+  const pending=[{field:'routinePlan',sent:true,copies:0},{field:'meal',label:{kcal:10}}];
+  const record=await ctx.sealVaultDrafts({pending},password);
+  assert.match(record,/^pending:v18\./);
+  assert.deepEqual(structuredClone((await ctx.readDiary(record,password)).pending),pending);
+  await assert.rejects(ctx.readDiary(record.replace('v18.','v19.'),password));
+});
+
 test('offline schedule creation is opt-in and separates the plan from its intake',async()=>{
   const {ctx}=app('de');
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

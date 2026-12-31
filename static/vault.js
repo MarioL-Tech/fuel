@@ -106,7 +106,9 @@ async function sealVaultDrafts(snapshot,password){
   // v85 and earlier show the original quantity even for a resized item.
   // v86 and v87 understand resized meals but not resized weekly schedules.
   // v223 and earlier open label drafts as catalog items, even without Food search.
-  const prefix=snapshot.pending.some(row=>row.label||row.portions?.some(part=>part.label))?'pending:v17.':
+  // v224 and earlier would drop the reviewed count from a frozen retry.
+  const prefix=snapshot.pending.some(row=>row.copies!==undefined)?'pending:v18.':
+    snapshot.pending.some(row=>row.label||row.portions?.some(part=>part.label))?'pending:v17.':
     snapshot.pending.some(row=>row.field==='routineChange'&&row.value.plan?.resize)?'pending:v16.':
     snapshot.pending.some(row=>row.field==='mealCorrection'&&row.value.resize)?'pending:v15.':
     snapshot.pending.some(row=>row.field==='mealCorrection'&&row.value.add)?'pending:v14.':
@@ -123,7 +125,7 @@ async function sealVaultDrafts(snapshot,password){
   return prefix+await sealDiary(snapshot,password);
 }
 async function readDiary(record,password){
-  const parts=record.replace(/^pending:(?:v(?:[2-9]|1[0-7])\.)?/,'').split('.');
+  const parts=record.replace(/^pending:(?:v(?:[2-9]|1[0-8])\.)?/,'').split('.');
   if(parts.length!==3)throw Error();
   const [salt,iv,bytes]=parts.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
   if(salt.length!==16||iv.length!==12)throw Error();

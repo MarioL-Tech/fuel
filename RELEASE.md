@@ -1060,6 +1060,16 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    send deliberately and verify exact entries and no My foods change.
    With a lost reply, check that the draft stays frozen even after restart;
    retry only the same operation and verify there is no second meal.
+   In v225 include recurring meals and medication in a synthetic copy.
+   Draft two identical new schedules of each kind offline. After signing
+   in, add a match in another tab. The stale tab's first sends must
+   keep the refused drafts without receipts. Reload and check that
+   sending the remaining drafts warns about the matching plans. Cancel
+   and verify no request or local change. Confirm each deliberately,
+   lose the replies and check that v224 refuses the frozen copy without
+   changing it. Restart offline in v225, then sign in and retry. Expect
+   the original IDs and counts, exactly two schedules of each kind and
+   no intake or dose records. Resolve the conflicts before rollback.
    In v210 leave Settings open in one tab. Change the encrypted copy
    in another tab in the same browser profile. Try **Delete local copy**
    in the first tab with a new draft in the second, and **Save encrypted

@@ -1,7 +1,19 @@
 // Persist the exact operation, including its id, before any network send.
 // A lost response leaves it frozen: retries must use the original receipt.
 function vaultOperation(data,entry){
-  return {generation:data.generation,id:entry.id,date:entry.date,field:entry.field,value:entry.value,expected:entry.expected??null};
+  const op={generation:data.generation,id:entry.id,date:entry.date,field:entry.field,value:entry.value,expected:entry.expected??null};
+  if(entry.copies!==undefined)op.copies=entry.copies;
+  return op;
+}
+function vaultScheduleCopies(entry){
+  const medication=entry.field==='medicationPlan';
+  return loadedScheduleCopies(medication?entry.value.plan:entry.value,medication);
+}
+function vaultScheduleConflict(processed){
+  return processed?vaultText('Schedule processed. The number of matches changed. Check schedules; do not send again.',
+    'Zeitplan verarbeitet. Anzahl der Treffer geändert. Zeitpläne prüfen; nicht erneut senden.'):
+    vaultText('Not added. The number of matching schedules changed. Reload and check schedules.',
+      'Nicht hinzugefügt. Anzahl übereinstimmender Zeitpläne geändert. Neu laden und Zeitpläne prüfen.');
 }
 function vaultSingleMeal(row){
   return row?.field==='meal'&&!row.sent&&!row.conflict&&!row.value.routineId&&row.value.items.length===1;
@@ -638,7 +650,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         'Tagebuch geändert oder nicht bestätigt. Vor erneutem Versuch das ursprüngliche Tagebuch prüfen.');
     if(healthPaused(entry))return pausedMessage();
     if(!entry.sent){
-      const pending=data.pending.map(row=>row.id===entry.id?{...row,sent:true}:row);
+      const pending=data.pending.map(row=>row.id===entry.id?{...entry,sent:true}:row);
       await persist({...data,pending});
     }
     if(!currentCopy()||outbox.length)throw Error();
@@ -652,9 +664,10 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       return tr('Health tracking disabled. Server refused this change. Reload and check the profile.',
         'Gesundheitserfassung deaktiviert. Server hat diese Änderung abgelehnt. Neu laden und Profil prüfen.');
     }
-    if(res.status===409&&['changed','schedule changed','meal changed'].includes(body.error)){
+    if(res.status===409&&['changed','schedule changed','schedule count changed','meal changed'].includes(body.error)){
       const pending=data.pending.map(row=>row.id===entry.id?{...row,conflict:body.error}:row);
       await persist({...data,pending});
+      if(body.error==='schedule count changed')return vaultScheduleConflict(false);
       return tr('No overwrite. Check the current diary before reconciling manually.',
         'Nichts überschrieben. Vor dem manuellen Abgleich das aktuelle Tagebuch prüfen.');
     }
@@ -678,12 +691,16 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       op.field==='meal'?!returnedMealMatches(day,op.value):
       receiptMismatch(day,op);
     const zoneChanged=scheduleZoneChanged(entry,snapshot.zone);
+    // A replay can return our exact schedule alongside a later duplicate.
+    const countChanged=op.copies!==undefined&&vaultScheduleCopies(entry)!==op.copies+1;
     // Older readers understand 'routine' as a different or missing entry
     // after processing, unlike the unapplied 'changed' conflict.
     const conflict=zoneChanged?'zone':correction?'waterChanged':removal?'recreated':plan?'plan':'routine';
-    const pending=differs?data.pending.map(row=>row.id===op.id?{...row,conflict}:row):
+    const pending=differs||countChanged?data.pending.map(row=>row.id===op.id?
+      {...row,conflict:differs?conflict:'copies'}:row):
       data.pending.filter(row=>row.id!==op.id);
     await persist({...data,...snapshot,plans:snapshot.plans,pending});
+    if(!differs&&countChanged)return vaultScheduleConflict(true);
     if(differs&&correction)return tr('Review this date. The water total changed again.',
       'Datum prüfen. Die Wassermenge hat sich erneut geändert.');
     if(differs&&removal)return tr('Review this date. A record exists again.','Datum prüfen. Es gibt wieder einen Eintrag.');
@@ -745,6 +762,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
             'Eintrag verarbeitet, aber im Tagebuch geändert oder nicht mehr vorhanden. Eintrag prüfen. Nicht erneut senden.')}</p>`:
         entry.conflict==='routine'?`<p>${tr('Different or missing diary entry. Check before discarding this local copy. Do not log twice.',
           'Abweichender oder fehlender Eintrag. Vor lokalem Verwerfen prüfen. Nicht doppelt eintragen.')}</p>`:
+        entry.conflict==='schedule count changed'||entry.conflict==='copies'?`<p>${vaultScheduleConflict(entry.conflict==='copies')}</p>`:
         entry.conflict==='schedule changed'?`<p>${tr('Check the current plan and time zone. This entry was not applied.',
           'Aktuellen Plan und Zeitzone prüfen. Eintrag nicht übernommen.')}</p>`:entry.conflict?`<p>${tr('Conflict: server value changed. Compare manually; this edit was not applied.',
           'Konflikt: Serverwert geändert. Manuell vergleichen; Änderung nicht übernommen.')}</p>`:entry.sent&&disabled?`<p>${tr(
@@ -788,7 +806,16 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
     host.querySelectorAll('[data-send]').forEach(button=>button.onclick=()=>{
       if(!ready())return;
       const index=Number(button.dataset.send),entry=rows[index];
-      const question=entry.field==='mealRemoval'?tr('Delete this entire meal from Fuel?','Diese gesamte Mahlzeit aus Fuel löschen?'):
+      // Review the signed-in diary, not the old (possibly trimmed) offline
+      // snapshot. Capture before queuing. Never retrofit a frozen operation.
+      const medication=entry.field==='medicationPlan';
+      const creation=entry.field==='routinePlan'||(medication&&entry.expected==null);
+      const reviewed=creation&&!entry.sent?{...entry,copies:vaultScheduleCopies(entry)}:entry;
+      const question=creation&&entry.sent&&entry.copies===undefined?
+        tr('Older request without a duplicate check. Retry this same request?',
+          'Ältere Anfrage ohne Prüfung auf Duplikate. Dieselbe Anfrage erneut senden?'):
+        creation&&!entry.sent&&reviewed.copies?scheduleCopyQuestion(reviewed.copies,medication):
+        entry.field==='mealRemoval'?tr('Delete this entire meal from Fuel?','Diese gesamte Mahlzeit aus Fuel löschen?'):
         isVaultRemoval(entry)?tr('Remove this saved record from Fuel?','Diesen Eintrag aus Fuel löschen?'):
         entry.field==='waterTotal'?tr('Replace the saved water total?','Gespeicherte Wassermenge ersetzen?'):
         tr('Send this entry to Fuel?','Diesen Eintrag an Fuel senden?');
@@ -796,7 +823,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         isVaultRemoval(entry)&&entry.field!=='mealRemoval'?vaultEntrySummary({...entry,value:entry.expected}):vaultEntrySummary(entry);
       if(!confirm([question,headings[index],detail].filter(Boolean).join('\n')))return;
       change(()=>{
-        const work=writeQueue.then(()=>send(entry));
+        const work=writeQueue.then(()=>send(reviewed));
         writeQueue=work.catch(()=>{});
         return work;
       });

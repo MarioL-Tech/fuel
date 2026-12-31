@@ -982,6 +982,64 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertNotIn(op["date"], retry["data"]["days"])
         self.assertEqual(self.request("POST", sync, dict(op, expected=None))[0], 409)
 
+    def test_offline_schedule_count_is_atomic_on_first_send_only(self):
+        profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", weight_kg=70, chronic_illness=True)
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        sync = "/api/diary/sync"
+        start = self.request("POST", sync, {"start": True})[2]
+        date, zone = "2026-03-29", "Europe/Vienna"
+
+        def send(op):
+            status, _, reply = self.request("POST", sync, op)
+            return status, reply
+
+        for medication in (False, True):
+            field = "medicationPlan" if medication else "routinePlan"
+            plans = "medicationPlans" if medication else "routines"
+            path = "/api/medication-plans" if medication else "/api/routines"
+            base = dict(time="08:30", name="Example", weekdays=[7, 1])
+            plan = (dict(base, dose="2 units", start=date, end=None) if medication
+                    else dict(base, items=[dict(name="Rice", kcal=120)]))
+
+            def create(n, copies=0):
+                key = f"{n + 10 * medication:032x}"
+                value = dict(key=key, plan=plan, timezone=zone) if medication else plan
+                return dict(start, id=key, date=date, field=field, copies=copies, value=value,
+                            expected=None if medication else {"timezone": zone})
+
+            before = self.request("GET", "/api/data")[2]
+            for bad in (False, True, None, -1, 0.0, "0", [], {}):
+                self.assertEqual(send(create(1, bad))[0], 400)
+            self.assertEqual(send(dict(create(1), field="water", expected=None, value=50))[0], 400)
+            self.assertEqual(self.request("GET", "/api/data")[2], before)
+            ops = [create(n) for n in range(1, 5)]
+            with ThreadPoolExecutor(max_workers=len(ops)) as pool:
+                results = list(pool.map(send, ops))
+            self.assertEqual(sorted(status for status, _ in results), [200, 409, 409, 409])
+            for op, (status, reply) in zip(ops, results):
+                if status == 200:
+                    first = op
+                else:
+                    self.assertEqual(reply, {"error": "schedule count changed"})
+                    self.assertIsNone(db.sync_state(self.db_path, op["id"])[1])
+            other = dict(plan, weekdays=[1, 7])
+            second = create(5, 1)
+            second["value"] = dict(second["value"], plan=other) if medication else other
+            status, reply = send(second)
+            self.assertEqual(status, 200)
+            self.assertEqual(reply["data"][plans], {first["id"]: plan, second["id"]: other})
+            if medication:
+                self.assertEqual(send(dict(create(6), value=second["value"], expected=other))[0], 400)
+            self.assertEqual(send(dict(first, copies=2))[0], 409)
+            self.assertEqual(send(first)[1]["data"], reply["data"])
+            delete = dict(id=first["id"], value=None, expected=plan)
+            self.assertEqual(self.request("POST", path, delete)[0], 200)
+            current = self.request("GET", "/api/data")[2]
+            self.assertEqual(current[plans], {second["id"]: other})
+            self.assertEqual(current["days"], before["days"])
+            self.assertEqual(send(first), (200, {"id": first["id"], "data": current}))
+
     def test_create_offline_routine_is_not_intake_and_receipt_never_resurrects_it(self):
         key = 'b'*32
         plan = dict(time='08:30', name='Breakfast', weekdays=[7], items=[dict(name='Rice', kcal=120)])
