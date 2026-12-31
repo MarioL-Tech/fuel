@@ -47,7 +47,7 @@ photo or diary, and sends one JPEG to loopback Ollama without the answer
 or case name. Compare its SHA-256 with the preview. If different, inspect
 the rendering environment and repeat preview before accepting the result.
 Record the revision, image hash, installed model digest, case and errors.
-Check all four separately:
+Check each of the six cases separately, only within the approved scope:
 
 | Case | Expected Fuel suggestion before manual corrections |
 |---|---|
@@ -55,6 +55,15 @@ Check all four separately:
 | `en-sodium` | 178 kcal, 500 mg sodium, 2 g fibre; less-than sugars unknown |
 | `de-liquid` | No usable suggestion for a per-100 ml table |
 | `en-serving` | No usable suggestion for a serving-only table |
+| `en-serving-first` | Right column: 196 kcal, 8 g fat, 22 g carbs, zero sugars, 3.5 g fibre, 9 g protein, 420 mg sodium. Saturated fat unknown, not 0, 1.5 or 3 g. |
+| `de-units` | 8 g fat, 3 g saturated fat, 22 g carbs, 3.5 g fibre and 9 g protein. Leave kcal, sugars, salt and sodium unknown. |
+
+For `en-serving-first`, the 50 g column comes first. Do not copy or
+scale its 1.5 g saturated fat into the dash in the 100 g column. For
+`de-units`, the 100 g column is clear but only kJ is printed for energy,
+sugars are below a threshold and salt is in mg, not g. A calculation
+such as 0.75 g salt is **not** a printed reading. A completely empty
+suggestion also fails this case because other fields are readable.
 
 Exit 0 with MATCH checks all printed fields and missing values, or absence
 of a usable label for a control. Exit 1 with MISMATCH reports differences.

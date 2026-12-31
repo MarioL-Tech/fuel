@@ -1514,6 +1514,9 @@ another image upload.
 
 The [synthetic label check](RELEASE.md#optional-synthetic-label-check)
 generates fictional German and English test images without a model.
+The six cases include a serving column before the 100 g column, a
+missing cell and unsupported units alongside readable values. Compare
+the initial readings, not values calculated during manual review.
 ImageMagick is only needed for that source-tree check, not by Fuel.
 The [photographed label check](RELEASE.md#photographed-label-check)
 compares the unedited Fuel label response against a predeclared package
