@@ -153,6 +153,9 @@ final class Day {
                 ? "widersprüchliche letzte Messungen – nicht gespeichert"
                 : "conflicting latest readings – not exported");
             else text.append(missing);
+            // Even when weight is omitted, show which instant needs review.
+            if (latest != null) text.append(de ? "\nLetzter Gewichtseintrag: " : "\nLatest weight record: ")
+                .append(latest.atZone(zone).toOffsetDateTime());
         }
         if (selection.contains(READ_STEPS)) {
             text.append(de ? "\nSchritte: " : "\nSteps: ");

@@ -41,6 +41,13 @@ health files or APKs. No signing or installation occurs in the script.
    minutes of staged sleep. These fields are omitted from the file. Zero
    steps is a recorded value. Without any usable values Save stays disabled.
    No sleep value does not mean a sleepless night.
+   In Bridge 0.10, **Latest weight record** shows the last weight timestamp
+   in the phone's selected day, in the preview's zone with its UTC offset.
+   On a clock change, 02:15+01:00 can be later than 02:45+02:00.
+   The time also identifies which invalid or conflicting readings to
+   check in Health Connect. It does not mean that weight will be exported.
+   No timestamp appears if weight is unchecked or no reading was returned
+   for that day. It stays out of the file and save result.
    With sleep selected, Bridge 0.8 counts returned records ending on
    that date. **Usable sleep records** have at least one whole minute
    of staged sleep. Only the longest such duration is exported, even
@@ -155,6 +162,10 @@ with independent local time rules. Include a short day, a long day and
 a non-hour transition. Verify weight and wake times at the lower boundary
 count and those at the upper boundary do not. Check that the wake-time
 explanation appears only when sleep was selected.
+Compare the latest weight time with the original instant converted to
+the phone's preview zone, not the source device's wall clock. For a day
+with conflicting latest weights and zero steps, check that only steps
+transfer even though the preview shows the weight timestamp.
 Revoke just one selected permission or change the device time zone after preview
 and again while the picker is open. Verify no measurement bytes are released
 when the change is present at the next check. Android may terminate the app

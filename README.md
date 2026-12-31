@@ -823,6 +823,9 @@ records can describe the same night; their durations are never added.
 After a successful export, Bridge 0.9 repeats the date, zone and both
 day boundaries without the measurements. Check them against the day
 you intend to import. **Saved** does not mean **Imported**.
+Bridge 0.10 shows the latest weight record's time and UTC offset before
+export, including when that reading is invalid or conflicting. The time
+is for review on the phone only. No timestamp is added to the file.
 Use **Settings → Backup & export → Android · Health Connect** to review and select
 entries. If a measurement is already in the loaded diary, Fuel shows
 whether the value matches and keeps the entry locked. For example, if

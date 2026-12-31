@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Android Bridge 0.10
+
+- The phone preview shows the latest weight record's local time and UTC offset, even when the reading is omitted as invalid or conflicting. The transfer file and permissions are unchanged.
+
 ## [Unreleased] - Compare saved portions before repeating a meal
 
 - Expanded recurring meals and Favorites now show calories, protein, carbs, fat and hand adjustments per portion. The signed-in schedule editor and diary comparison show those amounts too.

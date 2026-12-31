@@ -122,6 +122,39 @@ public final class DayTest {
         }
     }
 
+    private static void weightTimeChecks() {
+        // The second 02:15 is later than the first 02:45.
+        Day day = new Day(LocalDate.parse("2026-10-25"), ZoneId.of("Europe/Vienna"),
+            Set.of(READ_WEIGHT, READ_STEPS));
+        String en = "\nLatest weight record: ", de = "\nLetzter Gewichtseintrag: ";
+        day.countSteps(0L);
+        day.weigh(day.start.minusMillis(1), 69);
+        day.weigh(day.end, 70);
+        assert !day.preview(false).contains(en) && !day.preview(true).contains(de);
+        Instant first = Instant.parse("2026-10-25T00:45:00Z");
+        Instant second = Instant.parse("2026-10-25T01:15:12.345Z");
+        String stamp = "2026-10-25T02:15:12.345+01:00";
+        day.weigh(first, 71);
+        assert day.preview(false).contains(en + "2026-10-25T02:45+02:00\n");
+        day.weigh(second, 72);
+        day.weigh(first, 71);
+        assert day.preview(false).contains("Weight: 72.0 kg" + en + stamp + "\n");
+        assert day.preview(true).contains("Gewicht: 72.0 kg" + de + stamp + "\n");
+        assert !day.preview(false).contains("02:45");
+        assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"2026-10-25\",\"weight\":72.0,\"steps\":0}");
+        for (boolean german : new boolean[]{false, true}) {
+            for (Day.Save outcome : Day.Save.values())
+                assert !day.saveMessage(outcome, german).contains(stamp);
+        }
+        day.weigh(second, 73);
+        assert day.preview(false).contains("conflicting latest readings – not exported" + en + stamp);
+        assert day.preview(true).contains("widersprüchliche letzte Messungen – nicht gespeichert" + de + stamp);
+        day.weigh(second.plusMillis(1), 0);
+        assert day.preview(false).contains("invalid latest reading – not exported" + en + "2026-10-25T02:15:12.346+01:00");
+        assert day.preview(true).contains("ungültige letzte Messung – nicht gespeichert" + de + "2026-10-25T02:15:12.346+01:00");
+        assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"2026-10-25\",\"steps\":0}");
+    }
+
     private static void previewChecks(ZoneId zone) throws IOException {
         LocalDate date = LocalDate.parse("2026-03-29");
         String[] permissions = {READ_WEIGHT, READ_STEPS, READ_SLEEP};
@@ -147,6 +180,8 @@ public final class DayTest {
             assert !en.contains("Skipped") && !de.contains("Übersprungen");
             assert en.contains("Weight: 72.5 kg") == ((mask & 1) != 0);
             assert de.contains("Gewicht: 72.5 kg") == ((mask & 1) != 0);
+            assert en.contains("Latest weight record: ") == ((mask & 1) != 0);
+            assert de.contains("Letzter Gewichtseintrag: ") == ((mask & 1) != 0);
             assert en.contains("Steps: 0") == ((mask & 2) != 0);
             assert de.contains("Schritte: 0") == ((mask & 2) != 0);
             assert en.contains("Sleep: 398 min") == ((mask & 4) != 0);
@@ -245,6 +280,7 @@ public final class DayTest {
         stageChecks(zone);
         sleepReviewChecks(zone);
         windowChecks();
+        weightTimeChecks();
         previewChecks(zone);
         Set<String> fields = new HashSet<>(Arrays.asList(READ_WEIGHT, READ_STEPS, READ_SLEEP));
         Day day = new Day(LocalDate.parse("2026-03-29"), zone, fields);
