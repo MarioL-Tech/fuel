@@ -320,6 +320,17 @@ async function visionFoods(host,foods,tools,active){
       const source=selected.personal?'My foods':foodSource(selected.food);
       return localFoodPortion({...selected.food,source},amount.valueAsNumber);
     }
+    function showChoice(){
+      // Keep the original estimate visible while editing. A staged row
+      // describes the actual plate item, which may come from More options.
+      if(added)return;
+      if(row.open||!selected){
+        summary.textContent=title;
+        return;
+      }
+      const item=portion()??{...selected.food,qty:copy('Check grams.','Gramm prüfen.')};
+      summary.textContent=suggestion+' · '+copy('Not on plate','Nicht auf dem Teller')+' · '+plateProductText(item);
+    }
     function update(){
       const item=portion();
       add.disabled=more.disabled=!item;
@@ -328,6 +339,7 @@ async function visionFoods(host,foods,tools,active){
         copy('Check the portion.','Portion prüfen.'));
     }
     function suggest(start=0){
+      if(selected)summary.textContent=title;
       selected=null;
       review.hidden=true;
       add.disabled=more.disabled=true;
@@ -399,6 +411,7 @@ async function visionFoods(host,foods,tools,active){
     input.oninput=()=>{loaded=true;suggest()};
     row.ontoggle=()=>{
       if(row.open&&!loaded){loaded=true;suggest()}
+      else showChoice();
     };
     more.onclick=()=>{
       if(row.refreshChoices()||!portion())return;
@@ -415,8 +428,10 @@ async function visionFoods(host,foods,tools,active){
       if(!tools.addPortion(item,()=>{
         if(!row.isConnected)return;
         input.disabled=amount.disabled=list.hidden=added=false;
-        summary.textContent=title;
-        if(!row.refreshChoices())update();
+        if(!row.refreshChoices()){
+          showChoice();
+          update();
+        }
       }))return false;
       input.disabled=amount.disabled=list.hidden=added=true;
       amount.value=parseFloat(item.qty);
