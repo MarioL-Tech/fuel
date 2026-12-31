@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Retry missing food lists in a photo review
+
+- Photo suggestions now say when Core or Austria is unavailable. Retry missing lists without sending the photo again or losing your choices, grams or staged portions.
+
 ## [Unreleased] - Roll back conflicting diary inserts
 
 - Customized SQLite tables could silently skip or replace a row while reporting a successful save, restore or import. Conflicting required inserts now fail the transaction instead. No schema change or automatic repair.

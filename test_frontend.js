@@ -791,6 +791,100 @@ test('queued picker logs recheck corrections without moving to the newly selecte
   }
 });
 
+function photoReviewHost(append=()=>{}){
+  const retry={},notice={focus(){this.focused=true}};
+  return {append,retry,notice,isConnected:true,closest:()=>null,
+    insertAdjacentHTML(where,markup){this.markup=markup},
+    querySelector:s=>s==='[data-retry-foods]'?retry:notice};
+}
+
+test('photo review retries only missing public food lists and keeps a choice made during recovery',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),rows=[],reads=[],staged=[];
+    const host=photoReviewHost(row=>rows.push(row)),de=language==='de';
+    const query=de?'Reis':'Rice';
+    run('DATA.myFoods=[{name:"Private",foodId:"custom:1",per100:{kcal:100}}]');
+    let release;
+    ctx.fetch=async path=>{
+      reads.push(path);
+      if(reads.length===1)return {ok:false};
+      if(reads.length===2)return {ok:true,json:async()=>({products:{}})};
+      if(reads.length===3)return {ok:true,json:async()=>({staples:[],bls:[]})};
+      if(reads.length===4)return {ok:true,json:async()=>austria};
+      return new Promise(resolve=>{release=()=>resolve({ok:true,json:async()=>reference})});
+    };
+    ctx.document.createElement=tag=>{
+      if(tag!=='details')return {append(){}};
+      const amount={valueAsNumber:75,validity:{valid:true}},preview={},add={};
+      const review={querySelector:s=>({input:amount,p:preview,'[data-add]':add,'[data-review]':{}})[s]};
+      const choice={dataset:{choice:0},isConnected:true,setAttribute(){}};
+      const list={querySelectorAll:()=>[choice],append(){},contains:node=>node===choice};
+      const input={value:'Private',focus(){ctx.document.activeElement=this}};
+      const controls={summary:{focus(){}},input,'.vision-options':list,'.vision-change':{},'.vision-portion':review};
+      return {isConnected:true,open:true,input,list,choice,review,add,querySelector:s=>controls[s]};
+    };
+    const guess={name:'Private',grams:100};
+    await ctx.visionFoods(host,[guess,guess],{addPortion(item){staged.push(item);return true}},()=>true);
+    assert.match(host.markup,de?/Listen erneut laden/:/Retry food lists/);
+    assert.match(host.notice.textContent,de?/Core.*Österreich/:/Core.*Austria/);
+    for(const row of rows)row.ontoggle();
+    await host.retry.onclick();
+    assert.match(host.notice.textContent,/Core/);
+    assert.doesNotMatch(host.notice.textContent,/Austria|Österreich/);
+    const loadCore=ctx.loadCore;
+    let attempts=0;
+    ctx.loadCore=()=>{attempts++;return loadCore()};
+    ctx.loadAustria=()=>assert.fail('Austria already loaded');
+    const pending=host.retry.onclick();
+    const repeat=host.retry.onclick();
+    assert.equal(attempts,1);
+    rows[0].choice.onclick();
+    rows[1].input.value=query;
+    rows[1].input.oninput();
+    ctx.document.activeElement=de?rows[1].choice:host.retry;
+    release();
+    await Promise.all([pending,repeat]);
+    const core='/static/foods.json',market='/static/austria.json';
+    assert.deepEqual(reads,[core,market,core,market,core]);
+    assert.ok(host.retry.hidden);
+    if(de)assert.equal(ctx.document.activeElement,rows[1].input);
+    else assert.ok(host.notice.focused);
+    assert.match(rows[1].list.innerHTML,/BLS|USDA/);
+    assert.equal(rows[1].input.value,query);
+    assert.equal(rows[1].review.hidden,true);
+    assert.equal(rows[0].review.hidden,false);
+    rows[0].add.onclick();
+    assert.equal(staged.length,1);
+    assert.equal(staged[0].foodId,'custom:1');
+    assert.equal(staged[0].qty,'75 g');
+  }
+});
+
+test('a late photo catalog retry cannot refresh a discarded result or another sign-in',async()=>{
+  for(const retire of ['detach','signout']){
+    const {ctx,run}=app(),host=photoReviewHost();
+    let queries=0,loads=0,finish;
+    ctx.loadCore=async()=>++loads===1?null:new Promise(resolve=>{finish=resolve});
+    ctx.loadAustria=async()=>({entries:[]});
+    ctx.visionMatches=()=>{queries++;return []};
+    const controls={summary:{},input:{value:'rice'},'.vision-change':{},'.vision-options':{querySelectorAll:()=>[],contains:()=>false},
+      '.vision-portion':{querySelector:()=>({})}};
+    const row={open:true,querySelector:s=>controls[s]};
+    ctx.document.createElement=()=>row;
+    await ctx.visionFoods(host,[{name:'rice',grams:100}],{},()=>true);
+    row.ontoggle();
+    assert.equal(queries,1);
+    const pending=host.retry.onclick();
+    if(retire==='detach')host.isConnected=false;
+    else run('authEpoch++');
+    finish({entries:[]});
+    await pending;
+    assert.equal(queries,1);
+    assert.equal(loads,2);
+    assert.ok(!host.notice.focused);
+  }
+});
+
 test('local photo and encrypted searches preserve preparation details beyond the old cutoffs',async()=>{
   const core=index=>index.entries.find(x=>x.foodId==='bls:C534400');
   for(const language of ['en','de']){
@@ -805,7 +899,7 @@ test('local photo and encrypted searches preserve preparation details beyond the
     const controls={summary:{},input,'.vision-change':notice,'.vision-options':list,'.vision-portion':review};
     const row={open:true,querySelector:s=>controls[s]};
     ctx.document.createElement=()=>row;
-    await ctx.visionFoods({append(){}},[{name:'Demo',grams:75}],{},()=>true);
+    await ctx.visionFoods(photoReviewHost(),[{name:'Demo',grams:75}],{},()=>true);
     const html=ctx.vaultFields('UTC',[],true);
     assert.doesNotMatch(html+row.innerHTML,/type="search"[^>]*maxlength/);
     assert.match(html,/aria-describedby="privateQueryError"/);
@@ -839,7 +933,7 @@ test('duplicate photo suggestions keep separate review labels before and after s
     };
     ctx.visionMatches=(_,code)=>[austria.products[code]];
     const guess={name:'Halloumi',grams:120};
-    await ctx.visionFoods({append:row=>rows.push(row)},[guess,guess],{
+    await ctx.visionFoods(photoReviewHost(row=>rows.push(row)),[guess,guess],{
       addPortion(item,remove){staged.push({item,remove});return true}
     },()=>true);
     for(const i of [1,0]){
@@ -878,7 +972,7 @@ test('edited photo match must be chosen again before staging, with grams preserv
   ctx.document.createElement=()=>row;
   ctx.document.querySelectorAll=()=>[row];
   const staged=[];
-  await ctx.visionFoods({append(){}},[{name:'Demo',grams:120}],{
+  await ctx.visionFoods(photoReviewHost(),[{name:'Demo',grams:120}],{
     addPortion(item,remove){staged.push({item,remove});return true}
   },()=>true);
   row.ontoggle();
@@ -904,7 +998,7 @@ test('edited photo match must be chosen again before staging, with grams preserv
   assert.equal(staged[0].item.per100.kcal,300);
   staged[0].remove();
   assert.ok(review.hidden&&add.disabled);
-  assert.match(list.textContent,/different search/);
+  assert.match(list.textContent,/available lists/);
 });
 
 test('photo preparation alternatives keep the search terms and require local results',()=>{
@@ -954,7 +1048,7 @@ test('switching photo match pages clears the choice, keeps grams and requires a 
   })[s]};
   ctx.document.createElement=tag=>tag==='details'?row:{isConnected:true,append(...children){this.children=children}};
   const staged=[];
-  await ctx.visionFoods({append(){}},[{name:'Demo',grams:120}],{
+  await ctx.visionFoods(photoReviewHost(),[{name:'Demo',grams:120}],{
     addPortion(item){staged.push(item);return true}
   },()=>true);
   row.ontoggle();

@@ -1411,6 +1411,7 @@ function indexCore({fields,staples,bls}){
   for(const [code,de,en,values] of bls){
     entries.push({foodId:'bls:'+code,de,en,terms:foldFood(de+' '+en),values});
   }
+  if(!entries.length)throw Error('Empty food reference');
   return {fields,entries};
 }
 function loadCore(){
@@ -1424,6 +1425,7 @@ function indexAustria({products,released}){
   const entries=Object.values(products).map(food=>({
     food,terms:foldFood([food.name,food.brand,...food.stores,food.code].join(' '))
   }));
+  if(!entries.length)throw Error('Empty product catalog');
   const date=released?new Date(released*1000).toISOString().slice(0,10):'2026-12-25';
   return {products,entries,date};
 }

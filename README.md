@@ -618,6 +618,12 @@ Each photo suggestion has a number. Check the selected product and
 grams beside **Add to plate**. Suggestion numbers follow the analysis
 result, while plate numbers follow the order you add portions.
 
+If **Core** or **Austria** is unavailable, you can still choose from
+the other foods, including **My foods**. Use **Retry food lists** to
+load missing lists without sending the photo again or sharing your
+search. Fuel keeps your selections, grams and staged portions. To see
+new matches for a selected food, edit its search and choose again.
+
 Before **Log plate**, check each numbered portion. The brand and
 barcode appear when available. Two products with the same name and
 calories can have different nutrients. **Remove** takes only that
