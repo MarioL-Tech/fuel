@@ -1048,6 +1048,16 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the same food. Test removal too. With **Add to diary** verify only
    the original 75 g and 150 kcal were logged and adding again is
    described as a separate entry. An unchanged picker should close.
+   In v237 edit the 75 g portion to 180 kcal, then enter 125 g.
+   Check the description names 75 g, totals are read-only and no
+   diary, plate, My foods or recipe addition goes through. Clear the
+   grams: only restore should be offered. Restore, verify focus and
+   check for 75 g and 180 kcal. Repeat with a preset, return to 75 g
+   by typing, then try the same preset twice with edits in between.
+   No edits should be lost. Explicitly discard for 125 g: expect
+   250 kcal, not 180 or 300. Check both choices with an earlier reply
+   held, including while the choice is still pending. Test in both
+   languages with touch, keyboard and screen reader.
    For v161 open a saved barcode food in the portion picker. Refresh
    the diary via a note save without closing the picker. Log and verify
    the source stays My foods. Repeat after changing the food elsewhere:

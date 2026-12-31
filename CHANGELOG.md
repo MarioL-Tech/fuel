@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep portion corrections when grams change
+
+- In the portion picker, restore the original grams to keep edited totals or explicitly discard the edits to recalculate. Choosing the same amount no longer clears corrections.
+
 ## [Unreleased] - Rehearse HTTPS forwarding
 
 - Add an optional x86_64 NixOS VM check for a real HTTPS connection through a guest-only proxy to Fuel. No change to the installed package, service configuration or firewall.
