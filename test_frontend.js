@@ -7365,6 +7365,7 @@ async function photoFixture(language='en'){
   node('.vision').querySelectorAll=()=>[button];
   button.dataset.analyze='label';
   node('#startCrop').focus=()=>{node('#startCrop').focused=true};
+  node('input').focus=()=>{node('input').focused=true};
   ctx.stopScanner=()=>{};
   const file={type:'image/jpeg',size:1024};
   ctx.createImageBitmap=async source=>{
@@ -7436,7 +7437,102 @@ test('failed or declined photo replacement keeps the old frame, both reviews, pl
   }
 });
 
-test('a late photo decode cannot replace a newer choice, reopen a cleared draft or ask for confirmation',async()=>{
+test('destructive photo actions distinguish review edits from staged portions and never reset on decline',async()=>{
+  for(const language of ['en','de'])for(const kind of ['typed','model','both']){
+    const {ctx,node,review,decoded}=await photoFixture(language);
+    const typed=node('.local-label-fields'),tools=node('#photoTools'),de=language==='de';
+    const questions=[];
+    let accept=false;
+    ctx.confirm=message=>{questions.push(message);return accept};
+    await node('#turnPhoto').onclick();
+    assert.equal(questions.length,0);
+    const frame=node('canvas');
+    const manual=typed.firstElementChild=kind==='model'?null:{product:'Label'};
+    const model=review.firstElementChild=kind==='typed'?null:{protein:0};
+    if(kind==='both'){
+      assert.ok(tools.addPortion({name:'Rice',qty:'100 g',kcal:120}));
+      node('#choosePlateTime').checked=true;
+      node('input[type=time]').value='00:00';
+    }
+    const plate=node('#plateItems').innerHTML;
+    const actions=['#turnPhoto','#originalPhoto','#clearPhoto'];
+    for(const action of actions){
+      await node(action).onclick();
+      assert.equal(node('canvas'),frame);
+      assert.equal(decoded.length,2);
+      assert.equal(typed.firstElementChild,manual);
+      assert.equal(review.firstElementChild,model);
+      assert.equal(node('#plateItems').innerHTML,plate);
+      if(kind==='both')assert.equal(node('input[type=time]').value,'00:00');
+      assert.ok(!tools.hidden&&!tools.inert);
+    }
+    assert.equal(questions.length,3);
+    assert.match(questions[0],de?/Foto drehen/:/Rotate photo/);
+    assert.match(questions[1],de?/Original wiederherstellen/:/Restore original/);
+    for(const text of questions.slice(0,2))assert.match(text,de?/Etiketteingaben.*Uhrzeit bleiben/:/label edits.*meal time stay/);
+    assert.match(questions[2],de?/Foto entfernen.*Uhrzeit.*gelöscht/:/Remove photo.*staged portions.*meal time/);
+    accept=true;
+    await node('#clearPhoto').onclick();
+    assert.equal(questions.length,4);
+    assert.ok(tools.hidden&&node('input').focused);
+    assert.ok(!typed.firstElementChild&&!review.firstElementChild);
+    assert.equal(node('#plateItems').innerHTML,'');
+    assert.equal(node('input[type=time]').value,'');
+  }
+});
+
+test('photo removal protects each draft independently without prompting on harmless changes',async()=>{
+  for(const kind of ['plain','plate','crop','rotated','time','typed','model']){
+    const {ctx,node,review}=await photoFixture();
+    let questions=0;
+    ctx.confirm=()=>{questions++;return false};
+    if(kind==='plate')assert.ok(node('#photoTools').addPortion({name:'Rice',kcal:120}));
+    if(kind==='time')node('#choosePlateTime').checked=true;
+    if(kind==='crop')node('#startCrop').onclick();
+    if(kind==='typed')node('.local-label-fields').firstElementChild={product:'Draft'};
+    if(kind==='model')review.firstElementChild={grams:70};
+    if(kind==='rotated'||kind==='plate')await node('#turnPhoto').onclick();
+    if(kind==='plate')await node('#originalPhoto').onclick();
+    assert.equal(questions,0);
+    node('#clearPhoto').onclick();
+    assert.equal(questions,Number(kind!=='plain'),kind);
+    assert.equal(node('#photoTools').hidden,kind==='plain',kind);
+    if(kind==='plate')assert.match(node('#plateItems').innerHTML,/Rice/);
+  }
+});
+
+test('photo removal and rotation cannot discard an uncertain plate or interrupt its exact retry',async()=>{
+  const {ctx,node,review}=await photoFixture();
+  ctx.attackClock=()=>'2026-01-01T10:22';
+  ctx.diaryOperationId=()=>'b'.repeat(32);
+  ctx.showToast=()=>{};
+  node('[data-retry]').focus=()=>{};
+  const calls=[],tools=node('#photoTools');
+  ctx.confirm=()=>assert.fail('never ask to clear a pending save');
+  ctx.syncPost=async payload=>{
+    calls.push(structuredClone(payload));
+    if(payload.start)return {res:{status:200},body:{generation:'fixture'}};
+    if(calls.length===2)throw Error('lost reply');
+    return {res:{status:200},body:{id:payload.id,data:{days:{[payload.date]:{meals:[payload.value]}}}}};
+  };
+  assert.ok(tools.addPortion({name:'Rice',qty:'100 g',kcal:120}));
+  const edited=review.firstElementChild={grams:100};
+  const save=node('#savePlate').onclick();
+  for(const pending of [true,false]){
+    for(const action of ['#clearPhoto','#turnPhoto','#originalPhoto'])await node(action).onclick();
+    assert.ok(tools.inert&&!tools.hidden);
+    assert.equal(review.firstElementChild,edited);
+    if(pending)await save;
+  }
+  assert.equal(node('#plateRecovery').hidden,false);
+  await node('[data-retry]').onclick();
+  assert.equal(calls.length,4);
+  assert.deepEqual(calls.slice(2),calls.slice(0,2));
+  assert.equal(calls[3].value.time,'10:22');
+  assert.ok(tools.hidden&&node('#plateRecovery').hidden);
+});
+
+test('a late photo decode cannot replace a newer choice or reopen a cleared draft',async()=>{
   for(const mode of ['clear','replace','invalid']){
     const {ctx,node,file,review}=await photoFixture();
     const current=node('canvas'),input=node('input'),edited=review.firstElementChild={grams:75};
@@ -7454,8 +7550,8 @@ test('a late photo decode cannot replace a newer choice, reopen a cleared draft 
     }
     release(bitmap(640));
     await pending;
-    assert.equal(questions,Number(mode==='replace'));
-    assert.equal(closed,1+questions);
+    assert.equal(questions,Number(mode!=='invalid'));
+    assert.equal(closed,1+Number(mode==='replace'));
     assert.equal(node('canvas').width,mode==='clear'?1:mode==='replace'?480:1600);
     assert.equal(review.firstElementChild,mode==='invalid'?edited:undefined);
     assert.equal(node('canvas')===current,mode!=='replace');
@@ -7492,6 +7588,7 @@ test('moving or cancelling a photo crop drag restores the previous edges, not a 
 
 test('typed photo label stays separate from suggestions and follows the preview, not the disclosure',async()=>{
   const {ctx,node,review}=await photoFixture();
+  ctx.confirm=()=>true;
   const panel=node('.local-label'),host=node('.local-label-fields'),model={edited:'original'};
   review.firstElementChild=model;
   assert.match(ctx.photoPanel(),/Enter label per 100 g/);
@@ -7551,6 +7648,7 @@ test('photo crop draws the reviewed rectangle directly from the oriented file de
 
 test('cancel crop keeps the same edited review until the preview changes',async()=>{
   const {ctx,node,review,draws}=await photoFixture();
+  ctx.confirm=()=>true;
   const edited={name:'Edited',protein:0};
   review.firstElementChild=edited;
   node('.vision-state').textContent='Previous review kept.';

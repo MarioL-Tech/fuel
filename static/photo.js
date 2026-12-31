@@ -407,8 +407,11 @@ function wirePhoto(host){
     edges.forEach((edge,i)=>edge.value=values[i]);
     outline();
   }
+  function hasReview(){
+    return fields.firstElementChild||tools.querySelector('.vision-result').firstElementChild;
+  }
   function hasPhotoDraft(){
-    return items.length||fields.firstElementChild||tools.querySelector('.vision-result').firstElementChild||
+    return items.length||hasReview()||
       tools.framing||!original.hidden||timing.querySelector('#choosePlateTime').checked;
   }
   function kept(reason){
@@ -486,8 +489,16 @@ function wirePhoto(host){
     }
   }
   apply.onclick=()=>preview(selection(),turns);
-  tools.querySelector('#turnPhoto').onclick=()=>preview(region,(turns+1)%4);
-  original.onclick=()=>preview(null,0);
+  function reframe(restore){
+    if(busy||attempt)return;
+    const action=restore?copy('Restore original?','Original wiederherstellen?'):copy('Rotate photo?','Foto drehen?');
+    if(hasReview()&&!confirm(action+copy(
+      ' This clears suggestions and label edits. Staged portions and meal time stay.',
+      ' Vorschläge und Etiketteingaben werden gelöscht. Tellerportionen und Uhrzeit bleiben erhalten.')))return;
+    return restore?preview(null,0):preview(region,(turns+1)%4);
+  }
+  tools.querySelector('#turnPhoto').onclick=()=>reframe(false);
+  original.onclick=()=>reframe(true);
   function resetPlate(){
     items.length=0;
     clock.reset();
@@ -510,7 +521,14 @@ function wirePhoto(host){
     file.value='';
     status.textContent='';
   }
-  panel.querySelector('#clearPhoto').onclick=clear;
+  panel.querySelector('#clearPhoto').onclick=()=>{
+    if(busy||attempt)return;
+    if(hasPhotoDraft()&&!confirm(copy(
+      'Remove photo? This clears the current crop, suggestions, label edits, staged portions and meal time.',
+      'Foto entfernen? Zuschnitt, Vorschläge, Etiketteingaben, Tellerportionen und Uhrzeit werden gelöscht.')))return;
+    clear();
+    file.focus();
+  };
   file.onchange=async()=>{
     if(busy||attempt)return;
     const image=file.files[0];

@@ -1026,6 +1026,15 @@ the typed form keeps your input. A new analysis doesn't replace it.
 Changing the preview clears both forms; cancelling a crop keeps both.
 Removing the photo or completing a replacement also clears the staged portions.
 
+From v231, **Remove photo** asks before discarding a draft, using the
+same conditions as replacement below. Confirming returns focus to
+**Choose photo**. An untouched preview can still be removed directly.
+**Rotate 90° right** and **Restore original** ask only if there are
+suggestions or a typed label form, even when collapsed. Confirming
+either clears both reviews on success but keeps staged portions and
+the chosen time. Cancelling leaves the preview and draft in place.
+These prompts don't cancel a previous upload or save.
+
 From v226, Fuel prepares a replacement locally before discarding the
 current draft. If you have a crop, rotation, review, typed label form,
 staged portions or a selected time, Fuel asks before replacing them.
