@@ -14,7 +14,7 @@ function combineVaultMeals(rows,indices,title,time){
      parts.some(row=>!vaultSingleMeal(row)||row.date!==parts[0].date))throw Error();
   const group={id:crypto.randomUUID().replaceAll('-',''),date:parts[0].date,field:'meal',
     // Keep original portion times and sources locally for reversible editing.
-    portions:parts.map(({value:{time,source}})=>({time,source})),
+    portions:parts.map(({value:{time,source},label})=>({time,source,label})),
     value:{name,time,source:'offline',items:parts.map(row=>row.value.items[0])}};
   return rows.flatMap((row,i)=>row===parts[0]?[group]:chosen.has(i)?[]:[row]);
 }
@@ -24,6 +24,7 @@ function splitVaultMeal(rows,index){
      !row.portions||row.portions.length!==row.value.items.length)throw Error();
   const parts=row.value.items.map((item,i)=>({
     id:crypto.randomUUID().replaceAll('-',''),field:'meal',date:row.date,
+    label:row.portions[i].label,
     value:{name:item.name,time:row.portions[i].time,source:row.portions[i].source,items:[item]}
   }));
   return [...rows.slice(0,index),...parts,...rows.slice(index+1)];
@@ -300,15 +301,21 @@ function vaultEntrySummary(entry){
     ' · PEM: '+(vaultPem()[value.pem]||'—');
   const meal=entry.value,item=meal.items[0];
   if(meal.routineId||meal.items.length>1){
-    return [meal.time+' · '+meal.name,...meal.items.map(part=>vaultEntrySummary({
+    return [meal.time+' · '+meal.name,...meal.items.map((part,i)=>vaultEntrySummary({
+      label:entry.portions?.[i].label,
       field:'meal',value:{time:'',name:part.name||'—',items:[part]}
     }))].join('\n');
   }
   const amount=vaultAmount;
   const identity=[meal.name,item.brand,item.code,item.source==='My foods'?vaultText('My foods','Meine Lebensmittel'):item.source].filter(Boolean).join(' · ');
-  return (meal.time?meal.time+' · ':'')+identity+' · '+(item.qty||'—')+' · '+amount(item.kcal)+' kcal · '+
+  const summary=(meal.time?meal.time+' · ':'')+identity+' · '+(item.qty||'—')+' · '+amount(item.kcal)+' kcal · '+
     amount(item.protein)+' g '+vaultText('protein','Eiweiß')+' · '+amount(item.carbs)+' g '+vaultText('carbs','Kohlenhydrate')+
     ' · '+amount(item.fat)+' g '+vaultText('fat','Fett');
+  if(!entry.label)return summary;
+  // These are the scaled totals, not the numbers on the package.
+  const names=labelExtras(vaultText);
+  return summary+['sugars','sat_fat','fiber','sodium_mg'].map(key=>
+    ' · '+names[key]+': '+(item[key]==null?'—':amount(item[key])+(key==='sodium_mg'?' mg':' g'))).join('');
 }
 function vaultBase(data,date,field){
   if(field==='waterTotal')field='water';
@@ -404,6 +411,28 @@ async function readVaultCatalogs(state){
   ]);
   return [state.core,state.market];
 }
+function vaultLabelPortion(fields){
+  const name=fields.labelName.value.trim(),tr=vaultText;
+  if(!name)throw new RangeError(tr('Enter a food name.','Lebensmittel eingeben.'));
+  const limit=foodNameLimit(name,tr);
+  if(limit)throw new RangeError(limit);
+  const {per100,salt}=readLabelInputs(fields,tr,'printed_');
+  const source=tr('Typed label','Manuell eingegebenes Etikett');
+  const item=localFoodPortion({name,source,per100},fields.labelGrams.valueAsNumber);
+  // Keep the original salt locally. Never reverse a rounded sodium conversion.
+  return {label:{salt},value:{name,time:fields.labelTime.value,source,items:[item]}};
+}
+function loadVaultLabel(fields,entry){
+  const item=entry.value.items[0],printed={...item.per100};
+  if(entry.label.salt!=null){
+    printed.salt_g=entry.label.salt;
+    delete printed.sodium_mg;
+  }
+  fields.labelName.value=item.name;
+  fields.labelTime.value=entry.value.time;
+  fields.labelGrams.value=parseFloat(item.qty);
+  for(const key of Object.keys(labelLimits))fields['printed_'+key].value=printed[key]??'';
+}
 function newVaultEntry(fields,data,selected,original){
   if(fields.kind.value==='routine')return privateRoutineEntry(fields,data);
   const date=fields.date.value,id=crypto.randomUUID().replaceAll('-','');
@@ -455,6 +484,11 @@ function newVaultEntry(fields,data,selected,original){
     return {id,date,field,value,expected};
   }
   if(fields.kind.value==='water')return {id,date,field:'water',value:fields.water.valueAsNumber};
+  if(field==='label'){
+    const draft=vaultLabelPortion(fields);
+    draft.value.items[0].foodId=original?.value.items[0].foodId??customId();
+    return {id,date,field:'meal',...draft};
+  }
   if(field==='catalog'){
     const item=localFoodPortion(selected,fields.amount.valueAsNumber);
     return {id,date,field:'meal',value:{name:item.name,time:fields.at.value,source:item.source,items:[item]}};
@@ -469,8 +503,9 @@ function newVaultEntry(fields,data,selected,original){
   if(error)throw new RangeError(error);
   return {id,date,field:'meal',value:{name,time:fields.time.value,source:'manual entry',items:[item]}};
 }
-// Catalog portions and manual meals share a wire field but use different editors.
+// Labels, catalog portions and manual meals share a wire field but use different editors.
 function vaultEditKind(entry){
+  if(entry.label)return 'label';
   return entry.field==='meal'&&entry.value.items[0].per100?'catalog':entry.field;
 }
 function vaultFields(zone,scope=[],search=false){
@@ -511,6 +546,7 @@ function vaultFields(zone,scope=[],search=false){
     </div>
     <label>${tr('Date','Datum')} · ${esc(zone)}<input type="date" name="date" required min="1900-01-01" max="${now.slice(0,10)}" value="${now.slice(0,10)}"></label>
     <label>${tr('Entry','Eintrag')}<select name="kind"><option value="meal">${tr('Meal','Mahlzeit')}</option>
+      <option value="label">${tr('Label per 100 g','Etikett pro 100 g')}</option>
       ${search?`<option value="catalog">${tr('Find food offline','Lebensmittel offline suchen')}</option>`:''}
       <option value="water">${tr('Add water','Wasser hinzufügen')}</option>
       <option value="waterTotal">${tr('Correct water total','Wassermenge korrigieren')}</option>
@@ -535,6 +571,16 @@ function vaultFields(zone,scope=[],search=false){
       <label>${tr('Portion (g)','Portion (g)')}<input name="amount" type="number" step="0.1" min="0.1" max="100000" required></label>
       <div id="privateFoodPreview" role="status"></div>
     </fieldset>`:''}
+    <fieldset data-kind="label" hidden disabled>
+      <legend>${tr('Label per 100 g','Etikett pro 100 g')}</legend>
+      <label>${tr('Time','Uhrzeit')}<input name="labelTime" type="time" required value="${now.slice(11)}"></label>
+      <label>${tr('Food name','Lebensmittel')}<input name="labelName" required spellcheck="false"></label>
+      <p>${tr('Enter all four values per 100 g, not per serving or 100 ml. Use kcal, not kJ.',
+        'Alle vier Werte pro 100 g eingeben, nicht pro Portion oder 100 ml. kcal statt kJ verwenden.')}</p>
+      ${labelInputs(tr,null,'printed_')}
+      <label>${tr('Amount eaten (g)','Gegessene Menge (g)')}<input name="labelGrams" type="number" step="0.1" min="0.1" max="100000" required></label>
+      <div id="privateLabelPreview" class="vault-value" role="status"></div>
+    </fieldset>
     <fieldset data-kind="meal">
       <legend>${tr('Totals for this portion','Gesamtwerte der Portion')}</legend>
       <label>${tr('Time','Uhrzeit')}<input name="time" type="time" required value="${now.slice(11)}"></label>
@@ -807,6 +853,17 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       return !error;
     }
     if(fields.food)fields.food.oninput=checkMealName;
+    if(fields.labelName){
+      const group=form.querySelector('[data-kind=label]'),preview=form.querySelector('#privateLabelPreview');
+      group.oninput=()=>{
+        preview.textContent=foodNameLimit(fields.labelName.value.trim(),tr);
+        if(preview.textContent||group.querySelector(':invalid'))return;
+        try{
+          preview.textContent=tr('Portion totals: ','Gesamtwerte der Portion: ')+
+            vaultEntrySummary({field:'meal',...vaultLabelPortion(fields)});
+        }catch(error){preview.textContent=error.message}
+      };
+    }
     let selected,revision=0;
     const clearPhoto=fields.barcodePhoto?wireVaultPhoto(form,currentCopy):()=>{};
     function choose(food,grams){
@@ -1000,6 +1057,10 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       if(entry.field==='attack')fields.start.focus();
       else if(entry.field==='dose')fields.medicine.focus();
       else if(entry.field!=='meal')populate(entry.field,entry.value);
+      else if(fields.kind.value==='label'){
+        loadVaultLabel(fields,entry);
+        form.querySelector('[data-kind=label]').oninput();
+      }
       else if(fields.kind.value==='catalog'){
         fields.at.value=entry.value.time;
         const item=entry.value.items[0];
@@ -1049,6 +1110,12 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         else entry=newVaultEntry(fields,data,selected,rows[editing]);
       }
       catch(error){
+        if(fields.kind.value==='label'){
+          const preview=form.querySelector('#privateLabelPreview');
+          preview.textContent=error.message;
+          preview.scrollIntoView({block:'nearest'});
+          return;
+        }
         if(['meal','note'].includes(fields.kind.value)&&error instanceof RangeError){
           status.textContent=error.message;
           status.scrollIntoView({block:'nearest'});

@@ -1648,7 +1648,25 @@ queue. After rollback, reopen with v63 or newer; do not clear site data.
 The browser stores one AES-256-GCM encrypted record in localStorage (`fuel.private.v1`), using Web Crypto with PBKDF2-SHA-256 (600,000 iterations), fresh random salt and IV per save. Fuel does not persist the passphrase or key. A password manager may offer to remember the passphrase. Record existence, size, pending status and format version are visible. This does not protect against malicious same-origin scripts, extensions, a compromised device or someone viewing an unlocked screen. Storage limits or browser eviction can prevent offline access; this is not a backup.
 
 
-**Multi-food meals:** offline, save each manual or catalog portion separately
+**Package labels (v224):** choose **Label per 100 g** in the encrypted
+entry form. Food search is not required. Type kcal and the three macros per
+100 g (not per serving or 100 ml), optional nutrients and the grams actually
+eaten. Enter salt in g or sodium in mg, not both. Leave unknowns blank;
+enter zero only if the label says zero. Check the scaled totals, then save the draft.
+Choose **Meal** instead if you already have totals for the portion eaten.
+This does not read or upload a photo, add a My foods record, or send an edit.
+You can change the printed values or grams in the saved draft, including
+after a restart. If combined, split before editing a portion. A sent meal
+contains the normalized nutrition and portion, not the original salt input.
+
+A pending label, including one in a combined meal, uses `pending:v17.`.
+Resolve it before rollback. v223 and older cannot unlock this copy; do
+not delete it, replace it, or clear site data. Reopen with v224 or newer
+and review it there. Once the last label draft is resolved, the remaining
+drafts determine the format. Attempted sends stay frozen and are only
+retryable as the same operation.
+
+**Multi-food meals:** offline, save each manual, label or catalog portion separately
 for the same day. Under **Pending** select **Combine** on 2–20 portions,
 enter a meal name and check the time (initially the first selection). Review
 and confirm **Combine into one meal**. This replaces those local drafts with

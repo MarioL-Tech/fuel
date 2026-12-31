@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Type package labels in the encrypted offline editor
+
+- Enter per-100 g values and grams eaten without Food search or a photo. Keep the printed values editable through an offline restart and when splitting an unsent combined meal. Resolve pending labels before rolling back to v223 or older; do not clear site data.
+
 ## [Unreleased] - Enter a package label without uploading a photo
 
 - Type a photo's per-100 g values locally and let Fuel scale them to your portion. Keep typed values separate from model suggestions. The shortcut for already scaled amounts now says **Enter portion totals**.

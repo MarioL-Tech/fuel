@@ -940,6 +940,98 @@ test('private search shares in-flight reads and retries missing catalogs only in
   assert.equal(requests,0);
 });
 
+function offlineLabelFixture(language){
+  const {ctx,run}=app(language);
+  run('DATA=null;authLanguage=navigator.language');
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  ctx.fetch=()=>assert.fail('no network');
+  const fields={date:{value:'2026-03-29'},kind:{value:'label'},labelTime:{value:'11:05'},
+    labelName:{value:'  Fig  Bar  '},labelGrams:{valueAsNumber:75}};
+  const set=(key,n)=>fields['printed_'+key]={value:String(n??''),valueAsNumber:n??NaN};
+  for(const key of run('Object.keys(labelLimits)'))set(key);
+  for(const [key,n] of Object.entries({kcal:208,protein:12,carbs:22,fat:8,sugars:0,sat_fat:3,salt_g:1.25}))set(key,n);
+  const draft=original=>ctx.newVaultEntry(fields,{scope:[]},null,original);
+  return {ctx,fields,set,draft};
+}
+
+test('encrypted labels work without food search and retain printed units for later edits',()=>{
+  for(const language of ['en','de']){
+    const {ctx,fields,set,draft}=offlineLabelFixture(language);
+    const html=ctx.vaultFields('UTC'),de=language==='de';
+    assert.match(html,de?/Etikett pro 100 g/:/Label per 100 g/);
+    assert.doesNotMatch(html,/name="query"|name="barcodePhoto"/);
+    assert.equal([...html.matchAll(/name="printed_\w+"/g)].length,9);
+    assert.equal([...html.matchAll(/name="printed_\w+" required/g)].length,4);
+    const entry=draft(),item=entry.value.items[0];
+    assert.equal(ctx.vaultEditKind(entry),'label');
+    assert.equal(entry.field,'meal');
+    assert.equal(entry.value.name,'Fig  Bar');
+    assert.equal(entry.value.time,'11:05');
+    assert.deepEqual({...item.per100},{kcal:208,protein:12,carbs:22,fat:8,sugars:0,sat_fat:3,sodium_mg:500});
+    assert.equal(item.serving.g,null);
+    assert.deepEqual([item.qty,item.kcal,item.protein,item.sat_fat,item.sugars,item.sodium_mg],['75 g',156,9,2.25,0,375]);
+    assert.ok(!('fiber' in item));
+    const text=ctx.vaultEntrySummary(entry);
+    assert.match(text,/156 kcal.*375 mg/);
+    assert.ok(text.includes(de?'Zucker: 0 g':'Sugars: 0 g'));
+    assert.ok(text.includes(de?'Ballaststoffe: —':'Fibre: —'));
+    fields.labelName.value='🍐'.repeat(200)+'x';
+    assert.throws(()=>draft());
+    fields.labelName.value='🍐'.repeat(200);
+    assert.equal(draft().value.name,fields.labelName.value);
+    for(const [key,invalid,valid] of [['sodium_mg',500,null],['carbs',21,22],['fat',2,8],['protein',null,12],
+                                      ['kcal',1001,208],['sugars',23,0],['fiber',-1,null],['fat',90,8]]){
+      if(key==='carbs')set('sugars',22);
+      set(key,invalid);
+      assert.throws(()=>draft(),key);
+      set(key,valid);
+    }
+    set('salt_g',null);
+    set('sodium_mg',0);
+    const sodium=draft();
+    ctx.loadVaultLabel(fields,entry);
+    assert.equal(fields.labelName.value,'Fig  Bar');
+    assert.equal(fields.labelGrams.value,75);
+    assert.equal(fields.printed_salt_g.value,1.25);
+    assert.equal(fields.printed_sodium_mg.value,'');
+    assert.equal(fields.printed_sugars.value,0);
+    ctx.loadVaultLabel(fields,sodium);
+    assert.equal(fields.printed_salt_g.value,'');
+    assert.equal(fields.printed_sodium_mg.value,0);
+    fields.labelGrams.valueAsNumber=150;
+    const edited=draft(sodium);
+    assert.equal(edited.value.items[0].sodium_mg,0);
+    assert.equal(edited.value.items[0].kcal,312);
+    assert.notEqual(edited.id,sodium.id);
+    assert.match(item.foodId,/^custom:[0-9a-f]{32}$/);
+    assert.equal(edited.value.items[0].foodId,sodium.value.items[0].foodId);
+  }
+});
+
+test('encrypted label metadata survives cold reads and grouping but never enters sync',async()=>{
+  const {ctx,set,draft}=offlineLabelFixture('de'),pass='test-only local copy';
+  const first=draft();
+  set('salt_g',0);
+  const second=draft();
+  const plain={field:'meal',date:first.date,value:{name:'Pear',time:'07:10',items:[{name:'Pear',kcal:42}]}};
+  let pending=[plain,first,second];
+  for(const group of [false,true]){
+    if(group)pending=ctx.combineVaultMeals(pending,[0,1,2],'Lunch','12:00');
+    const sealed=await ctx.sealVaultDrafts({generation:'fixture',pending},pass);
+    assert.match(sealed,/^pending:v17\./);
+    const copy=await ctx.readDiary(sealed,pass),row=copy.pending[group?0:1];
+    const op=ctx.vaultOperation(copy,row);
+    assert.doesNotMatch(JSON.stringify(op),/"(?:salt|salt_g|label|portions)":/);
+    assert.equal(op.value.items[group?1:0].sodium_mg,375);
+    assert.match(ctx.vaultEntrySummary(row),/375 mg/);
+    pending=group?ctx.splitVaultMeal(copy.pending,0):copy.pending;
+    assert.deepEqual(Array.from(pending,e=>ctx.vaultEditKind(e)),['meal','label','label']);
+    assert.equal(pending[1].label.salt,1.25);
+    assert.equal(pending[2].label.salt,0);
+    assert.equal(pending[1].value.time,'11:05');
+  }
+});
+
 test('offline portion edits preserve measured zero, missing nutrients and original food values',()=>{
   const {ctx,run}=app();
   run('DATA=null');
