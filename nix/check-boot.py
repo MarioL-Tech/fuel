@@ -309,6 +309,10 @@ def start_bounded_diary(package):
     return wait_for_replacement(package, pid)
 
 
+def sync_digest(operation):
+    return hashlib.sha256(json.dumps(operation, sort_keys=True).encode()).hexdigest()
+
+
 def full_diary(package):
     pid = start_bounded_diary(package)
     cli, path = package / "bin/fuel", state / "fuel.db"
@@ -324,8 +328,7 @@ def full_diary(package):
     assert before[0] == saved["data"]["days"] == {first["date"]: {"water": 200, "meals": []}}
     assert before[1]["generation"] == first["generation"] and set(before[1]) == {"generation", first["id"]}
     change = dict(first, id=secrets.token_hex(16), value=75)
-    digest = hashlib.sha256(json.dumps(change, sort_keys=True).encode()).hexdigest()
-    expected_log = {**before[1], change["id"]: digest}
+    expected_log = {**before[1], change["id"]: sync_digest(change)}
     folder = state / "fuel.db.backups"
     wal = state / "fuel.db-wal"
     with pinned_reader(path), tempfile.TemporaryFile(dir=state) as filler:
@@ -374,6 +377,95 @@ def full_diary(package):
     verify_copy(cli, original, state / "original.db", before[0])
     verify_copy(cli, snapshot, state / "recovered.db", days)
     print("Space restored: exact retry and replay left 275 ml, both manual snapshots restored")
+    check_rotation(package, auth, original, before[0], change, receipt)
+
+
+def check_rotation(package, auth, original, earlier, change, receipt):
+    """Rehearse a damaged retained copy, not just a damaged deletion candidate."""
+    cli, path = package / "bin/fuel", state / "fuel.db"
+    folder = original.parent
+
+    def archive():
+        files = {}
+        for item in folder.iterdir():
+            private(item)
+            assert item.stat().st_nlink == 1
+            files[item] = item.read_bytes()
+        return files
+
+    def stop():
+        pid = check_process(package)
+        subprocess.run(["systemctl", "stop", "fuel"], check=True, timeout=20)
+        assert not (Path("/proc") / pid).exists()
+        return pid
+
+    def start(pid, expected):
+        # A check may straddle UTC midnight. Do not change the guest clock.
+        first = time.strftime("%Y-%m-%d", time.gmtime())
+        subprocess.run(["systemctl", "start", "fuel"], check=True, timeout=20)
+        wait_for_replacement(package, pid)
+        status = backup_status(auth, expected)
+        return status, {first, time.strftime("%Y-%m-%d", time.gmtime())}
+
+    pid = stop()
+    before = local_state(path)
+    # This fixture's independent 200 ml manual copy is also its recovery
+    # source. Only damage a separate copy, never the live diary.
+    older = [folder / f"daily-2000-01-{i:02}.sqlite3" for i in range(1, 9)]
+    for copy in reversed(older):
+        as_fuel("cp", original, copy)
+    damaged = older[-1]
+    as_fuel(sys.executable, "-IB", "-c", """
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute("UPDATE fuel_snapshot SET checksum = 'damaged'")
+    assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+""", damaged)
+    result = as_fuel(cli, "--check-backup", damaged, check=False)
+    assert result.returncode == 2 and "backup operation failed" in result.stderr
+    expected = archive()
+    assert len(expected) == 10 and expected[damaged] != expected[original]
+    failed, dates = start(pid, "failed")
+    assert failed == {"state": "failed", "keep": 7}
+    after = archive()
+    published, = after.keys() - expected.keys()
+    assert published.name in {f"daily-{day}.sqlite3" for day in dates}
+    assert after == {**expected, published: after[published]}
+    verify_copy(cli, published, state / "published.db", receipt["data"]["days"])
+    verify_copy(cli, older[0], state / "oldest.db", earlier)
+    assert local_state(path) == before
+    assert request("diary/sync", 200, change, auth)[0] == receipt
+    print("Failed rotation: new 275 ml snapshot, eight older copies and both manual backups preserved")
+
+    # A failed archive check must not stop logging or turn the next check
+    # into a rewrite of the snapshot already published for that UTC day.
+    edit = dict(change, id=secrets.token_hex(16), value=25)
+    latest, _ = request("diary/sync", 200, edit, auth)
+    days = latest["data"]["days"]
+    assert days == {edit["date"]: {"water": 300, "meals": []}}
+    pid = stop()
+    saved = local_state(path)
+    assert saved == [days, {**before[1], edit["id"]: sync_digest(edit)}]
+    assert archive() == after
+    quarantine = state / "damaged.sqlite3"
+    damaged.rename(quarantine)
+    as_fuel(cli, "--check-backup", original)
+    as_fuel("cp", original, damaged)
+    as_fuel(cli, "--check-backup", damaged)
+    after[damaged] = expected[original]
+    verified, dates = start(pid, "verified")
+    assert verified["date"] in dates
+    current = folder / ("daily-" + verified["date"] + ".sqlite3")
+    if current != published:
+        verify_copy(cli, current, state / "next-day.db", days)
+        after[current] = current.read_bytes()
+    retained = sorted(p for p in after if p.name.startswith("daily-"))[-7:]
+    survivors = {p: data for p, data in after.items() if p in retained or p.name.startswith("manual-")}
+    assert len(survivors) == 9 and archive() == survivors
+    assert quarantine.read_bytes() == expected[damaged]
+    assert request("diary/sync", 200, edit, auth)[0] == latest
+    assert local_state(path) == saved
+    print("Rotation resumed: newest seven daily copies, both manuals and exact 300 ml replay verified")
 
 
 def main():

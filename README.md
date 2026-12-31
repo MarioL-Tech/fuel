@@ -198,6 +198,12 @@ It checks that neither the edit nor its sync receipt was committed, then
 retries the same operation after freeing space. A failed request on a real
 server can still have committed. Check the diary before adding anything again.
 
+The VM also checks what happens when an older daily snapshot is damaged.
+Fuel can publish today's copy but still report a failed check. It keeps
+the old copies if verification fails before rotation. The test restores
+the damaged fixture from a separate verified copy and checks that the
+next startup keeps the newest seven daily copies and both manual backups.
+
 A [separate HTTPS VM test](RELEASE.md#check-https-in-a-test-vm) runs Fuel
 behind a temporary loopback proxy. It checks access restrictions, the
 app shell, uploads and two independent login sessions. It also checks
