@@ -447,7 +447,7 @@ function validVisionResult(task,response,body){
   const total=(label.protein??0)+(label.carbs??0)+(label.fat??0);
   return !exceedsPortion(total,102)&&Object.values(label).some(value=>value!==null);
 }
-function wireVision(tools,canvas){
+function wireVision(tools){
   const destination=loadedGeneration;
   const section=tools.querySelector('.vision'),status=section.querySelector('.vision-state');
   const panel=tools.closest('.meal-photo');
@@ -524,7 +524,7 @@ function wireVision(tools,canvas){
           '\nNeue Vorschläge ersetzen die Prüfung unten samt Änderungen. Tellerportionen bleiben erhalten.') : '')))return;
       if(!ready())return;
       status.textContent=copy('Preparing image locally…','Bild wird lokal vorbereitet…');
-      const image=await visionJpeg(canvas,ready);
+      const image=await visionJpeg(tools.querySelector('canvas'),ready);
       if(!ready())return;
       if(!image||image.length>900000){
         status.textContent=copy('Cannot prepare image. Crop it and try again.','Bild nicht verwendbar. Bitte zuschneiden und erneut versuchen.');

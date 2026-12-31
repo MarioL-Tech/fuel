@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep photo drafts when a replacement fails
+
+- Prepare the new preview locally and ask before replacing a draft. Failed or declined replacements keep the previous photo, label edits, suggestions, staged portions and meal time. Interrupted crop drags restore the previous edges.
+
 ## [Unreleased] - Rehearse recovery after an abrupt service exit
 
 - Extend the optional NixOS VM test to check automatic restart with a confirmed edit still in SQLite's write-ahead log, receipt replay, session revocation and restoration of a live manual snapshot. No change to the installed app or service.
