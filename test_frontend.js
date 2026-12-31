@@ -6271,6 +6271,65 @@ test('recurring meal controls identify the displayed schedule and its saved prod
   }
 });
 
+test('expanded schedules and Favorites show corrections even when grams and calories match',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),de=language==='de',date='2026-03-29';
+    const part={name:'Oats <X>',qty:'75 g',kcal:156,protein:7.25,carbs:0,per100:{protein:12,fat:10}};
+    const plan={name:'Breakfast',time:'08:30',weekdays:[7],items:[part]};
+    const changed={...plan,items:[{...part,protein:'7.375',override:true,notes:'private note'}]};
+    const recorded=ctx.routineMeal('third',changed);
+    run('DATA.routines='+JSON.stringify({first:plan,second:changed,third:plan}));
+    run('DATA.favorites='+JSON.stringify([plan,changed]));
+    run('DATA.days='+JSON.stringify({[date]:{meals:[recorded]}}));
+    const snapshot=run('JSON.stringify(DATA)');
+    const first=de?'Eiweiß 7,25 g':'Protein 7.25 g',second=de?'Eiweiß 7,375 g':'Protein 7.375 g';
+    const macros=de?'Kohlenhydrate 0 g · Fett —':'Carbs 0 g · Fat —';
+    const marker=de?'manuell angepasst':'hand-adjusted';
+    for(const [html,order] of [[ctx.routinePanel(date),[first,second,second,first]],[ctx.favoritesPanel(),[first,second]]]){
+      const rows=Array.from(html.matchAll(/<li>(.*?)<\/li>/gs),m=>m[1]);
+      assert.equal(rows.length,order.length);
+      rows.forEach((text,i)=>{
+        assert.match(text,/Oats &lt;X&gt; · 75 g/);
+        assert.ok(text.includes('156 kcal · '+order[i]+' · '+macros),text);
+        assert.equal(text.includes(marker),order[i]===second);
+      });
+      assert.doesNotMatch(html,/private note|<X>/);
+    }
+    assert.equal(run('JSON.stringify(DATA)'),snapshot);
+  }
+});
+
+test('routine editor updates the selected portion macros and restores the original preview when excluded',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,element}=app(language),de=language==='de';
+    const item={name:'Milk',qty:'100 g',kcal:60,protein:4,fat:2,per100:{kcal:60,protein:4,fat:2}};
+    const plan={name:'Breakfast',time:'08:30',weekdays:[7],items:[item]};
+    run('DATA.routines='+JSON.stringify({a:plan}));
+    const box={checked:true,value:'0'},grams={dataset:{resize:'0'},valueAsNumber:100},amounts={};
+    const nodes={'[name=part]':box,'.routine-grams':{querySelectorAll:()=>[grams]},'[data-amounts]':amounts};
+    const group={querySelector:s=>nodes[s]||{},querySelectorAll:()=>[grams]};
+    const form={elements:{title:{}},querySelector:()=>({}),querySelectorAll:s=>
+      s==='.routine-choice'?[group]:s.includes('part')&&box.checked?[box]:[]};
+    element('drawerContent').querySelector=()=>form;
+    element('drawerBackdrop').setAttribute=()=>{};
+    ctx.presentDrawer=()=>{};
+    ctx.routineEditor('2026-03-29','a');
+    const original=amounts.textContent;
+    assert.ok(original.includes(de?'Eiweiß 4 g':'Protein 4 g'));
+    grams.valueAsNumber=62.5;
+    group.oninput();
+    assert.ok(amounts.textContent.includes(de?'37,5 kcal · Eiweiß 2,5 g':'37.5 kcal · Protein 2.5 g'));
+    grams.valueAsNumber=NaN;
+    group.oninput();
+    assert.equal(amounts.textContent,de?'Portionsgewichte prüfen.':'Check the portion weights.');
+    box.checked=false;
+    group.oninput();
+    assert.ok(grams.disabled);
+    assert.equal(amounts.textContent,original);
+    assert.deepEqual(structuredClone(run('DATA.routines.a')),plan);
+  }
+});
+
 test('expanded routine compares recorded portions by ID without revealing notes or logging again',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language),date='2026-03-29';
@@ -6281,7 +6340,7 @@ test('expanded routine compares recorded portions by ID without revealing notes 
     const panel=(meals,weekdays=[7])=>{
       run('DATA.routines='+JSON.stringify({first:{...plan,weekdays}}));
       run('DATA.days='+JSON.stringify({[date]:{meals}}));
-      return ctx.routinePanel(date);
+      return ctx.routinePanel(date).replaceAll(/<\/?bdi>/g,'');
     };
     const other={...old,routineId:'second',time:'05:15'};
     const html=panel([other,old]);

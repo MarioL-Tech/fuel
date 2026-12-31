@@ -285,15 +285,15 @@ function routineProduct(item){
 function routinePortionLabel(item){
   return [routineProduct(item),item.qty].filter(Boolean).join(' · ')||'—';
 }
+function routinePortionRow(item){
+  return `<li><bdi>${esc(routinePortionLabel(item))}</bdi> · ${esc(portionNutritionText(item))}</li>`;
+}
 function routineVersions(schedule,recorded){
   const block=(label,meal)=>{
     const items=meal.items||[];
     const heading=[meal.time,meal.name,reviewEnergy(items)].filter(Boolean).join(' · ');
     return `<div><b>${label}</b><br>${esc(heading)}
-      <ul>${items.map(item=>{
-        const part=privateRoutinePortion(item);
-        return `<li>${esc(routinePortionLabel(part))} · ${esc(vaultAmount(part.kcal))} kcal</li>`;
-      }).join('')}</ul></div>`;
+      <ul>${items.map(item=>routinePortionRow(privateRoutinePortion(item))).join('')}</ul></div>`;
   };
   return `<div class="routine-versions">
     ${recorded.map(meal=>block(copy('In diary','Im Tagebuch'),meal)).join('')}
@@ -324,7 +324,7 @@ function routinePanel(date){
       <details><summary><span id="${heading}">${position}. ${different?copy('Schedule: ','Zeitplan: '):''}${esc(r.time)} · ${esc(r.name)} · ${reviewEnergy(r.items)}</span></summary>
       <small>${r.weekdays.map(d=>week[d-1]).join(' · ')}</small>
       ${different?routineVersions(r,recorded):
-        `<ul>${r.items.map(item=>`<li>${esc(routinePortionLabel(item))}</li>`).join('')}</ul>`}
+        `<ul>${r.items.map(routinePortionRow).join('')}</ul>`}
       <button type="button" class="small-btn" id="routineEdit${position}" aria-labelledby="routineEdit${position} ${heading}"
         data-edit-routine="${esc(id)}">${copy('Edit schedule & foods','Zeitplan und Lebensmittel ändern')}</button>
       </details>
@@ -474,7 +474,7 @@ function routineEditor(date,key){
     const adjusted=box.checked?routinePortions(original,portionChanges(group,original)):original;
     group.querySelector('[data-energy]').textContent=adjusted?reviewEnergy(adjusted):'—';
     group.querySelector('[data-amounts]').textContent=adjusted?
-      adjusted.map(routinePortionLabel).join(' / '):checkGrams;
+      adjusted.map(item=>routinePortionLabel(item)+' · '+portionNutritionText(item)).join(' / '):checkGrams;
   }
   function total(){
     const items=portions();

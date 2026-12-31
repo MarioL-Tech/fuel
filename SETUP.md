@@ -89,6 +89,15 @@ each saved portion, including brand and barcode when available. The
 editor repeats those details beside gram controls. Positions are not
 stored; logging and editing still use the original schedule ID.
 
+From v239, expand a signed-in schedule or Favorite to check each portion's
+calories, protein, carbs and fat. These are portion totals, not per-100 g
+values. A dash means unknown. The schedule editor updates the amounts
+as you adjust grams and shows the original portion when unchecked.
+**Different version in diary** compares the recorded and scheduled totals
+for each portion. The display rounds to at most ten significant digits
+and omits notes and other details, so matching text does not prove that
+the records are identical. Logging still copies the saved amounts.
+
 From v181 the encrypted copy numbers saved schedules before filtering
 by weekday or sorting by time. Both menus use those numbers, so gaps
 are normal. New schedule drafts follow the saved schedules. Numbers

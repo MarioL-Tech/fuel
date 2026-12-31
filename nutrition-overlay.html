@@ -1308,7 +1308,7 @@ function favoritesPanel(){
         <summary><b id="${name}">${favoritePosition(i)} · <bdi>${esc(meal.name)}</bdi></b>
           <span>${reviewEnergy(items)} · ${searchNutrient(reviewTotal(items,'protein'),0)}g ${i18n('protein')}</span>
         </summary>
-        ${items.length?`<ul>${items.map(item=>`<li><bdi>${esc(routinePortionLabel(item))}</bdi> · ${reviewEnergy([item])}</li>`).join('')}</ul>`:
+        ${items.length?`<ul>${items.map(routinePortionRow).join('')}</ul>`:
           copy('No saved portions','Keine Portionen gespeichert')}
       </details>
       <button type="button" class="small-btn" data-log-fav="${i}" id="favoriteLog${i}"
@@ -1554,6 +1554,26 @@ function reviewTotal(items,key){
 function reviewEnergy(items){
   const kcal=reviewTotal(items,'kcal');
   return kcal===null?copy('Calories incomplete','Kalorien unvollständig'):searchNutrient(kcal,0)+' kcal';
+}
+// Expanded saved portions keep ten significant digits. The plate preview
+// uses six and rounds ordinary calories to the requested decimal places.
+const portionFormats=new Map();
+function portionNutritionText(item,energyPlaces=null){
+  const saved=energyPlaces===null,locale=lang(),digits=saved?10:6;
+  const key=locale+':'+digits;
+  if(!portionFormats.has(key))portionFormats.set(key,new Intl.NumberFormat(locale,{maximumSignificantDigits:digits}));
+  const format=portionFormats.get(key);
+  // Use the portion totals, never per100: the picker can override one field.
+  const amount=key=>{
+    const value=nutrientAmount(item[key]);
+    return value===null?'—':format.format(value);
+  };
+  const kcal=saved||item.override?amount('kcal'):searchNutrient(item.kcal,energyPlaces);
+  const macros=['protein','carbs','fat'].map(key=>{
+    const value=amount(key);
+    return i18n(key)+' '+value+(value==='—'?'':' g');
+  });
+  return [kcal+' kcal',...macros,item.override===true&&i18n('handAdjusted')].filter(Boolean).join(' · ');
 }
 function reviewMacros(items){
   return Object.fromEntries(['kcal','protein','carbs','fat'].map(key=>

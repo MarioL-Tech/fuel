@@ -1128,6 +1128,14 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    Verify the plate and weekly schedule show incomplete calories. Check
    the diary hides calories left and still shows complete macro totals.
    Compare with an explicit zero and repeat after removing the partial portion.
+   In v239 use two same-name breakfasts with 75 g, 156 kcal and different
+   protein corrections (7.25 g and 7.375 g). Verify both amounts, zero carbs
+   and unknown fat in expanded schedules, Favorites and schedule editor
+   checkbox names. Combine the second Favorite with a resizable portion.
+   Change grams, uncheck and recheck it. Confirm the preview follows the
+   selection. Save, log once, then change the schedule grams. After reload,
+   compare both versions and verify the original diary meal is unchanged
+   and Log stays disabled. Check both languages at phone width.
    Check two portions with sodium in only one, 0.02 mg iron in one and
    explicit zero sugars in both. Expect partial sodium and iron without
    goal bars, a complete zero for sugars and a dash for unknown nutrients.
