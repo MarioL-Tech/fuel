@@ -138,7 +138,8 @@ class LabelChecks(unittest.TestCase):
                     connection.reset_mock()
                     render.reset_mock()
                     result = dict(empty, basis="unknown", **change)
-                    response.read.return_value = json.dumps(dict(done=True, response=json.dumps(result))).encode()
+                    reply = dict(model="fixture", done=True, response=json.dumps(result))
+                    response.read.return_value = json.dumps(reply).encode()
                     args = ["check_labels.py", "--send", case, "--model", "fixture"]
                     with patch("sys.argv", args), patch("sys.stdout", io.StringIO()) as output:
                         self.assertEqual(check_labels.main(), 2)
@@ -146,6 +147,28 @@ class LabelChecks(unittest.TestCase):
                     self.assertNotIn("MATCH", output.getvalue())
                     self.assertNotIn("private", output.getvalue())
                     render.assert_called_once_with(case)
+                    connection.return_value.request.assert_called_once()
+
+    @patch("vision.http.client.HTTPConnection")
+    @patch("check_labels.render", return_value=bytes.fromhex("ffd8ff00ffd9"))
+    def test_wrong_model_cannot_pass_even_with_matching_readings(self, render, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.headers = http.client.HTTPMessage()
+        for case, (_, _, values) in check_labels.CASES.items():
+            result = dict.fromkeys((*vision.MACROS, *vision.LABEL_EXTRA))
+            result.update(values or {}, basis="100g" if values else "unknown")
+            for echo in ({}, {"model": "private"}, {"model": "fixture"}):
+                with self.subTest(case=case, echo=echo):
+                    connection.reset_mock()
+                    reply = dict(done=True, response=json.dumps(result), **echo)
+                    response.read.return_value = json.dumps(reply).encode()
+                    args = ["check_labels.py", "--send", case, "--model", "fixture:1"]
+                    with patch("sys.argv", args), patch("sys.stdout", io.StringIO()) as output:
+                        self.assertEqual(check_labels.main(), 2)
+                    self.assertIn("not scored", output.getvalue())
+                    self.assertNotIn("MATCH", output.getvalue())
+                    self.assertNotIn("private", output.getvalue())
                     connection.return_value.request.assert_called_once()
 
     @patch("vision.http.client.HTTPConnection")
@@ -169,7 +192,8 @@ class LabelChecks(unittest.TestCase):
             render.reset_mock()
             connection.reset_mock()
             result = dict(basis=basis, kcal=52, fat=2, carbs=6, protein=2.5)
-            response.read.return_value = json.dumps(dict(done=True, response=json.dumps(result))).encode()
+            reply = dict(model="fixture", done=True, response=json.dumps(result))
+            response.read.return_value = json.dumps(reply).encode()
             self.assertEqual(run("--send", "de-liquid", "--model", "fixture"), status)
             render.assert_called_once_with("de-liquid")
             connection.assert_called_once_with("127.0.0.1", 11434, timeout=60)

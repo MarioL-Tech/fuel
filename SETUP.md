@@ -1405,6 +1405,14 @@ again to review the saved values. Adding to the diary a second time
 creates another entry. Closing the picker doesn't cancel a request
 or keep an unsaved draft for later.
 
+Both tasks require the top-level `model` in the Ollama `/api/generate`
+reply to match `FUEL_VISION_MODEL` exactly, including case and any tag.
+For example, if the service returns `example:latest` for `example`, verify the
+installed model and configure its exact tagged name before a new trial.
+Missing or different names cause HTTP 502 even for an empty suggestion.
+This check happens after upload. It does not authenticate the service,
+pin a model digest or establish where the image went.
+
 Both tasks require a complete model reply of at most 64,000 bytes.
 Fuel accepts one valid Content-Length, chunked transfer or a body
 delimited by connection close. It rejects conflicting framing or a
