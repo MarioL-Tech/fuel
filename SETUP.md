@@ -883,6 +883,33 @@ path. Check the adjacent backup directory and optional product index:
 changing paths does not move them. This is not a check of every parent
 directory; use stable, trusted directories.
 
+An existing nonempty SQLite file must have Fuel's diary layout. The
+server checks it before listening, even with backups disabled, and
+checks again when opening diary connections. New paths and zero-byte
+files still initialize a diary. A wrong path can therefore still give
+you an empty diary or open a different valid diary.
+
+- Required tables and columns, in order: `meta(key, value_json)`,
+  `profile(id, value_json)`, `days(date, value_json)`. An empty profile
+  table is fine. The local `sync_log(id, digest)` table is optional.
+  Snapshots require `fuel_snapshot(version, checksum)` instead of
+  `sync_log`.
+- Use the exact names above. Extra objects such as custom indexes,
+  views or triggers, missing tables, extra columns and generated
+  columns block opening or copying. SQLite internal objects such as
+  automatic indexes and statistics are allowed. JSON extension fields
+  inside the supported layout are not extra columns.
+- Older versions could recreate a missing table or omit extra columns
+  from backups and lose their contents on an unrelated edit. A verified
+  copy from that version cannot rule out earlier loss. The layout check
+  does not verify every type, constraint, receipt or stored value.
+
+On refusal, stop all writers and preserve the original directory,
+including SQLite sidecars. Do not drop objects, recreate tables, edit
+the database or start an older version to bypass the check. Verify
+the configured path and test a trusted independent snapshot by restoring
+to a **fresh** private path. Review any unsupported data separately.
+
 For `fuel.db`, reserve `fuel.db.server.lock` beside the resolved database
 on a local filesystem supporting `flock`. The file must be empty, regular,
 owned by the service user, mode 0600 and neither a symbolic nor a hard link.

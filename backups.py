@@ -18,7 +18,6 @@ import db
 
 
 AUTO = re.compile(r"daily-\d{4}-\d\d-\d\d\.sqlite3")
-TABLES = {"meta", "profile", "days"}
 SIDECARS = ("-wal", "-shm", "-journal")
 WRITER_SUFFIX = ".server.lock"
 RESERVED_TARGETS = (*SIDECARS, WRITER_SUFFIX)
@@ -108,12 +107,7 @@ def read(path, validate, *, snapshot=False):
     with closing(sqlite3.connect(uri, uri=True)) as conn:
         conn.execute("PRAGMA trusted_schema=OFF")
         conn.execute("BEGIN")
-        expected = TABLES | ({"fuel_snapshot"} if snapshot else set())
-        objects = set(conn.execute("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"))
-        if not snapshot:
-            objects.discard(("table", "sync_log"))
-        if objects != {("table", name) for name in expected}:
-            raise ValueError("unexpected database schema")
+        db.require_diary(conn, snapshot=snapshot)
         if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise ValueError("SQLite integrity check failed")
         data = db.read_document(conn)

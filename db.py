@@ -19,6 +19,7 @@ NON_METADATA = {"days", "profile", "recalculated"}
 
 
 SCHEMA = """
+BEGIN;
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL
@@ -31,26 +32,45 @@ CREATE TABLE IF NOT EXISTS days (
     date TEXT PRIMARY KEY,
     value_json TEXT NOT NULL
 );
+COMMIT;
 """
 
 
-def require_diary(connection: sqlite3.Connection) -> None:
-    """A snapshot is a restore source, never a writable diary, even if renamed."""
-    if connection.execute(
-        "SELECT 1 FROM sqlite_schema WHERE name = 'fuel_snapshot' COLLATE NOCASE"
-    ).fetchone():
+def require_diary(connection: sqlite3.Connection, *, snapshot=False, allow_empty=False) -> None:
+    """Reject layouts we cannot round-trip before initialization or copying."""
+    objects = set(connection.execute(
+        "SELECT type, name FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'"
+    ))
+    if allow_empty and not objects:
+        return
+    expected = {"meta": ("key", "value_json"), "profile": ("id", "value_json"),
+                "days": ("date", "value_json")}
+    if snapshot:
+        expected["fuel_snapshot"] = ("version", "checksum")
+    elif any(name.lower() == "fuel_snapshot" for _, name in objects):
         raise sqlite3.DatabaseError("restore the Fuel snapshot to a separate diary first")
+    elif ("table", "sync_log") in objects:
+        expected["sync_log"] = ("id", "digest")
+    if objects != {("table", name) for name in expected}:
+        raise sqlite3.DatabaseError("unexpected database schema")
+    # Whole-document rewrites would silently discard any additional columns.
+    # table_info alone omits generated columns. Receipt inserts are positional.
+    for table, columns in expected.items():
+        rows = connection.execute(f"PRAGMA main.table_xinfo({table})").fetchall()
+        if tuple(row[1] for row in rows) != columns or any(row[6] for row in rows):
+            raise sqlite3.DatabaseError("unexpected database columns")
 
 
 def connect(path: Path) -> sqlite3.Connection:
     """Open one short-lived connection configured for concurrent HTTP threads."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    fresh = not path.exists() or path.stat().st_size == 0
     connection = sqlite3.connect(path, timeout=5, check_same_thread=False)
     try:
         # WAL mode alone changes a standalone snapshot's header. Check before
         # configuring it, including on read paths that initialize sync state.
-        require_diary(connection)
+        require_diary(connection, allow_empty=fresh)
         connection.execute("PRAGMA busy_timeout = 5000")
         connection.execute("PRAGMA journal_mode = WAL")
         connection.execute("PRAGMA foreign_keys = ON")
