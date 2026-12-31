@@ -8444,6 +8444,57 @@ test('MCP actions and confirmation identify the reviewed client even for identic
   }
 });
 
+test('MCP weight approvals bind the four displayed goals without gating declines',async()=>{
+  for(const language of ['en','de'])for(const mode of ['approve','cancel','missing','changed','conflict','decline']){
+    const {ctx,run,element}=app(language),de=language==='de';
+    run(fs.readFileSync(__dirname+'/static/mcp-review.js','utf8'));
+    const targets={kcal:1901,protein:81.25,carbs:205,fat:76};
+    run('DATA.targets='+JSON.stringify({...targets,water:2000}));
+    if(mode==='missing'||mode==='decline')run('delete DATA.targets.fat');
+    const list={replaceChildren(){this.row=null},append(row){this.row=row}};
+    const refresh={},approve={},deny={},status={},calls=[],prompts=[];
+    Object.assign(element('mcpReviews'),{isConnected:true,dataset:{},querySelector:s=>
+      s==='#checkMcp'?refresh:s==='[role=status]'?status:list});
+    ctx.document.createElement=()=>({isConnected:true,querySelector:s=>s==='[data-approve]'?approve:deny});
+    ctx.confirm=message=>{prompts.push(message);return mode!=='cancel'};
+    ctx.showToast=()=>{};
+    ctx.fetch=async(path,options)=>{
+      if(path==='/api/mcp/reviews')return {ok:true,headers:{get:()=>'fixture'},json:async()=>({pending:[
+        {tool:'propose_weight',id:'review',value:71.5,date:'2026-03-29',client:'id',name:'test'}
+      ]})};
+      calls.push([path,JSON.parse(options.body)]);
+      if(path==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture'})};
+      return mode==='conflict'?{ok:false,status:409,json:async()=>({error:'review unavailable'})}:
+        {ok:true,status:200,json:async()=>({data:{days:{}}})};
+    };
+    ctx.wireMcpReviews();
+    await refresh.onclick();
+    const summary=de?'1901 kcal · 81,25 g Eiweiß · 205 g Kohlenhydrate · 76 g Fett':
+      '1901 kcal · 81.25 g protein · 205 g carbs · 76 g fat';
+    if(mode==='missing'||mode==='decline'){
+      assert.ok(approve.disabled&&!deny.disabled);
+      assert.match(list.row.innerHTML,de?/Nährstoffziele nicht verfügbar/:/Nutrition targets unavailable/);
+    }else{
+      assert.ok(!approve.disabled&&list.row.innerHTML.includes(summary));
+      run('DATA.targets.water=2750');
+    }
+    if(mode==='changed')run('DATA.targets.protein+=1');
+    await (mode==='decline'?deny:approve).onclick();
+    if(['approve','cancel','conflict'].includes(mode)){
+      assert.equal(prompts.length,1);
+      assert.ok(prompts[0].includes(summary)&&prompts[0].includes('71.5 kg'));
+    }else assert.deepEqual(prompts,[]);
+    const decision={id:'review',generation:'fixture',approve:mode!=='decline'};
+    if(decision.approve)decision.expectedTargets=targets;
+    assert.deepEqual(calls,['approve','conflict','decline'].includes(mode)?
+      [['/api/diary/sync',{start:true}],['/api/diary/mcp-review',decision]]:[]);
+    if(['changed','conflict'].includes(mode)){
+      assert.equal(list.row,null);
+      assert.match(status.textContent,de?/neu laden/i:/reload/i);
+    }
+  }
+});
+
 test('MCP request review requires the loaded diary on listing and decision',async()=>{
   for(const mode of ['missing','stripped','different','changed','decision','ok']){
     const {ctx,run,element}=app();

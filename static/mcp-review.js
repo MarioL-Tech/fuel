@@ -7,7 +7,7 @@ function mcpReviewMarkup(){
     <button class="small-btn" type="button" id="checkMcp">${copy('Check requests','Anfragen prüfen')}</button>
     <div role="status"></div><div class="mcp-rows"></div></section>`;
 }
-function mcpDescription(row){
+function mcpDescription(row,targets){
   const value=row.value;
   if(row.tool==='propose_attack')return vaultAttackSummary(value);
   if(row.tool==='propose_dose'){
@@ -22,8 +22,7 @@ function mcpDescription(row){
     ].join('\n');
   }
   if(row.tool==='propose_water')return '+'+value+' ml '+copy('water','Wasser');
-  if(row.tool==='propose_weight')return vaultEntrySummary({field:'weight',value})+'\n'+
-    copy('May recalculate nutrition targets.','Kann die Nährstoffziele neu berechnen.');
+  if(row.tool==='propose_weight')return vaultEntrySummary({field:'weight',value})+'\n'+weightGoalNotice(targets);
   if(row.tool==='propose_sleep')return vaultEntrySummary({field:'sleep',value});
   if(row.tool==='propose_symptoms')return vaultLabels().dailySymptoms+'\n'+vaultEntrySummary({field:'dailySymptoms',value});
   if(row.tool==='propose_wellbeing')return vaultLabels().wellbeing+'\n'+vaultEntrySummary({field:'wellbeing',value});
@@ -44,6 +43,8 @@ function wireMcpReviews(){
   const epoch=authEpoch,active=()=>view.isConnected&&epoch===authEpoch;
   const changed=()=>copy('Diary changed or not verified. Reload before reviewing requests.',
     'Tagebuch geändert oder nicht bestätigt. Vor der Prüfung neu laden.');
+  const checkWeight=()=>copy('Reload and check the weight, nutrition targets and pending requests before approving.',
+    'Neu laden und vor der Bestätigung Gewicht, Nährstoffziele und offene Anfragen prüfen.');
   refresh.onclick=async()=>{
     if(refresh.disabled||!active())return;
     refresh.disabled=true;
@@ -61,7 +62,9 @@ function wireMcpReviews(){
       status.textContent=pending.length?'':copy('No pending requests.','Keine offenen Anfragen.');
       for(const [index,row] of pending.entries()){
         const section=document.createElement('section');
-        const text=mcpDescription(row);
+        const weight=row.tool==='propose_weight';
+        const targets=weight?reviewedWeightTargets():null;
+        const text=mcpDescription(row,targets);
         const heading=copy('Request ','Anfrage ')+(index+1)+' · '+row.date;
         const client=copy('Client','Anwendung')+': '+row.client+' · \u2068'+row.name+'\u2069';
         const key='mcpReview'+index;
@@ -82,16 +85,27 @@ function wireMcpReviews(){
             status.textContent=changed();
             return;
           }
+          if(approve&&weight){
+            if(!targets)return;
+            if(!sameSavedRecord(targets,reviewedWeightTargets())){
+              list.replaceChildren();
+              status.textContent=checkWeight();
+              return;
+            }
+          }
           if(approve&&!confirm([copy('Add to this diary?','In dieses Tagebuch eintragen?'),heading,client,text].join('\n')))return;
           refresh.disabled=true;
           list.inert=true;
           try{
-            await apiPost('/api/diary/mcp-review',{id:row.id,approve});
+            const decision={id:row.id,approve};
+            if(approve&&weight)decision.expectedTargets=targets;
+            await apiPost('/api/diary/mcp-review',decision);
             if(epoch===authEpoch)showToast(approve?copy('Added','Eingetragen'):copy('Declined','Abgelehnt'));
           }catch(error){
             if(active()){
               list.replaceChildren();
               status.textContent=error.diaryChanged?changed():
+                error.status===409&&approve&&weight?checkWeight():
                 error.status===409&&row.tool==='propose_dose'?
                 copy('Not saved. Check existing doses, timezone and exact schedule match. The request may also have expired.',
                   'Nicht gespeichert. Einträge, Zeitzone und genaue Übereinstimmung mit dem Plan prüfen. Anfrage evtl. abgelaufen.'):
@@ -102,7 +116,9 @@ function wireMcpReviews(){
             }
           }finally{refresh.disabled=false;list.inert=false}
         }
-        section.querySelector('[data-approve]').onclick=()=>decide(true);
+        const add=section.querySelector('[data-approve]');
+        add.disabled=weight&&!targets;
+        add.onclick=()=>decide(true);
         section.querySelector('[data-deny]').onclick=()=>decide(false);
         list.append(section);
       }

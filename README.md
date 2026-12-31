@@ -118,6 +118,11 @@ In **MCP requests**, each request has a number for the current list.
 Numbers can change after a refresh. Check the client ID and name,
 date and proposed entry again in the **Add once** confirmation.
 Cancel if you cannot tell which request you are reviewing.
+For a weight request, check the four nutrition targets shown as well.
+With a profile, approving even an older weight can replace manual
+targets using the latest weight. If those targets change, copy any
+unsaved edits, reload and review the diary and pending requests again.
+These targets are for the signed-in reviewer, not the proposing client.
 
 For questions like “How much protein did I log today?”, grant only
 `nutrition-totals:read` to a trusted local MCP client. The

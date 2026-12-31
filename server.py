@@ -1257,8 +1257,10 @@ class FuelHandler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("JSON body must be an object")
             if path == "/api/diary/mcp-review":
+                if "expectedTargets" in payload:
+                    validate_weight_targets(payload["expectedTargets"])
                 reviews = self.server.mcp_reviews
-                data = reviews.decide(payload, self) if reviews else None
+                data = reviews.decide(payload, self, targets_match=recalculated_targets_match) if reviews else None
                 if data is None:
                     self._error(HTTPStatus.CONFLICT, "review unavailable")
                 else:
