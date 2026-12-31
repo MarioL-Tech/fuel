@@ -108,14 +108,33 @@ function validResizes(items,keep,resize){
   return Object.entries(resize).every(([k,g])=>retained.has(k)&&savedGrams(items[k])!==g&&scaledSavedPortion(items[k],g));
 }
 function showSavedPortions(form,items){
+  const prefix=form.closest('details').id+'-amount-';
   form.querySelector('.private-keep').innerHTML=`<legend>${vaultText('Keep portions','Portionen behalten')}</legend>`+
-    items.map((item,i)=>`<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
-      ${i+1}. ${esc(vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}}))}</label>
-      ${scaledSavedPortion(item,savedGrams(item))?`<label>Portion ${i+1} · ${esc(routineProduct(item)||'—')} (g)
-        <input type="number" data-resize="${i}" value="${savedGrams(item)}" min="0.1" max="100000" step="0.1" required></label>`:''}`).join('');
+    items.map((item,i)=>{
+      const grams=savedGrams(item),adjustable=scaledSavedPortion(item,grams);
+      const saved=vaultEntrySummary({field:'meal',value:{name:item.name||'—',items:[item]}});
+      return `<label class="vault-join"><input name="keep" type="checkbox" checked value="${i}">
+        ${i+1}. ${adjustable?vaultText('Saved: ','Gespeichert: '):''}${esc(saved)}</label>
+        ${adjustable?`<label>Portion ${i+1} · ${esc(routineProduct(item)||'—')} (g)
+          <input type="number" data-resize="${i}" aria-describedby="${prefix+i}" value="${grams}" min="0.1" max="100000" step="0.1" required></label>
+          <small class="vault-value" id="${prefix+i}" role="status"></small>`:''}`;
+    }).join('');
   for(const input of form.querySelectorAll('[data-resize]')){
-    const box=form.querySelector('[name=keep][value="'+input.dataset.resize+'"]');
-    box.onchange=()=>input.disabled=!box.checked;
+    const index=input.dataset.resize,item=items[index];
+    const box=form.querySelector('[name=keep][value="'+index+'"]');
+    const preview=form.querySelector('#'+prefix+index);
+    function update(){
+      input.disabled=!box.checked;
+      const grams=input.valueAsNumber;
+      if(input.disabled||grams===savedGrams(item)){
+        preview.textContent='';
+        return;
+      }
+      const adjusted=scaledSavedPortion(item,grams);
+      preview.textContent=adjusted?vaultText('New: ','Neu: ')+vaultPortionAmounts(adjusted):
+        vaultText('Check grams.','Gramm prüfen.');
+    }
+    box.onchange=input.oninput=update;
   }
 }
 function portionChanges(form,items){
@@ -282,6 +301,11 @@ function vaultEntryHeading(entry,index){
   }[field]||vaultLabels()[field];
   return [number,date,kind,isVaultRemoval(entry)&&tr('Removal draft','Vorgemerkte Löschung')].filter(Boolean).join(' · ');
 }
+function vaultPortionAmounts(item){
+  return (item.qty||'—')+' · '+vaultAmount(item.kcal)+' kcal · '+
+    vaultAmount(item.protein)+' g '+vaultText('protein','Eiweiß')+' · '+vaultAmount(item.carbs)+' g '+vaultText('carbs','Kohlenhydrate')+
+    ' · '+vaultAmount(item.fat)+' g '+vaultText('fat','Fett');
+}
 function vaultEntrySummary(entry){
   if(entry.field==='mealRemoval')return vaultText('Remove entire meal','Gesamte Mahlzeit entfernen')+' #'+(entry.value.index+1)+
     '\n'+mealCorrectionText(entry.expected)+'\n'+vaultText(
@@ -334,16 +358,13 @@ function vaultEntrySummary(entry){
       field:'meal',value:{time:'',name:part.name||'—',items:[part]}
     }))].join('\n');
   }
-  const amount=vaultAmount;
   const identity=[meal.name,item.brand,item.code,item.source==='My foods'?vaultText('My foods','Meine Lebensmittel'):item.source].filter(Boolean).join(' · ');
-  const summary=(meal.time?meal.time+' · ':'')+identity+' · '+(item.qty||'—')+' · '+amount(item.kcal)+' kcal · '+
-    amount(item.protein)+' g '+vaultText('protein','Eiweiß')+' · '+amount(item.carbs)+' g '+vaultText('carbs','Kohlenhydrate')+
-    ' · '+amount(item.fat)+' g '+vaultText('fat','Fett');
+  const summary=(meal.time?meal.time+' · ':'')+identity+' · '+vaultPortionAmounts(item);
   if(!entry.label)return summary;
   // These are the scaled totals, not the numbers on the package.
   const names=labelExtras(vaultText);
   return summary+['sugars','sat_fat','fiber','sodium_mg'].map(key=>
-    ' · '+names[key]+': '+(item[key]==null?'—':amount(item[key])+(key==='sodium_mg'?' mg':' g'))).join('');
+    ' · '+names[key]+': '+(item[key]==null?'—':vaultAmount(item[key])+(key==='sodium_mg'?' mg':' g'))).join('');
 }
 function vaultBase(data,date,field){
   if(field==='waterTotal')field='water';

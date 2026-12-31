@@ -7777,6 +7777,52 @@ test('meal correction opt-in freezes full original, selected portions and versio
   assert.ok(!ctx.sameSavedRecord(undefined,ctx.correctedMeal(saved)));
 });
 
+test('encrypted meal and schedule editors distinguish saved amounts from live resize previews',()=>{
+  for(const language of ['en','de'])for(const id of ['privateMealCorrection','privateSavedRoutine']){
+    const {ctx}=app(language),de=language==='de';
+    const item={name:'Oats <A>',qty:'50 g',brand:'A & B',note:'not a portion label',
+      kcal:100,protein:5,fat:0,per100:{kcal:200,protein:10,fat:0},serving:{g:32.5}};
+    const items=[{...item,override:true},item],before=structuredClone(items);
+    const fieldset={},box={checked:true},preview={textContent:''};
+    const input={dataset:{resize:'1'},valueAsNumber:50};
+    const form={
+      closest:()=>({id}),
+      querySelector:s=>s==='.private-keep'?fieldset:s==='[name=keep][value="1"]'?box:
+        s==='#'+id+'-amount-1'?preview:null,
+      querySelectorAll:s=>s==='[data-resize]'||s==='[data-resize]:enabled'&&!input.disabled?[input]:[]
+    };
+    ctx.showSavedPortions(form,items);
+    const markup=fieldset.innerHTML;
+    assert.ok(markup.includes(de?'Gespeichert: ':'Saved: '));
+    assert.match(markup,/Oats &lt;A&gt; · A &amp; B · 50 g · 100 kcal/);
+    assert.doesNotMatch(markup,/not a portion label|data-resize="0"|<A>/);
+    assert.ok(markup.includes('aria-describedby="'+id+'-amount-1"'));
+    assert.ok(markup.includes('id="'+id+'-amount-1"')&&markup.includes('role="status"'));
+    function resize(grams){
+      input.valueAsNumber=grams;
+      input.oninput();
+      return preview.textContent;
+    }
+    const expected=de?'Neu: 75.5 g · 151 kcal · 7.55 g Eiweiß · — g Kohlenhydrate · 0 g Fett':
+      'New: 75.5 g · 151 kcal · 7.55 g protein · — g carbs · 0 g fat';
+    assert.equal(resize(75.5),expected);
+    assert.deepEqual(structuredClone(ctx.portionChanges(form,items)),{1:75.5});
+    box.checked=false;box.onchange();
+    assert.ok(input.disabled);
+    assert.equal(preview.textContent,'');
+    assert.deepEqual(structuredClone(ctx.portionChanges(form,items)),{});
+    box.checked=true;box.onchange();
+    assert.ok(!input.disabled);
+    assert.equal(preview.textContent,expected);
+    for(const grams of [NaN,0,-1,50.05,100001]){
+      assert.equal(resize(grams),de?'Gramm prüfen.':'Check grams.');
+    }
+    assert.match(resize(100),/100\.0 g · 200 kcal · 10 g/);
+    assert.equal(resize(50),'');
+    assert.deepEqual(items,before);
+  }
+});
+
 test('resize saved grams without replacing unknown nutrients, overrides or metadata',async()=>{
   const {ctx}=app();
   Object.assign(ctx,{crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});

@@ -346,6 +346,10 @@ diary before using **Retry**, which resumes the queue in order. In
 encrypted review or an open plate, retry only the same entry. Starting
 over with a new ID could duplicate a save.
 
+In an encrypted copy, changing grams for a logged meal or recurring
+schedule shows **Saved** and **New** portion amounts before you confirm.
+The new amounts are a preview, not a saved draft or a diary update.
+
 From shell v88, `routineChange` also accepts an optional `plan.resize`
 map from retained original position strings to grams. For example,
 `{"1":75.5}` changes the second original portion, even when the first

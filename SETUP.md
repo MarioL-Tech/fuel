@@ -1772,6 +1772,14 @@ missing references or inconsistent totals, move a replacement instead.
 Review and send while signed in. Resolve resized portions before rollback:
 `pending:v15.` requires v86 or newer. Never clear storage to force an update.
 
+From v241, **Correct a logged meal** and **Edit recurring meals** in
+the encrypted copy show **Saved** by the original amount. Change grams
+to see **New** with the proposed portion's calories, protein, carbs and
+fat. A dash means unknown. **Check grams** replaces the preview for
+invalid quantities. Unchecking the portion excludes it and hides the
+preview; checking again uses the grams still in the field. Review the
+full change before saving locally. This does not change the copy format.
+
 From shell v79, to add or replace portions, first save a manual or catalog
 meal draft for the **same date**. Under **Correct a logged meal**, choose
 the saved meal, uncheck any portions to replace, then select drafts under

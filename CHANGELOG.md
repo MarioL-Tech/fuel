@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preview offline portion changes
+
+- When changing grams in an encrypted copy, compare the saved portion with the new calories and macros before confirming a logged meal correction or a recurring meal edit.
+- Shell v241. No changes to nutrition calculations, encrypted copies or sync requests.
+
 ## [Unreleased] - Confirm crop before clearing photo reviews
 
 - **Apply crop** asks before removing typed labels or suggestions. Declining keeps the selected edges. Applying keeps the staged portions and time and returns keyboard focus to **Crop**.
