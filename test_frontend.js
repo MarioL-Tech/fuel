@@ -578,18 +578,104 @@ function heldPicker(language){
   host.querySelectorAll=selector=>selector==='[data-portion]'?[fields.quick]:[fields.kcal];
   function open(food=product){
     if(fields)for(const field of Object.values(fields))field.isConnected=false;
-    const node=()=>Object.assign(element('view'+(++views)),{isConnected:true,reportValidity:()=>true});
+    const node=()=>Object.assign(element('view'+(++views)),{isConnected:true,reportValidity:()=>true,
+      focus(){this.focused=true}});
     fields={'.picker':picker,'#addFoodButton':node(),'#pickerNotice':node(),'#savePersonal':node(),
-      '#removePersonal':node(),'#ingredient':node(),'#portionGrams':node(),quick:node(),kcal:node()};
-    fields['#portionGrams'].value='100';
+      '#removePersonal':node(),'#ingredient':node(),'#portionGrams':node(),quick:node(),kcal:node(),
+      '#portionConflict':node(),'#portionExplanation':node(),'#keepPortion':node(),'#resetPortion':node()};
+    const portion=fields['#portionGrams'];
+    portion.value='100';
+    portion.setCustomValidity=message=>{portion.error=message};
+    Object.defineProperty(portion,'validity',{get:()=>({valid:!portion.error&&Number(portion.value)>0})});
+    portion.reportValidity=()=>portion.validity.valid;
     fields.quick.dataset={portion:'125'};
     fields.kcal.dataset={macro:'kcal'};
     fields.kcal.setCustomValidity=()=>{};
     ctx.showFoodPicker(food);
     return fields;
   }
-  return {ctx,open,writes,closes:()=>closes,finish:()=>finish(true)};
+  return {ctx,run,open,writes,closes:()=>closes,finish:()=>finish(true)};
 }
+
+test('changed grams require a choice before using hand-adjusted picker totals',async()=>{
+  for(const language of ['en','de']){
+    const a=heldPicker(language),fields=a.open(),de=language==='de';
+    const gram=fields['#portionGrams'],energy=fields.kcal,notice=fields['#portionConflict'];
+    const keep=fields['#keepPortion'],reset=fields['#resetPortion'];
+    const resize=value=>{gram.value=value;gram.input()};
+    assert.equal(notice.hidden,true);
+    resize('75.5');
+    assert.equal(energy.value,'151');
+    energy.value='142.125';
+    energy.input();
+    resize('75.50');
+    assert.equal(energy.value,'142.125');
+    assert.equal(notice.hidden,true);
+    resize('');
+    assert.equal(notice.hidden,false);
+    assert.equal(reset.hidden,true);
+    assert.equal(energy.readOnly,true);
+    fields.quick.click();
+    assert.match(fields['#portionExplanation'].textContent,de?/75,5 g/:/75\.5 g/);
+    assert.match(keep.textContent,de?/75,5 g/:/75\.5 g/);
+    assert.match(reset.textContent,/125 g/);
+    assert.equal(energy.value,'142.125');
+    assert.equal(gram.reportValidity(),false);
+    assert.equal(reset.hidden,false);
+    const staged=[];
+    const plate={addPortion(item){staged.push(item);return false}};
+    await a.ctx.addSelectedFood(plate);
+    assert.equal(staged.length,0);
+    fields['#ingredient'].onclick();
+    assert.equal(a.run('recipeDraft.parts.length'),0);
+    fields['#savePersonal'].onclick();
+    assert.deepEqual(a.writes,[]);
+    keep.onclick();
+    assert.equal(gram.value,'75.5');
+    assert.equal(gram.focused,true);
+    assert.equal(energy.readOnly,false);
+    assert.equal(gram.reportValidity(),true);
+    assert.equal(energy.value,'142.125');
+    assert.equal(notice.hidden,true);
+    await a.ctx.addSelectedFood(plate);
+    assert.equal(staged.length,1);
+    assert.equal(staged[0].override,true);
+    assert.equal(staged[0].qty,'75.5 g');
+    assert.equal(staged[0].kcal,142.125);
+    resize('150');
+    resize('75.5');
+    assert.equal(energy.value,'142.125');
+    fields.quick.click();
+    reset.onclick();
+    assert.equal(notice.hidden,true);
+    assert.equal(gram.reportValidity(),true);
+    assert.equal(energy.value,'250');
+    resize('100');
+    assert.equal(energy.value,'200');
+    await a.ctx.addSelectedFood(plate);
+    assert.equal(staged.length,2);
+    assert.equal(staged[1].override,false);
+    assert.equal(staged[1].kcal,200);
+  }
+});
+
+test('only the resolved portion becomes a recipe ingredient or a saved food',()=>{
+  for(const action of ['#ingredient','#savePersonal'])for(const restore of [true,false]){
+    const a=heldPicker('en'),fields=a.open(),gram=fields['#portionGrams'];
+    a.ctx.renderRecipe=a.ctx.showToast=()=>{};
+    gram.value='75';
+    gram.input();
+    fields.kcal.value='180';
+    fields.kcal.input();
+    fields.quick.click();
+    fields[restore?'#keepPortion':'#resetPortion'].onclick();
+    fields[action].onclick();
+    const food=action==='#ingredient'?a.run('recipeDraft.parts[0]'):a.writes[0];
+    assert.equal(food.serving?.g??food.g,restore?75:125);
+    assert.equal(food.per100.kcal,restore?240:200);
+    assert.equal(food.per100.protein,10);
+  }
+});
 
 test('only the unchanged submitting portion picker closes after a delayed success',async()=>{
   for(const language of ['en','de'])for(const action of ['savePersonal','removePersonal','addFoodButton']){

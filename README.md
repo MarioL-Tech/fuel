@@ -133,6 +133,11 @@ From v234, check protein, carbs and fat for the selected grams beside
 Removing a hand-adjusted portion asks first because adding it again
 won’t restore those picker edits.
 
+From v237, changing grams after editing calories or macros in the
+portion picker keeps your corrections visible. Restore the original
+grams to keep them, or discard the edits to recalculate for the new
+amount. Choosing the same amount keeps your edits.
+
 From v231, **Remove photo** asks before discarding a draft, including
 staged portions and meal time. **Rotate 90° right** and **Restore
 original** ask before clearing a typed label or suggestions. These two

@@ -1155,8 +1155,7 @@ the image model. The plate lists the amounts to be logged, including
 changes made in the portion picker. A dash means unknown; zero is
 shown explicitly. Displayed amounts are rounded for review.
 
-Set grams first. Changing grams in the picker recalculates the values
-and clears hand edits. If you then edit calories or a macro, the portion says
+If you edit calories or a macro in the portion picker, the portion says
 **hand-adjusted**. Check the values before removing it. Cancel to keep
 the portion. Confirming discards those edits; adding the food again
 does not restore them. Changing only grams or correcting a per-100 g
@@ -1255,8 +1254,22 @@ scaling. It does not save the original reading in the diary.
 From shell v61, the full portion picker uses the same per-100 g scaling
 as the inline plate for unchanged nutrients. Editing one macro does not
 round the others. Known macros cannot be cleared to imply zero: enter
-0 explicitly. Changing grams recalculates the portion and resets edits.
-Earlier diary records are not recalculated.
+0 explicitly. Changing grams recalculates an unedited portion.
+
+From v237, if you change grams after editing calories or macros, the
+picker keeps your totals visible but read-only. They still belong to
+the original grams. For example, if you entered 180 kcal for 75 g and
+then picked 125 g:
+
+- **Restore 75 g** (or enter 75 again) keeps 180 kcal.
+- **Discard edits and use 125 g** recalculates all totals from the
+  food's per-100 g values, not from 180 kcal. Enter any new corrections
+  afterwards. This choice needs a valid amount.
+
+Until you choose, you can't log this portion, stage it on a plate,
+save it to My foods or add it to a recipe. Choosing the same amount
+again keeps edits. Closing the picker still loses unsaved work. Neither
+choice changes an earlier submission or a saved diary record.
 
 From shell v89 the portion picker checks edited total carbs against
 the portion's sugars and edited total fat against its saturated fat.
