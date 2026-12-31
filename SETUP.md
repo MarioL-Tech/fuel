@@ -734,6 +734,9 @@ Set `services.fuel.origin = "https://fuel.example.com";` to pass the exact publi
 To rehearse the default unit without configuring the host, see the
 [opt-in VM test](RELEASE.md#boot-the-default-service-in-a-test-vm). It uses
 only a temporary guest, not your password, database or production paths.
+It intentionally terminates the guest service after a confirmed edit to
+check automatic restart and WAL recovery. Never run the guest script or
+repeat the forced termination on your host.
 
 ### Interactive NixOS password provisioning
 

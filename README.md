@@ -149,7 +149,7 @@ Reload and verify the diary before sending again.
 
 Add `github:MarioL-Tech/fuel` as a flake input, import `inputs.fuel.nixosModules.default`, and set `services.fuel.enable = true;` in your NixOS configuration. A complete example and options are in [SETUP.md](SETUP.md#optional-nixos-flake). The module is off by default, listens on loopback, and opens no firewall ports. Its package uses Fuel's locked nixpkgs input rather than requiring Python on the host.
 
-Before deployment, you can [boot the default service in a disposable VM](RELEASE.md#boot-the-default-service-in-a-test-vm) on x86_64 Linux with KVM. The test checks private state, login, a diary write, restart and a scheduled snapshot without activating the module on the host.
+Before deployment, you can [boot the default service in a disposable VM](RELEASE.md#boot-the-default-service-in-a-test-vm) on x86_64 Linux with KVM. The test checks private state, login, clean and automatic restarts, recovery of a confirmed diary edit from SQLite's write-ahead log, and daily and manual snapshots. It does not activate the module on the host.
 
 ## API
 

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Rehearse recovery after an abrupt service exit
+
+- Extend the optional NixOS VM test to check automatic restart with a confirmed edit still in SQLite's write-ahead log, receipt replay, session revocation and restoration of a live manual snapshot. No change to the installed app or service.
+
 ## [Unreleased] - Check for matching schedules when sending offline drafts
 
 - Warn before adding another matching recurring meal or medication schedule. Refuse a stale count and keep the original request on retry. Update app and server together. Resolve pending schedule sends in v225 or newer before rollback.

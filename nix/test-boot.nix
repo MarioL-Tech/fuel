@@ -7,6 +7,7 @@ pkgs.testers.runNixOSTest {
   nodes.machine = { lib, ... }: {
     imports = [ self.nixosModules.default ];
     services.fuel.enable = true;
+    boot.kernelParams = [ "fuel.test_guest=1" ];
     virtualisation.graphics = false;
     virtualisation.vlans = lib.mkForce [ ];
     virtualisation.qemu.networkingOptions = lib.mkForce [ "-nic none" ];
