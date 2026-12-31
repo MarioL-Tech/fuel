@@ -265,9 +265,13 @@ function wirePhoto(host){
   }
   const items=[],date=current,save=tools.querySelector('#savePlate'),list=tools.querySelector('#plateItems');
   const timing=tools.querySelector('#plateTime'),clock=wirePlateTime(timing,date);
+  const manualHint=host.querySelector('#manualPlateHint');
   const removed=new WeakMap();
   function drawPlate(){
     list.innerHTML=items.map(platePortionRow).join('');
+    if(manualHint)manualHint.textContent=items.length?copy(
+      'Manual logs a separate entry. Check the plate to avoid counting the same food twice.',
+      '„Manuell“ erstellt einen eigenen Eintrag. Teller prüfen, damit nichts doppelt zählt.'):'';
     list.querySelectorAll('button').forEach(button=>button.onclick=()=>{
       if(!button.isConnected||tools.inert)return;
       const index=Number(button.dataset.remove);

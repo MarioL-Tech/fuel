@@ -904,6 +904,18 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    7.5 or 10 g. With a scripted plate suggestion, change the grams,
    check the inline amounts and repeat via **More options**. Verify an
    unknown macro shows a dash and a known zero stays zero.
+   In v238 use a previous date. Stage two portions, choose midnight
+   and leave a typed label unfinished. Use **Enter portion totals**
+   to log a different food. Check that Manual describes the separate
+   entry, clears only its unchanged fields and keeps the photo, edits,
+   plate and clock. Hold the reply while editing Manual again. Expect
+   the newer text and focus to survive, but only the original food in
+   the diary. Repeat after hiding a successful plate reply: **Retry
+   same save** must still use the original request, not add another
+   plate. With tab logging enabled, try Manual and the plate separately
+   while disconnected. Reconnect after each without touching Send.
+   Check for a browser online event, a fresh diary check and one
+   receipt per edit; distinguish automatic delivery from a timed retry.
    From v218, with the offline notice visible and part of the preview
    above the screen, choose Crop. Start dragging immediately. Check that
    the preview stays still and that all four edges match the drag.
