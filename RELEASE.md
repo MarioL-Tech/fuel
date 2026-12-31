@@ -592,9 +592,23 @@ Check the `HTTPS:` results from `nix/check-https.py`:
   1,000,000-byte object and the same object missing its final brace.
   At 1,000,001 bytes the proxy must return 413 for a declared length
   before the body is sent and for a chunked body as it arrives.
-  The diary stays unchanged and logout revokes access.
+  The diary stays unchanged during the upload checks.
+- Alternate two sessions on the same client TLS connection. Check the
+  session-only and 30-day cookie attributes, distinct session and CSRF
+  values, and refusal of both crossed CSRF combinations without a write
+  or receipt. A request without a cookie must still get 401.
+- Submit 125 ml on a separate HTTPS connection. Leave the response unread,
+  observe the commit and receipt independently in SQLite, then close that
+  connection. Sign out the first session. Its original request must now
+  get 401. The other session must still be able to save 25 ml. Retry the
+  original JSON bytes with chunked transfer in that session: require its
+  original ID and the current diary, not an earlier copy. Changing the
+  amount under the same ID must give 409. Verify 150 ml and exactly two
+  matching receipts, then verify the second logout too.
 
-These are HTTP/1.1 checks against a disposable origin. The photo payload
+These are HTTP/1.1 checks against a disposable origin. The unread reply
+case deliberately waits for a commit; it does not simulate a connection
+failure before that point or a browser retry. The photo payload
 is filler, not a decodable photograph. This does not test a browser, a
 model, public trust or renewal, deployment access controls or rate limits.
 Repeat the relevant checks on the actual approved staging path below.
