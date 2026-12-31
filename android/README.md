@@ -56,6 +56,13 @@ health files or APKs. No signing or installation occurs in the script.
    sleep (including no stages) and those rejected for invalid times
    or more than 24 hours of staged sleep. Check unexpected counts
    before saving. These counts stay on the preview, not in the file.
+   In Bridge 0.11, **Session end** is the recorded end for the longest
+   whole-minute total, not necessarily when you woke up. It uses the
+   preview's time zone and the UTC offset at that instant. If two records
+   tie for the longest total but end at different times, the preview
+   flags the difference instead of picking one. Check Health Connect
+   before saving. The file still contains the minutes just once, without
+   an end time. No usable sleep means no end time in the preview.
    Bridge 0.7 shows the phone's day boundaries. For example, Vienna's
    2026-03-29 starts at 00:00+01:00 and ends at 00:00+02:00 the next
    morning (23 elapsed hours). The end is excluded. The suffix is the

@@ -372,6 +372,14 @@ is separate from invalid intervals or over 24 hours of staged sleep.
 The longest usable duration still wins. No usable record means sleep
 is omitted, not zero. Other selected measurements can still be saved.
 
+Bridge 0.11 shows the end of the session contributing those minutes
+in the phone preview, with the offset at that instant. This is the
+recorded session end, not the last sleeping stage or a measured wake
+time. If the longest sessions have the same number of whole minutes
+but different ends, check the records in Health Connect. Bridge shows
+the disagreement rather than using record order to pick a time. Neither
+the end nor the warning is in the file or the save result.
+
 The [Android 14+ companion](android/README.md) is built separately and is not
 part of the server package. Fuel needs no new permissions, listener, account
 or Android SDK on the server. For a transfer, review a private local file in

@@ -255,6 +255,14 @@ the chosen day, expect three usable records, one under a minute and
 one invalid. Only 421 minutes should transfer. Check a wake exactly at
 the exclusive end does not affect counts. Repeat with sleep unchecked:
 no counts or minutes. Use the JVM tests for cases the provider refuses.
+For Bridge 0.11, compare **Session end** with the recorded session end
+in the preview zone, even if the last sleep stage ends earlier. Check
+the offset during a repeated hour. End the two 421-minute records at
+different instants. In both languages expect a warning instead of one
+time, even when the discarded seconds differ. Reverse their order, then
+add a longer usable record. Only its end should appear. Without usable
+sleep or with sleep unchecked, expect no session end. Check that the
+time and warning stay out of the file and save results.
 Record Android and Health
 Connect versions. Compare known overnight intervals across DST with the
 preview, excluding awake stages and gaps. Verify separate providers are not
