@@ -730,6 +730,10 @@ Pin and review the revision in `flake.lock`. The module is disabled by default; 
 
 Set `services.fuel.origin = "https://fuel.example.com";` to pass the exact public HTTPS origin to Fuel; omit port 443 and include any non-default public port. This does not configure a proxy or open firewall ports. The module does not expose an auth-directory option or initialize a password. Do not put credentials or runtime state in Nix configuration or the world-readable Nix store. Do not apply a configuration or migrate existing data without authorization and verified paths.
 
+To rehearse the default unit without configuring the host, see the
+[opt-in VM test](RELEASE.md#boot-the-default-service-in-a-test-vm). It uses
+only a temporary guest, not your password, database or production paths.
+
 ### Interactive NixOS password provisioning
 
 After an authorized setup has created the `fuel` user and state directory, verify the host and paths and identify the store path of the **same Fuel package configured for the service**. At a local interactive terminal, substitute that verified executable below; this is a procedure, not an instruction to modify a current deployment:

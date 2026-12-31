@@ -423,6 +423,37 @@ Require rejection of 24:00 for either timestamp on both import and write.
 Older Python 3.14 services may have accepted it. Do not proceed if the
 candidate cannot validate the previous version's latest backup.
 
+### Boot the default service in a test VM
+
+On x86_64 Linux with KVM available to the Nix builder, run this optional
+check from the reviewed checkout. Use a local sandboxed builder. The first
+build can require a large download of guest OS and test dependencies.
+It is separate from the ordinary package and module checks above.
+
+```sh
+nix build --no-link --no-write-lock-file --option builders '' .#service-vm-test
+nix log .#service-vm-test
+```
+
+The headless NixOS guest has only loopback. `nix/test-boot.nix` boots the
+default module, not a second hand-written service. `nix/check-boot.py` is
+guest-only: **do not run it on a host**. It uses a fresh guest state directory
+and generates temporary passwords in the guest for the interactive setup.
+The test does not activate a host service. A cached result is not a new boot;
+to repeat a local build, add `--rebuild -L` and inspect that run's output.
+
+Require the four success messages for the default service, interactive setup,
+restart and scheduled snapshot. Check for the actual stop and start of Fuel.
+The guest checks the listening process and user, private file modes, selected
+sandbox restrictions, Host/Origin and CSRF refusals, and one 375 ml write.
+The diary and signed-in session must survive the service restart. Replaying
+the same operation must still leave 375 ml. The scheduled snapshot must pass
+the installed backup checker and contain the exact day. Resetting the
+password must revoke both test sessions without changing the diary.
+
+This is a service restart, not a power-loss test. It does not check your
+host, overrides, HTTPS proxy, backup custody, device or external clients.
+
 ## 2. Prepare a separate staging site
 
 - Obtain approval for the staging machine and test site. Confirm one writer,
