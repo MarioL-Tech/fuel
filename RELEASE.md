@@ -828,6 +828,16 @@ Repeat the relevant checks on the actual approved staging path below.
   Repeat with a missing generation alongside receipts and with a receipt
   table missing its primary key. Do not edit real receipts or replay an
   old operation against a restored diary.
+- In disposable databases only, give the days table a uniqueness rule
+  on the JSON value with `ON CONFLICT IGNORE`, then `REPLACE`. Start
+  with two dates differing only in water. Try a sync edit that would
+  make both serialized rows identical. Require a failed save, both
+  original rows and no new receipt. A normal diary must retain both
+  dates after that edit and its exact retry. Separately try restoring
+  case-distinct extension keys into a test diary with a case-insensitive
+  metadata key and the same conflict policies. Check refusal, the
+  original generation and receipts, and successful recovery of both
+  keys at a fresh path.
 - In a disposable directory on the intended filesystem, check whether
   `test_snapshot_and_fresh_restore_publish_with_one_name` ran or skipped.
   On supported Linux systems, stop a synthetic publisher immediately

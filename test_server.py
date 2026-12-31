@@ -171,7 +171,7 @@ class AuthenticatedServerMixin:
     def post_across_deadline(self, path, payload, clock, finish, *, decline=False):
         """Advance simulated boot time inside the actual diary transaction."""
         connect = db.connect
-        prefix = "INSERT INTO sync_log " if decline else "INSERT INTO days("
+        prefix = "INSERT OR ABORT INTO sync_log " if decline else "INSERT OR ABORT INTO days("
         events = []
 
         def trace(sql):
@@ -2260,6 +2260,30 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             day, = conn.execute("SELECT value_json FROM days WHERE date=?", (date,)).fetchone()
             self.assertEqual(json.loads(day)["water"], 125)
 
+    def test_sync_never_acknowledges_a_day_silently_lost_to_a_unique_constraint(self):
+        path = "/api/diary/sync"
+        start = self.request("POST", path, {"start": True})[2]
+        dates = ["2026-03-28", "2026-03-29"]
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            for index, policy in enumerate(("IGNORE", "REPLACE"), 1):
+                with self.subTest(policy=policy):
+                    with conn:
+                        conn.execute("DROP TABLE days")
+                        conn.execute("CREATE TABLE days (date TEXT PRIMARY KEY, "
+                                     f"value_json TEXT NOT NULL UNIQUE ON CONFLICT {policy})")
+                        conn.executemany("INSERT INTO days VALUES (?, ?)", [
+                            (date, json.dumps({"meals": [], "water": amount}))
+                            for date, amount in zip(dates, [125.0, 75.0])
+                        ])
+                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                    before = db.read_data(self.db_path)
+                    op = dict(start, id=str(index)*32, date=dates[1], field="water", value=50, expected=None)
+                    for _ in range(2):
+                        status, _, reply = self.request("POST", path, op)
+                        self.assertEqual((status, reply), (500, {"error": "data store unavailable"}))
+                        self.assertEqual(db.read_data(self.db_path), before)
+                        self.assertEqual(db.sync_state(self.db_path, op["id"]), (op["generation"], None))
+
     def test_sync_receipts_merge_and_survive_other_writes(self):
         path, date = "/api/diary/sync", "2026-03-11"
         self.assertEqual(self.request("POST", path, {"start": True}, authenticated=False)[0], 401)
@@ -3616,6 +3640,45 @@ class BackupTests(unittest.TestCase):
         alias.hardlink_to(self.path)
         refused()
         self.assertEqual(db.read_data(self.path), self.data)
+
+    def test_conflicting_restore_rolls_back_document_and_receipt_reset(self):
+        data = {**self.data, "Extension": 1, "extension": 2}
+        source = backups.publish(data, self.root / "source.sqlite3", self.validate)
+        for policy in ("IGNORE", "REPLACE"):
+            with self.subTest(policy=policy):
+                target = self.root / f"{policy}.db"
+                db.initialize_database(target)
+                with closing(sqlite3.connect(target)) as conn, conn:
+                    conn.execute("DROP TABLE meta")
+                    conn.execute(f"CREATE TABLE meta (key TEXT COLLATE NOCASE PRIMARY KEY ON CONFLICT {policy}, "
+                                 "value_json TEXT NOT NULL)")
+                generation, _ = db.sync_state(target)
+                db.write_data(target, self.data, receipt=("id", "digest"))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    backups.restore(target, source, self.validate)
+                self.assertEqual(db.read_data(target), self.data)
+                self.assertEqual(db.sync_state(target, "id"), (generation, "digest"))
+                safety, = backups.directory(target).glob("before-restore-*.sqlite3")
+                self.assertEqual(backups.read(safety, self.validate, snapshot=True), self.data)
+        fresh = self.root / "fresh.db"
+        backups.restore(fresh, source, self.validate)
+        self.assertEqual(db.read_data(fresh), data)
+
+    def test_duplicate_receipt_cannot_be_ignored_or_replaced_inside_a_write(self):
+        for policy in ("IGNORE", "REPLACE"):
+            with self.subTest(policy=policy):
+                with closing(sqlite3.connect(self.path)) as conn, conn:
+                    conn.execute("DROP TABLE IF EXISTS sync_log")
+                    conn.execute(f"CREATE TABLE sync_log (id TEXT PRIMARY KEY ON CONFLICT {policy}, "
+                                 "digest TEXT NOT NULL)")
+                generation, _ = db.sync_state(self.path)
+                db.write_data(self.path, self.data, receipt=("id", "first"))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    db.write_data(self.path, {**self.data, "days": {}}, receipt=("id", "other"))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    db.record_decline(self.path, "id", "other", can_commit=lambda: True)
+                self.assertEqual(db.read_data(self.path), self.data)
+                self.assertEqual(db.sync_state(self.path, "id"), (generation, "first"))
 
     def test_restore_invalidates_queues_and_excludes_receipts(self):
         generation, _ = db.sync_state(self.path)

@@ -227,11 +227,17 @@ def sync_state(path: Path, identifier: str = "") -> tuple[str, str | None]:
         return generation, row[0] if row else None
 
 
+# Override table-level IGNORE or REPLACE policies on every required insert.
+# Otherwise a customized table can silently discard a day or receipt and
+# still let the transaction commit. Generation initialization is idempotent.
+INSERT_RECEIPT = "INSERT OR ABORT INTO sync_log VALUES (?, ?)"
+
+
 def record_decline(path: Path, identifier: str, digest: str, *, can_commit) -> None:
     """Remember a human rejection without rewriting the diary. Caller holds DATA_LOCK."""
     with database(path, can_commit=can_commit) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        connection.execute("INSERT INTO sync_log VALUES (?, ?)", (identifier, "declined:" + digest))
+        connection.execute(INSERT_RECEIPT, (identifier, "declined:" + digest))
 
 
 def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=False, can_commit=None) -> None:
@@ -250,21 +256,21 @@ def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=Fa
         if reset_sync:
             connection.execute("DROP TABLE IF EXISTS sync_log")
         if receipt:
-            connection.execute("INSERT INTO sync_log VALUES (?, ?)", receipt)
+            connection.execute(INSERT_RECEIPT, receipt)
         connection.execute("DELETE FROM meta")
         connection.executemany(
-            "INSERT INTO meta(key, value_json) VALUES (?, ?)",
+            "INSERT OR ABORT INTO meta(key, value_json) VALUES (?, ?)",
             ((key, _encode(item))
              for key, item in metadata.items()),
         )
         connection.execute("DELETE FROM profile")
         connection.execute(
-            "INSERT INTO profile(id, value_json) VALUES (1, ?)",
+            "INSERT OR ABORT INTO profile(id, value_json) VALUES (1, ?)",
             (_encode(profile),),
         )
         connection.execute("DELETE FROM days")
         connection.executemany(
-            "INSERT INTO days(date, value_json) VALUES (?, ?)",
+            "INSERT OR ABORT INTO days(date, value_json) VALUES (?, ?)",
             ((date, _encode(day))
              for date, day in value["days"].items()),
         )
