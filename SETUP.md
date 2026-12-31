@@ -1097,6 +1097,18 @@ change the grams to what you ate. This does not save anything by itself.
 Logging and saving to My foods follow their normal delivery rules.
 **Enter portion totals** opens Manual for already scaled amounts.
 
+From v238, **Manual → Add to diary** clears just the submitted Manual
+form after adding or queuing the food. It stays in Manual. If you edit
+the form while waiting, the newer input stays visible and isn't part
+of the earlier submission. Adding again creates a separate entry.
+**Save to My foods only** still saves a food, not a diary entry.
+
+Stay on the same diary date and language to keep the photo, reviews,
+staged portions, plate time and any **Retry same save** option. Manual
+doesn't add to or remove from that plate. Check what you've already
+logged before saving it. A pending tab edit isn't server confirmation.
+The photo draft itself is not in the queue or the encrypted copy.
+
 Typed values and server suggestions are separate. Closing and reopening
 the typed form keeps your input. A new analysis doesn't replace it.
 Changing the preview clears both forms; cancelling a crop keeps both.

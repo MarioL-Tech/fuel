@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Keep the plate when logging a separate food
+
+- Adding a Manual food no longer clears a photo draft, staged portions or the plate retry option on the same diary screen. Edits made while the Manual save is pending stay in the form.
+
 ## [Unreleased] - Refuse incompatible SQLite layouts
 
 - Check the database layout before serving, writing or copying a diary. A missing table or an extra column can otherwise go unnoticed until data is lost. Custom SQLite objects can block upgrades; see [service operation](SETUP.md#service-operation).

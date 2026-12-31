@@ -618,6 +618,11 @@ and set the weight you ate. For example, 208 kcal per 100 g becomes
 156 kcal for 75 g. **Enter portion totals** opens Manual instead: for
 that same portion, enter 75 g and **156** kcal there, not 208.
 
+**Manual → Add to diary** logs one food separately, not on the plate.
+From v238 it keeps the photo and staged portions on the same diary
+screen. Check the plate before logging it too, so you don't count a
+food twice.
+
 In label review, enter a food name of up to 200 characters. If it is
 too long, shorten it yourself and check the product before continuing.
 Your nutrient edits stay in the form.

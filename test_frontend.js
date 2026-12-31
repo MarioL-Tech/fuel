@@ -257,7 +257,7 @@ function app(language='en') {
   run(fs.readFileSync(__dirname+'/static/patterns.js','utf8'));
   run(script.replace(/\nboot\(\);\s*$/, ''));
   run("csrfToken='fixture'; loadedGeneration='fixture'; current='2026-01-01'; DATA={settings:{language:navigator.language},days:{}}");
-  const refreshSelect=ctx.refreshSelect;
+  const refreshSelect=ctx.refreshSelect,render=ctx.render;
   ctx.refreshSelect = ctx.render = () => {};
   const writes = [], days = {};
   ctx.fetch = async (path, options) => {
@@ -281,7 +281,7 @@ function app(language='en') {
     days[day] = {...days[day], ...set};
     return {ok:true, json:async () => structuredClone({days, settings:{language}})};
   };
-  return {ctx, run, element, elements, timers, writes, days, refreshSelect};
+  return {ctx, run, element, elements, timers, writes, days, refreshSelect, render};
 }
 
 const reference=JSON.parse(fs.readFileSync(__dirname+'/static/foods.json','utf8'));
@@ -1754,6 +1754,8 @@ test('removing a hand-adjusted plate portion requires confirmation before releas
     node('summary').focus=()=>{};
     const plain={name:'Sample',qty:'75 g',kcal:156,protein:7.5};
     tools.addPortion(plain);
+    const hint=node('#manualPlateHint');
+    assert.match(hint.textContent,language==='de'?/Teller.*doppelt/:/plate.*twice/);
     tools.addPortion({...plain,protein:9.5,override:true},()=>removed++);
     const before=list.innerHTML;
     buttons[1].onclick();
@@ -1767,7 +1769,9 @@ test('removing a hand-adjusted plate portion requires confirmation before releas
     assert.equal(removed,1);
     assert.deepEqual(dialogs,[dialogs[0],dialogs[0]]);
     assert.equal(list.innerHTML,ctx.platePortionRow(plain,0));
+    assert.ok(hint.textContent);
     buttons[0].onclick();
+    assert.equal(hint.textContent,'');
     assert.equal(dialogs.length,2);
     assert.equal(list.innerHTML,'');
   }
@@ -3415,6 +3419,64 @@ test('queued writes do not cross a session change', async () => {
   run('authEpoch++');
   await pending;
   assert.equal(writes.length, 0);
+});
+
+test('a busy Manual add keeps the existing logger and photo only on the same diary date and language',()=>{
+  for(const mode of ['same','date','language']){
+    const {ctx,element,render}=app();
+    ctx.location={hash:'#diary'};
+    ctx.document.documentElement={};
+    ctx.mcpReviewMarkup=ctx.devicePanel=()=>'';
+    for(const name of ['syncNavigation','mountTrackers','wireView','wireDailyNote','wireCredentials','wireSymptoms',
+      'wireFoodLogger','wireLogModes','updateWater','resetSearch','queueMicrotask'])ctx[name]=()=>{};
+    const root=element('root'),replacements=[];
+    const previous={
+      dataset:{date:mode==='date'?'2026-01-02':'2026-01-01',language:mode==='language'?'de':'en'},
+      querySelector:selector=>selector==='#manualFoodForm button'?{disabled:true}:null
+    };
+    const fresh={querySelector:()=>null,replaceWith:node=>replacements.push(node)};
+    root.querySelector=selector=>selector==='.quick-log'?(root.innerHTML?fresh:previous):null;
+    render();
+    assert.deepEqual(replacements,mode==='same'?[previous]:[],mode);
+  }
+});
+
+test('Manual clears only its unchanged form after a successful add',async()=>{
+  for(const language of ['en','de'])for(const mode of ['clear','edited','reverted','failed','detached']){
+    const {ctx,element}=app(language);
+    const form=element('manualFoodForm'),button={disabled:false},submitted=[];
+    let resets=0,release;
+    form.isConnected=true;
+    form.reset=()=>resets++;
+    const values={name:'Rice',grams:'75',kcal:'156',protein:'8',fat:'1',carbs:'25'};
+    ctx.FormData=class {get(key){return values[key]}};
+    ctx.logFoodItem=item=>new Promise((resolve,reject)=>{
+      submitted.push(item);
+      release=()=>mode==='failed'?reject(Error('not saved')):resolve();
+    });
+    ctx.wireFoodLogger();
+    const add=()=>form.submit({currentTarget:form,submitter:button,preventDefault(){}});
+    const saving=add();
+    assert.equal(button.disabled,true);
+    await add();
+    assert.equal(submitted.length,1);
+    const changed=mode==='edited'||mode==='reverted';
+    if(changed){
+      values.kcal='170';
+      form.input();
+      if(mode==='reverted'){values.kcal='156';form.input()}
+    }
+    if(mode==='detached')form.isConnected=false;
+    release();
+    await saving;
+    assert.equal(button.disabled,false);
+    assert.equal(submitted[0].kcal,156);
+    assert.equal(resets,mode==='clear'?1:0,mode);
+    const notice=element('manualNotice').textContent||'';
+    if(changed)assert.match(notice,language==='de'?/weiteren Eintrag/:/another entry/);
+    else assert.equal(notice,'');
+    if(mode==='failed')assert.equal(element('foodStatus').textContent,'not saved');
+  }
 });
 
 test('legacy and new manual portions reconstruct correct values', () => {
