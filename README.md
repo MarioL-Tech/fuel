@@ -19,7 +19,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Hydration** — ±250 ml, +500 ml, +1 L, and −/+ glass (300 ml) buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
 - **Unconfirmed health edits** — if a direct sleep, check-in, dose or migraine change is not confirmed, copy your edits and reload that date before trying again. The change may already be saved.
 - **Sleep** — with chronic illness enabled, record time asleep on the wake date and optionally rate quality from 1 to 5. Analysis averages recorded nights over 30 days. Choose **Compare sleep** to compare duration with fatigue, migraine peak pain or previous-day food intake.
-- **Medication history** — enable chronic illness, then use Diary → Medication. Record a dose with its unit and mark it taken or skipped. Add a time and optional reported effect for taken doses. Set weekly schedules with start and optional end dates, one per time of day. Analysis shows the 30 days ending on the selected date. New records from a scheduled prompt check the original plan and diary time zone before saving, including in the tab queue. Schedules are not alarms or dosing advice. An absent entry is unknown, not a skipped dose. To record doses after an offline restart, explicitly include medication schedules, entries and notes in a new encrypted copy. Draft schedule additions, edits and removals offline and review them after login. Pending changes are not active plans. Saved schedules can be outdated.
+- **Medication history** — enable chronic illness, then use Diary → Medication. Record a dose with its unit and mark it taken or skipped. Add a time and optional reported effect for taken doses. Set weekly schedules with start and optional end dates, one time per schedule. Analysis shows the 30 days ending on the selected date. New records from a scheduled prompt check the original plan and diary time zone before saving, including in the tab queue. Schedules are not alarms or dosing advice. An absent entry is unknown, not a skipped dose. To record doses after an offline restart, explicitly include medication schedules, entries and notes in a new encrypted copy. Draft schedule additions, edits and removals offline and review them after login. Pending changes are not active plans. Saved schedules can be outdated.
 - **Migraine symptoms (chronic-illness profiles)** — a daily card with a 0–10 pain regulator and five flags (fatigue, tiredness, nausea, light sensitivity, dizziness), debounced auto-save per day, and inclusion in the JSON export.
   New tab edits from v162 use the profile-checked `dailySymptoms` operation. If tracking was disabled before delivery, discard just that date’s local symptom edits or retry after deliberately enabling tracking again. Older queued `symptoms` operations remain unchanged.
 - **Energy & PEM** — with chronic illness enabled, rate energy, fatigue and exertion separately in Diary. Log post-exertional malaise (PEM) on the day symptoms worsen, even if the activity happened earlier. Analysis averages each rating only over days you recorded it. Fuel does not diagnose PEM or infer a cause.
@@ -861,8 +861,12 @@ selection, not changes you type into the form.
 
 Open **Entries counted** under a dose to check the dates, times and
 reported effects behind its totals. For example, two taken doses on
-the same day appear separately. Use **Review history** to edit a record
-or check skipped doses.
+the same day appear separately. If several records share a date, match
+the date and **Entry** number to **Review history** to edit one. Skipped
+records have a place in the history but are not counted as effects.
+**Schedule** numbers on Diary prompts refer to the separate **Schedules**
+list. These numbers can change. They are list positions, not dose counts
+or instructions.
 
 In Diary → Medication, **Record differs from schedule** compares a
 scheduled entry with its linked schedule if that schedule still applies

@@ -5233,6 +5233,46 @@ test('each medication summary lists just its counted times, without notes or con
   }
 });
 
+test('medication prompts keep the full schedule positions, including hidden and recorded siblings',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),date='2026-03-29';
+    const plan={name:'Trial',dose:'A',time:'09:00',start:date,end:null,weekdays:[7]};
+    const plans={early:{...plan,time:'08:00',weekdays:[6]},a:plan,b:plan,c:plan};
+    const saved={name:'Trial',dose:'A',status:'skipped',scheduled:'09:00',time:null,timezone:'UTC',effect:null,note:'private'};
+    run('DATA.profile={chronic_illness:true};DATA.settings.timezone="UTC";DATA.medicationPlans='+JSON.stringify(plans)+
+      ';DATA.days='+JSON.stringify({[date]:{doses:{a:saved}}}));
+    const panel=ctx.medicationPanel(date),label=language==='de'?'Zeitplan ':'Schedule ';
+    const buttons=attr=>[...panel.matchAll(new RegExp('<button [^>]*'+attr+'="([^"]+)"[^>]*>([\\s\\S]*?)</button>','g'))]
+      .map(([,id,body])=>[id,body.match(/<bdi data-med-position>([^<]+)<\/bdi>/)?.[1]]);
+    assert.deepEqual(buttons('data-med-plan'),[['early',label+1],['a',label+2],['b',label+3],['c',label+4]]);
+    assert.deepEqual(buttons('data-dose'),[['b',label+3],['c',label+4],['a',undefined]]);
+    assert.doesNotMatch(panel,/private/);
+    assert.deepEqual(JSON.parse(run('JSON.stringify(DATA.medicationPlans)')),plans);
+  }
+});
+
+test('medication entries counted use the same positions as the complete history for each date',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),date='2026-03-29',prior='2026-03-28';
+    const taken={name:'Trial',dose:'A',status:'taken',time:'09:05',scheduled:null,timezone:'UTC',effect:null,note:'private A'};
+    const skipped={...taken,status:'skipped',time:null,scheduled:'13:00'};
+    const doses={a:taken,b:{...taken,note:'private B'},c:skipped,d:{...taken,dose:'B',time:'10:00'}};
+    const days={[date]:{doses},[prior]:{doses:{e:taken,f:taken}}};
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    const diary=ctx.medicationPanel(date),analysis=ctx.medicationPanel(date,true);
+    const label=language==='de'?'Eintrag ':'Entry ';
+    const positions=html=>[...html.matchAll(/<bdi data-med-position>([^<]+)<\/bdi>/g)].map(m=>m[1]);
+    const [effects,history]=analysis.split('<summary>'+(language==='de'?'Verlauf ansehen':'Review history')+'</summary>');
+    assert.deepEqual(positions(diary),[1,2,3,4].map(n=>label+n));
+    assert.deepEqual(positions(history),[1,2,3,4,1,2].map(n=>label+n));
+    assert.deepEqual(positions(effects),[2,3,4,1,2].map(n=>label+n));
+    assert.deepEqual([...history.matchAll(/data-dose="([^"]+)"/g)].map(m=>m[1]),['c','d','a','b','e','f']);
+    assert.doesNotMatch(diary+analysis,/private/);
+    assert.doesNotMatch(ctx.reportContent(date,30,false,false,true),/data-med-position|private/);
+    assert.deepEqual(JSON.parse(run('JSON.stringify(DATA.days)')),days);
+  }
+});
+
 test('medication prompts, schedules, history and effects identify collapsed spaces without changing records',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language),day='2026-03-29';
@@ -5471,6 +5511,8 @@ test('medication prompts and schedules keep the reviewed plan, zone and empty do
     run("DATA.profile={chronic_illness:true};DATA.settings.timezone='UTC';DATA.medicationPlans={a:{dose:'A'}};DATA.days[current]={doses:{}}");
     const date=run('current');
     const prompt={isConnected:true,dataset:{date,dose:'a'}},plan={isConnected:true,dataset:{medPlan:'a'}};
+    const position=language==='de'?'Zeitplan 3':'Schedule 3';
+    prompt.querySelector=plan.querySelector=()=>({textContent:position});
     ctx.editMedication=(...args)=>opened.push(args);
     ctx.showToast=message=>warnings.push(message);
     ctx.mountMedication({querySelector:()=>null,querySelectorAll:s=>s==='[data-dose]'?[prompt]:[plan]},date);
@@ -5480,19 +5522,19 @@ test('medication prompts and schedules keep the reviewed plan, zone and empty do
     prompt.onclick();plan.onclick();
     run("DATA.settings.timezone='UTC';DATA.days[current].doses.a={status:'skipped'}");
     prompt.onclick();plan.onclick();
-    assert.deepEqual(opened,[[date,'a',true]]);
+    assert.deepEqual(opened,[[date,'a',true,position]]);
     assert.equal(warnings.length,5);
     for(const message of warnings)assert.match(message,language==='de'?/Neu laden/:/Reload/);
     run('delete DATA.days[current].doses.a');
     prompt.onclick();
-    assert.deepEqual(opened[1],[date,'a',false]);
+    assert.deepEqual(opened[1],[date,'a',false,position]);
   }
 });
 
 test('medication history cannot become a creation prompt after a silent refresh',()=>{
   const {ctx,run}=app(),opened=[],warnings=[];
   run("DATA.profile={chronic_illness:true};DATA.days['2026-03-29']={doses:{a:{note:'original',status:'taken'}}}");
-  const row={isConnected:true,dataset:{date:'2026-03-29',dose:'a'}};
+  const row={isConnected:true,dataset:{date:'2026-03-29',dose:'a'},querySelector:()=>({textContent:'Entry 2'})};
   ctx.editMedication=(...args)=>opened.push(args);
   ctx.showToast=message=>warnings.push(message);
   ctx.mountMedication({querySelector:()=>null,querySelectorAll:s=>s==='[data-dose]'?[row]:[]},'2026-04-04');
@@ -5504,7 +5546,7 @@ test('medication history cannot become a creation prompt after a silent refresh'
   row.onclick();
   row.isConnected=false;
   row.onclick();
-  assert.deepEqual(opened,[['2026-03-29','a',false]]);
+  assert.deepEqual(opened,[['2026-03-29','a',false,'Entry 2']]);
   assert.equal(warnings.length,2);
 });
 
