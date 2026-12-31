@@ -446,6 +446,12 @@ bytes instead of text can make a retry look like a new entry even
 when SQLite reports no damage. Preserve the original files and pending
 edits; do not delete the receipt table or resend under a new ID.
 
+On a customized SQLite database, conflicting inserts could previously
+drop records even after a successful save or restore. Fuel now rolls
+back the write instead of letting table rules skip or replace rows.
+Verify important dates against an independent copy; this cannot recover
+records already lost.
+
 JSON request bodies and legacy imports must have unique field names at every
 level. Fuel rejects non-finite numbers and nonzero numeric literals that
 would be stored as zero. Ordinary decimal values still use floating-point

@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Roll back conflicting diary inserts
+
+- Customized SQLite tables could silently skip or replace a row while reporting a successful save, restore or import. Conflicting required inserts now fail the transaction instead. No schema change or automatic repair.
+
 ## [Unreleased] - Confirm changing a medication record from taken to skipped
 
 - Review the time and effect that will be removed before saving this change, including in an encrypted draft. Check them again if a tab conflict would replace a different taken record.

@@ -951,6 +951,14 @@ you an empty diary or open a different valid diary.
   does not verify every type, constraint, receipt or stored value. It
   cannot detect a missing receipt table or prove that a particular edit
   is still in the diary.
+- A customized table can pass the layout and integrity checks but have
+  a uniqueness rule that silently ignores or replaces a row. For example,
+  two different dates may have identical contents. Fuel now overrides
+  SQLite's `IGNORE` and `REPLACE` conflict policies on required diary
+  and receipt inserts. A conflict rolls back the transaction, including
+  any new receipt or reset of the receipt log. This is a write-time check,
+  not a guarantee that every custom schema is safe. A failed in-place
+  restore or import may already have created a separate safety snapshot.
 
 On refusal, stop all writers and preserve the original directory,
 including SQLite sidecars. Do not drop objects, recreate tables, edit
