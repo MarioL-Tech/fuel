@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check nutrition targets before Health Connect weight imports
+
+- The web review shows which goals weight can replace. If those values change, Fuel refuses the entire selection containing weight. Steps and sleep alone do not require a goal comparison.
+- Upgrade the server and shell together. The Android file format is unchanged.
+
 ## [Unreleased] - Rehearse a full filesystem in the optional NixOS VM
 
 - Check a partial SQLite write, failed manual backup, exact retry after space is available and both restored snapshots. No service or application changes.

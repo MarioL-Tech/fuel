@@ -261,6 +261,15 @@ disabled health tracking and a changed diary zone. Require no measurement
 request and a dated local stop. Repeat without refreshing to check the
 server refusal instead. With sleep disabled, select only missing steps
 and confirm the request omits weight and sleep.
+For v230, review weight, zero steps and sleep together with a later
+weight already in the diary. Verify the four original goals beside
+weight, including fractional values and the accessible description.
+Change each of those goals in another session before importing. Expect
+409 and no partial import. If the tab loads that change before sending,
+expect no measurement request. Reopen after reload, check the new goals
+and confirm that a deliberate import recalculates from the later weight.
+Repeat with just steps and sleep selected: expect no target comparison
+or recalculation. A water goal edit alone must survive a weight import.
 After selecting all three values, record zero steps independently.
 Check the dated refusal, unchanged targets and no partial import. Reload
 and reselect the file: only weight and sleep should be available. On a

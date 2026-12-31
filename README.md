@@ -759,6 +759,13 @@ whether the value matches and keeps the entry locked. For example, if
 the file says 7 h 01 min and the diary says 7 h 00 min, both durations
 are shown. You can still import missing steps without changing sleep.
 
+**Before selecting weight**, check the four nutrition targets shown
+beside it. With a profile, importing even an older weight recalculates
+calories, protein, carbs and fat from the most recent day's weight.
+This can replace manual goals. Leave weight unchecked to keep them.
+If any of those targets change during review, Fuel stops the whole
+selection that includes weight. Reload and review before trying again.
+
 **Check server day** is optional. It sends the file's date to your
 Fuel server, not the file or measurements. Compare the start and
 exclusive end, including UTC offsets, with the Bridge preview or
@@ -795,6 +802,12 @@ converted. The `values` object accepts one or more of numeric
 (1–1440 minutes and null quality, chronic profile only). Any existing selected
 field rejects the entire import with 409. Alternatively send `{date,removeSteps}`
 with the current count to remove only steps. Both return `{data}`.
+
+From shell v230, weight imports also send
+`expectedTargets:{kcal,protein,carbs,fat}` alongside `values`.
+A mismatch returns 409 `targets changed` without importing any field.
+Requests without weight must omit this comparison. Older weight imports
+without it remain unchecked for goal changes. Upgrade both ends together.
 
 From shell v110, the weight log and nutrition profile accept fractional
 kilograms without a 0.1 kg increment. An imported 71.25 kg can be used
