@@ -1084,6 +1084,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    to the first result and no request is sent. Check both page limits
    and a new search. Stage a later-page match and verify the saved food,
    75 g amount and scaled nutrients. Repeat in German on a narrow phone.
+   In a disposable profile, simulate both public food lists being
+   unavailable with no cached fallback. Check that the suggestions
+   name both missing lists. Stage a portion from My foods and select
+   another. Restore Austria, then Core. Use **Retry food lists** after
+   each change. Verify only missing lists are requested, with no search
+   terms, photo upload or diary write. While a request is pending,
+   change a search and choose a match in another row. Confirm updated
+   results for the current unselected search, with selections, grams
+   and staged food preserved. Check keyboard focus and repeat in German.
    Stage two products with the same name, grams and calories but
    different brands and barcodes. Verify both visible rows and spoken
    Remove actions identify the intended product. Remove one by keyboard.

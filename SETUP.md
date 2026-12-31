@@ -1041,6 +1041,16 @@ Saved corrections still replace matching catalog IDs, even when renamed.
 This is a text filter, not a guarantee of how a food was prepared. Check
 the result, especially with external searches or an optional product index.
 
+From shell v245, photo suggestions name any unavailable local food
+lists. **Retry food lists** requests only the missing public catalogs,
+not another analysis. It sends neither the image nor your search terms.
+If a list loads, opened suggestions without a selection show matches
+from the first page for their current search. A selected match stays
+selected. Edit that search to see new matches and choose again.
+Your grams and portions on the plate stay in place. If a list remains
+unavailable, try **My foods** or enter the portion totals manually.
+An empty catalog now counts as unavailable in ordinary search too.
+
 From shell v131, use **Previous** and **Next** in a photo suggestion
 to browse up to 32 local matches, six at a time. Changing pages keeps
 your edited grams but clears the food selection. Choose the correct

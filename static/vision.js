@@ -235,15 +235,52 @@ function refreshVisionChoices(){
   document.querySelectorAll('.vision-food').forEach(row=>row.refreshChoices?.());
 }
 
+function visionCatalogs([core,market]=[]){
+  return Promise.all([core??loadCore().catch(()=>null),market??loadAustria().catch(()=>null)]);
+}
+
 async function visionFoods(host,foods,tools,active){
   if(!foods.length){
     host.textContent=copy('No clear match. Use search or manual entry.','Kein eindeutiger Treffer. Suche oder manuelle Eingabe verwenden.');
     return;
   }
-  const indexes=await Promise.all([loadCore().catch(()=>null),loadAustria().catch(()=>null)]);
+  let indexes=await visionCatalogs();
   if(!active())return;
   host.textContent=copy('Choose each match and check the grams. Add portions here, then log the plate below.',
     'Treffer auswählen und Gramm prüfen. Portionen hier hinzufügen, dann unten den Teller eintragen.');
+  const refresh=[];
+  if(indexes.includes(null)){
+    host.insertAdjacentHTML('beforeend',`<p role="status" id="visionCatalogStatus" tabindex="-1"></p>
+      <button type="button" class="small-btn" data-retry-foods aria-describedby="visionCatalogStatus">${copy(
+        'Retry food lists','Listen erneut laden')}</button>`);
+    const notice=host.querySelector('#visionCatalogStatus'),retry=host.querySelector('[data-retry-foods]');
+    const missing=()=>copy('Limited matches. Unavailable: ','Eingeschränkte Treffer. Nicht verfügbar: ')+
+      [!indexes[0]&&'Core',!indexes[1]&&copy('Austria','Österreich')].filter(Boolean).join(', ')+
+      copy('. Retry loads only food lists. Your photo and search stay here.',
+        '. Nur die Listen werden geladen. Foto und Suchbegriff werden nicht gesendet.');
+    notice.textContent=missing();
+    // The analysis controller retires when the result is displayed. Bind
+    // this public-list retry to that result and sign-in, not the upload.
+    const epoch=authEpoch,live=()=>host.isConnected&&epoch===authEpoch;
+    retry.onclick=async()=>{
+      if(retry.hidden||retry.ariaDisabled==='true'||!live()||host.closest('[inert]'))return;
+      retry.ariaDisabled='true';
+      notice.textContent=copy('Loading food lists…','Lebensmittellisten werden geladen…');
+      const next=await visionCatalogs(indexes);
+      if(!live())return;
+      const changed=next.some((value,i)=>value!==indexes[i]);
+      indexes=next;
+      if(changed)for(const update of refresh)update();
+      retry.ariaDisabled='false';
+      notice.textContent=indexes.includes(null)?missing():copy(
+        'Food lists loaded. Selections kept. Edit a search to see new matches.',
+        'Listen geladen. Auswahl beibehalten. Suche ändern, um neue Treffer zu sehen.');
+      if(!indexes.includes(null)){
+        if(document.activeElement===retry)notice.focus();
+        retry.hidden=true;
+      }
+    };
+  }
   for(const [index,{name,grams}] of foods.entries()){
     const ref='visionFood'+index;
     const suggestion=copy('Suggestion ','Vorschlag ')+(index+1);
@@ -266,6 +303,12 @@ async function visionFoods(host,foods,tools,active){
     summary.textContent=title;
     const changeNotice=row.querySelector('.vision-change');
     let selected=null,added=false,loaded=false,choices=[];
+    refresh.push(()=>{
+      if(!loaded||selected||added)return;
+      // Replacing a focused match must not move focus to a different food.
+      if(list.contains(document.activeElement))input.focus();
+      suggest();
+    });
     row.refreshChoices=()=>{
       if(added||!choices.some(foodChoiceChanged))return false;
       suggest();
@@ -303,7 +346,9 @@ async function visionFoods(host,foods,tools,active){
         const label=[food.name,food.brand,source,food.code].filter(Boolean).join(' · ');
         return `<button type="button" class="small-btn" data-choice="${i}" aria-pressed="false">${esc(label)} · ${searchNutrient(food.per100.kcal,0)} kcal / 100 g</button>`;
       }).join('');
-      if(!matches.length)list.textContent=copy('Try a different search.','Anderen Suchbegriff versuchen.');
+      if(!matches.length)list.textContent=indexes.includes(null)?
+        copy('No match in the available lists.','Kein Treffer in den verfügbaren Listen.'):
+        copy('Try a different search.','Anderen Suchbegriff versuchen.');
       const buttons=list.querySelectorAll('button');
       buttons.forEach(button=>button.onclick=()=>{
         if(!button.isConnected||row.refreshChoices())return;
