@@ -391,13 +391,15 @@ function showSync(){
     conflict||targets?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
   const retry=targets?copy('Review targets','Ziele prüfen'):conflict?copy('Use mine','Meine Version'):
     resume||(offline&&!syncIssue)?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
+  const describe=(value,local=false)=>conflict&&op.field==='sleep'?
+    sleepSyncText(value,local)??JSON.stringify(value):JSON.stringify(value);
   bar.innerHTML=`<div role="status"><b>${message} · ${outbox.length}</b>
     <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
     ${tooLong?`<div class="sync-details">${queuedNotes(details)}</div>`:
       mealConflict?`<div class="sync-details">${copy('Local','Lokal')}: ${esc(op.value.items?.length?vaultEntrySummary(op):op.value.name)}<br>${copy('Diary','Tagebuch')}: ${esc(syncIssue.summary||'—')}</div>`:
-      syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
+      syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+describe(item.value,true))).join('<br>')}
       ${targets?'<br>Server: '+esc(profileTargetValues(syncIssue.currentTargets)):
-        conflict||processed?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
+        conflict||processed?'<br>Server: '+esc(describe(syncIssue.current)):''}</div>`:''}
     <div class="sync-actions">${guarded?'':`<button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${retry}</button>`}
     ${syncIssue?'<button class="small-btn" id="skipSync">'+discard+'</button>':''}</div>`;
   if(tooLong)bar.querySelectorAll('[data-note-copy]').forEach(input=>{
@@ -460,7 +462,8 @@ async function requestSync(action='',op=outbox[0]){
       saveOutbox([{...op,expectedTargets:targets},...outbox.slice(1)]);
     }else if(syncIssue?.error==='changed'){
       // Compare again against precisely the server value shown to the user.
-      const warning=op.field==='dose'&&doseSkipWarning(op.date,syncIssue.current,op.value.entry);
+      const warning=op.field==='sleep'?sleepConflictWarning(op,syncIssue.current):
+        op.field==='dose'&&doseSkipWarning(op.date,syncIssue.current,op.value.entry);
       if(warning&&!confirm(warning+'\n'+copy('Use mine and continue the queue?',
         'Meine Version verwenden und Abgleich fortsetzen?')))return;
       saveOutbox([{...op,expected:syncIssue.current},...outbox.slice(1)]);
@@ -502,6 +505,9 @@ async function requestSync(action='',op=outbox[0]){
           const targets=weightTargets(body.currentTargets);
           syncIssue=!res.redirected&&Number.isFinite(op.value)&&op.value>0&&targets&&sameSavedRecord(targets,body.currentTargets)?
             {error:'targets changed',currentTargets:targets}:'invalidEntry';
+        }else if(op.field==='sleep'&&body.error==='changed'){
+          syncIssue=res.status===409&&!res.redirected&&sleepSyncText(body.current)&&sleepSyncText(op.value,true)?
+            {error:'changed',current:body.current}:'invalidEntry';
         }else if(res.status===400)syncIssue='invalidEntry';
         else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
         break;
