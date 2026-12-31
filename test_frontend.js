@@ -918,7 +918,7 @@ test('local photo and encrypted searches preserve preparation details beyond the
   }
 });
 
-test('duplicate photo suggestions keep separate review labels before and after staging',async()=>{
+test('collapsed photo choices distinguish pending grams, invalid amounts and staged portions',async()=>{
   for(const language of ['en','de']){
     const {ctx}=app(language),rows=[],staged=[];
     ctx.loadCore=ctx.loadAustria=async()=>null;
@@ -929,29 +929,55 @@ test('duplicate photo suggestions keep separate review labels before and after s
       const choice={dataset:{choice:0},isConnected:true,setAttribute(){}};
       const list={querySelectorAll:()=>[choice]},summary={focus(){}};
       const controls={summary,input:{value:food.code},'.vision-options':list,'.vision-change':{},'.vision-portion':review};
-      return {isConnected:true,open:true,food,choice,summary,add,preview,querySelector:s=>controls[s]};
+      return {isConnected:true,open:true,food,choice,summary,amount,add,preview,querySelector:s=>controls[s]};
     };
     ctx.visionMatches=(_,code)=>[austria.products[code]];
     const guess={name:'Halloumi',grams:120};
     await ctx.visionFoods(photoReviewHost(row=>rows.push(row)),[guess,guess],{
       addPortion(item,remove){staged.push({item,remove});return true}
     },()=>true);
+    const pending=language==='de'?'Nicht auf dem Teller':'Not on plate';
+    const added=language==='de'?'Auf dem Teller':'On plate';
+    const toggle=(row,open)=>{row.open=open;row.ontoggle()};
     for(const i of [1,0]){
       const row=rows[i],ref='visionFood'+i;
       const prefix=(language==='de'?'Vorschlag ':'Suggestion ')+(i+1);
-      assert.equal(row.summary.textContent,prefix+' · Halloumi · ≈ 120 g');
+      const original=prefix+' · Halloumi · ≈ 120 g';
+      assert.equal(row.summary.textContent,original);
       for(const action of ['Add','More'])
         assert.ok(row.innerHTML.includes('aria-labelledby="'+ref+action+' '+ref+'Preview"'));
       row.ontoggle();
       row.choice.onclick();
-      const product='Halloumi · '+row.food.brand+' · '+row.food.code+' · 100 g';
-      assert.ok(row.preview.textContent.startsWith(prefix+' · '+product));
+      const product='Halloumi · '+row.food.brand+' · '+row.food.code+' · ';
+      assert.ok(row.preview.textContent.startsWith(prefix+' · '+product+'100 g'));
+      const heading=prefix+' · '+pending+' · '+product;
+      toggle(row,false);
+      assert.equal(row.summary.textContent,heading+'100 g');
+      toggle(row,true);
+      assert.equal(row.summary.textContent,original);
+      row.amount.validity.valid=false;
+      row.amount.oninput();
+      toggle(row,false);
+      assert.equal(row.summary.textContent,heading+(language==='de'?'Gramm prüfen.':'Check grams.'));
+      assert.ok(row.add.disabled);
+      toggle(row,true);
+      row.amount.validity.valid=true;
+      row.amount.valueAsNumber=75.5+i;
+      row.amount.oninput();
+      toggle(row,false);
+      assert.equal(row.summary.textContent,heading+(75.5+i)+' g');
+      assert.equal(staged.length,1-i);
+      toggle(row,true);
       row.add.onclick();
-      assert.ok(row.summary.textContent.endsWith(product));
+      toggle(row,false);
+      assert.equal(row.summary.textContent,prefix+' · '+added+' · '+product+(75.5+i)+' g');
       assert.equal(staged.at(-1).item.code,row.food.code);
+      assert.equal(staged.at(-1).item.qty,(75.5+i)+' g');
     }
     staged[0].remove();
-    assert.ok(rows[1].summary.textContent.endsWith('≈ 120 g'));
+    assert.ok(rows[1].summary.textContent.includes(pending));
+    assert.ok(rows[1].summary.textContent.endsWith('76.5 g'));
+    assert.ok(rows[0].summary.textContent.includes(added));
     assert.ok(rows[0].summary.textContent.includes(rows[0].food.code));
   }
 });
@@ -977,16 +1003,22 @@ test('edited photo match must be chosen again before staging, with grams preserv
   },()=>true);
   row.ontoggle();
   choice.onclick();
+  row.open=false;
+  row.ontoggle();
+  assert.match(summary.textContent,/Not on plate · Demo · 75 g/);
   assert.match(preview.textContent,/150/);
   assert.match(preview.textContent,/Protein — · Carbs — · Fat —/);
   run('DATA.myFoods=structuredClone(DATA.myFoods); DATA.myFoods[0].per100.kcal=300');
   ctx.refreshVisionChoices();
   assert.ok(review.hidden&&add.disabled&&more.disabled);
+  assert.equal(summary.textContent,'Suggestion 1 · Demo · ≈ 120 g');
   assert.equal(preview.textContent,'');
   assert.match(notice.textContent,/again/);
   assert.equal(amount.value,'75');
   add.onclick();
   assert.equal(staged.length,0);
+  row.open=true;
+  row.ontoggle();
   choice.onclick();
   run('DATA.myFoods=structuredClone(DATA.myFoods)');
   ctx.refreshVisionChoices();

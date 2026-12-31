@@ -625,6 +625,11 @@ Each photo suggestion has a number. Check the selected product and
 grams beside **Add to plate**. Suggestion numbers follow the analysis
 result, while plate numbers follow the order you add portions.
 
+After choosing a match, close the suggestion to check your food and
+grams. **Not on plate** means that choice won't be included in **Log plate**.
+Reopen it to compare the original estimate. **On plate** means the
+portion is staged. Neither status checks for a separate diary entry.
+
 If **Core** or **Austria** is unavailable, you can still choose from
 the other foods, including **My foods**. Use **Retry food lists** to
 load missing lists without sending the photo again or sharing your

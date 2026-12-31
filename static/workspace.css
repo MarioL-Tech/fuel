@@ -115,7 +115,7 @@ html .app :is(.glass,.summary-card,.drink-card,.quick-log) {
 .journal .nutrition-more {grid-column:1/-1}
 .journal summary {display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:14px;color:var(--action);min-height:44px;list-style:none;font-weight:650}
 .journal summary::after {content:'+';font-size:20px}
-.journal details[open] summary::after {content:'−'}
+.journal details[open] > summary::after {content:'−'}
 .journal details[open] .micro-grid {margin:12px 0}
 .journal .micro-value {grid-column:-2/-1;min-width:0;overflow-wrap:anywhere}
 .journal .micro-value small {display:block;font-size:12px;color:var(--text)}

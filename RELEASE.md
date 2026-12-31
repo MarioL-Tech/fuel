@@ -1184,8 +1184,14 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    Simulate two identical suggestions and choose different products
    with equal calories. Verify the selected brand, barcode and adjusted
    grams before adding. Check the accessible names of Add to plate and
-   More options. Add in reverse order, remove one and verify only its
-   suggestion reopens for editing. Log and verify the remaining product.
+   More options. In v246, close each suggestion. Check the plus sign,
+   **Not on plate**, the chosen product and edited grams. Reopen to compare
+   the original estimate. With zero grams, close again and check for
+   **Check grams**, not the previous amount. Correct it and add in
+   reverse order, changing one weight in **More options**. Verify both
+   **On plate** summaries. Remove the resized portion and check that
+   only its suggestion returns to **Not on plate**, with the resized grams.
+   Log and verify only the remaining product was saved.
    In a simulated plate review select a personal food with 200 kcal
    per 100 g. Set 75 g, open **More options**, change 150 to 225 kcal
    for that portion and update My foods. Check the original suggestion

@@ -1253,6 +1253,14 @@ These are not new readings. A new set of suggestions replaces that
 review, including unsaved edits. This applies to switching between label
 and plate analysis too. The review is not saved across page reloads.
 
+From shell v246, a closed food suggestion shows **Not on plate**, the
+selected match and its current grams, or **Check grams** for an invalid
+amount. Open it to see the original estimate alongside the controls.
+Changing the search clears the selection. **On plate** shows the portion
+actually staged, including a different weight chosen in **More options**.
+Removing it leaves the grams available for review if the match is still
+current. It does not restore discarded hand-edited nutrient totals.
+
 **Read barcode** checks horizontal lines locally. From v145 a photo needs
 the same EAN on at least two distinct sampled rows. The camera checks
 three rows per frame and requires two successive matching frames. If
