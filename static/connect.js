@@ -44,7 +44,7 @@ function parseBridgeFile(raw){
   return {...day,hasSleep:'minutes' in record};
 }
 // Compare the measurement only. Bridge supplies no sleep quality or source identity.
-function bridgeChoice(key,incoming,day){
+function bridgeChoice(key,incoming,day,expectedTargets){
   const weight=key==='weight',sleep=key==='sleep';
   const name=weight?copy('Weight','Gewicht'):sleep?copy('Sleep duration','Schlafdauer'):copy('Steps','Schritte');
   const display=value=>weight?weightReading(value)+' kg':sleep?sleepDuration(value):String(value);
@@ -59,13 +59,29 @@ function bridgeChoice(key,incoming,day){
       saved===value?copy('Same value in diary','Gleicher Wert im Tagebuch'):
       copy('Different · diary: ','Abweichend · Tagebuch: ')+display(saved);
   }
-  return `<label><input type="checkbox" value="${key}" ${locked?'disabled':''}>
+  const review=weight&&!locked;
+  const disabled=locked||(review&&!expectedTargets);
+  return `<label><input type="checkbox" value="${key}" ${disabled?'disabled':''} ${review?'aria-describedby="bridgeGoals"':''}>
     <span>${esc(name)} · ${copy('File','Datei')}: ${esc(display(value))}
-    ${note?`<br><strong>${esc(note)}</strong>`:''}</span></label>`;
+    ${note?`<br><strong>${esc(note)}</strong>`:''}</span></label>
+    ${review?`<p id="bridgeGoals">${esc(bridgeWeightNotice(expectedTargets))}</p>`:''}`;
+}
+function bridgeWeightTargets(){
+  const targets=profileTargets(DATA.targets||{});
+  return Object.values(targets).every(value=>Number.isFinite(value)||
+    typeof value==='string'&&value.trim()&&Number.isFinite(Number(value)))?targets:null;
+}
+function bridgeWeightNotice(targets){
+  if(!targets)return copy('Weight import unavailable. Reload to check your targets.',
+    'Gewichtsimport nicht verfügbar. Neu laden und Ziele prüfen.');
+  return copy('Importing weight can replace these targets, including manual edits:',
+    'Der Gewichtsimport kann diese Ziele ersetzen, auch manuelle Änderungen:')+' '+
+    profileTargetValues(targets)+' '+copy('Fuel uses the weight from the most recent day with a reading, even when importing an older day.',
+      'Für die Berechnung zählt das Gewicht vom neuesten Tag mit Gewichtseintrag, auch beim Import eines älteren Tages.');
 }
 // A queued write can refresh DATA while leaving this review on screen.
 // Check only selected fields. Never silently drop one from an import.
-function checkBridgeSelection({date,values,timezone}){
+function checkBridgeSelection({date,values,timezone,expectedTargets}){
   if(!values)return; // Step removal uses its own expected count.
   let reason;
   if(timezone!==DATA.settings.timezone){
@@ -75,6 +91,8 @@ function checkBridgeSelection({date,values,timezone}){
   }else if(Object.keys(values).some(key=>key in (DATA.days[date]||{}))){
     reason=copy('A selected measurement is already in the diary.',
       'Ein ausgewählter Messwert ist bereits im Tagebuch.');
+  }else if('weight' in values&&(!expectedTargets||!sameSavedRecord(expectedTargets,bridgeWeightTargets()))){
+    reason=copy('Nutrition targets changed or unavailable.','Nährstoffziele geändert oder nicht verfügbar.');
   }
   if(reason)throw Object.assign(new Error(reason),{bridgeStopped:true});
 }
@@ -100,6 +118,9 @@ function bridgeImportError(date,error){
   }else if(error.status===409&&error.message==='diary time zone changed'){
     message=copy('Diary time zone changed. Nothing imported. Reload Fuel and check the date.',
       'Tagebuch-Zeitzone geändert. Nichts importiert. Fuel neu laden und Datum prüfen.');
+  }else if(error.status===409&&error.message==='targets changed'){
+    message=copy('Nutrition targets changed. Nothing imported this time. Reload and review the targets before importing weight.',
+      'Die Ziele haben sich geändert. Diesmal nichts importiert. Neu laden und vor dem Gewichtsimport die Ziele prüfen.');
   }else if(error.status===409&&error.message==='measurement already present'){
     message=copy('A selected measurement is already in the diary. Nothing imported this time. Reload, reopen the file and select only missing measurements.',
       'Ein ausgewählter Messwert ist bereits im Tagebuch. Diesmal nichts importiert. Neu laden, Datei erneut öffnen und nur fehlende Messwerte auswählen.');
@@ -177,6 +198,7 @@ function wireConnect(){
         return;
       }
       const day=DATA.days[date]||{};
+      const expectedTargets='weight' in values&&!('weight' in day)?bridgeWeightTargets():null;
       host.innerHTML=`<h3>${esc(date)}</h3>
         <p>${copy('Diary time zone','Tagebuch-Zeitzone')}: <b>${esc(timezone)}</b></p>
         <p>${copy('Check the date against the phone preview. The file has no time zone. Fuel will not convert the date.',
@@ -187,9 +209,8 @@ function wireConnect(){
         ${hasSleep&&!values.sleep?`<p>${copy('Sleep disabled · omitted','Schlaf deaktiviert · ausgelassen')}</p>`:''}
         ${Object.keys(values).some(key=>key in day)?`<p>${copy('Compared with the loaded diary. Existing entries stay unchanged.',
           'Vergleich mit dem geladenen Tagebuch. Bestehende Einträge bleiben unverändert.')}</p>`:''}
-        ${Object.keys(values).map(key=>bridgeChoice(key,values[key],day)).join('')}
-        ${values.weight?`<p>${copy('Weight may recalculate targets. Steps do not affect calories.',
-          'Gewicht kann Ziele neu berechnen. Schritte ändern keine Kalorienziele.')}</p>`:''}
+        ${Object.keys(values).map(key=>bridgeChoice(key,values[key],day,expectedTargets)).join('')}
+        ${'steps' in values?`<p>${copy('Steps do not affect calories.','Schritte ändern keine Kalorienziele.')}</p>`:''}
         <button type="button" class="small-btn" data-import disabled>${copy('Import selected','Auswahl importieren')}</button>
         <p role="alert"></p>`;
       const button=host.querySelector('[data-import]'),chosen=()=>Array.from(host.querySelectorAll('input:checked:enabled'));
@@ -222,7 +243,8 @@ function wireConnect(){
         const selected=Object.fromEntries(chosen().map(box=>[box.value,values[box.value]]));
         host.inert=file.disabled=true;
         try{
-          await apiPost('/api/diary/connect',{date,values:selected,timezone,generation:reviewedDiary});
+          await apiPost('/api/diary/connect',{date,values:selected,timezone,generation:reviewedDiary,
+            ...('weight' in selected?{expectedTargets}:{})});
           showToast(copy('Imported · ','Importiert · ')+date);
         }catch(error){
           if(currentReview())host.textContent=bridgeImportError(date,error);

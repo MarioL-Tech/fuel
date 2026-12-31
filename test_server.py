@@ -394,6 +394,41 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(self.request("POST", path, dict(date=date, removeSteps=0))[0], 200)
         self.assertEqual(self.request("POST", path, dict(date=date, values={"steps": 0}))[0], 200)
 
+    def test_connect_weight_protects_the_four_reviewed_targets_before_any_import(self):
+        path, date = "/api/diary/connect", "2026-03-29"
+        profile = dict(age=31, sex="other", height_cm=175, activity=1.55,
+                       goal="maintain", weight_kg=65, chronic_illness=True)
+        self.assertEqual(self.request("POST", "/api/profile", profile)[0], 200)
+        # Even a historical import recalculates from the newest weight.
+        self.assertEqual(self.request("POST", "/api/data", {"day": "2026-03-30", "set": {"weight": 80}})[0], 200)
+        _, headers, original = self.request("GET", "/api/data")
+        values = dict(weight=71.275, steps=0, sleep=dict(minutes=421, quality=None))
+        payload = dict(date=date, values=values, timezone=original["settings"]["timezone"],
+                       generation=headers["X-Fuel-Generation"])
+        targets = {k: original["targets"][k] for k in ("kcal", "protein", "carbs", "fat")}
+        for key in targets:
+            later = {key: targets[key] + 1.125}
+            self.assertEqual(self.request("POST", "/api/data", {"targets": later})[0], 200)
+            before = self.request("GET", "/api/data")[2]
+            for selection in (values, {"weight": 71.275}):
+                change = dict(payload, values=selection, expectedTargets=targets)
+                status, _, reply = self.request("POST", path, change)
+                self.assertEqual((status, reply), (409, {"error": "targets changed"}), key)
+                self.assertEqual(self.request("GET", "/api/data")[2], before)
+            targets.update(later)
+        for invalid in (None, [], {}, {"kcal": 2200}, dict(targets, water=2500)):
+            self.assertEqual(self.request("POST", path, dict(payload, expectedTargets=invalid))[0], 400)
+        for bad in (dict(payload, values={"steps": 0}), dict(date=date, removeSteps=0)):
+            self.assertEqual(self.request("POST", path, dict(bad, expectedTargets=targets))[0], 400)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        unrelated = {"iron_mg": 27, "water": 2750, "weightGoal": 70.5}
+        self.assertEqual(self.request("POST", "/api/data", {"targets": unrelated})[0], 200)
+        status, _, reply = self.request("POST", path, dict(payload, expectedTargets=targets))
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["data"]["days"][date], dict(values, meals=[]))
+        self.assertEqual(reply["data"]["targets"], {**original["targets"], **unrelated})
+        self.assertEqual(self.request("GET", "/api/data")[2], reply["data"])
+
     def test_connect_review_is_atomic_and_never_replaces(self):
         path, date = "/api/diary/connect", "2026-03-29"
         def send(**values):

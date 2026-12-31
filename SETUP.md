@@ -381,6 +381,23 @@ sleep compares minutes only. Bridge supplies no sleep quality. An equal
 value does not identify its source or confirm a previous import. Reload
 before checking again if the diary may have changed elsewhere.
 
+From shell v230, check the calorie and macro targets shown beside an
+available weight. With a profile, importing weight can replace even manual
+targets. Fuel calculates from the **latest date with a weight**, which can
+be later than the date in the file. To keep the current targets, select
+only steps or sleep. If the targets are unavailable, weight cannot be
+selected.
+
+Only a selection including weight sends the four reviewed goals to Fuel
+as `expectedTargets:{kcal,protein,carbs,fat}`. They are not added to the
+Android file. The tab compares them before and after the generation check.
+The server checks again under the diary lock. A 409 `targets changed`
+refuses the whole selection. Reload, check the goals and reopen the file.
+Water, micronutrient and weight goals are not replaced or compared here.
+This compares values, not a revision number, profile or weight history.
+Older requests omit this protection. Older servers reject the new field;
+update both ends rather than retrying without it.
+
 From web shell v169, **No measurements sent this time** means the
 browser stopped the whole import. After earlier writes and again after
 the generation check, Fuel checks the loaded diary for an occupied

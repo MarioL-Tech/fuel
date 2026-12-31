@@ -4519,13 +4519,50 @@ test('streak reads consecutive diary dates without enumerating weight history or
   assert.equal(ctx.streak(),0);
 });
 
+const bridgeGoals={kcal:2111.125,protein:82.5,carbs:254,fat:70};
+
+test('Bridge weight review freezes only the four displayed goals and explains a server conflict',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,element,run}=app(language),de=language==='de',calls=[];
+    const file=element('connectFile'),host=element('connectReview'),button={isConnected:true};
+    host.isConnected=true;
+    host.replaceChildren=()=>{host.textContent=host.innerHTML=''};
+    host.querySelector=selector=>selector==='[data-import]'?button:{};
+    host.querySelectorAll=()=>[{value:'weight'},{value:'steps'}];
+    run("DATA.settings.timezone='UTC'");
+    const date='2026-03-29',values={weight:71.275,steps:0};
+    file.files=[{size:85,text:async()=>JSON.stringify({format:'fuel.day.1',date,...values})}];
+    ctx.wireConnect();
+    await file.onchange();
+    assert.match(host.innerHTML,/value="weight" disabled/);
+    assert.doesNotMatch(host.innerHTML,/value="steps" disabled/);
+    run('DATA.targets='+JSON.stringify({...bridgeGoals,water:2400,iron_mg:17,weightGoal:75}));
+    await file.onchange();
+    assert.match(host.innerHTML,/value="weight" +aria-describedby="bridgeGoals"/);
+    assert.match(host.innerHTML,de?/2111,125 kcal.*82,5 g Eiweiß.*254 g Kohlenhydrate.*70 g Fett/:
+      /2111\.125 kcal.*82\.5 g protein.*254 g carbs.*70 g fat/);
+    assert.doesNotMatch(host.innerHTML,/2400|weightGoal|iron_mg/);
+    run('DATA.targets.kcal=3200');
+    ctx.apiPost=async(path,payload)=>{
+      calls.push([path,structuredClone(payload)]);
+      throw Object.assign(Error('targets changed'),{status:409});
+    };
+    await button.onclick();
+    assert.deepEqual(calls,[['/api/diary/connect',{date,values,timezone:'UTC',generation:'fixture',expectedTargets:bridgeGoals}]]);
+    assert.match(host.textContent,de?/Ziele.*nichts importiert/:/targets.*Nothing imported/);
+    assert.match(ctx.bridgeImportError(date,{status:500,message:'targets changed'}),
+      de?/Import nicht bestätigt/:/Import not confirmed/);
+  }
+});
+
 test('Bridge imports and step removals check the loaded diary inside the write queue',async()=>{
   const date='2026-03-29',generation='a'.repeat(32);
-  for(const payload of [{date,values:{weight:71.5},timezone:'UTC'},{date,removeSteps:0}]){
+  for(const payload of [{date,values:{weight:71.5},timezone:'UTC',expectedTargets:bridgeGoals},{date,removeSteps:0}]){
     for(const mode of ['missing','queued','replaced','during','valid']){
       const {ctx,run}=app();
       ctx.AbortSignal=AbortSignal;
       run("loadedGeneration='a'.repeat(32);DATA.settings.timezone='UTC'");
+      run('DATA.targets='+JSON.stringify({...bridgeGoals,water:2500}));
       const sent=[];
       ctx.fetch=async(path,options)=>{
         sent.push([path,JSON.parse(options.body)]);
@@ -4549,7 +4586,7 @@ test('Bridge imports and step removals check the loaded diary inside the write q
 test('Bridge checks the reply before replacing the diary, including zero steps and removal',async()=>{
   const date='2026-03-29',timezone='UTC',generation='fixture';
   const values={weight:71.275,steps:0,sleep:{minutes:421,quality:null}};
-  const payload={date,timezone,generation,values};
+  const payload={date,timezone,generation,values,expectedTargets:bridgeGoals};
   const remove={date,generation,removeSteps:0};
   const reply=(day,zone=timezone)=>({data:{settings:{timezone:zone},days:{[date]:day}}});
   for(const [request,body,status=200,redirected=false] of [
@@ -4565,6 +4602,7 @@ test('Bridge checks the reply before replacing the diary, including zero steps a
   ]){
     const {ctx,run}=app();
     run("DATA.settings.timezone='UTC'; DATA.profile={chronic_illness:true}");
+    run('DATA.targets='+JSON.stringify(bridgeGoals));
     if(request===remove)run("DATA.days['2026-03-29']={steps:0}");
     const before=run('DATA'),sent=[];
     ctx.fetch=async path=>{
@@ -4582,17 +4620,19 @@ test('Bridge rechecks selected fields, zone and sleep permission before transmit
   const date='2026-03-29';
   for(const language of ['en','de'])for(const phase of ['queued','during'])for(const change of [
     "DATA.settings.timezone='UTC'",'DATA.profile.chronic_illness=false',
+    ...Object.keys(bridgeGoals).map(key=>'DATA.targets.'+key+'+=0.125'),
     'DATA.days[current]={steps:0}','DATA.days[current]={weight:71.275}','DATA.days[current]={sleep:{minutes:0,quality:null}}'
   ]){
     const {ctx,run}=app(language),sent=[];
     run(`current='${date}';DATA.settings.timezone='Europe/Vienna';DATA.profile={chronic_illness:true}`);
+    run('DATA.targets='+JSON.stringify(bridgeGoals));
     ctx.fetch=async(path,options)=>{
       sent.push(JSON.parse(options.body));
       if(phase==='during')run(change);
       return {ok:true,status:200,json:async()=>({generation:'fixture',data:{days:{}}})};
     };
     const payload={date,values:{steps:12,weight:71.25,sleep:{minutes:421,quality:null}},
-      timezone:'Europe/Vienna',generation:'fixture'};
+      timezone:'Europe/Vienna',generation:'fixture',expectedTargets:bridgeGoals};
     const request=ctx.apiPost('/api/diary/connect',payload);
     if(phase==='queued')run(change);
     await assert.rejects(request,error=>{
@@ -4726,6 +4766,7 @@ test('Bridge review distinguishes saved values from file values without offering
     assert.match(different,de?/Tagebuch: 0</:/diary: 0</);
     assert.match(different,/7 h 01 min.*7 h 00 min/s);
     assert.equal(different.match(/type="checkbox" value="\w+" disabled/g).length,3);
+    assert.doesNotMatch(different,/bridgeGoals/);
     const same=await read(71.275,0,420);
     assert.equal(same.split(de?'Gleicher Wert':'Same value').length-1,3);
     assert.doesNotMatch(same,/quality|Qualität|4\/5/);

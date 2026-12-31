@@ -86,6 +86,11 @@ health files or APKs. No signing or installation occurs in the script.
    clocks disagree, check time zone updates before importing.
    Only tick measurements you want to send to this Fuel instance. The file is not
    authenticated. Never trust values merely because the file was accepted.
+   In web shell v230, check the calorie and macro goals shown with weight.
+   With a profile, even importing an older weight recalculates those goals
+   using the most recent day's weight. To keep manual goals, leave weight
+   unchecked. If goals change during review, reload and review again.
+   These goals come from Fuel, not Health Connect or the file.
 4. Import selected with a connection and no pending edits. From web shell
    v90, if the diary changed or cannot be verified, reload Fuel and check
    that it is the intended diary before selecting the file again. This

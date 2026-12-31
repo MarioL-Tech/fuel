@@ -2207,12 +2207,14 @@ function targetResults(targets){return `<div class="results-grid">${[['kcal','En
 function profileTargets({kcal,protein,carbs,fat}){
   return {kcal,protein,carbs,fat};
 }
-function profileTargetNotice(targets){
+function profileTargetValues(targets){
   const value=key=>lang()==='de'?String(targets[key]).replace('.',','):String(targets[key]);
+  return [value('kcal')+' kcal',value('protein')+' g '+copy('protein','Eiweiß'),
+    value('carbs')+' g '+copy('carbs','Kohlenhydrate'),value('fat')+' g '+copy('fat','Fett')].join(' · ');
+}
+function profileTargetNotice(targets){
   return copy('Saving replaces these targets, including manual changes:',
-    'Speichern ersetzt diese Ziele, auch manuelle Änderungen:')+' '+
-    [value('kcal')+' kcal',value('protein')+' g '+copy('protein','Eiweiß'),
-      value('carbs')+' g '+copy('carbs','Kohlenhydrate'),value('fat')+' g '+copy('fat','Fett')].join(' · ');
+    'Speichern ersetzt diese Ziele, auch manuelle Änderungen:')+' '+profileTargetValues(targets);
 }
 function profileTargetSummary(){
   return `<p class="settings-note" data-profile-targets>${esc(profileTargetNotice(DATA.targets))}</p>`;

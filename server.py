@@ -826,6 +826,11 @@ def weight_state(data):
     return [weights, data["profile"], data["targets"]]
 
 
+def recalculated_targets_match(data, expected):
+    current = {key: data["targets"][key] for key in RECALCULATED_TARGETS}
+    return same_json_record(current, expected)
+
+
 def recalculate_weight(data):
     if data["profile"] and (weight := latest_weight(data["days"])) is not None:
         profile = validate_profile(data["profile"])
@@ -1506,9 +1511,13 @@ class FuelHandler(BaseHTTPRequestHandler):
         if remove:
             validate_steps(payload["removeSteps"])
         else:
-            if (fields - {"timezone"} != {"date", "values"} or not isinstance(values, dict) or not values
-                    or not set(values) <= {"weight", "steps", "sleep"}):
+            if (fields - {"timezone", "expectedTargets"} != {"date", "values"}
+                    or not isinstance(values, dict) or not values or not set(values) <= {"weight", "steps", "sleep"}):
                 raise ValueError("invalid measurements")
+            if "expectedTargets" in payload:
+                targets = payload["expectedTargets"]
+                if "weight" not in values or not isinstance(targets, dict) or targets.keys() != RECALCULATED_TARGETS:
+                    raise ValueError("invalid target comparison")
             if "timezone" in payload:
                 validate_settings({"timezone": payload["timezone"]})
             if "weight" in values and (type(values["weight"]) not in (int, float)
@@ -1539,6 +1548,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                     return
                 if values.keys() & day.keys():
                     self._error(HTTPStatus.CONFLICT, "measurement already present")
+                    return
+                if "expectedTargets" in payload and not recalculated_targets_match(data, payload["expectedTargets"]):
+                    self._error(HTTPStatus.CONFLICT, "targets changed")
                     return
                 day.update(values)
                 if "weight" in values:
@@ -2019,11 +2031,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                         or not same_json_record(latest_weight(data["days"]), expected["latestWeight"])):
                     self._error(HTTPStatus.CONFLICT, "profile or weight changed")
                     return
-                if "targets" in expected:
-                    current = {k: data["targets"][k] for k in RECALCULATED_TARGETS}
-                    if not same_json_record(current, expected["targets"]):
-                        self._error(HTTPStatus.CONFLICT, "targets changed")
-                        return
+                if "targets" in expected and not recalculated_targets_match(data, expected["targets"]):
+                    self._error(HTTPStatus.CONFLICT, "targets changed")
+                    return
             merged = {key: value for key, value in existing.items() if key in PROFILE_FIELDS}
             merged.update({key: value for key, value in payload.items() if key in PROFILE_FIELDS})
             profile = validate_profile(merged)
