@@ -756,6 +756,15 @@ Repeat the relevant checks on the actual approved staging path below.
   an existing day or metadata row without changing its value. Require
   refusal even though combining the rows would yield the original
   document checksum. Do not repair real diaries by dropping rows.
+- Try starting the candidate with a disposable non-Fuel SQLite file
+  and separately with a synthetic diary missing a table or containing
+  an extra populated column. Require refusal before listening, even
+  with backups off. For standalone DELETE-mode fixtures, compare bytes
+  before and after the refused startup, backup and in-place restore.
+  Add an extra column to a disposable snapshot without changing the
+  stored checksum. Check that verification, restore and rotation refuse
+  it. Verify a separate good copy restores to a fresh path. A standard
+  diary without a sync log must still start, accept an edit and back up.
 - In a disposable directory on the intended filesystem, check whether
   `test_snapshot_and_fresh_restore_publish_with_one_name` ran or skipped.
   On supported Linux systems, stop a synthetic publisher immediately

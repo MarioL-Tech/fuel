@@ -416,6 +416,11 @@ Never point `--db` or `FUEL_DB_FILE` at a backup to inspect it. Use
 Fuel refuses to serve a file with the snapshot marker, even if renamed.
 Older versions could change it simply by opening the diary.
 
+Before upgrading, check the [diary layout](SETUP.md#service-operation).
+Fuel now refuses incomplete or customized SQLite layouts instead of
+creating missing tables or silently omitting extra columns. This cannot
+distinguish two valid diaries. Verify the intended file separately.
+
 JSON request bodies and legacy imports must have unique field names at every
 level. Fuel rejects non-finite numbers and nonzero numeric literals that
 would be stored as zero. Ordinary decimal values still use floating-point

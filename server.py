@@ -2293,11 +2293,11 @@ def main() -> None:
                 # a pre-created empty file before the backup worker can run.
                 db.initialize_database(args.db)
             else:
-                # Reject misplaced snapshots before binding or enabling WAL.
+                # Reject misplaced snapshots and incompatible layouts before binding.
                 with closing(sqlite3.connect(args.db.absolute().as_uri() + "?mode=rw", uri=True)) as conn:
                     db.require_diary(conn)
         except (OSError, sqlite3.Error):
-            parser.error("cannot open live diary; check the database path and permissions. "
+            parser.error("cannot open live diary; check the database path, layout and permissions. "
                          "For a Fuel snapshot use --check-backup and restore to a separate path")
         httpd = make_server(args.host, args.port, config)
         stop = threading.Event()

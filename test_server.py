@@ -224,6 +224,22 @@ class JsonUploadTests(unittest.TestCase):
 
 
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
+    def test_unexpected_columns_block_unrelated_writes_after_startup(self):
+        generation, _ = db.sync_state(self.db_path)
+        with db.database(self.db_path) as conn:
+            conn.execute("ALTER TABLE days ADD COLUMN legacy TEXT")
+            conn.execute("INSERT INTO days VALUES ('2026-03-29', '{}', 'keep')")
+        edit = dict(generation=generation, id="a"*32, date="2026-03-30",
+                    field="water", expected=None, value=250)
+        for route, body in (("/api/data", None), ("/api/diary/sync", edit),
+                            ("/api/diary/water", dict(date=edit["date"], delta=250))):
+            with self.subTest(route=route):
+                status, _, reply = self.request("GET" if body is None else "POST", route, body)
+                self.assertEqual((status, reply), (500, {"error": "data store unavailable"}))
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            self.assertEqual(conn.execute("SELECT * FROM days").fetchall(), [("2026-03-29", "{}", "keep")])
+            self.assertEqual(conn.execute("SELECT * FROM sync_log").fetchall(), [("generation", generation)])
+
     def test_bad_stored_row_blocks_unrelated_saves_without_disclosing_data(self):
         date = "2026-03-29"
         generation, _ = db.sync_state(self.db_path)
@@ -3567,6 +3583,70 @@ class BackupTests(unittest.TestCase):
             server.main()
             make.assert_called_once()
 
+    def test_wrong_diary_layout_is_refused_before_listening_or_enabling_wal(self):
+        good = backups.create(self.path, self.validate)
+        foreign = "CREATE TABLE products (code TEXT, item TEXT)"
+        no_tables = "PRAGMA user_version=1"
+        for index, change in enumerate((
+                foreign, no_tables,
+                "DROP TABLE days", "DROP TABLE profile", "DROP TABLE meta",
+                "ALTER TABLE days ADD COLUMN legacy TEXT DEFAULT 'keep'",
+                "ALTER TABLE meta RENAME COLUMN key TO legacy",
+                "ALTER TABLE profile ADD COLUMN legacy AS (id + 1)",
+                "DROP TABLE days; CREATE TABLE days (date TEXT, value_json AS ('{}'))",
+                "CREATE TABLE sqliteXlocal (note TEXT)",
+                "CREATE INDEX custom ON days(value_json)",
+                "CREATE VIEW extra AS SELECT * FROM days",
+                "CREATE TRIGGER extra AFTER INSERT ON days BEGIN SELECT 1; END",
+                "DROP TABLE profile; CREATE VIEW profile AS SELECT 1 AS id, '{}' AS value_json",
+                "CREATE TABLE sync_log (digest TEXT, id TEXT)")):
+            with self.subTest(change=change):
+                path = self.root / f"wrong-{index}.db"
+                if change not in (foreign, no_tables):
+                    db.write_data(path, self.data)
+                with closing(sqlite3.connect(path)) as conn:
+                    conn.execute("PRAGMA journal_mode=DELETE")
+                    conn.executescript(change)
+                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                original = path.read_bytes()
+                with patch("sys.argv", ["server.py", "--db", str(path), "--backup-keep", "0"]), \
+                        patch("sys.stderr", io.StringIO()) as stderr, patch("server.make_server") as make:
+                    with self.assertRaises(SystemExit) as failure:
+                        server.main()
+                    self.assertEqual(failure.exception.code, 2)
+                    self.assertIn("cannot open live diary", stderr.getvalue())
+                    make.assert_not_called()
+                for action in (db.initialize_database, db.read_data, db.sync_state,
+                               lambda p: db.write_data(p, self.data, reset_sync=True),
+                               lambda p: backups.create(p, self.validate),
+                               lambda p: backups.restore(p, good, self.validate)):
+                    with self.assertRaises(sqlite3.DatabaseError):
+                        action(path)
+                    self.assertEqual(path.read_bytes(), original)
+                    backups.check_sidecars(path, standalone=True)
+                self.assertEqual(list(backups.directory(path).iterdir()), [])
+
+    def test_extra_snapshot_columns_block_restore_and_rotation_despite_valid_checksum(self):
+        today = backups.daily(self.path, self.validate, 1)
+        older = self.folder / "daily-2000-01-01.sqlite3"
+        for table in ("days", "profile", "meta", "fuel_snapshot"):
+            with self.subTest(table=table):
+                older.write_bytes(today.read_bytes())
+                older.chmod(0o600)
+                with closing(sqlite3.connect(older)) as conn:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN legacy TEXT DEFAULT 'keep'")
+                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                    self.assertEqual(conn.execute("SELECT checksum FROM fuel_snapshot").fetchone(),
+                                     (backups.digest(db.read_document(conn)),))
+                before = older.read_bytes()
+                target = self.root / "replacement.db"
+                with self.assertRaises(sqlite3.DatabaseError):
+                    backups.restore(target, older, self.validate)
+                self.assertFalse(target.exists())
+                with self.assertRaises(sqlite3.DatabaseError):
+                    backups.daily(self.path, self.validate, 1)
+                self.assertEqual(older.read_bytes(), before)
+
     def test_renamed_snapshot_is_not_a_live_diary_even_before_first_request(self):
         source = backups.create(self.path, self.validate).rename(self.root / "renamed #1?.db")
         alias = self.root / "alias.db"
@@ -3988,6 +4068,40 @@ class BackupTests(unittest.TestCase):
 
 
 class SQLiteStorageTests(unittest.TestCase):
+    def test_interrupted_initialization_cannot_leave_just_one_diary_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "new.db"
+            connect = sqlite3.connect
+
+            def interrupted(*args, **kwargs):
+                conn = connect(*args, **kwargs)
+                conn.set_authorizer(lambda op, name, *_: sqlite3.SQLITE_DENY
+                                    if op == sqlite3.SQLITE_CREATE_TABLE and name == "profile"
+                                    else sqlite3.SQLITE_OK)
+                return conn
+
+            with patch("db.sqlite3.connect", interrupted), self.assertRaises(sqlite3.DatabaseError):
+                db.initialize_database(path)
+            with closing(sqlite3.connect(path)) as conn:
+                self.assertEqual(conn.execute("SELECT name FROM sqlite_schema").fetchall(), [])
+
+    def test_analyzed_diary_without_receipts_still_opens_and_backs_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy.db"
+            data = server.default_data()
+            data["days"] = {"2026-03-29": {"water": 125}}
+            db.write_data(path, data)
+            with closing(sqlite3.connect(path)) as conn:
+                conn.execute("ANALYZE")
+                tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_schema")}
+                self.assertIn("sqlite_stat1", tables)
+                self.assertNotIn("sync_log", tables)
+            self.assertEqual(db.read_data(path), data)
+            generation = db.sync_state(path)
+            source = backups.create(path, server.validate_snapshot)
+            self.assertEqual(backups.read(source, server.validate_snapshot, snapshot=True), data)
+            self.assertEqual(db.sync_state(path), generation)
+
     def test_force_migration_requires_explicit_paths_and_full_option(self):
         for args in (["--force"], ["--data", "source", "--force"], ["--db", "destination", "--force"],
                      ["--data", "source", "--db", "destination", "--for"]):

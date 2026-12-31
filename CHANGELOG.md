@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Refuse incompatible SQLite layouts
+
+- Check the database layout before serving, writing or copying a diary. A missing table or an extra column can otherwise go unnoticed until data is lost. Custom SQLite objects can block upgrades; see [service operation](SETUP.md#service-operation).
+
 ## [Unreleased] - Keep portion corrections when grams change
 
 - In the portion picker, restore the original grams to keep edited totals or explicitly discard the edits to recalculate. Choosing the same amount no longer clears corrections.
