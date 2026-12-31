@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect photo drafts from accidental removal
+
+- Ask before discarding a photo draft. Rotating or restoring the original asks before clearing suggestions and typed labels, but keeps portions and meal time.
+
 ## [Unreleased] - Check nutrition targets before Health Connect weight imports
 
 - The web review shows which goals weight can replace. If those values change, Fuel refuses the entire selection containing weight. Steps and sleep alone do not require a goal comparison.

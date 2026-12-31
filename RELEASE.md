@@ -844,6 +844,14 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    with a warning. Repeat with a stationary preview and check the crop.
    Finally accept a valid replacement: verify the draft clears and
    rotating the new photo shows the correct pixels.
+   From v231, rotate before editing, then stage a portion, set midnight
+   and edit both a simulated suggestion and a typed label. Collapse the
+   forms. Cancel Rotate, Restore original and Remove photo. Verify the
+   same pixels, values, staged portion and time. Accept a rotation:
+   only the reviews clear. Repeat with Restore original. Confirm removal:
+   all draft items clear and focus returns to Choose photo. Try a fresh
+   untouched preview: removal is immediate. Check for no upload or save
+   from any of these actions.
    In v223, with no model, choose **Enter label per 100 g**. Enter
    208 kcal, 12 g protein, 22 g carbs, 8 g fat, 0 g sugars and 1.25 g
    salt. Leave fibre blank. Check that salt and sodium together are
