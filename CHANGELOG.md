@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review weight deletions before recalculating goals
+
+- Confirm the date, weight and four nutrition goals before deleting a reading in Analysis. A changed reading or goal stops deletion. Undo also checks that the original goals came back.
+- Update the server and shell together. Older clients do not check for changed goals.
+
 ## [Unreleased] - Protect photo drafts from accidental removal
 
 - Ask before discarding a photo draft. Rotating or restoring the original asks before clearing suggestions and typed labels, but keeps portions and meal time.

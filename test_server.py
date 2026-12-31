@@ -2263,6 +2263,50 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 self.assertEqual(status, expected)
             self.assertNotIn("weight", db.read_data(self.db_path)["days"][date])
 
+    def test_weight_delete_checks_reviewed_goals_and_preserves_a_previous_undo(self):
+        date, later = "2026-03-29", "2026-03-30"
+        path, undo = "/api/diary/delete", "/api/diary/undo"
+        data = server.default_data()
+        data["profile"] = server.validate_profile(dict(age=31, goal="maintain", sex="other",
+                                                        height_cm=175, activity=1.55))
+        meal = {"name": "Pear", "items": [{"name": "Pear", "kcal": 50}]}
+        data["days"] = {date: dict(meals=[meal], weight=71.275, water=500), later: dict(meals=[], weight=80)}
+        targets = dict(kcal=2100.125, protein=100, carbs=190, fat=1)
+        data["targets"].update(targets)
+        db.write_data(self.db_path, data)
+        remove = dict(kind="weight", date=date, expected=71.275, expectedTargets=targets)
+        other = dict(kind="meal", date=date, index=0, expected=meal)
+        self.assertEqual(self.request("POST", path, dict(other, expectedTargets=targets))[0], 400)
+        previous = self.request("POST", path, other)[2]["undo"]
+        before = self.request("GET", "/api/data")[2]
+        for invalid in [None, [], {}, dict(targets, water=2500), dict(kcal=2100, protein=100, carbs=190)]:
+            self.assertEqual(self.request("POST", path, dict(remove, expectedTargets=invalid))[0], 400)
+        for key in targets:
+            stale = dict(targets)
+            stale[key] += 0.001
+            status, _, reply = self.request("POST", path, dict(remove, expectedTargets=stale))
+            self.assertEqual((status, reply), (409, {"error": "entry changed"}))
+        self.assertEqual(self.request("POST", path, dict(remove, expectedTargets=dict(targets, fat=True)))[0], 409)
+        self.assertEqual(self.request("POST", path, dict(remove, expected=71.3))[0], 409)
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+        self.assertEqual(self.request("POST", undo, {"id": previous["id"]})[0], 200)
+        before = self.request("POST", "/api/data", {"targets": dict(water=2600, iron_mg=12, weightGoal=66)})[2]
+        status, _, reply = self.request("POST", path, dict(remove, expectedTargets=dict(targets, protein=100.0)))
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["data"]["days"][date], dict(meals=[meal], water=500))
+        self.assertEqual(reply["data"]["targets"], server.calculate_targets(data["profile"], 80, before["targets"]))
+        self.assertEqual(self.request("POST", undo, {"id": reply["undo"]["id"]})[2]["data"], before)
+
+        # Removing the newest reading uses the older one. With no weight
+        # left there is no new basis, so even manual goals are preserved.
+        newest = dict(remove, date=later, expected=80)
+        remaining = self.request("POST", path, newest)[2]["data"]
+        self.assertEqual(remaining["targets"], server.calculate_targets(data["profile"], 71.275, before["targets"]))
+        manual = self.request("POST", "/api/data", {"targets": targets})[2]
+        empty = self.request("POST", path, remove)[2]["data"]
+        self.assertFalse(any("weight" in day for day in empty["days"].values()))
+        self.assertEqual(empty["targets"], manual["targets"])
+
     def test_weight_undo_preserves_targets_and_never_replaces_new_weight(self):
         date = "2026-03-11"
         self.request("POST", "/api/profile", {"age": 31, "goal": "maintain", "sex": "other",

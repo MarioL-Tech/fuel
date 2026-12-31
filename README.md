@@ -51,6 +51,10 @@ No cloud account, ads, telemetry, package install, external database server, or 
   file can lack edits made after that day's snapshot.
 - **Progress at a glance** — calories, macros, and micronutrients against daily targets; exceeding the energy goal shows `+N kcal over` in a warning color instead of a misleading `0 kcal left`.
 - **Weight tracking** — enter weight for the selected date on Analysis, review the latest 30 entries, delete individual entries, and automatically recalculate personal targets after a new entry.
+  Check the date, weight and goals before confirming a deletion. With a
+  profile, even deleting an older reading can replace manual calorie and
+  macro goals using the latest remaining weight. With no readings left,
+  the goals stay unchanged.
 - **Analysis** — 7-day momentum, weekly summary, rolling averages, and weight trend in responsive-height charts that stay legible from phone to desktop.
 - **Rate-based personal targets** — onboarding and Settings collect an expected weekly weight change with synchronized −/+ controls and a slider. Fuel uses Mifflin-St Jeor and adjusts TDEE by `weight_change_per_week × 7700 / 7` kcal/day: a deficit for `lose`, a surplus for `gain`, and no adjustment for `maintain`, with a 1200 kcal/day floor.
 - **Micronutrients** — fiber, sodium, sugars, saturated fat, cholesterol, potassium, calcium, iron, magnesium, zinc, vitamin C, vitamin D, and vitamin B12, with Open Food Facts mapping and editable targets.
@@ -183,7 +187,7 @@ Five failed logins trigger a global 60-second lock; this can be abused to deny s
 | `POST` | `/api/routines` | Send `{id,expected,value,timezone}` to create, edit or remove a meal schedule. Optional `copies` on creation only. Returns the updated diary, or 409 for a changed schedule, match count or diary zone. Legacy requests without `timezone` skip the zone check. |
 | `POST` | `/api/meals` | Append, update, or delete a meal for `date`; returns the data object. For `action` update or delete, supply an in-range zero-based integer `index` (decimal digit strings also accepted). An update preserves the existing `routineId` even if omitted; it cannot assign or change one. These index-only actions do not detect a reordered list. Prefer `/api/diary/delete` for checked deletion. |
 | `GET` | `/api/backups/status` | Scheduled backup state (`disabled`, `checking`, `waiting`, `verified`, `failed`), retention count `keep` and, when verified, UTC snapshot `date`. Completed checks include the UTC response header `X-Fuel-Backup-Checked` (`YYYY-MM-DDTHH:MM:SSZ`). No paths or backup contents. |
-| `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Optional meal-only `copies` checks the number of matching records. Returns `{data, undo: {id, seconds}}`. |
+| `POST` | `/api/diary/delete` | Send `date`, `kind` (`meal` or `weight`), the exact displayed record or weight as `expected`, and the zero-based `index` for meals only. Optional meal-only `copies` checks the number of matching records. Optional weight-only `expectedTargets` checks the four goals below. Returns `{data, undo: {id, seconds}}`. |
 | `POST` | `/api/diary/undo` | Send `{id}` from the last reversible deletion. Returns `{data}`. Requires the same session and is single-use. |
 | `POST` | `/api/diary/attack` | Send `{date,expected,value:{key,entry}}` on a chronic-illness profile. Returns `{data}`, 409 if that attack changed or 403 if logging is disabled. |
 | `POST` | `/api/medication-plans` | Send `{id,expected,value,timezone}` for a weekly plan. Optional `copies` on creation only. Returns the updated diary, or 409 for a changed plan, match count or diary zone. Legacy requests without `timezone` skip the zone check. |
@@ -358,6 +362,12 @@ the selected meal. A mismatch returns 409 without replacing an earlier
 undo. Omitting it retains the older index and value check. Older servers
 reject the new field; update both ends together. This is not a permanent
 meal ID or a retry receipt.
+
+From v232 Analysis includes `expectedTargets:{kcal,protein,carbs,fat}`
+on weight deletions. A mismatch returns 409 `entry changed` without
+deleting the reading or replacing an earlier undo. Older requests
+without this field still work but do not protect newer goals. Update
+the app and server together; older servers reject the new field.
 
 The delete and undo endpoints return HTTP 409 for stale deletions or unavailable undo. Changes to that day's meal list block meal undo; changes to weights, profile or targets block weight undo. Other edits, such as hydration, survive. At most 32 sessions have pending undo records in server memory; old records may be evicted. Existing `/api/data` and `/api/meals` deletes do not create undo records.
 
