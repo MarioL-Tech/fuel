@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Reject malformed label readings even with an unclear column
+
+- Invalid nutrients with an unknown label basis now fail analysis instead of returning an empty suggestion that could pass a negative OCR check.
+
 ## [Unreleased] - Rehearse restoring and rolling back an existing diary
 
 - The optional NixOS guest test now checks restore refusals, both safety snapshots, session continuity and stale edits after rollback. No runtime change.

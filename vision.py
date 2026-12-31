@@ -73,8 +73,6 @@ def result(task, value):
     required = {"basis", *MACROS}
     if not required <= value.keys() <= required.union(LABEL_EXTRA) or value["basis"] not in ("100g", "unknown"):
         raise ValueError
-    if value["basis"] != "100g":
-        return {"label": None}
     for key in value.keys() - {"basis"}:
         number = value[key]
         limit = label_limit(key)
@@ -85,6 +83,10 @@ def result(task, value):
     total = (value["protein"] or 0) + (value["carbs"] or 0) + (value["fat"] or 0)
     if total - 102 > 4 * math.ulp(1.0) * 102:
         raise ValueError
+    # Discard readings without a clear basis only after validation. Otherwise
+    # malformed output looks like a successful abstention on negative controls.
+    if value["basis"] != "100g":
+        return {"label": None}
     label = {key: value[key] for key in (*MACROS, *LABEL_EXTRA) if key in value}
     return {"label": label if any(number is not None for number in label.values()) else None}
 
