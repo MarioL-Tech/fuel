@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check photo analysis traffic without a model
+
+- Exercise both authenticated photo tasks over a private test socket. Check what Fuel sends, that the diary stays readable during analysis, and that a second request is refused while busy. No runtime change.
+
 ## [Unreleased] - Boot the NixOS service in a disposable test VM
 
 - Add an optional x86_64 Linux check for the default systemd service, interactive password setup, private state, authenticated diary writes, restart, duplicate prevention, daily backups and session revocation. No change to the installed app or service configuration.

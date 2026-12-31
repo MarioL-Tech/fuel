@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -1441,6 +1442,66 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 self.assertEqual(analyze.call_count, 2)
             finally:
                 finish.set()
+
+    def test_vision_wire_is_one_shot_private_and_does_not_lock_the_diary(self):
+        self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture:1")
+        note = "fixture-diary-note-not-for-analysis"
+        self.assertEqual(self.request("POST", "/api/data", {"day": "2026-03-26", "set": {"note": note}})[0], 200)
+        _, headers, before = self.request("GET", "/api/data")
+        self.assertEqual(before["days"]["2026-03-26"]["note"], note)
+        photo = dict(model="fixture:1", confirmed=True, language="de", image="/9j/AP/Z",
+                     generation=headers["X-Fuel-Generation"])
+        plate = {"foods": [{"name": "Reis gekocht", "grams": 165}]}
+        label = dict(kcal=208, protein=12, carbs=22, fat=8, salt_g=1.25, sugars=0, fiber=None)
+
+        # Exercise the actual HTTP serializer and decoder over a private socket
+        # pair. Never bind a model port or contact an installed service.
+        with ThreadPoolExecutor(max_workers=2) as pool, patch.object(vision, "http") as transport:
+            transport.client.HTTPException = http.client.HTTPException
+            for task, result in [("plate", plate), ("label", dict(label, basis="100g"))]:
+                payload = dict(photo, task=task)
+                client, peer = socket.socketpair()
+                with self.subTest(task=task), client, peer, peer.makefile("rb") as stream:
+                    peer.settimeout(5)
+                    conn = http.client.HTTPConnection("127.0.0.1", 11434)
+                    conn.sock = client
+                    conn.auto_open = False
+                    connect = transport.client.HTTPConnection
+                    connect.reset_mock()
+                    connect.side_effect = [conn]
+                    pending = pool.submit(self.request, "POST", "/api/vision", payload)
+                    self.assertEqual(stream.readline(), b"POST /api/generate HTTP/1.1\r\n")
+                    sent = http.client.parse_headers(stream)
+                    body = fuel_json.decode(stream.read(int(sent["Content-Length"])))
+                    # Check before other comparisons; never echo credential values on failure.
+                    wire = str(sent) + json.dumps(body)
+                    for private in (self.cookie.split("=", 1)[1], self.csrf, photo["generation"], note):
+                        self.assertFalse(private in wire, "unexpected private data in model request")
+                    self.assertCountEqual([key.lower() for key in sent],
+                                          ["host", "content-type", "content-length", "accept-encoding"])
+                    self.assertEqual(sent["Host"], "127.0.0.1:11434")
+                    self.assertEqual(sent["Content-Type"], "application/json")
+                    self.assertEqual(set(body), {"model", "stream", "images", "prompt", "system", "format", "options"})
+                    self.assertEqual(body["model"], photo["model"])
+                    self.assertEqual(body["images"], [photo["image"]])
+                    self.assertIs(body["stream"], False)
+                    self.assertEqual(body["format"], vision.FOODS if task == "plate" else vision.LABEL)
+                    self.assertIn("German" if task == "plate" else "per 100 g", body["prompt"])
+                    # Keep the first response pending through both requests.
+                    read = pool.submit(self.request, "GET", "/api/data")
+                    self.assertEqual(read.result(timeout=5)[2], before)
+                    busy = pool.submit(self.request, "POST", "/api/vision", payload)
+                    self.assertEqual(busy.result(timeout=5)[0], 429)
+                    raw = json.dumps(dict(done=True, response=json.dumps(result))).encode()
+                    peer.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                                 f"{len(raw):x}\r\n".encode() + raw + b"\r\n0\r\n\r\n")
+                    status, headers, reply = pending.result(timeout=5)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+                    self.assertEqual(reply, plate if task == "plate" else {"label": label})
+                    connect.assert_called_once_with("127.0.0.1", 11434, timeout=60)
+                    self.assertEqual(stream.read(), b"")
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
 
     def test_vision_ambiguous_outputs_never_become_suggestions(self):
         self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture")

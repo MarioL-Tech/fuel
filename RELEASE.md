@@ -64,6 +64,18 @@ controls do not prove the model explained its abstention correctly.
 Keep simulated results separate. Clean renderings do not measure camera
 quality, real packaging accuracy, food identification or portion error.
 
+### Check the adapter without inference
+
+The Python suite includes
+`test_server.FuelServerTests.test_vision_wire_is_one_shot_private_and_does_not_lock_the_diary`.
+It sends both tasks through the authenticated Fuel handler and connects the
+adapter's HTTP client to a private socket pair. It does not open a model port
+or contact Ollama. With the scripted reply held, a diary read must finish and
+a second analysis must return 429. Check the single outbound image, request
+fields, prompt language and schema, no session or diary markers, successful
+chunked responses, and unchanged diary. The image is a placeholder, not a
+decoding or recognition test.
+
 ## Photographed label check
 
 Before any approved inference, independently transcribe a nonpersonal
