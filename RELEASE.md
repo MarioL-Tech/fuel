@@ -639,7 +639,7 @@ headless guest with loopback only. The guest generates a temporary TLS
 certificate and provisions a synthetic login. **Never run the guest
 scripts on a host.** The fixture is not a production proxy configuration.
 
-Check the `HTTPS:` results from `nix/check-https.py`:
+Check all 14 `HTTPS:` results from `nix/check-https.py`:
 
 - The proxy refuses a second loopback source, a wrong host and a missing
   port on a public route. The installed worker and shell assets arrive
@@ -658,20 +658,32 @@ Check the `HTTPS:` results from `nix/check-https.py`:
   session-only and 30-day cookie attributes, distinct session and CSRF
   values, and refusal of both crossed CSRF combinations without a write
   or receipt. A request without a cookie must still get 401.
-- Submit 125 ml on a separate HTTPS connection. Leave the response unread,
-  observe the commit and receipt independently in SQLite, then close that
-  connection. Sign out the first session. Its original request must now
-  get 401. The other session must still be able to save 25 ml. Retry the
+- Interrupt the same 125 ml operation twice, each on a new HTTPS
+  connection. Pad the valid JSON to 65,536 bytes with spaces. First,
+  omit the last space but declare the full length. Then send all eight
+  8 KiB chunks but no zero chunk. For each disconnect, check the guest
+  proxy's final record: status 400, no upstream selected and the exact
+  received byte count including headers and framing. This is a proxy
+  observation, not a response read by the disconnected client. Verify
+  the original diary through the API and unchanged days and receipts
+  in SQLite before proceeding.
+- Submit the complete 125 ml operation on a separate HTTPS connection.
+  Leave the response unread. Verify the commit and receipt independently
+  in SQLite, then close the connection. Sign out the first session.
+  Its original request must now get 401. The other session must still
+  be able to save 25 ml. Retry the
   original JSON bytes with chunked transfer in that session: require its
   original ID and the current diary, not an earlier copy. Changing the
   amount under the same ID must give 409. Verify 150 ml and exactly two
   matching receipts, then verify the second logout too.
 
-These are HTTP/1.1 checks against a disposable origin. The unread reply
-case deliberately waits for a commit; it does not simulate a connection
-failure before that point or a browser retry. The photo payload
-is filler, not a decodable photograph. This does not test a browser, a
-model, public trust or renewal, deployment access controls or rate limits.
+These are HTTP/1.1 checks against a disposable origin. The interrupted
+uploads stop before forwarding. The unread reply case deliberately waits
+for a commit. Neither covers a disconnect during a backend write or a
+browser retry. A missing reply alone cannot distinguish these outcomes.
+The photo payload is filler, not a decodable photograph. This does not
+test a browser, a model, public trust or renewal, deployment access
+controls or rate limits.
 Repeat the relevant checks on the actual approved staging path below.
 
 ## 2. Prepare a separate staging site
