@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -36,6 +37,33 @@ COMMIT;
 """
 
 
+def _require_receipt_keys(connection: sqlite3.Connection, columns) -> None:
+    """Keep local receipt lookups unambiguous without scanning every operation."""
+    identifier, digest = columns
+    indexes = connection.execute("PRAGMA main.index_list(sync_log)").fetchall()
+    if (identifier[2] != "TEXT" or digest[2] != "TEXT" or not digest[3]
+            or len(indexes) != 1 or indexes[0][3] != "pk"):
+        raise sqlite3.DatabaseError("unexpected receipt table")
+    keys = connection.execute(
+        "SELECT name, coll FROM pragma_index_xinfo(?) WHERE key", (indexes[0][1],)
+    ).fetchall()
+    if keys != [("id", "BINARY")]:
+        raise sqlite3.DatabaseError("unexpected receipt key")
+
+    # SQLite can store bytes in a TEXT primary key. A text lookup misses
+    # the identical bytes, so retrying could apply the same edit twice.
+    # NULL and numbers sort before all text, blobs after it.
+    first = connection.execute("SELECT typeof(id) FROM sync_log ORDER BY id LIMIT 1").fetchone()
+    if first is None:
+        return  # First startup may have stopped between CREATE and INSERT.
+    last = connection.execute("SELECT typeof(id) FROM sync_log ORDER BY id DESC LIMIT 1").fetchone()
+    if first != ("text",) or last != ("text",):
+        raise sqlite3.DataError("invalid receipt key")
+    row = connection.execute("SELECT digest FROM sync_log WHERE id='generation'").fetchone()
+    if not row or not isinstance(row[0], str) or not re.fullmatch("[0-9a-f]{32}", row[0]):
+        raise sqlite3.DataError("invalid diary generation")
+
+
 def require_diary(connection: sqlite3.Connection, *, snapshot=False, allow_empty=False) -> None:
     """Reject layouts we cannot round-trip before initialization or copying."""
     objects = set(connection.execute(
@@ -59,6 +87,8 @@ def require_diary(connection: sqlite3.Connection, *, snapshot=False, allow_empty
         rows = connection.execute(f"PRAGMA main.table_xinfo({table})").fetchall()
         if tuple(row[1] for row in rows) != columns or any(row[6] for row in rows):
             raise sqlite3.DatabaseError("unexpected database columns")
+        if table == "sync_log":
+            _require_receipt_keys(connection, rows)
 
 
 def connect(path: Path) -> sqlite3.Connection:

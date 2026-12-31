@@ -820,6 +820,14 @@ Repeat the relevant checks on the actual approved staging path below.
   stored checksum. Check that verification, restore and rotation refuse
   it. Verify a separate good copy restores to a fresh path. A standard
   diary without a sync log must still start, accept an edit and back up.
+- In an isolated test diary, sync 125 ml and retry the identical request.
+  Verify one receipt and 125 ml. In a separate disposable fixture, store
+  that receipt ID as bytes instead of text before retrying. Even if SQLite
+  integrity passes, require refusal with 125 ml and the original rows
+  intact. Check refusal before listening, backup and in-place restore.
+  Repeat with a missing generation alongside receipts and with a receipt
+  table missing its primary key. Do not edit real receipts or replay an
+  old operation against a restored diary.
 - In a disposable directory on the intended filesystem, check whether
   `test_snapshot_and_fresh_restore_publish_with_one_name` ran or skipped.
   On supported Linux systems, stop a synthetic publisher immediately

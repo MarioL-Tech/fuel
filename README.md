@@ -436,6 +436,10 @@ Before upgrading, check the [diary layout](SETUP.md#service-operation).
 Fuel now refuses incomplete or customized SQLite layouts instead of
 creating missing tables or silently omitting extra columns. This cannot
 distinguish two valid diaries. Verify the intended file separately.
+Fuel also refuses ambiguous local receipt keys. A receipt stored as
+bytes instead of text can make a retry look like a new entry even
+when SQLite reports no damage. Preserve the original files and pending
+edits; do not delete the receipt table or resend under a new ID.
 
 JSON request bodies and legacy imports must have unique field names at every
 level. Fuel rejects non-finite numbers and nonzero numeric literals that

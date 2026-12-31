@@ -919,6 +919,14 @@ you an empty diary or open a different valid diary.
   table is fine. The local `sync_log(id, digest)` table is optional.
   Snapshots require `fuel_snapshot(version, checksum)` instead of
   `sync_log`.
+- If present, the receipt table must use Fuel's `id TEXT PRIMARY KEY`
+  with binary comparison and `digest TEXT NOT NULL`, without additional
+  unique indexes. All stored IDs must be text. SQLite can treat text and
+  the same bytes stored as a BLOB as different keys, so a retry could
+  otherwise add an entry again. An empty table can initialize normally.
+  A populated table needs its original `generation` row with a 32-character
+  lowercase hexadecimal value. Fuel will not generate a replacement
+  alongside existing receipts.
 - Use the exact names above. Extra objects such as custom indexes,
   views or triggers, missing tables, extra columns and generated
   columns block opening or copying. SQLite internal objects such as
@@ -927,7 +935,9 @@ you an empty diary or open a different valid diary.
 - Older versions could recreate a missing table or omit extra columns
   from backups and lose their contents on an unrelated edit. A verified
   copy from that version cannot rule out earlier loss. The layout check
-  does not verify every type, constraint, receipt or stored value.
+  does not verify every type, constraint, receipt or stored value. It
+  cannot detect a missing receipt table or prove that a particular edit
+  is still in the diary.
 
 On refusal, stop all writers and preserve the original directory,
 including SQLite sidecars. Do not drop objects, recreate tables, edit
