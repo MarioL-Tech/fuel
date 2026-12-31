@@ -758,6 +758,7 @@ test('edited photo match must be chosen again before staging, with grams preserv
   row.ontoggle();
   choice.onclick();
   assert.match(preview.textContent,/150/);
+  assert.match(preview.textContent,/Protein — · Carbs — · Fat —/);
   run('DATA.myFoods=structuredClone(DATA.myFoods); DATA.myFoods[0].per100.kcal=300');
   ctx.refreshVisionChoices();
   assert.ok(review.hidden&&add.disabled&&more.disabled);
@@ -1611,7 +1612,7 @@ test('plate receipt checks the submitted date and shows original portions, not a
     assert.equal((await ctx.submitPlate(attempt,()=>true)).missing,true);
     const summary=ctx.plateNotice(op);
     assert.match(summary,language==='de'?/Nicht doppelt eintragen/:/Do not log twice/);
-    assert.match(summary,/2026-01-01 · 09:15\n<Rice> · Demo · 75 g · 0 kcal\nBeans · 10 g · — kcal/);
+    assert.match(summary,/2026-01-01 · 09:15\n<Rice> · Demo · 75 g · 0 kcal · .*\nBeans · 10 g · — kcal/);
     assert.doesNotMatch(summary,/private change|12:00/);
     data.days[date].meals.push(structuredClone(value));
     assert.equal((await ctx.submitPlate(attempt,()=>true)).missing,false);
@@ -1635,6 +1636,54 @@ test('plate portions identify same-name products and label each removal separate
     assert.ok(row.includes('2. &lt;Test&gt; · A&amp;B · 04184188 · 75 g · — kcal'));
     assert.doesNotMatch(row,/<Test>/);
     assert.notEqual(row,ctx.platePortionRow(item,0));
+  }
+});
+
+test('plate review shows portion macros, not reference values, and distinguishes missing from zero',()=>{
+  for(const language of ['en','de']){
+    const {ctx}=app(language),de=language==='de';
+    const item={name:'Test',qty:'75 g',kcal:156,protein:7.5,carbs:0,per100:{protein:10,carbs:22,fat:8}};
+    const adjusted={...item,protein:9.5,kcal:156.25,fat:0.00025,override:true};
+    const first=de?'Eiweiß 7,5 g · Kohlenhydrate 0 g · Fett —':'Protein 7.5 g · Carbs 0 g · Fat —';
+    const second=de?'Eiweiß 9,5 g · Kohlenhydrate 0 g · Fett 0,00025 g':'Protein 9.5 g · Carbs 0 g · Fat 0.00025 g';
+    const marker=de?'manuell angepasst':'hand-adjusted';
+    const row=ctx.platePortionRow(item,0),edit=ctx.platePortionRow(adjusted,1);
+    assert.ok(row.includes(first)&&!row.includes(marker));
+    assert.ok(edit.includes(second)&&edit.includes(marker));
+    assert.ok(edit.includes(de?'156,25 kcal':'156.25 kcal'));
+    const notice=ctx.plateNotice({date:'2026-04-02',value:{time:'10:15',items:[item,adjusted]}});
+    assert.ok(notice.includes(first)&&notice.includes(second)&&notice.includes(marker));
+    assert.equal(notice.split(marker).length,2);
+  }
+});
+
+test('removing a hand-adjusted plate portion requires confirmation before releasing the suggestion',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,node}=await photoFixture(language),tools=node('#photoTools'),list=node('#plateItems');
+    let accept=false,removed=0;
+    const dialogs=[],buttons=[0,1].map(remove=>({isConnected:true,dataset:{remove}}));
+    ctx.confirm=message=>{dialogs.push(message);return accept};
+    list.querySelectorAll=()=>buttons;
+    list.children=[];
+    node('summary').focus=()=>{};
+    const plain={name:'Sample',qty:'75 g',kcal:156,protein:7.5};
+    tools.addPortion(plain);
+    tools.addPortion({...plain,protein:9.5,override:true},()=>removed++);
+    const before=list.innerHTML;
+    buttons[1].onclick();
+    assert.equal(removed,0);
+    assert.equal(list.innerHTML,before);
+    assert.equal(dialogs.length,1);
+    assert.match(dialogs[0],language==='de'?/manuell angepassten.*\n2\. Sample.*Eiweiß 9,5 g/:
+      /hand-adjusted.*\n2\. Sample.*Protein 9\.5 g/);
+    accept=true;
+    buttons[1].onclick();
+    assert.equal(removed,1);
+    assert.deepEqual(dialogs,[dialogs[0],dialogs[0]]);
+    assert.equal(list.innerHTML,ctx.platePortionRow(plain,0));
+    buttons[0].onclick();
+    assert.equal(dialogs.length,2);
+    assert.equal(list.innerHTML,'');
   }
 });
 

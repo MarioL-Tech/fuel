@@ -837,6 +837,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    the applied preview **and** the decoded outgoing JPEG with a separately
    oriented reference crop: require the intended corners and no border.
    Checking the outgoing image against the preview alone can miss a shifted crop.
+   In v234, stage two 75 g portions from the same label (208 kcal and
+   10 g protein per 100 g). In the second portion picker change only
+   protein to 9.5 g. Match both 156 kcal portions by protein (7.5 vs
+   9.5 g) and the hand-adjusted marker in each Remove button's accessible
+   name. Cancel removing the second, remove the first without a prompt
+   and recheck position and values. Log once and verify 9.5 g, not
+   7.5 or 10 g. With a scripted plate suggestion, change the grams,
+   check the inline amounts and repeat via **More options**. Verify an
+   unknown macro shows a dash and a known zero stays zero.
    From v218, with the offline notice visible and part of the preview
    above the screen, choose Crop. Start dragging immediately. Check that
    the preview stays still and that all four edges match the drag.
