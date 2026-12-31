@@ -661,8 +661,11 @@ meal draft into a schedule, shorten the schedule name and save again.
 The draft stays intact until you confirm the replacement.
 
 If two schedules look alike, expand them before logging. Check the
-brand and barcode where available. The numbers identify rows in the
-current list only and can change when you switch days.
+brand and barcode where available. In both Recurring meals and Favorites,
+each portion shows calories, protein, carbs and fat for the saved amount,
+including hand adjustments. A dash means unknown, not zero. The numbers
+beside schedules identify rows in the current list only and can change
+when you switch days.
 
 In an encrypted offline copy, the logging and editing menus share
 schedule numbers. These can differ from the signed-in list. Check the

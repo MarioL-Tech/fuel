@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Compare saved portions before repeating a meal
+
+- Expanded recurring meals and Favorites now show calories, protein, carbs, fat and hand adjustments per portion. The signed-in schedule editor and diary comparison show those amounts too.
+
 ## [Unreleased] - Check the model named in photo replies
 
 - Meal and label analysis now reject replies that omit or change the confirmed model name or tag. The synthetic label check treats those replies as unavailable, not as recognition results.

@@ -152,18 +152,7 @@ function plateProductText(item){
   return [item.name,item.brand,item.code,item.qty].filter(Boolean).join(' · ');
 }
 function platePortionText(item,energyPlaces=0){
-  // Use the staged totals, not per100: the picker can override one field.
-  const amount=key=>{
-    const value=nutrientAmount(item[key]);
-    if(value===null)return '—';
-    return value.toLocaleString(lang(),{maximumSignificantDigits:6});
-  };
-  const kcal=item.override?amount('kcal'):searchNutrient(item.kcal,energyPlaces);
-  const macros=['protein','carbs','fat'].map(key=>{
-    const value=amount(key);
-    return i18n(key)+' '+value+(value==='—'?'':' g');
-  });
-  return [plateProductText(item),kcal+' kcal',...macros,item.override&&i18n('handAdjusted')].filter(Boolean).join(' · ');
+  return [plateProductText(item),portionNutritionText(item,energyPlaces)].filter(Boolean).join(' · ');
 }
 function platePortionRow(item,index){
   const label='platePortion'+index,button='removePortion'+index;
