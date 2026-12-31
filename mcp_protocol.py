@@ -40,7 +40,9 @@ def _tool(name):
         fields.update(days={"type": "integer", "enum": [30, 90]},
                       source={"type": "string", "enum": list(mcp_patterns.INPUTS)},
                       outcome={"type": "string", "enum": list(mcp_patterns.OUTCOMES),
-                               "description": "Use at most one sleep measure. Fatigue is the daily wellbeing rating."},
+                               "description": "Use at most one sleep measure. fatigue is the daily wellbeing rating "
+                                              "(0–10); fatigueFlag uses only explicit daily symptom answers "
+                                              "(yes ranks above no; at least five of each among matched days)."},
                       lag={"type": "integer", "enum": [0, 1],
                            "description": "0 same date, 1 previous calendar day's source."})
         schema["inputSchema"]["required"] = list(fields)

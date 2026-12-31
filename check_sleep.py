@@ -13,7 +13,7 @@ import mcp_patterns
 END = date(2026, 11, 8)
 SLEEP = ("sleep", "sleepQuality")
 INTAKE = ("water", "kcal", "protein", "carbs", "fat")
-HEALTH = ("fatigue", "energy", "pain", "migraine", "pem")
+HEALTH = ("fatigue", "fatigueFlag", "energy", "pain", "migraine", "pem")
 
 
 def key(offset):
@@ -24,7 +24,7 @@ def readings(i, gaps):
     # Define observations before encoding them into the diary schema.
     row = dict(water=100 * (i % 9 + 1), kcal=100 + i, protein=i % 12, carbs=i % 14, fat=i % 5,
                sleep=420 + i % 17, sleepQuality=1 + i % 5, fatigue=i % 11, energy=10 - i % 11,
-               pain=i % 10 + 0.125, migraine=i % 8 + 2, pem=i % 2)
+               pain=i % 10 + 0.125, migraine=i % 8 + 2, pem=i % 2, fatigueFlag=(i // 2) % 2)
     if gaps:
         if i % 8 == 0:
             row["sleep"] = 0
@@ -32,7 +32,7 @@ def readings(i, gaps):
             row["sleep"] = None
         if not row["sleep"] or i % 4 == 0:
             row["sleepQuality"] = None
-        for period, field in [(6, "migraine"), (10, "fat"), (7, "water"), (13, "pem")]:
+        for period, field in [(6, "migraine"), (10, "fat"), (7, "water"), (13, "pem"), (9, "fatigueFlag")]:
             if i % period == 0:
                 row[field] = None
     return row
@@ -43,6 +43,8 @@ def diary_day(row):
     day = dict(water=row["water"] or 0, meals=[dict(items=[item])], symptoms=dict(pain=row["pain"]),
                wellbeing=dict(energy=row["energy"], fatigue=row["fatigue"],
                               pem={0: "no", 1: "yes", None: "unsure"}[row["pem"]]))
+    if row["fatigueFlag"] is not None:
+        day["symptoms"]["fatigue"] = bool(row["fatigueFlag"])
     if row["sleep"] is not None:
         day["sleep"] = dict(minutes=row["sleep"], quality=row["sleepQuality"])
     if row["migraine"] is not None:
@@ -69,7 +71,7 @@ for (const [DATA, jobs] of JSON.parse(fs.readFileSync(0, 'utf8'))) {
     assert.deepEqual(JSON.parse(JSON.stringify(pairs)), expected, JSON.stringify(a));
     assert.deepEqual(JSON.parse(JSON.stringify(excluded)), gaps, JSON.stringify(a));
     assert.equal(pairs.length + excluded.length, a.days);
-    const result = ctx.rankCorrelation(pairs, a.outcome === 'pem');
+    const result = ctx.rankCorrelation(pairs, ctx.binaryOutcome(a.outcome));
     if (rho === null) {
       assert.equal(result.reason, 'few');
       assert.equal(result.rho, undefined);
@@ -79,7 +81,7 @@ for (const [DATA, jobs] of JSON.parse(fs.readFileSync(0, 'utf8'))) {
     count++;
   }
 }
-assert.equal(count, 320);
+assert.equal(count, 352);
 """
 
 

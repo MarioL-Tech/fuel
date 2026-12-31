@@ -35,6 +35,9 @@ function patternAmount(day,field){
 function validPatternRating(value){
   return Number.isFinite(value)&&value>=0&&value<=10;
 }
+function binaryOutcome(field){
+  return field==='pem'||field==='fatigueFlag';
+}
 function migrainePeaks(day){
   const attacks=Object.values(day?.attacks||{});
   const peaks=attacks.map(a=>a.pain).filter(validPatternRating);
@@ -42,6 +45,10 @@ function migrainePeaks(day){
 }
 function patternRating(day,field){
   if(sleepMeasure(field))return loggedAmount(day,field);
+  if(field==='fatigueFlag'){
+    const answer=day?.symptoms?.fatigue;
+    return typeof answer==='boolean'?Number(answer):null;
+  }
   if(field==='pem'){
     const answer=day?.wellbeing?.pem;
     return answer==='yes'?1:answer==='no'?0:null;
@@ -104,6 +111,7 @@ function patternGap(field,date){
     copy('No attack start logged for this day','Kein Attackenbeginn für diesen Tag erfasst');
   if(field==='pem')return copy('No definite PEM answer','Keine eindeutige PEM-Antwort');
   if(field==='pain')return copy('No daily pain rating','Kein Tagesschmerzwert');
+  if(field==='fatigueFlag')return copy('Fatigue (Yes/No) not recorded','Erschöpfung (Ja/Nein) nicht erfasst');
   if(field==='fatigue')return copy('No fatigue rating','Kein Erschöpfungswert');
   if(field==='energy')return copy('No energy rating','Kein Energiewert');
   if(field==='water'&&day?.water===0)return copy('0 ml of water recorded','0 ml Wasser erfasst');
@@ -126,7 +134,8 @@ function patternResult(end,days,input,outcome,lag){
   const excluded=[];
   const pairs=patternPairs(end,days,input,outcome,lag,excluded);
   const available=patternAllowed(input,outcome)?pairs.length+excluded.length:days;
-  const {reason,rho}=rankCorrelation(pairs,outcome==='pem');
+  const binary=binaryOutcome(outcome);
+  const {reason,rho}=rankCorrelation(pairs,binary);
   const messages={
     few:copy('At least 14 matched days needed.','Mindestens 14 passende Tage erforderlich.'),
     split:copy('Need at least 5 yes and 5 no answers among matched days.','Mindestens 5 Ja- und 5 Nein-Antworten an passenden Tagen erforderlich.'),
@@ -138,7 +147,7 @@ function patternResult(end,days,input,outcome,lag){
   const intake=new Intl.NumberFormat(lang(),{maximumSignificantDigits:10});
   const display=({date,y})=>{
     if(sleepMeasure(outcome))return displaySleep(outcome,y);
-    if(outcome==='pem')return y?copy('Yes','Ja'):copy('No','Nein');
+    if(binary)return y?copy('Yes','Ja'):copy('No','Nein');
     // Fractional daily pain is ranked without rounding. Show the shortest
     // round-trip decimal so distinct ranks don't look like identical scores.
     const rating=Number.isInteger(y)?fmt(y,1):String(y).replace('.',copy('.',','));
@@ -154,7 +163,11 @@ function patternResult(end,days,input,outcome,lag){
     <div>${copy('Matched days','Passende Tage')}: ${pairs.length} / ${available}</div>
     ${available<days?`<p>${copy('Calendar limit: both dates must be on or after 0001-01-01.',
       'Kalendergrenze: Beide Tage müssen am oder nach dem 01.01.0001 liegen.')}</p>`:''}
-    ${outcome==='pem'?`<div>${copy('Yes','Ja')}: ${yes} · ${copy('No','Nein')}: ${pairs.length-yes}</div>`:''}</div>
+    ${binary?`<div>${copy('Yes','Ja')}: ${yes} · ${copy('No','Nein')}: ${pairs.length-yes}</div>`:''}</div>
+    ${outcome==='fatigueFlag'?`<p>${copy('Only Yes or No under Migraine symptoms counts. An unanswered day is not a No.',
+      'Nur Ja oder Nein unter „Migräne-Symptome“ zählt. Eine fehlende Antwort ist kein Nein.')}</p>`:''}
+    ${outcome==='fatigue'?`<p>${copy('Uses the 0–10 rating under Energy & PEM, not the Yes/No answer under Migraine symptoms.',
+      'Hier zählt der Wert von 0 bis 10 unter „Energie & PEM“, nicht Ja oder Nein unter „Migräne-Symptome“.')}</p>`:''}
     ${outcome==='migraine'?`<p>${copy('Highest recorded peak among attacks starting that day, not attack risk.',
       'Höchster erfasster Schmerz der an diesem Tag begonnenen Attacken, kein Attackenrisiko.')}</p>`:''}
     ${input==='sleepQuality'||outcome==='sleepQuality'?`<p>${copy('Sleep quality: 1 = poor, 5 = excellent. Unrated nights are excluded.',
@@ -162,7 +175,7 @@ function patternResult(end,days,input,outcome,lag){
     ${sleepMeasure(input)||sleepMeasure(outcome)?`<p>${copy('Sleep is dated by waking. Calendar dates do not establish which event came first.',
       'Für Schlaf zählt das Aufwachdatum. Kalendertage belegen keine zeitliche Reihenfolge.')}</p>`:''}
     ${!reason?`<p>${copy('From −1 to +1: positive means higher values tend to occur together, negative means higher values of one measure tend to accompany lower values of the other. Near zero: little consistent rank trend.',
-      'Von −1 bis +1: Positiv bedeutet, dass höhere Werte eher gemeinsam auftreten, negativ, dass höhere Werte eher mit niedrigeren einhergehen. Nahe null: kaum einheitlicher Rangtrend.')}${outcome==='pem'?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
+      'Von −1 bis +1: Positiv bedeutet, dass höhere Werte eher gemeinsam auftreten, negativ, dass höhere Werte eher mit niedrigeren einhergehen. Nahe null: kaum einheitlicher Rangtrend.')}${binary?copy(' Yes ranks above no.',' Ja zählt höher als Nein.'):''}</p>`:''}
     ${pairs.length?`<details><summary>${copy('Inspect matched days','Passende Tage ansehen')}</summary>
       <ol>${pairs.map(p=>`<li><span>${esc(p.source)} · ${sleepMeasure(input)?displaySleep(input,p.x):intake.format(p.x)+' '+unit}</span>
         <span>→ ${esc(p.date)} · ${display(p)}</span></li>`).join('')}</ol></details>`:''}
@@ -173,7 +186,8 @@ function showPatterns(end,startWithSleep=false){
   const host=document.getElementById('drawerContent');
   const inputs={water:copy('Water (ml)','Wasser (ml)'),kcal:copy('Food energy (kcal)','Nahrungsenergie (kcal)'),
     protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
-  const outcomes={fatigue:ratingNames().fatigue,energy:ratingNames().energy,pain:copy('Daily pain','Tagesschmerz'),
+  const outcomes={fatigue:ratingNames().fatigue+' (0–10)',fatigueFlag:ratingNames().fatigue+copy(' (Yes/No)',' (Ja/Nein)'),
+    energy:ratingNames().energy,pain:copy('Daily pain','Tagesschmerz'),
     migraine:copy('Migraine peak pain','Migräne · Schmerzspitze'),pem:'PEM'};
   if(trackerEnabled('sleep')){
     inputs.sleep=outcomes.sleep=copy('Sleep duration','Schlafdauer');
