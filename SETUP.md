@@ -743,8 +743,9 @@ To rehearse the default unit without configuring the host, see the
 [opt-in VM test](RELEASE.md#boot-the-default-service-in-a-test-vm). It uses
 only a temporary guest, not your password, database or production paths.
 It intentionally terminates the guest service after a confirmed edit to
-check automatic restart and WAL recovery. Never run the guest script or
-repeat the forced termination on your host.
+check automatic restart and WAL recovery. It also replaces the guest
+diary and rolls back that restore. Never run the guest script or repeat
+the forced termination on your host.
 
 ### Interactive NixOS password provisioning
 
@@ -2125,9 +2126,32 @@ An existing zero-byte diary file without companion files is initialized
 before the server listens or starts scheduled backups. Verify the path
 and mount first: an empty file is not evidence of a successful restore.
 
-Manual backups can run while serving requests. **Stop Fuel and all other writers before restoring.** First restore to a fresh test path and verify the data. A restore always requires both an explicit `--db` and `--confirm-restore`. A running server of this version holds an advisory lock that blocks replacement; older versions and unrelated tools may not respect that lock.
+Manual backups can run while serving requests. **Before a planned restore**,
+resolve pending edits on each device, including encrypted offline entries.
+Keep tabs open until you have accounted for their unsent edits. If sync
+is blocked, copy needed values privately. Then close all Fuel tabs and
+app windows. **Stop Fuel and all other writers before restoring.** First
+restore to a fresh test path and verify the data. A restore always requires
+both an explicit `--db` and `--confirm-restore`. A running server of this
+version holds an advisory lock that blocks replacement; older versions
+and unrelated tools may not respect that lock.
 
-For an existing target, Fuel must successfully validate and save a separate pre-restore snapshot before transactionally replacing application rows. If the target is damaged or the safety copy fails, use a fresh path instead; never remove existing SQLite files to bypass a check. A new target has no prior records to save. To roll back, follow the same offline restore procedure with the printed pre-restore snapshot. Authentication remains unchanged. Reload clients after restart so they do not submit stale edits. Production recovery requires separate authorization, verified paths and independent backups.
+For an existing target, Fuel must validate and save a separate safety
+snapshot before replacing the application rows in a transaction. Record
+the **Pre-restore snapshot** path printed by that restore. If the target
+is damaged or the safety copy fails, use a fresh path instead; never remove
+existing SQLite files to bypass a check. A new target has no prior records
+to save. To undo a restore, repeat the same offline procedure with the
+recorded safety snapshot, not whichever file is newest. Verify it at a
+fresh path first. Any edits since the restore will not be merged.
+
+Restoring a nutrition snapshot leaves authentication unchanged: a signed-in
+session can still work. Each restore starts a **new diary generation**, even
+when rolling back to identical records. Old sync receipts do not return.
+After restart, reload and verify the diary before allowing edits. Reconcile
+any remaining drafts against the actual records; do not resend old operations,
+change their generation or clear site data. Production recovery requires
+separate authorization, verified paths and independent backups.
 
 Restore refuses source and destination names ending in `-wal`, `-shm` or
 `-journal`. SQLite may rewrite or remove these files when opening a

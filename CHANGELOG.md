@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Rehearse restoring and rolling back an existing diary
+
+- The optional NixOS guest test now checks restore refusals, both safety snapshots, session continuity and stale edits after rollback. No runtime change.
+
 ## [Unreleased] - Compare sleep and intake with daily fatigue answers
 
 - Choose Fatigue (Yes/No) separately from the Energy & PEM rating. Only explicit answers count. The optional local MCP comparison uses `fatigueFlag` with the same symptom permissions.
