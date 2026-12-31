@@ -213,8 +213,11 @@ behind a temporary loopback proxy. It checks access restrictions, the
 app shell, uploads and two independent login sessions. It distinguishes
 an interrupted upload stopped at the proxy from a saved edit whose
 reply was never read. Retrying that saved edit after sign-out and a
-newer change must not count it twice. It neither configures a
-proxy on your host nor verifies your deployment.
+newer change must not count it twice. The test also disconnects while
+Fuel waits for SQLite. The same proxy status can mean the edit was
+saved or not saved. Check the diary and retry only the original queued
+operation, not a new entry. The VM neither configures a proxy on your
+host nor verifies your deployment.
 
 ## API
 

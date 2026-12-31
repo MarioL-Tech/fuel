@@ -246,6 +246,53 @@ class JsonUploadTests(unittest.TestCase):
         self.assertEqual(self.handler(padded, len(padded))._read_json(), {})
 
 
+class DisconnectedReplyTests(unittest.TestCase):
+    def handler(self):
+        handler = object.__new__(server.FuelHandler)
+        handler.close_connection = False
+        handler.request_version = "HTTP/1.1"
+        handler.requestline = "POST /api/data HTTP/1.1"
+        handler.command = "POST"
+        handler.path = "/api/data"
+        handler._read_json = Mock(return_value={})
+        handler.wfile = Mock()
+        return handler
+
+    def test_disconnect_sends_no_second_reply_on_success_or_storage_failure(self):
+        for error in (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            for status in (200, 500):
+                for writes in (1, 2):
+                    with self.subTest(error=error, status=status, writes=writes):
+                        handler = self.handler()
+                        # Allow a mistaken second response so we can detect it.
+                        handler.wfile.write.side_effect = [None] * (writes - 1) + [error(), None, None]
+                        handler._save_diary = Mock(side_effect=sqlite3.OperationalError())
+                        if status == 200:
+                            handler._save_diary.side_effect = lambda *a, **kw: handler._json(200, {})
+                        handler.do_POST()
+                        handler._save_diary.assert_called_once_with({}, meals=False)
+                        calls = handler.wfile.write.call_args_list
+                        self.assertEqual(len(calls), writes)
+                        self.assertTrue(handler.close_connection)
+                        self.assertIn(f" {status} ".encode(), calls[0].args[0].splitlines()[0])
+
+    def test_disconnect_on_not_modified_does_not_send_not_found(self):
+        handler = self.handler()
+        handler.headers = {"If-None-Match": '"fixture"'}
+        handler.wfile.write.side_effect = [ConnectionResetError(), None, None]
+        with patch("server.products.current_snapshot", return_value=(b"[]", None, None, '"fixture"')):
+            handler._serve_static("austria.json")
+        self.assertTrue(handler.close_connection)
+        handler.wfile.write.assert_called_once()
+        self.assertIn(b" 304 ", handler.wfile.write.call_args.args[0].splitlines()[0])
+
+    def test_other_io_errors_are_not_silenced(self):
+        handler = self.handler()
+        handler.wfile.write.side_effect = OSError("unrelated failure")
+        with self.assertRaisesRegex(OSError, "unrelated failure"):
+            handler._json(200, {})
+
+
 class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
     def test_unexpected_columns_block_unrelated_writes_after_startup(self):
         generation, _ = db.sync_state(self.db_path)
