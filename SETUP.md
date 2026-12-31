@@ -1170,6 +1170,12 @@ From v226, if the preview moves or resizes between pointer samples or
 the browser cancels the drag, Fuel restores the edges from before the
 drag. Wait for the preview to settle and try again, or use the sliders.
 
+From v240, **Apply crop** asks before clearing a typed label or a set of
+suggestions, including any corrections. Declining keeps the selected
+edges. Choose **Cancel crop** to see the review again. If there is no
+review, applying the crop needs no confirmation, even with portions on
+the plate. Staged portions and meal time stay in either case.
+
 From v218, **Crop** centres the preview without animation. Check the
 outlined area before applying it. **Cancel crop** returns focus to **Crop**
 and keeps your label edits, searches, selected foods and grams. This

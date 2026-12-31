@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Confirm crop before clearing photo reviews
+
+- **Apply crop** asks before removing typed labels or suggestions. Declining keeps the selected edges. Applying keeps the staged portions and time and returns keyboard focus to **Crop**.
+
 ## [Unreleased] - Recheck deadlines before SQLite commit
 
 - Roll back meal and weight undo and MCP approvals or declines if their deadline passes while preparing the transaction. An expired decision leaves no new receipt.

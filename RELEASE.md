@@ -971,8 +971,14 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    should be editable again. Open Crop during encoding: releasing the
    encoder must not send the image. After dispatch, a late reply must
    not replace the review even after cancelling the crop.
-   Verify no retry. Apply a crop instead: the review must clear, leaving
-   staged portions intact. Completing a photo replacement clears both.
+   Verify no retry. In v240, collapse the suggestion and typed label
+   sections, stage a portion and set midnight. Decline **Apply crop**:
+   check the outline and all four sliders, then cancel the crop to see
+   both edits again. Repeat and confirm with the keyboard. Check focus
+   returns to **Crop**, the selected pixels replace the preview and both
+   reviews clear. Neither action should upload or save. Portions and time
+   stay. Apply another crop: no prompt without a review. Completing a
+   photo replacement clears the staged portions and time too.
    In v226, start with a corrected suggestion, a typed label, a staged
    portion and a chosen meal time. Try a corrupt file, a preview narrower
    than 64 pixels, an unsupported type and a file over 12 MiB. Verify the

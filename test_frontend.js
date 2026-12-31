@@ -7992,12 +7992,13 @@ test('failed or declined photo replacement keeps the old frame, both reviews, pl
     assert.match(questions[0],language==='de'?/Foto ersetzen.*Tellerportionen/:/Replace this photo.*staged portions/);
     assert.equal(closed,3);
     assert.equal(sources.length,4);
+    accept=true;
     await node('#applyCrop').onclick();
+    assert.match(questions[1],language==='de'?/Zuschnitt übernehmen/:/Apply crop/);
     assert.equal(sources.at(-1),file);
     assert.equal(node('#plateItems').innerHTML,plate);
-    accept=true;
     await input.onchange();
-    assert.equal(questions.length,2);
+    assert.equal(questions.length,3);
     assert.equal(node('#photoStatus').textContent,'');
     assert.equal(node('canvas').width,960);
     assert.equal(node('#plateItems').innerHTML,'');
@@ -8071,7 +8072,7 @@ test('photo removal protects each draft independently without prompting on harml
   }
 });
 
-test('photo removal and rotation cannot discard an uncertain plate or interrupt its exact retry',async()=>{
+test('photo removal, rotation and crop cannot discard an uncertain plate or interrupt its exact retry',async()=>{
   const {ctx,node,review}=await photoFixture();
   ctx.attackClock=()=>'2026-01-01T10:22';
   ctx.diaryOperationId=()=>'b'.repeat(32);
@@ -8087,9 +8088,10 @@ test('photo removal and rotation cannot discard an uncertain plate or interrupt 
   };
   assert.ok(tools.addPortion({name:'Rice',qty:'100 g',kcal:120}));
   const edited=review.firstElementChild={grams:100};
+  node('#startCrop').onclick();
   const save=node('#savePlate').onclick();
   for(const pending of [true,false]){
-    for(const action of ['#clearPhoto','#turnPhoto','#originalPhoto'])await node(action).onclick();
+    for(const action of ['#clearPhoto','#turnPhoto','#originalPhoto','#applyCrop'])await node(action).onclick();
     assert.ok(tools.inert&&!tools.hidden);
     assert.equal(review.firstElementChild,edited);
     if(pending)await save;
@@ -8197,6 +8199,66 @@ test('typed photo label stays separate from suggestions and follows the preview,
     if(action!=='#clearPhoto')toggle(true);
   }
   assert.equal(created,4);
+});
+
+test('apply crop asks before clearing either collapsed review and keeps the selected edges on decline',async()=>{
+  for(const language of ['en','de'])for(const kind of ['typed','model','both','plate']){
+    const {ctx,node,review,decoded}=await photoFixture(language);
+    const tools=node('#photoTools'),apply=node('#applyCrop'),frame=node('canvas');
+    const typed=node('.local-label-fields'),questions=[];
+    let accept=false;
+    ctx.confirm=message=>{questions.push(message);return accept};
+    node('.vision').open=node('.local-label').open=false;
+    const manual=typed.firstElementChild=['typed','both'].includes(kind)?{barcode:'12345670'}:null;
+    const model=review.firstElementChild=['model','both'].includes(kind)?{grams:147.5}:null;
+    assert.ok(tools.addPortion({name:'Rice',qty:'100 g',kcal:120}));
+    node('#choosePlateTime').checked=true;
+    node('input[type=time]').value='00:00';
+    const plate=node('#plateItems').innerHTML;
+    node('#startCrop').onclick();
+    const edges=node('#cropControls').querySelectorAll('input');
+    for(const edge of edges)edge.oninput();
+    const outline={...node('.crop-box').style};
+    assert.equal(questions.length,0);
+    if(kind!=='plate'){
+      await apply.onclick();
+      assert.equal(questions.length,1);
+      assert.match(questions[0],language==='de'?/Zuschnitt übernehmen.*Etiketteingaben.*Uhrzeit bleiben/:
+        /Apply crop.*label edits.*meal time stay/);
+      assert.ok(tools.framing&&!tools.inert&&!apply.disabled);
+      assert.deepEqual(edges.map(e=>e.value),[20,10,20,10]);
+      assert.deepEqual(node('.crop-box').style,outline);
+      assert.equal(decoded.length,1);
+      assert.equal(node('canvas'),frame);
+      assert.equal(typed.firstElementChild,manual);
+      assert.equal(review.firstElementChild,model);
+      accept=true;
+    }
+    await apply.onclick();
+    assert.equal(questions.length,kind==='plate'?0:2);
+    assert.equal(decoded.length,2);
+    assert.ok(!tools.framing&&!tools.inert&&!typed.firstElementChild&&!review.firstElementChild);
+    assert.notEqual(node('canvas'),frame);
+    assert.equal(node('#plateItems').innerHTML,plate);
+    assert.equal(node('input[type=time]').value,'00:00');
+    assert.ok(node('#choosePlateTime').checked);
+  }
+});
+
+test('a completed crop returns keyboard focus unless it moved away while decoding',async()=>{
+  for(const mode of ['apply','moved','hidden','closed','unfocused']){
+    const {ctx,node}=await photoFixture();
+    node('#startCrop').onclick();
+    const apply=node('#applyCrop');
+    ctx.document.body={};
+    ctx.document.activeElement=mode==='unfocused'?ctx.document.body:apply;
+    const pending=apply.onclick();
+    ctx.document.activeElement=mode==='moved'?node('input'):ctx.document.body;
+    if(mode==='hidden')ctx.document.hidden=true;
+    if(mode==='closed')node('.meal-photo').open=false;
+    await pending;
+    assert.equal(!!node('#startCrop').focused,mode==='apply',mode);
+  }
 });
 
 test('photo crop draws the reviewed rectangle directly from the oriented file decode',async()=>{

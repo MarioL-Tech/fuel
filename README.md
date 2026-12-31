@@ -152,10 +152,11 @@ photo, edits and plate. Check which preview is showing before sending.
 If the preview moves during a crop drag, Fuel restores the previous
 edges. Wait until it stops moving, then drag again.
 
-From v218, **Cancel crop** keeps your label corrections, food choices
-and grams. Applying a crop clears that review, but portions already on
-the plate stay. Opening Crop stops local preparation. Cancelling the
-crop does not restart analysis or recall an upload.
+From v240, **Apply crop** asks before clearing a typed label or photo
+suggestions, even if you closed those sections. Decline to keep adjusting
+the edges, or choose **Cancel crop** to return to the original review.
+Applying the crop keeps staged portions and meal time. Opening Crop stops
+local preparation. Cancelling does not restart analysis or recall an upload.
 
 From v204, an unexpected model or diary check stops the photo upload.
 If analysis fails after sending starts, the photo may already have reached
