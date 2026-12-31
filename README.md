@@ -854,8 +854,10 @@ the separate encrypted offline copy and its unsent entries.
 **JSON exports are sensitive.** Save only on a private device. Signing
 out clears temporary export links in that tab, not files already saved.
 Use verified SQLite snapshots for restoration, not the browser export.
-Fuel refuses to load or rewrite a diary with ambiguous JSON, conflicting
-SQLite metadata, or a malformed profile, settings or targets container.
+Fuel refuses to load a diary with ambiguous JSON, duplicate or non-text
+day and metadata keys, conflicting metadata, unexpected profile rows,
+or a malformed profile, settings or targets container. This prevents
+an unrelated edit or a new snapshot from silently dropping those rows.
 Preserve the original files and follow the [recovery guidance](SETUP.md#nutrition-snapshots).
 
 ## Incomplete portions

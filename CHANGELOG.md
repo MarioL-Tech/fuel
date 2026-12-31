@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Preserve conflicting SQLite rows
+
+- Stop diary reads, dependent edits and new snapshots rather than silently combining duplicate day or metadata keys or ignoring extra profiles. Refuse non-text keys, invalid profile IDs and missing SQL values during recovery too.
+
 ## [Unreleased] - Distinguish similar medication choices offline
 
 - Match numbered records to the saved date and schedules to the full list in the encrypted copy. Repeat the position below the selector and in local removal confirmations. No change to stored entries or sync requests.

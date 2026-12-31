@@ -700,6 +700,13 @@ your host, overrides, HTTPS proxy, backup custody, device or external clients.
   separately to a disposable snapshot and verify that the candidate
   refuses both checking and restoring it even if SQLite integrity passes.
   Confirm a sparse older diary with missing settings still round-trips.
+- On separate disposable diaries, repeat with two NULL day keys and
+  with tables missing constraints that allow duplicate dates, duplicate
+  metadata keys or a second profile. Check the original rows and sync
+  receipts, not only the status code. On disposable snapshots, duplicate
+  an existing day or metadata row without changing its value. Require
+  refusal even though combining the rows would yield the original
+  document checksum. Do not repair real diaries by dropping rows.
 - In a disposable directory on the intended filesystem, check whether
   `test_snapshot_and_fresh_restore_publish_with_one_name` ran or skipped.
   On supported Linux systems, stop a synthetic publisher immediately

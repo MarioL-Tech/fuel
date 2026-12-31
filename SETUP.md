@@ -2168,8 +2168,14 @@ file is missing or that your edits are backed up.
 Fuel checks JSON in SQLite metadata, profile and day rows as it reads them.
 Duplicate fields, nonfinite values, nonzero numbers underflowing to zero
 and unpaired Unicode escapes block loading, including snapshot creation
-and restore checks. Metadata keys must be text and cannot be `days`,
-`profile` (stored separately) or `recalculated` (a response flag).
+and restore checks. Day and metadata keys must each be unique text
+within their table. Even a SQLite text primary key can contain multiple
+NULLs. Metadata keys cannot be `days`, `profile` (stored separately)
+or `recalculated` (a response flag). The profile table must be empty
+or contain one row with integer ID 1. A missing SQL value is not JSON.
+Fuel checks the rows as it reads them, not every table constraint at
+startup. A passing SQLite integrity check alone does not rule out
+ambiguous rows.
 Profile, settings and targets may be absent from older diaries, but
 when present must be JSON objects. An older version could silently
 drop conflicting rows even when making a snapshot. A successful check

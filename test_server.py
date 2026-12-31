@@ -273,6 +273,28 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                     else:
                         self.assertEqual(conn.execute("SELECT * FROM meta").fetchall(), [(key, raw)])
 
+    def test_unrepresentable_day_keys_block_edits_and_receipts(self):
+        generation, _ = db.sync_state(self.db_path)
+        op = dict(generation=generation, id="a"*32, date="2026-03-30",
+                  field="water", expected=None, value=250)
+        # SQLite allows multiple NULLs even in the current TEXT PRIMARY KEY.
+        for key in (None, b"2026-03-29"):
+            with self.subTest(key=key):
+                rows = [(key, '{"water":75}')]
+                if key is None:
+                    rows.append((None, '{"water":25}'))
+                with db.database(self.db_path) as conn:
+                    conn.execute("DELETE FROM days")
+                    conn.executemany("INSERT INTO days VALUES (?,?)", rows)
+                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                for path, body in (("/api/data", None), ("/api/diary/sync", op),
+                                   ("/api/diary/water", dict(date=op["date"], delta=250))):
+                    status, _, reply = self.request("GET" if body is None else "POST", path, body)
+                    self.assertEqual((status, reply), (500, {"error": "data store unavailable"}))
+                self.assertEqual(db.sync_state(self.db_path, op["id"]), (generation, None))
+                with db.database(self.db_path) as conn:
+                    self.assertEqual(conn.execute("SELECT * FROM days ORDER BY rowid").fetchall(), rows)
+
     def test_ambiguous_request_never_changes_diary(self):
         path = "/api/diary/connect"
         before = self.request("GET", "/api/data")[2]
@@ -3653,6 +3675,48 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(list(self.folder.iterdir()), [source])
                 db.write_data(self.path, self.data)
 
+    def test_ambiguous_sqlite_rows_block_backups_and_restore_in_both_directions(self):
+        good = backups.create(self.path, self.validate)
+        cases = (("days", "date", "2026-01-03"), ("meta", "key", "settings"),
+                 ("profile", "id", 1), ("profile", "id", 2), ("profile", "id", "1"),
+                 ("profile", "id", 1.0))
+        for index, (table, column, key) in enumerate(cases):
+            with self.subTest(table=table, key=key):
+                broken = self.root / f"malformed-{index}.db"
+                snapshot = self.root / f"malformed-{index}.sqlite3"
+                fresh = self.root / f"restored-{index}.db"
+                db.write_data(broken, self.data)
+                snapshot.write_bytes(good.read_bytes())
+                snapshot.chmod(0o600)
+                for path in (broken, snapshot):
+                    with closing(sqlite3.connect(path)) as conn, conn:
+                        # Model a table missing constraints. Even an identical
+                        # duplicate can disappear without changing the checksum.
+                        rows = conn.execute(f"SELECT * FROM {table}").fetchall()
+                        extra = (key, dict(rows)[1 if table == "profile" else key])
+                        if table == "profile" and type(key) is not int:
+                            rows = [extra]  # A single profile, but not integer ID 1.
+                        else:
+                            rows.append(extra)
+                        conn.execute(f"DROP TABLE {table}")
+                        conn.execute(f"CREATE TABLE {table} ({column}, value_json)")
+                        conn.executemany(f"INSERT INTO {table} VALUES (?,?)", rows)
+                        self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                with self.assertRaises(sqlite3.DataError):
+                    db.read_data(broken)
+                with self.assertRaises(sqlite3.DataError):
+                    backups.create(broken, self.validate)
+                with self.assertRaises(sqlite3.DataError):
+                    backups.restore(broken, good, self.validate)
+                with self.assertRaises(sqlite3.DataError):
+                    backups.read(snapshot, self.validate, snapshot=True)
+                with self.assertRaises(sqlite3.DataError):
+                    backups.restore(fresh, snapshot, self.validate)
+                self.assertFalse(fresh.exists())
+                self.assertEqual(list(backups.directory(broken).iterdir()), [])
+                with db.database(broken) as conn:
+                    self.assertCountEqual(conn.execute(f"SELECT * FROM {table}").fetchall(), rows)
+
     def test_invalid_object_write_preserves_sparse_diary_and_extensions(self):
         db.write_data(self.path, {"days": {}, "updated": "2026-03-30", "extension": ["keep"]})
         before = db.read_data(self.path)
@@ -3661,8 +3725,25 @@ class BackupTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 db.write_data(self.path, {"days": {}, key: []})
             self.assertEqual(db.read_data(self.path), before)
+        generation = db.sync_state(self.path)
+        for key in (None, b"2026-03-29", 20260329):
+            with self.subTest(date=key), self.assertRaises(ValueError):
+                db.write_data(self.path, {"days": {key: {}}}, reset_sync=True)
+            self.assertEqual(db.read_data(self.path), before)
+            self.assertEqual(db.sync_state(self.path), generation)
         source = backups.create(self.path, self.validate)
         self.assertEqual(backups.read(source, self.validate, snapshot=True), before)
+
+    def test_missing_sqlite_json_value_is_a_storage_error(self):
+        with db.database(self.path) as conn:
+            conn.execute("DROP TABLE days")
+            conn.execute("CREATE TABLE days (date TEXT, value_json TEXT)")
+            conn.execute("INSERT INTO days VALUES ('2026-03-30', NULL)")
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+        with self.assertRaises(sqlite3.DataError):
+            db.read_data(self.path)
+        with self.assertRaises(sqlite3.DataError):
+            backups.create(self.path, self.validate)
 
     def test_invalid_stored_json_blocks_backup_and_restore_in_both_directions(self):
         source = backups.create(self.path, self.validate)

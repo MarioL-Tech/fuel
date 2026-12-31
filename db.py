@@ -106,7 +106,7 @@ def _decode_row(text: str) -> Any:
     # duplicate fields or round a stored nonzero measurement down to zero.
     try:
         return fuel_json.decode(text)
-    except ValueError:
+    except (TypeError, ValueError):
         raise sqlite3.DataError("invalid stored JSON") from None
 
 
@@ -114,6 +114,17 @@ def _valid_objects(value: dict[str, Any]) -> bool:
     """Missing legacy objects have defaults. Present ones must never be discarded."""
     return all(key not in value or isinstance(value[key], dict)
                for key in ("profile", "targets", "settings"))
+
+
+def _keyed_rows(rows: sqlite3.Cursor) -> dict[str, Any]:
+    # SQLite permits NULL in a TEXT PRIMARY KEY. Older or damaged tables
+    # may also lack uniqueness. Never collapse rows into one JSON field.
+    result = {}
+    for key, value_json in rows:
+        if not isinstance(key, str) or key in result:
+            raise sqlite3.DataError("invalid or duplicate stored key")
+        result[key] = _decode_row(value_json)
+    return result
 
 
 def read_document(connection: sqlite3.Connection) -> dict[str, Any]:
@@ -126,21 +137,19 @@ def read_document(connection: sqlite3.Connection) -> dict[str, Any]:
         "favorites": [],
         "recent": [],
     }
-    for key, value_json in connection.execute("SELECT key, value_json FROM meta"):
-        # A conflicting row would disappear during assembly or the next
-        # write, even if its JSON and the SQLite integrity check are valid.
-        if not isinstance(key, str) or key in NON_METADATA:
-            raise sqlite3.DataError("invalid stored metadata key")
-        value[key] = _decode_row(value_json)
-    row = connection.execute("SELECT value_json FROM profile WHERE id = 1").fetchone()
-    if row:
-        value["profile"] = _decode_row(row[0])
+    metadata = _keyed_rows(connection.execute("SELECT key, value_json FROM meta"))
+    if not NON_METADATA.isdisjoint(metadata):
+        raise sqlite3.DataError("invalid stored metadata key")
+    value.update(metadata)
+    profiles = connection.execute("SELECT id, value_json FROM profile LIMIT 2").fetchall()
+    if profiles:
+        identifier, raw = profiles[0]
+        if len(profiles) != 1 or type(identifier) is not int or identifier != 1:
+            raise sqlite3.DataError("invalid stored profile rows")
+        value["profile"] = _decode_row(raw)
     if not _valid_objects(value):
         raise sqlite3.DataError("invalid stored diary object")
-    value["days"] = {
-        date: _decode_row(value_json)
-        for date, value_json in connection.execute("SELECT date, value_json FROM days ORDER BY date")
-    }
+    value["days"] = _keyed_rows(connection.execute("SELECT date, value_json FROM days ORDER BY date"))
     return value
 
 
@@ -172,6 +181,8 @@ def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=Fa
         raise ValueError("data store must contain an object with a days object")
     if not _valid_objects(value) or not all(isinstance(key, str) for key in value):
         raise ValueError("invalid diary metadata or profile")
+    if not all(isinstance(date, str) for date in value["days"]):
+        raise ValueError("invalid diary day key")
     initialize_database(path)
     metadata = {key: item for key, item in value.items() if key not in NON_METADATA}
     profile = value.get("profile", {})
