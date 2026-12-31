@@ -13,6 +13,7 @@
       } // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
         # Opt in separately: ordinary checks don't require KVM or a guest OS.
         service-vm-test = import ./nix/test-boot.nix { inherit self pkgs; };
+        https-vm-test = import ./nix/test-https.nix { inherit self pkgs; };
       });
       nixosModules.default = import ./nix/module.nix self;
       checks = forAllSystems (pkgs: {

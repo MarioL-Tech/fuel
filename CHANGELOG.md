@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Rehearse HTTPS forwarding
+
+- Add an optional x86_64 NixOS VM check for a real HTTPS connection through a guest-only proxy to Fuel. No change to the installed package, service configuration or firewall.
+
 ## [Unreleased] - Review goals before syncing offline weight
 
 - Check the signed-in diary's calorie and macro goals before syncing an encrypted weight entry or removal. Keep the reviewed values for exact retries. Resolve pending reviewed weights before rolling back to v235 or earlier.
