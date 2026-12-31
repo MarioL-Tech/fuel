@@ -622,6 +622,15 @@ your host, overrides, HTTPS proxy, backup custody, device or external clients.
   recalculation from 80 kg and Undo restoring the reading and manual goals.
   Change a goal only in the Undo response: expect an unconfirmed restore
   and paused deletions. Check both languages and both widths.
+  In v235 repeat the second-tab goal edits while logging 72.375 kg
+  over the older weight. Expect 409 without a write, then a deliberate
+  save after checking the new goals. Repeat with tab logging. Cancel
+  **Review targets** and verify no send. Change another goal before
+  confirming and expect another conflict. Hide a successful reply;
+  retry the exact operation after editing a goal. Verify that the
+  receipt replay preserves that edit. Check **Keep server** discards
+  only queued weights for the same date. Older servers must reject
+  guarded requests without a fallback write.
   In v118 repeat for a profile edit, timezone, language, theme, inert
   integration preferences and My foods. Check the restored profile,
   targets, settings and foods remain unchanged. Confirm language and

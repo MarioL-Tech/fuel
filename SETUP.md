@@ -621,6 +621,26 @@ Use the deletion control for removals. Older servers reject this form;
 legacy day/set writes still lack the comparison. No earlier entries
 are repaired.
 
+From v235 **Analysis → Log weight** also shows and checks the four
+goals that saving with a profile recalculates. Even an older reading
+can replace manual goals: the calculation uses the latest dated weight.
+The date, original weight and displayed goals stay with an unfinished
+draft through background sync. If the goals changed, note the reading,
+reload and check them before logging it again. The comparison covers
+calories, protein, carbs and fat, not the profile or other weight dates.
+
+The direct request includes `expectedTargets` inside `weightEdit`.
+New **tab** weight edits store it with the queued operation, unencrypted.
+On 409 `targets changed`, **Review targets** shows the server values.
+Confirm only to replace those goals and continue the queue. Cancel
+leaves the edit pending. **Keep server** discards all queued weights
+for that date; other edits stay pending. A reading conflict is separate:
+**Use mine** can still lead to a goal conflict. Another goal change,
+even from an earlier queued weight, can require another review.
+After a lost reply retry the same operation. Update the app and server
+together; do not strip the comparison for an older server. Earlier queued
+entries and the separate private encrypted editor lack this goal check.
+
 From v179 the Diary and encrypted daily note editors check the server's
 20,000 code point limit before saving. The encrypted editor no longer
 cuts pasted text at 20,000 UTF-16 units. Previously lost text cannot
@@ -679,8 +699,8 @@ compares the reading and goals locally and under the diary lock.
 A mismatch returns 409 `entry changed`. Copy unsaved edits before
 reloading. These are value checks, not a check of the profile or the
 entire weight history. Water, micronutrients and weight goals are
-independent. Logging a weight and syncing a private offline removal
-are separate operations and do not gain this protection. Upgrade
+independent. Logging a weight has its own check from v235. Syncing
+a private offline removal still lacks this protection. Upgrade
 both ends together: older servers reject `expectedTargets`. Do not
 retry without it.
 

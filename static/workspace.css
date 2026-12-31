@@ -213,7 +213,7 @@ html .app .timeline-card {padding-block:10px}
 .analysis-flow .trend,.analysis-flow .weekly {grid-column:span 6}
 .analysis-flow .weight-entry {grid-column:1/-1;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .analysis-flow .weight-entry .section-head,.analysis-flow .weight-log {margin:0;flex:1}
-.analysis-flow .weight-entry .weight-note {display:none}
+#weightGoals {flex-basis:100%;margin:0;color:var(--muted);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
 .analysis-flow .weight-trend,.analysis-flow .stats,
 .analysis-flow > :is(.medication,.checkin) {grid-column:1/-1}
 .analysis-flow .weekly {grid-row:1;grid-column:7/-1}
@@ -254,6 +254,7 @@ html .auth-panel {max-width:440px;margin:10vh auto;border-radius:24px;background
   .app .nav-link {padding:0 10px}
   .analysis-flow .weight-entry {display:block}
   .analysis-flow .weight-log {margin-top:12px}
+  #weightGoals {margin-top:10px}
 }
 @media (max-width:820px) {
   :root {--gap:12px}

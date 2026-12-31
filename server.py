@@ -826,9 +826,17 @@ def weight_state(data):
     return [weights, data["profile"], data["targets"]]
 
 
+def validate_weight_targets(expected):
+    if not isinstance(expected, dict) or expected.keys() != RECALCULATED_TARGETS:
+        raise ValueError("invalid target comparison")
+
+
+def recalculated_targets(data):
+    return {key: data["targets"][key] for key in RECALCULATED_TARGETS}
+
+
 def recalculated_targets_match(data, expected):
-    current = {key: data["targets"][key] for key in RECALCULATED_TARGETS}
-    return same_json_record(current, expected)
+    return same_json_record(recalculated_targets(data), expected)
 
 
 def recalculate_weight(data):
@@ -877,9 +885,7 @@ def delete_entry(data, payload):
                 raise ValueError("invalid meal count")
     elif kind == "weight" and "expectedTargets" in payload:
         keys.add("expectedTargets")
-        targets = payload["expectedTargets"]
-        if not isinstance(targets, dict) or targets.keys() != RECALCULATED_TARGETS:
-            raise ValueError("invalid target comparison")
+        validate_weight_targets(payload["expectedTargets"])
     if kind not in ("meal", "weight") or set(payload) != keys:
         raise ValueError("invalid diary deletion")
     day = data["days"].get(date, {})
@@ -1521,9 +1527,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                     or not isinstance(values, dict) or not values or not set(values) <= {"weight", "steps", "sleep"}):
                 raise ValueError("invalid measurements")
             if "expectedTargets" in payload:
-                targets = payload["expectedTargets"]
-                if "weight" not in values or not isinstance(targets, dict) or targets.keys() != RECALCULATED_TARGETS:
+                if "weight" not in values:
                     raise ValueError("invalid target comparison")
+                validate_weight_targets(payload["expectedTargets"])
             if "timezone" in payload:
                 validate_settings({"timezone": payload["timezone"]})
             if "weight" in values and (type(values["weight"]) not in (int, float)
@@ -1615,8 +1621,12 @@ class FuelHandler(BaseHTTPRequestHandler):
                 field = "weight" if "weightEdit" in payload else "note"
                 key = field + "Edit"
                 edit = payload[key]
+                fields = {"date", "expected", "value"}
+                if field == "weight" and isinstance(edit, dict) and "expectedTargets" in edit:
+                    fields.add("expectedTargets")
+                    validate_weight_targets(edit["expectedTargets"])
                 if (set(payload) - {"generation"} != {key} or not isinstance(edit, dict)
-                        or set(edit) != {"date", "expected", "value"}):
+                        or set(edit) != fields):
                     raise ValueError(f"invalid {field} edit")
                 if field == "weight":
                     # Deletions must still use the separate checked undo route.
@@ -1627,6 +1637,9 @@ class FuelHandler(BaseHTTPRequestHandler):
                 date = validate_date(edit["date"])
                 if not same_json_record(data["days"].get(date, {}).get(field), edit["expected"]):
                     self._error(HTTPStatus.CONFLICT, f"{field} changed")
+                    return
+                if "expectedTargets" in edit and not recalculated_targets_match(data, edit["expectedTargets"]):
+                    self._error(HTTPStatus.CONFLICT, "targets changed")
                     return
                 self._update_data(data, {"day": date, "set": {field: edit["value"]}})
             elif not meals and "symptomEdit" in payload:
@@ -1762,6 +1775,9 @@ class FuelHandler(BaseHTTPRequestHandler):
             keys = {"generation", "id", "date", "field", "expected", "value"}
             if "copies" in payload and payload.get("field") in ("routinePlan", "medicationPlan"):
                 keys.add("copies")
+            if "expectedTargets" in payload and payload.get("field") == "weight":
+                keys.add("expectedTargets")
+                validate_weight_targets(payload["expectedTargets"])
             if (not isinstance(identifier, str) or not re.fullmatch("[0-9a-f]{32}", identifier)
                     or set(payload) != keys):
                 raise ValueError("invalid diary operation")
@@ -1883,6 +1899,11 @@ class FuelHandler(BaseHTTPRequestHandler):
                         self._adjust_water(data, date, value)
                     elif not same_json_record(day.get(field), payload["expected"]):
                         self._json(HTTPStatus.CONFLICT, {"error": "changed", "current": day.get(field)})
+                        return
+                    elif "expectedTargets" in payload and not recalculated_targets_match(data, payload["expectedTargets"]):
+                        # Only on first delivery. Never recalculate on receipt replay.
+                        self._json(HTTPStatus.CONFLICT, {"error": "targets changed",
+                                                         "currentTargets": recalculated_targets(data)})
                         return
                     else:
                         self._update_data(data, {"day": date, "set": {field: value}})
