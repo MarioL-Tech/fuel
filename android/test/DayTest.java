@@ -91,6 +91,49 @@ public final class DayTest {
         assert day.json().endsWith("\"steps\":0,\"minutes\":1440}");
     }
 
+    private static void sleepEndChecks() {
+        LocalDate date = LocalDate.parse("2026-10-25");
+        ZoneId zone = ZoneId.of("Europe/Vienna");
+        // The same local clock reading occurs twice, at different instants.
+        Instant first = Instant.parse("2026-10-25T00:15:00Z");
+        Instant second = first.plusSeconds(3600);
+        String en = "\nSession end: ", de = "\nEnde des Schlafeintrags: ";
+        for (boolean reverse : new boolean[]{false, true}) {
+            Day day = new Day(date, zone, Set.of(READ_SLEEP));
+            day.night(first, null);
+            day.night(second, Duration.ofSeconds(59));
+            day.night(day.start.minusNanos(1), Duration.ofHours(9));
+            assert !day.preview(false).contains(en) && !day.preview(true).contains(de);
+            Instant a = reverse ? second : first, b = reverse ? first : second;
+            Duration longest = Duration.ofMinutes(421);
+            // Staging ends before the session. A second record can agree on
+            // the same instant without sharing an Instant object.
+            Instant start = a.minus(Duration.ofHours(8));
+            SleepStages session = new SleepStages(start, a);
+            session.add(start, start.plus(longest), STAGE_TYPE_SLEEPING);
+            session.record(day);
+            day.night(Instant.ofEpochMilli(a.toEpochMilli()), longest.plusSeconds(59));
+            day.night(b, longest.minusSeconds(1));
+            String stamp = "2026-10-25T02:15" + (reverse ? "+01:00" : "+02:00");
+            assert day.preview(false).contains("Sleep: 421 min" + en + stamp + "\n");
+            assert day.preview(true).contains("Schlaf: 421 min" + de + stamp + "\n");
+            day.night(b, longest.plusSeconds(1));
+            day.night(a, longest);
+            assert day.preview(false).contains(en + "different end times for the same number of minutes");
+            assert day.preview(true).contains(de + "unterschiedliche Endzeiten bei gleicher Minutenzahl");
+            assert !day.preview(false).contains("T02:15") && !day.preview(true).contains("T02:15");
+            assert day.json().equals("{\"format\":\"fuel.day.1\",\"date\":\"2026-10-25\",\"minutes\":421}");
+            day.night(second.plusMillis(123), Duration.ofMinutes(422));
+            day.night(first, Duration.ofMinutes(421));
+            day.night(first, Duration.ofDays(1).plusNanos(1));
+            assert day.preview(false).contains(en + "2026-10-25T02:15:00.123+01:00\n");
+            assert day.preview(true).contains(de + "2026-10-25T02:15:00.123+01:00\n");
+            for (Day.Save outcome : Day.Save.values())
+                for (boolean german : new boolean[]{false, true})
+                    assert !day.saveMessage(outcome, german).contains("T02:15");
+        }
+    }
+
     private static void windowChecks() {
         String[][] cases = {
             {"Europe/Vienna", "2026-03-29T00:00+01:00", "2026-03-30T00:00+02:00"},
@@ -106,6 +149,8 @@ public final class DayTest {
             day.weigh(day.end, 72);
             day.night(day.start, Duration.ofMinutes(421));
             day.night(day.end, Duration.ofMinutes(480));
+            assert day.preview(false).contains("\nSession end: " + row[1] + "\n");
+            assert day.preview(true).contains("\nEnde des Schlafeintrags: " + row[1] + "\n");
             assert day.preview(false).contains("\nDay starts: " + row[1] + "\nUntil (exclusive): " + row[2] + "\n");
             assert day.preview(true).contains("\nTagesbeginn: " + row[1] + "\nBis (exklusiv): " + row[2] + "\n");
             for (boolean de : new boolean[]{false, true}) {
@@ -186,6 +231,8 @@ public final class DayTest {
             assert de.contains("Schritte: 0") == ((mask & 2) != 0);
             assert en.contains("Sleep: 398 min") == ((mask & 4) != 0);
             assert de.contains("Schlaf: 398 min") == ((mask & 4) != 0);
+            assert en.contains("Session end: ") == ((mask & 4) != 0);
+            assert de.contains("Ende des Schlafeintrags: ") == ((mask & 4) != 0);
             if (mask == 0) { assert day.json() == null; continue; }
             String expected = "{\"format\":\"fuel.day.1\",\"date\":\"2026-03-29\""
                 + ((mask & 1) != 0 ? ",\"weight\":72.5" : "")
@@ -279,6 +326,7 @@ public final class DayTest {
         invalidSamples(zone);
         stageChecks(zone);
         sleepReviewChecks(zone);
+        sleepEndChecks();
         windowChecks();
         weightTimeChecks();
         previewChecks(zone);

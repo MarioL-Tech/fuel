@@ -859,6 +859,11 @@ you intend to import. **Saved** does not mean **Imported**.
 Bridge 0.10 shows the latest weight record's time and UTC offset before
 export, including when that reading is invalid or conflicting. The time
 is for review on the phone only. No timestamp is added to the file.
+Bridge 0.11 shows **Session end** for the sleep minutes in the preview.
+If the longest records tie in whole minutes but end at different times,
+Bridge tells you instead of choosing one time. Check the records on your
+phone. Only the duration transfers, never the end time.
+
 Use **Settings → Backup & export → Android · Health Connect** to review and select
 entries. If a measurement is already in the loaded diary, Fuel shows
 whether the value matches and keeps the entry locked. For example, if

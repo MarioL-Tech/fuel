@@ -20,6 +20,7 @@ final class Day {
     private Double weight;
     private boolean invalidWeight, invalidSteps;
     private long minutes;
+    private Instant sleepEnd; // Null with positive minutes means the longest records disagree.
     private int usableSleep, shortSleep, invalidSleep;
 
     Day(LocalDate date, ZoneId zone, Set<String> selection) {
@@ -116,7 +117,15 @@ final class Day {
             shortSleep++;
         } else {
             usableSleep++;
-            minutes = Math.max(minutes, asleep.toMinutes());
+            // Compare whole minutes, exactly as exported. Do not break ties
+            // using provider order or seconds that the transfer discards.
+            long whole = asleep.toMinutes();
+            if (whole > minutes) {
+                minutes = whole;
+                sleepEnd = wake;
+            } else if (whole == minutes && !wake.equals(sleepEnd)) {
+                sleepEnd = null;
+            }
         }
     }
 
@@ -167,9 +176,14 @@ final class Day {
         }
         if (selection.contains(READ_SLEEP)) {
             text.append(de ? "\nSchlaf: " : "\nSleep: ");
-            if (minutes > 0) text.append(minutes).append(" min");
-            else text.append(de ? "keine nutzbaren Schlafminuten – nicht gespeichert"
-                                : "no usable staged minutes – not exported");
+            if (minutes > 0) {
+                text.append(minutes).append(" min");
+                text.append(de ? "\nEnde des Schlafeintrags: " : "\nSession end: ");
+                if (sleepEnd != null) text.append(sleepEnd.atZone(zone).toOffsetDateTime());
+                else text.append(de ? "unterschiedliche Endzeiten bei gleicher Minutenzahl"
+                                    : "different end times for the same number of minutes");
+            } else text.append(de ? "keine nutzbaren Schlafminuten – nicht gespeichert"
+                                  : "no usable staged minutes – not exported");
             text.append(de ? "\nNutzbare Schlafeinträge: " : "\nUsable sleep records: ").append(usableSleep);
             if (usableSleep > 1) text.append(de ? "\nNur die längste Schlafdauer zählt."
                                                 : "\nOnly the longest sleep duration counts.");

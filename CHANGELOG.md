@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review sleep session times in Android Bridge 0.11
+
+- The phone preview shows the recorded end and UTC offset for the longest sleep duration. If records tie in whole minutes but end at different times, it flags the difference. The transfer still includes only one sleep duration, without timestamps.
+
 ## [Unreleased] - Retry missing food lists in a photo review
 
 - Photo suggestions now say when Core or Austria is unavailable. Retry missing lists without sending the photo again or losing your choices, grams or staged portions.
