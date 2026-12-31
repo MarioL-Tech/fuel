@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review Favorites before repeating or removing them
+
+- Expand a Favorite to check its saved portions. Log still takes one tap.
+- Both star controls ask before removal. Fuel checks the returned Favorites list after adding or removing a star.
+
 ## [Unreleased] - Distinguish similar medication entries and schedules
 
 - Signed-in medication prompts now match numbered schedules. Entries counted in effect groups use the same positions as that date in the full history, without showing private notes.

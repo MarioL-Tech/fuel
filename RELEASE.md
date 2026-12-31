@@ -544,6 +544,14 @@ overrides, HTTPS proxy, backup custody, device or external clients.
   start-only response but before the meal request: expect 409 and no
   change to meals or recent foods. Reload and verify a fresh confirmation
   logs once. Check manual foods and Favorites as well.
+  For v229, save three Favorites with the same name, calories and
+  protein but different portions. In both languages, check the expanded
+  foods and quantities, distinct accessible action names and one-tap
+  Log of the middle meal. Remove a star, tap the same spot again, and
+  cancel the new confirmation. Verify the moved Favorite remains.
+  Cancel and confirm from meal details too. Check diary entries and
+  schedules are unchanged. Simulate a changed list in a successful
+  reply. Require a warning, no automatic retry and a reload to verify.
   Repeat both restore timings with the v116 sleep, daily check-in,
   migraine, dose, medication schedule and recurring schedule forms.
   Keep the original values and zone identical across the restore to

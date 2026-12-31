@@ -664,6 +664,19 @@ whatever now occupies that position. If the loaded row changed, reload
 and check the list. Logging copies portions; it does not fetch the latest
 Favorite from another device. A queued meal stays independent of the list.
 
+From shell v229, expand a Favorite to check saved foods, quantities,
+brands and barcodes where available. This summary omits notes and some
+food details. **Log** still copies the meal, including its notes, in
+one tap. A second Log is another meal.
+
+The list and the star in a meal's details ask before removing a Favorite.
+The number is its current list position, not a permanent ID. After
+removal the next Favorite can move into the same spot. Cancel if unsure.
+Removing a star has no Undo and does not change diary entries or schedules.
+After a star change, Fuel checks for the expected list in order in the
+server reply. If the save is not confirmed it may still have happened.
+Copy any unsaved edits, reload and check Favorites before trying again.
+
 Adding or removing a star sends one checked change to `POST /api/data`:
 `{generation,favorite:{expected:[...],add:meal}}` or
 `{generation,favorite:{expected:[...],remove:index}}`. The zero-based

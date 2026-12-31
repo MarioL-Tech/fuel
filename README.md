@@ -37,7 +37,7 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Unconfirmed My foods changes** — a save, correction or removal may
   have succeeded even if the reply was lost. Copy your edits, reload
   and check My foods before making another change.
-- **Favorites** — save meals and re-log the displayed portions in one tap. If the list changed, reload and review it before adding or removing a star.
+- **Favorites** — expand a saved meal to check the portions, or tap **Log** to repeat it immediately. Removing a star asks for confirmation. Check the list position each time: removing one Favorite moves the next one up. Diary entries and schedules stay.
 - **Undo deletion** — after deleting a meal or weight in the app, select **Undo** within 30 seconds, including time the server spends suspended. Only the latest deletion in the session is reversible. It restores the original date and meal position, not an earlier copy of the whole diary. Reloading loses the button; signing out or restarting the server ends the opportunity. Conflicting changes are not overwritten.
   While **Undo** is shown, meal and weight delete buttons in this tab
   are paused. Choose **Done** to keep the deletion and close the offer.
