@@ -1402,6 +1402,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    reopen in v88 and retry after a lost response. Verify per-100 g values,
    missing and zero nutrients, retained metadata and unchanged prior meals.
    Confirm that pending confirmations still have their original quantities.
+   In v241 enable both logged meal corrections and recurring meals in
+   an encrypted copy. Offline in both languages, change a 50 g, 100 kcal
+   portion to 75.5 g in each editor. Check **Saved** stays at 100 kcal
+   and **New** shows 151 kcal beside the field and in its accessible
+   description. Check zero versus missing macros. Try 0 and 75.55 g,
+   then uncheck and recheck the portion. No stale preview should remain.
+   Cancel the confirmation and check no draft was added. Save valid
+   changes, reopen offline and compare the drafts with the signed-in
+   review and the final logged and scheduled amounts.
    In v63 correct a saved water total offline. Verify v62 refuses the
    pending v10 copy without replacing it. Reopen in v63, check old and
    new totals, and test zero, a competing glass and a lost response
