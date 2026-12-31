@@ -340,8 +340,8 @@ class Reviews:
         return [dict(id=key, **{k: row[k] for k in fields if k in row})
                 for key, row in self.pending.items() if row["generation"] == generation]
 
-    def decide(self, payload, handler):
-        if (set(payload) - {"generation"} != {"id", "approve"} or type(payload["approve"]) is not bool
+    def decide(self, payload, handler, *, targets_match):
+        if (set(payload) - {"generation", "expectedTargets"} != {"id", "approve"} or type(payload["approve"]) is not bool
                 or not isinstance(payload["id"], str)):
             raise ValueError("invalid review")
         with self.lock:
@@ -349,6 +349,9 @@ class Reviews:
             row = self.pending.get(payload["id"])
             if not row:
                 return None
+            guarded = "expectedTargets" in payload
+            if guarded and (not payload["approve"] or row["tool"] != "propose_weight"):
+                raise ValueError("invalid review")
             generation, previous = db.sync_state(self.path, row["receipt"])
             if generation != row["generation"] or previous:
                 del self.pending[payload["id"]]
@@ -358,6 +361,10 @@ class Reviews:
             data = self.load(self.path)
             # Reading a large diary may have taken us past expiry or revocation.
             self._active()
+            # The comparison belongs to this browser decision, never to the
+            # client's proposal or receipt. Leave a stale request reviewable.
+            if guarded and not targets_match(data, payload["expectedTargets"]):
+                return None
             if not self.pending.pop(payload["id"], None):
                 return None
             if payload["approve"]:

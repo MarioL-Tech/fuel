@@ -1638,6 +1638,23 @@ and reload before reviewing again. Older callers omit the generation;
 close old tabs before a restore. Neither endpoint accepts an MCP
 credential in place of Fuel login.
 
+From shell v242, **Add once** for a weight request shows the loaded
+calorie, protein, carb and fat targets and sends those four values as
+`expectedTargets:{kcal,protein,carbs,fat}` on the browser decision.
+Approving with a profile recalculates from the latest weight, even
+when the proposed date is earlier. Declining does not need targets.
+The comparison is not part of the MCP proposal, its status or its
+receipt. It does not check the profile or the whole weight history.
+
+If a target differs under the diary lock, the decision returns 409
+`review unavailable` without writing the weight or a receipt. The request
+can still be reviewed until it expires or otherwise becomes unavailable.
+Other conflicts can also return 409. Copy unsaved edits, reload to get
+fresh targets and check the diary before reviewing again. Water,
+micronutrients and weight goals are independent. Upgrade both ends
+together: older servers reject this field, and older reviewers that omit
+it do not guard against target changes. Do not retry without it.
+
 The server uses Linux `CLOCK_BOOTTIME` for pending reviews and the
 30-second deletion undo window. Time asleep counts; changing the calendar
 clock does not extend either window. A stale browser button can remain

@@ -280,6 +280,56 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
                        goal='maintain', weight_kg=72, chronic_illness=enabled)
         self.assertEqual(self.request('POST', '/api/profile', profile)[0], 200)
 
+    def test_weight_approval_checks_human_review_without_changing_proposal_or_receipt(self):
+        self.profile(False)
+        self.client('weight:write')
+        op = dict(date=DATE, requestId='b'*32, kg=71.5)
+        receipt = 'mcp:' + self.identifier + ':' + op['requestId']
+        self.assertEqual(self.state(op, 'propose_weight'), 'pending')
+        row, = self.pending()
+        self.assertEqual(set(row), {'id', 'client', 'name', 'date', 'tool', 'value'})
+        generation, previous = db.sync_state(self.db_path, receipt)
+        self.assertIsNone(previous)
+        decision = dict(id=row['id'], approve=True, generation=generation)
+        targets = server.recalculated_targets(server.read_data(self.db_path))
+        for invalid in [None, [], {}, dict(targets, water=1), {k: v for k, v in targets.items() if k != 'fat'}]:
+            self.assertEqual(self.request('POST', DECIDE, dict(decision, expectedTargets=invalid))[0], 400)
+        self.assertEqual(self.request('POST', DECIDE, dict(decision, approve=False, expectedTargets=targets))[0], 400)
+        self.assertIn('error', self.submit(dict(op, expectedTargets=targets), 'propose_weight'))
+        for key in ('kcal', 'protein', 'carbs', 'fat'):
+            original = targets[key]
+            edit = dict(expected={key: original}, values={key: original + 1})
+            status, _, data = self.request('POST', '/api/data', dict(generation=generation, targetEdit=edit))
+            self.assertEqual(status, 200)
+            before = db.read_data(self.db_path)
+            status, _, reply = self.request('POST', DECIDE, dict(decision, expectedTargets=targets))
+            self.assertEqual((status, reply), (409, {'error': 'review unavailable'}))
+            self.assertEqual(db.read_data(self.db_path), before)
+            self.assertEqual(db.sync_state(self.db_path, receipt), (generation, None))
+            self.assertEqual(self.pending(), [row])
+            self.assertEqual(self.state(op, 'propose_weight'), 'pending')
+            targets = server.recalculated_targets(data)
+        edit = dict(expected={'water': data['targets']['water']}, values={'water': 2735})
+        self.assertEqual(self.request('POST', '/api/data', dict(generation=generation, targetEdit=edit))[0], 200)
+        fresh = dict(decision, expectedTargets=targets)
+        status, _, result = self.request('POST', DECIDE, fresh)
+        self.assertEqual(status, 200)
+        self.assertEqual(result['data']['days'][DATE]['weight'], op['kg'])
+        self.assertEqual(result['data']['targets']['water'], 2735)
+        self.assertNotEqual(server.recalculated_targets(result['data']), targets)
+        self.assertEqual(self.request('POST', DECIDE, fresh)[0], 409)
+        self.assertEqual(self.state(op, 'propose_weight'), 'approved')
+
+    def test_weight_comparison_is_not_a_water_approval(self):
+        self.assertEqual(self.state(), 'pending')
+        row, = self.pending()
+        targets = server.recalculated_targets(server.read_data(self.db_path))
+        decision = dict(id=row['id'], approve=True, expectedTargets=targets)
+        self.assertEqual(self.request('POST', DECIDE, decision)[0], 400)
+        self.assertEqual(self.pending(), [row])
+        self.assertEqual(self.request('POST', DECIDE, dict(id=row['id'], approve=False))[0], 200)
+        self.assertEqual(self.state(), 'declined')
+
     def test_scoped_daily_proposals_and_zero_values(self):
         self.profile(True)
         symptoms = dict(pain=0, fatigue=None, tiredness=None, nausea=False, light_sensitivity=None, dizziness=True)

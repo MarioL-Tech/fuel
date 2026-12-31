@@ -359,6 +359,16 @@ number and date and describes the corresponding client and proposal.
 Cancel both confirmations and verify no decision. Approve only the second,
 refresh and decline the remaining request. Check each receipt and one
 water addition. Repeat in German and English.
+In v242 use a synthetic `weight:write` client and a diary with a
+profile. Propose a weight earlier than the newest reading. Verify
+the four goals in the signed-in request and confirmation. Cancel and
+check no decision was sent. Change one goal in another tab, then
+approve in the first. Expect 409, no weight or receipt, and the same
+pending request. Repeat for calories and each macro. Reload, check
+the new goals and approve deliberately. A separate water goal change
+must survive. Check recalculation uses the latest reading and the
+client still sees only proposal status, not goals. Decline a separate
+request and check that decision sends no targets.
 For shell v119, keep a disposable signed-in tab open across a test restore.
 After restoring, enable a fresh synthetic client and propose water.
 Verify the stale tab's **Check requests** returns 409 without pending

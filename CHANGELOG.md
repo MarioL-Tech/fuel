@@ -4,6 +4,11 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Protect nutrition targets during MCP weight review
+
+- The signed-in reviewer sees the four targets a weight approval can replace. If they change, Fuel refuses the stale approval. Reload and check the diary before reviewing again.
+- Upgrade shell v242 and server together. No new MCP permissions or changes to proposals and receipts.
+
 ## [Unreleased] - Preview offline portion changes
 
 - When changing grams in an encrypted copy, compare the saved portion with the new calories and macros before confirming a logged meal correction or a recurring meal edit.
