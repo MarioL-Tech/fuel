@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check interrupted uploads before retry
+
+- The optional HTTPS VM test checks that incomplete fixed-length and chunked diary uploads stop at the test proxy without changing the diary or recording a receipt. It then verifies the completed edit and replay. No runtime change.
+
 ## [Unreleased] - Check competing nutrition label columns and units
 
 - Two new fictional labels test a serving column before the 100 g column, a missing reading, kJ-only energy and salt printed in milligrams. The source-only checks now cover six cases. No model or app change.

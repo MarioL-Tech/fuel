@@ -206,9 +206,10 @@ next startup keeps the newest seven daily copies and both manual backups.
 
 A [separate HTTPS VM test](RELEASE.md#check-https-in-a-test-vm) runs Fuel
 behind a temporary loopback proxy. It checks access restrictions, the
-app shell, uploads and two independent login sessions. It also checks
-that retrying an edit after an unread reply and sign-out keeps a newer
-edit without counting the first one twice. It neither configures a
+app shell, uploads and two independent login sessions. It distinguishes
+an interrupted upload stopped at the proxy from a saved edit whose
+reply was never read. Retrying that saved edit after sign-out and a
+newer change must not count it twice. It neither configures a
 proxy on your host nor verifies your deployment.
 
 ## API

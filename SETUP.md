@@ -578,6 +578,14 @@ enforces its request size limit on forwarded uploads. Review where it
 buffers sensitive bodies, including temporary files, and who can read
 them. Keep payloads and authentication headers out of logs.
 
+For the buffering check, disconnect while the JSON is readable but
+the upload is incomplete. In the HTTPS guest, the proxy must stop
+both a short fixed-length upload and a chunked upload missing its
+terminator before selecting a backend. The test checks the diary and
+receipts independently. It uses a private, temporary sync log containing
+only the proxy status, upstream address (if selected) and byte count.
+This is not a recommendation to enable request logging in production.
+
 The HTTPS guest also alternates two sessions on one client connection.
 On approved staging, check that each session sees its own CSRF token,
 that signing out revokes only that session, and that authenticated

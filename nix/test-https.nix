@@ -9,7 +9,14 @@ let
     events {}
     http {
       access_log off;
+      # Guest-only completion evidence. No request lines, headers or bodies.
+      map $uri $sync_test {
+        default 0;
+        /api/diary/sync 1;
+      }
+      log_format delivery '$status $upstream_addr $request_length';
       server {
+        access_log /run/fuel-edge/delivery delivery if=$sync_test;
         listen 127.0.0.1:8443 ssl;
         server_name fuel.test;
         ssl_certificate /run/fuel-edge/cert.pem;

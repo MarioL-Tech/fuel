@@ -1,4 +1,4 @@
-"""Guest-only HTTPS acceptance checks. No request or response logging."""
+"""Guest-only HTTPS checks. No logging of URLs, headers or bodies."""
 
 import base64
 import hashlib
@@ -113,10 +113,42 @@ def login(request, password, remember=False):
     return {"Cookie": session, "X-CSRF-Token": json.loads(raw)["csrf_token"]}
 
 
+def interrupted_upload(connect, route, auth, wire, chunked):
+    # The guest proxy records only status, selected upstream and byte count
+    # for sync requests. Wait for a terminal record, not a quiet interval.
+    log = Path("/run/fuel-edge/delivery")
+    before = log.read_text().splitlines()
+    assert before[0].startswith("200 127.0.0.1:8123 ")  # successful start-only check
+    headers = {"Host": "fuel.test:8443", "Accept-Encoding": "identity",
+               "Content-Type": "application/json", **auth}
+    # The entire JSON object is readable. Only HTTP framing is incomplete.
+    assert len(wire) == 65536 and wire.endswith(b" ")
+    if chunked:
+        headers["Transfer-Encoding"] = "chunked"
+        # Eight complete 8 KiB chunks, no terminating zero chunk.
+        body = b"".join(b"2000\r\n" + wire[i:i+8192] + b"\r\n" for i in range(0, len(wire), 8192))
+    else:
+        headers["Content-Length"] = str(len(wire))
+        body = wire[:-1]
+    with closing(connect()) as upload:
+        upload.request("POST", route, body, headers)
+    for _ in range(50):
+        after = log.read_text().splitlines()
+        if after != before:
+            break
+        time.sleep(0.05)
+    assert after[:-1] == before
+    status, upstream, size = after[-1].split()
+    assert status == "400" and upstream == "-"
+    # All fields are ASCII and explicit, including Host and Accept-Encoding.
+    head = len(f"POST {route} HTTP/1.1\r\n\r\n") + sum(len(k) + len(v) + 4 for k, v in headers.items())
+    assert int(size) == head + (65600 if chunked else 65535)
+
+
 def check_retry(request, connect, first, second, generation, saved, local_state):
     date, sync = "2026-03-27", "/api/diary/sync"
     op = dict(generation=generation, id=secrets.token_hex(16), date=date, field="water", expected=None, value=125)
-    wire = encode(op)
+    wire = encode(op).ljust(65536)
     receipts = {"generation": generation}
     path = Path("/var/lib/fuel/fuel.db")
     assert date not in saved["days"] and local_state(path) == [saved["days"], receipts]
@@ -146,6 +178,13 @@ def check_retry(request, connect, first, second, generation, saved, local_state)
     denied("/api/data")
     assert local_state(path) == [saved["days"], receipts]
     print("HTTPS: distinct session and remembered cookies; crossed CSRF refused without a receipt")
+
+    for chunked in (False, True):
+        interrupted_upload(connect, sync, first, wire, chunked)
+        assert local_state(path) == [saved["days"], receipts]
+        assert json.loads(request("/api/data", 200, headers=first)[0]) == saved
+        print("HTTPS:", "chunked" if chunked else "fixed-length",
+              "interrupted before forwarding; diary and receipts unchanged")
 
     # Leave the first reply entirely unread. Observe the commit independently
     # before disconnecting, not by assuming that send completion means saved.
