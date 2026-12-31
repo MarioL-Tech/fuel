@@ -2239,6 +2239,27 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(self.request("POST", path, invalid)[0], 400)
         self.assertEqual(self.request("GET", "/api/data")[2], before)
 
+    def test_blob_receipt_id_cannot_turn_a_retry_into_another_glass(self):
+        path, date = "/api/diary/sync", "2026-03-11"
+        start = self.request("POST", path, {"start": True})[2]
+        op = dict(start, id="1"*32, date=date, field="water", value=125, expected=None)
+        self.assertEqual(self.request("POST", path, op)[0], 200)
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            with conn:
+                conn.execute("UPDATE sync_log SET id=CAST(id AS BLOB) WHERE id=?", (op["id"],))
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+            original = conn.execute("SELECT id, digest FROM sync_log ORDER BY id").fetchall()
+            self.assertIn(op["id"].encode(), dict(original))
+            for method, route, payload in (("POST", path, op), ("POST", path, {"start": True}),
+                                           ("GET", "/api/data", None),
+                                           ("POST", "/api/diary/water", {"date": date, "delta": 25})):
+                status, headers, reply = self.request(method, route, payload)
+                self.assertEqual((status, reply), (500, {"error": "data store unavailable"}))
+                self.assertNotIn("X-Fuel-Generation", headers)
+            self.assertEqual(conn.execute("SELECT id, digest FROM sync_log ORDER BY id").fetchall(), original)
+            day, = conn.execute("SELECT value_json FROM days WHERE date=?", (date,)).fetchone()
+            self.assertEqual(json.loads(day)["water"], 125)
+
     def test_sync_receipts_merge_and_survive_other_writes(self):
         path, date = "/api/diary/sync", "2026-03-11"
         self.assertEqual(self.request("POST", path, {"start": True}, authenticated=False)[0], 401)
@@ -3701,27 +3722,69 @@ class BackupTests(unittest.TestCase):
                 path = self.root / f"wrong-{index}.db"
                 if change not in (foreign, no_tables):
                     db.write_data(path, self.data)
-                with closing(sqlite3.connect(path)) as conn:
-                    conn.execute("PRAGMA journal_mode=DELETE")
-                    conn.executescript(change)
-                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
-                original = path.read_bytes()
-                with patch("sys.argv", ["server.py", "--db", str(path), "--backup-keep", "0"]), \
-                        patch("sys.stderr", io.StringIO()) as stderr, patch("server.make_server") as make:
-                    with self.assertRaises(SystemExit) as failure:
-                        server.main()
-                    self.assertEqual(failure.exception.code, 2)
-                    self.assertIn("cannot open live diary", stderr.getvalue())
-                    make.assert_not_called()
-                for action in (db.initialize_database, db.read_data, db.sync_state,
-                               lambda p: db.write_data(p, self.data, reset_sync=True),
-                               lambda p: backups.create(p, self.validate),
-                               lambda p: backups.restore(p, good, self.validate)):
-                    with self.assertRaises(sqlite3.DatabaseError):
-                        action(path)
-                    self.assertEqual(path.read_bytes(), original)
-                    backups.check_sidecars(path, standalone=True)
-                self.assertEqual(list(backups.directory(path).iterdir()), [])
+                self.assert_rejected_diary(path, change, good)
+
+    def assert_rejected_diary(self, path, change, good):
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute("PRAGMA journal_mode=DELETE")
+            conn.executescript(change)
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+        original = path.read_bytes()
+        with patch("sys.argv", ["server.py", "--db", str(path), "--backup-keep", "0"]), \
+                patch("sys.stderr", io.StringIO()) as stderr, patch("server.make_server") as make:
+            make.side_effect = AssertionError("opened an unsupported diary")
+            with self.assertRaises(SystemExit) as failure:
+                server.main()
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("cannot open live diary", stderr.getvalue())
+            make.assert_not_called()
+        for action in (db.initialize_database, db.read_data, db.sync_state,
+                       lambda p: db.write_data(p, self.data, reset_sync=True),
+                       lambda p: backups.create(p, self.validate),
+                       lambda p: backups.restore(p, good, self.validate)):
+            with self.assertRaises(sqlite3.DatabaseError):
+                action(path)
+            self.assertEqual(path.read_bytes(), original)
+            backups.check_sidecars(path, standalone=True)
+        self.assertEqual(list(backups.directory(path).iterdir()), [])
+
+    def test_ambiguous_receipt_storage_blocks_startup_backup_and_in_place_restore(self):
+        good = backups.create(self.path, self.validate)
+        for index, change in enumerate((
+                "UPDATE sync_log SET id=CAST(id AS BLOB) WHERE id!='generation'",
+                "UPDATE sync_log SET id=NULL WHERE id!='generation'",
+                "DELETE FROM sync_log WHERE id='generation'",
+                "UPDATE sync_log SET digest=CAST(digest AS BLOB) WHERE id='generation'",
+                "UPDATE sync_log SET digest=lower(hex(randomblob(15))) WHERE id='generation'",
+                "UPDATE sync_log SET digest=replace(hex(zeroblob(16)), '0', 'z') WHERE id='generation'",
+                "DROP TABLE sync_log; CREATE TABLE sync_log (id TEXT, digest TEXT NOT NULL)",
+                "DROP TABLE sync_log; CREATE TABLE sync_log (id TEXT, digest TEXT, PRIMARY KEY(id,digest))",
+                "DROP TABLE sync_log; CREATE TABLE sync_log (id INTEGER PRIMARY KEY, digest TEXT NOT NULL)",
+                "DROP TABLE sync_log; CREATE TABLE sync_log (id TEXT PRIMARY KEY, digest TEXT)",
+                "DROP TABLE sync_log; CREATE TABLE sync_log (id TEXT PRIMARY KEY, digest INTEGER NOT NULL)",
+                "DROP TABLE sync_log; CREATE TABLE sync_log (id TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE)",
+                "DROP TABLE sync_log; CREATE TABLE sync_log (id TEXT COLLATE NOCASE PRIMARY KEY, digest TEXT NOT NULL)")):
+            with self.subTest(change=change):
+                path = self.root / f"receipts-{index}.db"
+                db.write_data(path, self.data)
+                db.sync_state(path)
+                db.record_decline(path, "mcp:example:" + "1"*32, "f"*64, can_commit=lambda: True)
+                self.assert_rejected_diary(path, change, good)
+
+    def test_empty_receipt_table_and_indexed_identity_checks(self):
+        with closing(sqlite3.connect(self.path)) as conn:
+            conn.execute("CREATE TABLE sync_log (id TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+            db.require_diary(conn)
+            self.assertEqual(conn.execute("SELECT * FROM sync_log").fetchall(), [])
+            generation, _ = db.sync_state(self.path)
+            with conn:
+                conn.executemany("INSERT INTO sync_log VALUES (?, ?)",
+                                 ((f"{i:032x}", "a"*64) for i in range(10000)))
+            # Interrupt a full scan, but leave ample room for indexed probes.
+            conn.set_progress_handler(lambda: 1, 10000)
+            db.require_diary(conn)
+            conn.set_progress_handler(None, 0)
+        self.assertEqual(db.sync_state(self.path, "0"*32), (generation, "a"*64))
 
     def test_extra_snapshot_columns_block_restore_and_rotation_despite_valid_checksum(self):
         today = backups.daily(self.path, self.validate, 1)
