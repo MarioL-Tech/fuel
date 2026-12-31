@@ -321,6 +321,14 @@ measurements, in the temporary result. Check it before reading again.
 It is not a file identifier, proof of import or a check against the
 server's time zone rules. If the day is uncertain, do not import.
 
+Bridge 0.10 adds **Latest weight record** to the preview when a weight
+record falls inside the selected day. It uses the phone's zone for that
+day and the UTC offset at the reading, not the offset at midnight.
+If the latest record is invalid or multiple readings at that instant
+disagree, check the displayed time in Health Connect. Bridge omits weight
+instead of substituting an earlier reading. Neither the file nor the
+save message includes the weight timestamp.
+
 Web shell v178 adds optional **Check server day**. Selecting a file
 still reads it locally. On request the browser verifies the loaded
 diary with a start-only sync, then sends the date and diary generation

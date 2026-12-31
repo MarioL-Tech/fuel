@@ -240,6 +240,14 @@ languages: same date, zone, start and exclusive end, no measurements
 or session counts. Verify Save is disabled and changing selection clears
 the result. Cancel the picker and test permission loss and failed close;
 none may show the saved window. A successful export is not an import.
+For Bridge 0.10, check the latest weight timestamp in both languages.
+Use the JVM fixture for Vienna on 2026-10-25: 02:15:12.345+01:00 is later
+than 02:45+02:00. Check both record orders, ties and invalid latest
+values. On the approved profile use a completed day in range. Compare the
+preview with known instants. With no weight selected or no in-day sample,
+expect no weight timestamp. For an invalid or conflicting latest weight
+expect the time but no kg or weight field. Check the timestamp is absent
+from the file and all save results.
 For Bridge 0.8 check the sleep preview in English and German at large
 text sizes. With two records of 421 staged minutes, a 30-minute nap,
 an unstaged session and a session with overlapping stages ending on
