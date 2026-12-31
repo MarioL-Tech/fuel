@@ -122,20 +122,26 @@ def automatic_restarts():
     return int(subprocess.check_output(["systemctl", "show", "fuel", "-p", "NRestarts", "--value"]))
 
 
-def check_wal_backup(cli, path, days):
-    def run(*args):
-        subprocess.run([cli, *args], check=True, user="fuel", group="fuel", extra_groups=[], timeout=10)
+def as_fuel(*args, check=True):
+    return subprocess.run(args, check=check, user="fuel", group="fuel", extra_groups=[],
+                          capture_output=True, text=True, timeout=10)
 
-    run("--db", path, "--backup-now")
-    snapshot, = (state / "fuel.db.backups").glob("manual-*.sqlite3")
+
+def verify_copy(cli, snapshot, restored, days):
     private(snapshot)
-    restored = state / "restored.db"
+    as_fuel(cli, "--check-backup", snapshot)
     assert not restored.exists()
-    run("--db", restored, "--restore-backup", snapshot, "--confirm-restore")
+    as_fuel(cli, "--db", restored, "--restore-backup", snapshot, "--confirm-restore")
     private(restored)
     with closing(sqlite3.connect(restored.as_uri() + "?mode=ro", uri=True)) as db:
         assert {k: json.loads(v) for k, v in db.execute("SELECT date, value_json FROM days")} == days
         assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name='sync_log'").fetchone()
+
+
+def check_wal_backup(cli, path, days):
+    as_fuel(cli, "--db", path, "--backup-now")
+    snapshot, = (state / "fuel.db.backups").glob("manual-*.sqlite3")
+    verify_copy(cli, snapshot, state / "restored.db", days)
     print("Live manual snapshot restored 500 ml without local sync receipts")
 
 
@@ -189,6 +195,92 @@ sys.stdin.read()
     assert request("diary/sync", 200, op, auth)[0] == receipt
     assert request("data", 200, headers=auth)[0] == recovered
     print("Automatic restart recovered the WAL, 500 ml and receipt; revoked sessions stayed revoked")
+    return recovered
+
+
+def local_state(path):
+    # Read as the service user so SQLite cannot leave root-owned sidecars.
+    result = as_fuel(sys.executable, "-IB", "-c", """
+import json, sqlite3, sys
+db = sqlite3.connect(sys.argv[1] + '?mode=ro', uri=True)
+db.execute('BEGIN')
+days = {k: json.loads(v) for k, v in db.execute('SELECT date, value_json FROM days')}
+log = dict(db.execute('SELECT id, digest FROM sync_log'))
+print(json.dumps([days, log]))
+""", path.as_uri())
+    return json.loads(result.stdout)
+
+
+def expect_restore_refusal(cli, path, source):
+    result = as_fuel(cli, "--db", path, "--restore-backup", source, "--confirm-restore", check=False)
+    assert result.returncode == 2 and "backup operation failed" in result.stderr
+    assert not list(source.parent.glob("before-restore-*.sqlite3"))
+
+
+def restore_round_trip(package, snapshot, earlier, latest, op, auth, revoked):
+    cli, path = package / "bin/fuel", state / "fuel.db"
+    folder = snapshot.parent
+    verify_copy(cli, snapshot, state / "preview.db", earlier["days"])
+    pid = check_process(package)
+    expect_restore_refusal(cli, path, snapshot)
+    assert check_process(package) == pid
+    data, meta = request("data", 200, headers=auth)
+    assert data == latest and meta["X-Fuel-Generation"] == op["generation"]
+    print("Running service refused replacement; 500 ml and original generation intact")
+
+    # First restore the daily snapshot; then use the safety copy printed
+    # by that restore to undo it. Never select a copy by timestamp.
+    operations = [op]
+    source = snapshot
+    for wanted, displaced in ((earlier, latest), (latest, earlier)):
+        before = set(folder.glob("before-restore-*.sqlite3"))
+        subprocess.run(["systemctl", "stop", "fuel"], check=True, timeout=20)
+        assert not (Path("/proc") / pid).exists()
+        if source == snapshot:
+            # The daily file is still readable, but Fuel cannot publish a
+            # safety copy in this guest directory. Replacement must fail.
+            days, log = local_state(path)
+            assert days == latest["days"] and log["generation"] == op["generation"] and op["id"] in log
+            private(folder, directory=True)
+            folder.chmod(0o500)
+            try:
+                as_fuel(cli, "--check-backup", source)
+                expect_restore_refusal(cli, path, source)
+            finally:
+                folder.chmod(0o700)
+            assert local_state(path) == [days, log]
+            print("Unavailable safety directory blocked restore without changing diary or receipts")
+
+        result = as_fuel(cli, "--db", path, "--restore-backup", source, "--confirm-restore")
+        safety, = set(folder.glob("before-restore-*.sqlite3")) - before
+        assert result.stdout.splitlines() == [f"Pre-restore snapshot: {safety}",
+                                              f"Restored nutrition database: {path}"]
+        private(path)
+        verify_copy(cli, safety, state / (safety.stem + ".db"), displaced["days"])
+        subprocess.run(["systemctl", "start", "fuel"], check=True, timeout=20)
+        pid = wait_for_replacement(package, pid)
+        for session in revoked:
+            request("data", 401, headers=session)
+        data, meta = request("data", 200, headers=auth)
+        generation = meta["X-Fuel-Generation"]
+        assert data == wanted and generation and all(generation != old["generation"] for old in operations)
+        assert request("diary/sync", 200, {"start": True}, auth)[0] == {"generation": generation}
+        for old in operations:
+            assert request("diary/sync", 409, old, auth)[0] == {"error": "operation unavailable"}
+        assert request("data", 200, headers=auth)[0] == wanted
+        assert local_state(path) == [wanted["days"], {"generation": generation}]
+        source = safety
+        operations.append(dict(op, generation=generation, id=secrets.token_hex(16), value=25))
+
+    print("Daily restore to 375 ml and safety rollback to 500 ml passed with three distinct generations")
+    # Only a new operation in the final generation may add water.
+    fresh = operations[-1]
+    receipt, _ = request("diary/sync", 200, fresh, auth)
+    assert receipt["id"] == fresh["id"]
+    assert receipt["data"]["days"] == {op["date"]: {"water": 525, "meals": []}}
+    assert request("diary/sync", 200, fresh, auth)[0] == receipt
+    assert request("data", 200, headers=auth)[0] == receipt["data"]
+    print("Stale edits refused, sessions preserved and new 25 ml edit replayed once at 525 ml")
 
 
 def main():
@@ -256,10 +348,14 @@ def main():
 
     change = dict(op, id=secrets.token_hex(16), value=125)
     original = snapshot.read_bytes()
-    crash_with_wal(package, pid, change, {**current, "X-CSRF-Token": csrf}, [session, fresh])
+    auth = {**current, "X-CSRF-Token": csrf}
+    revoked = [session, fresh]
+    latest = crash_with_wal(package, pid, change, auth, revoked)
     backup_status(current, "verified")
     assert snapshot.read_bytes() == original
     print("Earlier daily snapshot still contains the original 375 ml")
+    restore_round_trip(package, snapshot, stored, latest, change, auth, revoked)
+    assert snapshot.read_bytes() == original
 
 
 if __name__ == "__main__":

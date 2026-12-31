@@ -478,7 +478,7 @@ and the write-ahead log (WAL) must contain more than its header. A manual
 snapshot taken while the reader is open must restore the 500 ml day to
 a separate guest database without copying local sync receipts.
 
-Require all seven success messages, plus the systemd log showing Fuel's
+Require all eleven success messages, plus the systemd log showing Fuel's
 main process killed with signal 9 and one scheduled restart. This failure
 is **intentional in the guest only**. After the reader exits and the
 service is killed, a new process must serve the same generation, diary
@@ -487,6 +487,26 @@ and current session. Replaying the 125 ml operation must still leave
 sessions must remain invalid and the earlier daily snapshot must still
 contain 375 ml. A later successful check does not update an existing
 daily snapshot.
+
+Finally, check the guest's **offline restore and rollback**. Expect two
+more clean stops and starts (five starts in total):
+
+1. The installed CLI verifies the daily copy and restores it to a new
+   test path. Replacing the running guest diary must fail. After stopping
+   Fuel, the guest makes its backup directory read-only. The daily file
+   must still pass verification, but the restore must fail without changing
+   the 500 ml day, generation or receipts. This tests refusal of an
+   unsuitable safety directory, not disk exhaustion.
+2. With the directory back at mode 0700, the restore must bring back
+   375 ml. The printed safety copy must restore 500 ml at a fresh path.
+   The guest uses that copy to undo the restore. Require 500 ml from
+   the restarted service and 375 ml from the second safety copy.
+3. Expect three different diary generations. The current session must
+   still work and the two revoked sessions must not. The original 125 ml
+   request must get 409 after each restore, as must an unsent edit from
+   the intermediate diary after rollback. Only the new generation row
+   may remain in the local sync log. A fresh 25 ml addition followed by
+   an identical replay must leave exactly 525 ml.
 
 This tests process loss after a confirmed write, not interruption during
 a commit, a machine crash or power loss. It does not check your host,
