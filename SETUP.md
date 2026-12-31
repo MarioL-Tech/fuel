@@ -259,8 +259,13 @@ average still includes recorded zero. Health Connect supplies minutes
 only. Rate a night only if you remember it. The rating form keeps the
 displayed minutes and saves the whole sleep entry with the usual check
 against the original. If tab logging shows a conflict, **Use mine**
-replaces the whole record, including duration. To keep newer minutes,
-choose **Keep server**, review the date again and rate separately.
+applies the whole record, including duration, or deletes it for a queued
+removal. From shell v247, check the wake date, server entry and first
+queued edit before confirming. Zero minutes is not a missing entry.
+Cancelling leaves the queue paused. Confirming rechecks the server
+entry and continues the queue in order, including any later edits.
+To keep newer minutes, choose **Keep server**, review all the local
+sleep changes for that date before discarding them and rate separately.
 Use **Wake dates** to correct or clear an existing rating.
 
 ## Checking gaps in diary comparisons

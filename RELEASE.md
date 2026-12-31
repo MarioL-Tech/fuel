@@ -1391,6 +1391,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    Confirm it now contributes to a quality pair when the other measure
    is present. Change another duration on a second client before saving
    its rating and verify the conflict, not a silent overwrite.
+   In v247, enable tab logging and rate a 7 h 01 min night. Before
+   sending, change that wake date to 6 h 08 min and quality 2 on another
+   client. Check both versions in the conflict and **Use mine** prompt.
+   Cancel: no request or queue change. Change the server to zero sleep
+   before confirming the old comparison. Require a second conflict
+   showing zero, not a missing entry. Confirm deliberately and verify
+   7 h 01 min and the chosen rating, once. Repeat with a server deletion
+   and a queued deletion; distinguish the missing entry from the request
+   to delete it. Check **Keep server** separately with other edits queued.
    In Compare sleep, inspect **Why dates were excluded**. Verify an
    unrated imported night counts for duration, not quality. For prior
    food and sleep, omit calories in one logged portion, then omit both

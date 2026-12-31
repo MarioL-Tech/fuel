@@ -2301,7 +2301,7 @@ for(const field of ['sleep','wellbeing','weight','note','symptoms','dose','attac
     const bar=element('syncBar').innerHTML;
     assert.match(bar,/Keep server discards all edits shown/);
     assert.doesNotMatch(bar,/2026-01-02|<local>|Water: /);
-    assert.match(bar,/null/);
+    assert.match(bar,field==='sleep'?/Delete sleep entry/:/null/);
     ctx.confirm=()=>false;
     await ctx.requestSync('skip');
     assert.deepEqual(pending(),queued);
@@ -2450,6 +2450,70 @@ test('only replacing Taken with Skipped needs a time and effect warning',()=>{
   assert.match(message,/Eingenommen.*Ausgelassen/);
   assert.match(message,/2026-03-29 · 23:20 \(Europe\/Vienna\) · Wirkung nicht erfasst/);
   assert.doesNotMatch(message,/private/);
+});
+
+test('Use mine reviews the whole sleep entry even when only a rating was queued',async()=>{
+  for(const language of ['en','de']){
+    const de=language==='de',date='2026-03-29',expected={minutes:421,quality:null};
+    const mine={minutes:421,quality:4},other={minutes:368,quality:2},zero={minutes:0,quality:null};
+    const rated=de?'7 h 01 min · Qualität 4/5':'7 h 01 min · Quality 4/5';
+    const changed=de?'6 h 08 min · Qualität 2/5':'6 h 08 min · Quality 2/5';
+    const none=de?'Kein Schlafeintrag':'No sleep entry';
+    const remove=de?'Schlafeintrag löschen':'Delete sleep entry';
+    const unrated=de?'7 h 01 min · Qualität nicht bewertet':'7 h 01 min · Quality not rated';
+    for(const [value,current,local,server] of [[mine,other,rated,changed],[mine,null,rated,none],
+        [null,other,remove,changed],[expected,zero,unrated,'0 h 00 min'],[zero,other,'0 h 00 min',changed]]){
+      const {ctx,run,pending,element}=offlineApp(language),sent=[],questions=[];
+      await ctx.apiPost('/api/diary/sleep',{date,value,expected});
+      await ctx.adjustWater(date,250);
+      const before=pending();
+      ctx.fetch=async(_,options)=>{
+        const body=JSON.parse(options.body);
+        sent.push(body);
+        return body.start?generationReply():{ok:false,status:409,json:async()=>({error:'changed',current})};
+      };
+      await ctx.requestSync('retry');
+      assert.equal(run('syncIssue.error'),'changed');
+      ctx.confirm=q=>{questions.push(q);return false};
+      await ctx.requestSync('retry');
+      assert.deepEqual(pending(),before);
+      assert.deepEqual(sent,[{start:true},before[0]]);
+      assert.equal(questions.length,1);
+      const bar=element('syncBar').innerHTML;
+      for(const text of [date,local,'Server: '+server,de?'Meine Version':'Use mine']){
+        assert.ok(questions[0].includes(text),text);
+        assert.ok(bar.includes(text),text);
+      }
+      assert.match(questions[0],de?/Dauer und Qualität/:/duration and quality/);
+      assert.doesNotMatch(questions[0],/250|minutes|\bnull\b/);
+      ctx.confirm=()=>true;
+      await ctx.requestSync('retry');
+      assert.deepEqual(sent.slice(2),[{start:true},{...before[0],expected:current}]);
+      assert.deepEqual(pending(),[{...before[0],expected:current},before[1]]);
+    }
+  }
+});
+
+test('a malformed sleep conflict cannot replace the original comparison',async()=>{
+  const night={minutes:421,quality:null},date='2026-03-29';
+  for(const [current,status=409,redirected=false] of [[undefined],[{}],[{...night,extra:1}],
+      [{minutes:0,quality:1}],[{minutes:1441,quality:null}],[{...night,minutes:1.5}],
+      [{...night,quality:true}],[{...night,quality:6}],[{...night,quality:0}],[night,403],[night,409,true]]){
+    const {ctx,pending,element}=offlineApp();
+    await ctx.apiPost('/api/diary/sleep',{date,value:night,expected:null});
+    const before=pending(),sent=[];
+    ctx.fetch=async(_,options)=>{
+      const op=JSON.parse(options.body);
+      if(op.start)return generationReply();
+      sent.push(op);
+      return {ok:false,status,redirected,json:async()=>({error:'changed',current})};
+    };
+    await ctx.requestSync('retry');
+    assert.doesNotMatch(element('syncBar').innerHTML,/Use mine/);
+    await ctx.requestSync('retry');
+    assert.deepEqual(sent,[before[0],before[0]]);
+    assert.deepEqual(pending(),before);
+  }
 });
 
 test('Use mine checks the conflicting Taken record before replacing it with Skipped',async()=>{
@@ -5895,6 +5959,7 @@ test('rating a night preserves the displayed duration and original wake date eve
   run("DATA.days['2026-03-29'].sleep={minutes:421,quality:null}");
   button.onclick();
   assert.doesNotMatch(host.innerHTML,/deleteSleep|name="hours"|name="minutes"/);
+  assert.match(host.innerHTML,/7 h 01 min · The rating will be saved with this duration/);
   form.onsubmit({preventDefault(){}});
   assert.equal(calls.length,0);
   run("DATA.days['2026-03-29'].sleep={minutes:415,quality:1}");

@@ -3,6 +3,23 @@ function sleepLabel(){return copy('Sleep','Schlaf')}
 function sleepDuration(minutes){
   return Math.floor(minutes/60)+' h '+String(minutes%60).padStart(2,'0')+' min';
 }
+// A queued rating is a whole-night edit, not a patch to the server's minutes.
+function sleepSyncText(entry,local=false){
+  if(entry===null)return local?copy('Delete sleep entry','Schlafeintrag löschen'):copy('No sleep entry','Kein Schlafeintrag');
+  if(!entry||Object.keys(entry).length!==2)return null;
+  const {minutes,quality}=entry;
+  if(!Number.isInteger(minutes)||minutes<0||minutes>1440||
+      (quality!==null&&(!minutes||!Number.isInteger(quality)||quality<1||quality>5)))return null;
+  if(!minutes)return sleepDuration(0);
+  return sleepDuration(minutes)+' · '+(quality===null?copy('Quality not rated','Qualität nicht bewertet'):
+    copy('Quality ','Qualität ')+quality+'/5');
+}
+function sleepConflictWarning(op,current){
+  return copy('Wake date: ','Aufwachdatum: ')+op.date+'\nServer: '+sleepSyncText(current)+'\n'+
+    copy('First queued edit: ','Erste vorgemerkte Änderung: ')+sleepSyncText(op.value,true)+'\n'+
+    copy('This applies to the whole sleep entry (duration and quality).',
+      'Dies betrifft den gesamten Schlafeintrag (Dauer und Qualität).');
+}
 function sleepHistory(end){
   const cursor=new Date(end+'T12:00Z'),rows=[];
   for(let i=0;i<30;i++){
@@ -23,8 +40,8 @@ function sleepRatings(rows){
     · ${copy('Only nights with sleep','Nur Nächte mit Schlaf')}</p>
     ${unrated.length?`<details class="unrated-sleep">
       <summary>${copy('Unrated nights','Unbewertete Nächte')} (${unrated.length})</summary>
-      <small>${copy('Wake dates. Rate only nights you remember. Duration stays unchanged.',
-        'Aufwachdatum. Nur Nächte bewerten, an die du dich erinnerst. Die Dauer bleibt unverändert.')}</small>
+      <small>${copy('Wake dates. Rate only nights you remember. Check the duration before rating.',
+        'Aufwachdatum. Nur Nächte bewerten, an die du dich erinnerst. Vorher die Dauer prüfen.')}</small>
       ${unrated.map(row=>`<button type="button" class="attack-row" data-rate-sleep="${esc(row.date)}">
         <span><b>${esc(row.date)}</b><small>${sleepDuration(row.minutes)}</small></span>
         <span>${copy('Rate quality','Qualität bewerten')}</span></button>`).join('')}
@@ -57,7 +74,8 @@ function editSleep(date,ratingOnly=false){
   host.innerHTML=`<form id="sleepForm">
     <h2>${sleepLabel()}</h2>
     <b>${copy('Wake date','Aufwachdatum')}: ${esc(date)}</b>
-    ${ratingOnly?`<p>${sleepDuration(expected.minutes)} · ${copy('Duration stays unchanged.','Die Dauer bleibt unverändert.')}</p>`:`
+    ${ratingOnly?`<p>${sleepDuration(expected.minutes)} · ${copy('The rating will be saved with this duration.',
+      'Die Bewertung wird mit dieser Dauer gespeichert.')}</p>`:`
     <p>${copy('Enter time asleep, not time in bed. Enter 0 h 0 min only for a sleepless night.',
       'Schlafdauer statt Bettzeit eintragen. 0 h 0 min nur für eine schlaflose Nacht.')}</p>
     <div class="attack-pair">

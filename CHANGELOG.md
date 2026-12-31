@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review the entire night on a sleep conflict
+
+- Tab logging now asks before **Use mine** replaces a conflicting sleep entry. Compare the wake date, duration and quality, even for a rating-only edit. Cancelling leaves the queue paused. Shell v247.
+
 ## [Unreleased] - Review selected photo portions before adding
 
 - Closed photo suggestions show the selected product and grams separately from portions already on the plate. Reopen a choice to compare the original estimate. Nested diary sections now show a plus when closed. Shell v246.

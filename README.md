@@ -19,6 +19,10 @@ No cloud account, ads, telemetry, package install, external database server, or 
 - **Hydration** — ±250 ml, +500 ml, +1 L, and −/+ glass (300 ml) buttons with a daily goal, plus a seven-day history whose bars show a tooltip with the exact volume and share of the goal on hover, focus, or tap.
 - **Unconfirmed health edits** — if a direct sleep, check-in, dose or migraine change is not confirmed, copy your edits and reload that date before trying again. The change may already be saved.
 - **Sleep** — with chronic illness enabled, record time asleep on the wake date and optionally rate quality from 1 to 5. Analysis averages recorded nights over 30 days. Choose **Compare sleep** to compare duration with fatigue, migraine peak pain or previous-day food intake.
+  A rating includes the duration shown. If tab logging reports a conflict,
+  **Use mine** can replace newer minutes as well as the rating. Check
+  both versions before confirming. To keep the server's duration,
+  choose **Keep server**, review the wake date and rate it again if needed.
 - **Medication history** — enable chronic illness, then use Diary → Medication. Record a dose with its unit and mark it taken or skipped. Add a time and optional reported effect for taken doses. Set weekly schedules with start and optional end dates, one time per schedule. Analysis shows the 30 days ending on the selected date. New records from a scheduled prompt check the original plan and diary time zone before saving, including in the tab queue. Schedules are not alarms or dosing advice. An absent entry is unknown, not a skipped dose. To record doses after an offline restart, explicitly include medication schedules, entries and notes in a new encrypted copy. Draft schedule additions, edits and removals offline and review them after login. Pending changes are not active plans. Saved schedules can be outdated.
   In a private offline copy, match look-alike medication choices by date
   and **Record** number or by **Schedule** number. These are positions
