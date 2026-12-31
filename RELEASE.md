@@ -454,8 +454,7 @@ and generates temporary passwords in the guest for the interactive setup.
 The test does not activate a host service. A cached result is not a new boot;
 to repeat a local build, add `--rebuild -L` and inspect that run's output.
 
-Require the four success messages for the default service, interactive setup,
-restart and scheduled snapshot. Check for the actual stop and start of Fuel.
+Check for the actual stop and start of Fuel during the clean restart.
 The guest checks the listening process and user, private file modes, selected
 sandbox restrictions, Host/Origin and CSRF refusals, and one 375 ml write.
 The diary and signed-in session must survive the service restart. Replaying
@@ -463,8 +462,26 @@ the same operation must still leave 375 ml. The scheduled snapshot must pass
 the installed backup checker and contain the exact day. Resetting the
 password must revoke both test sessions without changing the diary.
 
-This is a service restart, not a power-loss test. It does not check your
-host, overrides, HTTPS proxy, backup custody, device or external clients.
+Then check the **automatic restart** in the same guest. A temporary
+read-only connection holds the earlier SQLite view while Fuel confirms
+another 125 ml. The main database file must stay byte-for-byte unchanged
+and the write-ahead log (WAL) must contain more than its header. A manual
+snapshot taken while the reader is open must restore the 500 ml day to
+a separate guest database without copying local sync receipts.
+
+Require all seven success messages, plus the systemd log showing Fuel's
+main process killed with signal 9 and one scheduled restart. This failure
+is **intentional in the guest only**. After the reader exits and the
+service is killed, a new process must serve the same generation, diary
+and current session. Replaying the 125 ml operation must still leave
+500 ml. Reusing its ID with a different amount must fail. Both revoked
+sessions must remain invalid and the earlier daily snapshot must still
+contain 375 ml. A later successful check does not update an existing
+daily snapshot.
+
+This tests process loss after a confirmed write, not interruption during
+a commit, a machine crash or power loss. It does not check your host,
+overrides, HTTPS proxy, backup custody, device or external clients.
 
 ## 2. Prepare a separate staging site
 

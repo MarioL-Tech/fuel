@@ -102,8 +102,98 @@ def backup_status(headers, expected):
     raise TimeoutError("scheduled backup check did not finish")
 
 
+def wait_for_replacement(package, previous):
+    for _ in range(150):
+        # A successful signal request does not mean the old listener is gone.
+        if (Path("/proc") / previous).exists():
+            time.sleep(0.1)
+            continue
+        try:
+            with socket.create_connection(address, timeout=1):
+                pid = check_process(package)
+                assert pid != previous
+                return pid
+        except ConnectionRefusedError:
+            time.sleep(0.1)
+    raise TimeoutError("Fuel did not resume listening")
+
+
+def automatic_restarts():
+    return int(subprocess.check_output(["systemctl", "show", "fuel", "-p", "NRestarts", "--value"]))
+
+
+def check_wal_backup(cli, path, days):
+    def run(*args):
+        subprocess.run([cli, *args], check=True, user="fuel", group="fuel", extra_groups=[], timeout=10)
+
+    run("--db", path, "--backup-now")
+    snapshot, = (state / "fuel.db.backups").glob("manual-*.sqlite3")
+    private(snapshot)
+    restored = state / "restored.db"
+    assert not restored.exists()
+    run("--db", restored, "--restore-backup", snapshot, "--confirm-restore")
+    private(restored)
+    with closing(sqlite3.connect(restored.as_uri() + "?mode=ro", uri=True)) as db:
+        assert {k: json.loads(v) for k, v in db.execute("SELECT date, value_json FROM days")} == days
+        assert not db.execute("SELECT 1 FROM sqlite_schema WHERE name='sync_log'").fetchone()
+    print("Live manual snapshot restored 500 ml without local sync receipts")
+
+
+def crash_with_wal(package, pid, op, auth, revoked):
+    path = state / "fuel.db"
+    lock = state / "fuel.db.server.lock"
+    private(lock)
+    inode = lock.stat().st_ino
+    restarts = automatic_restarts()
+    # Fuel closes SQLite after each request. Pin an older snapshot as the
+    # service user so the last writer cannot checkpoint on close. Stop the
+    # reader without SQLite cleanup, leaving no connection to aid recovery.
+    pin = """
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1] + '?mode=ro', uri=True)
+db.execute('BEGIN')
+assert db.execute('PRAGMA journal_mode').fetchone() == ('wal',)
+assert db.execute('SELECT count(*) FROM days').fetchone() == (1,)
+print('ready', flush=True)
+sys.stdin.read()
+"""
+    with subprocess.Popen([sys.executable, "-IB", "-c", pin, path.as_uri()],
+                          user="fuel", group="fuel", extra_groups=[],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
+        try:
+            assert select.select([reader.stdout], [], [], 10)[0] and reader.stdout.readline() == b"ready\n"
+            before = path.read_bytes()
+            receipt, _ = request("diary/sync", 200, op, auth)
+            assert receipt["id"] == op["id"]
+            assert receipt["data"]["days"] == {op["date"]: {"water": 500, "meals": []}}
+            check_wal_backup(package / "bin/fuel", path, receipt["data"]["days"])
+            assert reader.poll() is None
+        finally:
+            reader.kill()
+
+    wal = state / "fuel.db-wal"
+    private(wal)
+    private(state / "fuel.db-shm")
+    assert wal.stat().st_size > 32 and path.read_bytes() == before
+    assert check_process(package) == pid
+    subprocess.run(["systemctl", "kill", "--kill-whom=main", "--signal=KILL", "fuel"],
+                   check=True, timeout=10)
+    wait_for_replacement(package, pid)
+    assert automatic_restarts() == restarts + 1
+    assert lock.stat().st_ino == inode
+    for session in revoked:
+        request("data", 401, headers=session)
+    recovered, meta = request("data", 200, headers=auth)
+    assert meta["X-Fuel-Generation"] == op["generation"] and recovered == receipt["data"]
+    request("diary/sync", 409, dict(op, value=126), auth)
+    assert request("diary/sync", 200, op, auth)[0] == receipt
+    assert request("data", 200, headers=auth)[0] == recovered
+    print("Automatic restart recovered the WAL, 500 ml and receipt; revoked sessions stayed revoked")
+
+
 def main():
-    if not __debug__ or __file__ != "/etc/fuel-boot-test.py" or os.listdir("/sys/class/net") != ["lo"]:
+    if (not __debug__ or __file__ != "/etc/fuel-boot-test.py" or os.listdir("/sys/class/net") != ["lo"]
+            or "fuel.test_guest=1" not in Path("/proc/cmdline").read_text().split()):
         raise SystemExit("only for the isolated Fuel test guest")
     package = Path(sys.argv[1])
     cli = package / "bin/fuel"
@@ -137,15 +227,7 @@ def main():
     print("Interactive setup, login, rejected writes and first receipt passed")
 
     subprocess.run(["systemctl", "restart", "fuel"], check=True, timeout=20)
-    for _ in range(100):
-        try:
-            with socket.create_connection(address, timeout=1):
-                break
-        except ConnectionRefusedError:
-            time.sleep(0.1)
-    else:
-        raise TimeoutError("Fuel did not resume listening")
-    assert check_process(package) != pid
+    pid = wait_for_replacement(package, pid)
     stored, meta = request("data", 200, headers=session)
     assert meta["X-Fuel-Generation"] == op["generation"] and stored == receipt["data"]
     assert request("diary/sync", 200, op, auth)[0] == receipt
@@ -168,9 +250,16 @@ def main():
     replacement = provision(cli)
     request("data", 401, headers=session)
     request("data", 401, headers=fresh)
-    current, _ = login(replacement)
+    current, csrf = login(replacement)
     assert request("data", 200, headers=current)[0] == stored
     print("Scheduled snapshot, exact saved day and password-reset revocation passed")
+
+    change = dict(op, id=secrets.token_hex(16), value=125)
+    original = snapshot.read_bytes()
+    crash_with_wal(package, pid, change, {**current, "X-CSRF-Token": csrf}, [session, fresh])
+    backup_status(current, "verified")
+    assert snapshot.read_bytes() == original
+    print("Earlier daily snapshot still contains the original 375 ml")
 
 
 if __name__ == "__main__":
