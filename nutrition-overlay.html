@@ -140,7 +140,7 @@ function i18n(key){return I18N[lang()]?.[key]??I18N.en[key]??key}
 function t(key){return i18n(key)}
 const ORIGINAL_TEXT=new WeakMap(),ORIGINAL_ATTRS=new WeakMap();
 function translateText(value){const match=value.match(/^(\s*)(.*?)(\s*)$/s);if(!match)return value;const key=Object.keys(I18N.en).find(k=>I18N.en[k]===match[2]);return key?match[1]+i18n(key)+match[3]:value}
-function localizeDocument(){const skip='.connect-tool,#sleepForm,.sleep,#medForm,.medication,#routineForm,.routines,#vaultReader,.device-check,.vault-options,.tracker-options,.meal-photo,#patterns,#checkInForm,#reportReview,.checkin,#attackForm,.attacks,#syncBar,.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
+function localizeDocument(){const skip='.connect-tool,#sleepForm,.sleep,#medForm,.medication,#routineForm,.routines,#vaultReader,.device-check,.vault-options,.tracker-options,.meal-photo,#patterns,#checkInForm,#reportReview,.checkin,#attackForm,.attacks,#syncBar,.food-name,.food-table .name,.meal-title,.item-name,.food-result b,.recent-chip,.fav-row b,.fav-row bdi,.picker h3,.integration-preferences,#authScreen';const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.parentElement?.closest(skip))continue;let record=ORIGINAL_TEXT.get(node);if(!record||node.nodeValue!==record.translated)record={original:node.nodeValue};record.translated=translateText(record.original);ORIGINAL_TEXT.set(node,record);if(node.nodeValue!==record.translated)node.nodeValue=record.translated}document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el=>{if(el.closest('#authScreen'))return;let vals=ORIGINAL_ATTRS.get(el)||{};['placeholder','aria-label','title'].forEach(a=>{if(!el.hasAttribute(a))return;const val=el.getAttribute(a);let record=vals[a];if(!record||val!==record.translated)record={original:val};record.translated=translateText(record.original);vals[a]=record;if(val!==record.translated)el.setAttribute(a,record.translated)});ORIGINAL_ATTRS.set(el,vals)})}
 const MICRO=[['fiber','Fiber','g'],['sodium_mg','Sodium','mg'],['sugars','Sugars','g'],['sat_fat','Saturated fat','g'],['cholesterol_mg','Cholesterol','mg'],['potassium_mg','Potassium','mg'],['calcium_mg','Calcium','mg'],['iron_mg','Iron','mg'],['magnesium_mg','Magnesium','mg'],['zinc_mg','Zinc','mg'],['vitamin_c_mg','Vitamin C','mg'],['vitamin_d_ug','Vitamin D','µg'],['vitamin_b12_ug','Vitamin B12','µg']];
 const ACTIVITY=[
   ['1.2','sedentary','Little or no exercise','Wenig oder kein Sport'],
@@ -694,6 +694,9 @@ async function sendPost(path,payload,rerender,undoReview){
   if(path==='/api/my-foods'&&!foodChangeConfirmed(res,body,payload)){
     throw new Error('Unconfirmed My foods change');
   }
+  if(path==='/api/data'&&payload.favorite&&!favoriteChangeConfirmed(res,body,payload.favorite)){
+    throw new Error('Unconfirmed favorite change');
+  }
   if(path==='/api/profile')DATA={...DATA,profile:body.profile,targets:body.targets};
   else if(path==='/api/settings')DATA={...DATA,settings:body};
   else if(path==='/api/my-foods')DATA={...DATA,myFoods:body.myFoods};
@@ -745,6 +748,26 @@ async function saveDiaryListOrTargets(change){
       copy('Save not confirmed. Reload to check.','Nicht bestätigt. Bitte neu laden.'));
   }
 }
+function favoritePosition(index){
+  return copy('Favorite ','Favorit ')+(index+1);
+}
+function favoriteChangeConfirmed(response,data,{expected,add,remove}){
+  if(response.status!==200||response.redirected||!data?.days||typeof data.days!=='object'||
+     Array.isArray(data.days)||Object.hasOwn(data,'error'))return false;
+  const next=expected.slice();
+  if(add)next.push(add);
+  else next.splice(remove,1);
+  return sameSavedRecord(data.favorites,next);
+}
+function reviewFavoriteRemoval(expected,index){
+  if(!sameSavedRecord(expected,favorites())){
+    showToast(favoriteChanged());
+    return false;
+  }
+  const label=favoritePosition(index)+copy(' of ',' von ')+expected.length;
+  return confirm(copy('Remove '+label+'? There is no undo. Diary entries and schedules stay.',
+    label+' entfernen? Das lässt sich nicht rückgängig machen. Tagebucheinträge und Zeitpläne bleiben erhalten.'));
+}
 async function changeFavorite(expected,action){
   if(!sameSavedRecord(expected,favorites()))return showToast(favoriteChanged());
   await saveDiaryListOrTargets({favorite:{expected,...action}});
@@ -764,7 +787,10 @@ function wireFavorites(host,date){
       const epoch=authEpoch;
       button.disabled=true;
       try{
-        if(!log)return await changeFavorite(expected,{remove:index});
+        if(!log){
+          if(reviewFavoriteRemoval(expected,index))await changeFavorite(expected,{remove:index});
+          return;
+        }
         if(!sameSavedRecord(expected[index],favorites()[index]))return showToast(favoriteChanged());
         await logFavorite(expected[index],date);
       }catch(error){
@@ -1214,7 +1240,29 @@ function statsPanel(){
     </div>`;
   };
   const weights=weightEntries(),vals=weights.map(x=>x.value),w=vals.length?`<div class="stats-card"><h3>${copy('Weight · all entries','Gewicht · alle Einträge')}</h3><div class="stat-line"><span>minimum</span><b>${fmt(Math.min(...vals),1)} kg</b></div><div class="stat-line"><span>maximum</span><b>${fmt(Math.max(...vals),1)} kg</b></div><div class="stat-line"><span>${copy('average','Durchschnitt')}</span><b>${fmt(vals.reduce((a,b)=>a+b,0)/vals.length,1)} kg</b></div></div>`:`<div class="stats-card"><h3>${copy('Weight · all entries','Gewicht · alle Einträge')}</h3><div class="empty" style="min-height:100px">${i18n("noWeight")}</div></div>`;return `<section class="glass section stats enter"><div class="section-head"><div><div class="eyebrow">${i18n('stats')}</div><h2>${i18n('rollingAverages')}</h2></div><div class="mini-note">${i18n('serverData')}</div></div><div class="stats-grid">${card(7)}${card(30)}${w}</div></section>`}
-function favoritesPanel(){const list=favorites();return `<section class="glass section favorites enter"><div class="section-head"><h2>${i18n("favorites")}</h2><span class="star" aria-hidden="true">★</span></div><div class="fav-list">${list.length?list.map((m,i)=>{const t=reviewMacros(m.items);return `<div class="fav-row"><div><b>${esc(m.name||'Meal')}</b><span>${t.kcal} kcal · ${t.protein}g ${i18n("protein")}</span></div><button class="small-btn" data-log-fav="${i}">Log</button><button class="small-btn star-btn" data-unstar="${i}" aria-label="${copy('Remove favorite','Favorit entfernen')}: ${esc(m.name)}">★</button></div>`}).join(''):`<div class="empty" style="min-height:90px">${copy('Open a meal and tap the star to save it here.','Öffne eine Mahlzeit und tippe auf den Stern.')}</div>`}</div></section>`}
+function favoritesPanel(){
+  const list=favorites();
+  const rows=list.map((meal,i)=>{
+    const items=meal.items||[],name='favoriteName'+i;
+    return `<div class="fav-row">
+      <details>
+        <summary><b id="${name}">${favoritePosition(i)} · <bdi>${esc(meal.name)}</bdi></b>
+          <span>${reviewEnergy(items)} · ${searchNutrient(reviewTotal(items,'protein'),0)}g ${i18n('protein')}</span>
+        </summary>
+        ${items.length?`<ul>${items.map(item=>`<li><bdi>${esc(routinePortionLabel(item))}</bdi> · ${reviewEnergy([item])}</li>`).join('')}</ul>`:
+          copy('No saved portions','Keine Portionen gespeichert')}
+      </details>
+      <button type="button" class="small-btn" data-log-fav="${i}" id="favoriteLog${i}"
+        aria-labelledby="favoriteLog${i} ${name}">${i18n('log')}</button>
+      <button type="button" class="small-btn star-btn" data-unstar="${i}" id="favoriteRemove${i}"
+        aria-label="${copy('Remove','Entfernen')}" aria-labelledby="favoriteRemove${i} ${name}">★</button>
+    </div>`;
+  }).join('');
+  return `<section class="glass section favorites enter">
+    <div class="section-head"><h2>${i18n('favorites')}</h2><span class="star" aria-hidden="true">★</span></div>
+    <div class="fav-list">${rows||`<div class="empty">${copy('Open a meal and tap the star to save it here.','Öffne eine Mahlzeit und tippe auf den Stern.')}</div>`}</div>
+  </section>`;
+}
 function recentItems(){return Array.isArray(DATA?.recent)?DATA.recent:[]}
 function recentButtons(items){
   return items.map((item,i)=>`<button class="recent-chip" type="button" data-recent-food="${i}">${esc(item.name)}</button>`).join('');
@@ -2531,9 +2579,10 @@ mountTrackers(root,current);wireDailyNote();wireTrendTooltip();wireWaterTooltip(
 function openMeal(m){if(!m)return;document.getElementById('drawer').classList.remove('settings-drawer');OPEN_MEAL=m;
   const expected=structuredClone(favorites()),meal=cleanMeal(m);
   const index=expected.findIndex(item=>sameSavedRecord(cleanMeal(item),meal));
-  const t=reviewMacros(m.items),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${index>=0?copy("Remove favorite","Favorit entfernen"):copy("Add favorite","Als Favorit speichern")}">${index>=0?copy('★ Starred','★ Gespeichert'):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${t.kcal}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${t.protein}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${t.carbs}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${t.fat}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${searchNutrient(i.kcal,0)} kcal<div class="item-macros">P ${searchNutrient(i.protein,0)} · C ${searchNutrient(i.carbs,0)} · F ${searchNutrient(i.fat,0)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;const star=document.getElementById('drawerStar');
+  const t=reviewMacros(m.items),items=Array.isArray(m.items)?m.items:[];document.getElementById('drawerContent').innerHTML=`<div class="eyebrow">${copy("Meal detail","Mahlzeit")} · ${esc(m.time||'—')}</div><h2 class="food-name">${esc(m.name||'Meal')}</h2><div class="drawer-sub">${esc(m.source==='manual entry'?i18n('manualEntry'):m.source==='favorite re-log'?i18n('favorites'):m.source||i18n('manualEntry'))}${m.notes?' · '+esc(m.notes):''}</div><div class="drawer-actions"><button class="small-btn star-btn" id="drawerStar" aria-label="${index>=0?copy("Remove ","Entfernen: ")+favoritePosition(index):copy("Add favorite","Als Favorit speichern")}">${index>=0?'★ '+favoritePosition(index):copy('☆ Favorite','☆ Als Favorit speichern')}</button></div><div class="drawer-totals"><div class="drawer-total"><b>${t.kcal}</b><span>kcal</span></div><div class="drawer-total"><b style="color:var(--protein)">${t.protein}g</b><span>${i18n("protein")}</span></div><div class="drawer-total"><b style="color:var(--carbs)">${t.carbs}g</b><span>${i18n("carbs")}</span></div><div class="drawer-total"><b style="color:var(--fat)">${t.fat}g</b><span>${i18n("fat")}</span></div></div>${items.map(i=>`<div class="item"><div><div class="item-name">${esc(i.name)}</div><div class="item-qty">${esc(i.qty||'')}</div></div><div class="item-val">${searchNutrient(i.kcal,0)} kcal<div class="item-macros">P ${searchNutrient(i.protein,0)} · C ${searchNutrient(i.carbs,0)} · F ${searchNutrient(i.fat,0)}</div></div></div>`).join('')||'<div class="empty">No item details.</div>'}`;const star=document.getElementById('drawerStar');
   star.addEventListener('click',()=>{
     if(!star.isConnected||star.disabled)return;
+    if(index>=0&&!reviewFavoriteRemoval(expected,index))return;
     star.disabled=true;
     closeDrawer();
     changeFavorite(expected,index>=0?{remove:index}:{add:meal});

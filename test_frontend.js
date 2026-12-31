@@ -3748,6 +3748,103 @@ test('ordinary meals and Favorites need a diary clock before sending or queuing'
   }
 });
 
+test('a Favorite change needs the complete resulting list in order before replacing the diary',async()=>{
+  const [a,b,c]=[50,75,100].map(g=>({name:'Trial',items:[{name:'Oats',qty:g+' g'}]}));
+  for(const action of [{remove:1},{add:b}]){
+    const {ctx,run,pending}=offlineApp();
+    const expected=[a,b,c],favorite={expected,...action};
+    run('generation=null');
+    const before=run('DATA');
+    before.favorites=structuredClone(expected);
+    const favorites=action.add?[a,b,c,b]:[a,c];
+    const data={days:{},favorites,settings:{timezone:'UTC'}};
+    let reply,writes=0;
+    ctx.fetch=async (url,options)=>{
+      if(url==='/api/diary/sync')return {ok:true,status:200,json:async()=>({generation:'fixture-generation'})};
+      assert.equal(url,'/api/data');
+      assert.deepEqual(JSON.parse(options.body).favorite,favorite);
+      writes++;
+      const [body,status=200,redirected=false]=reply;
+      return {ok:true,status,redirected,json:async()=>body};
+    };
+    const save=()=>ctx.apiPost('/api/data',{favorite},false);
+    const invalid=[[data,202],[data,200,true],[{...data,error:null}],[{...data,days:[]}],
+      [{...data,favorites:expected}],[{...data,favorites:[...favorites].reverse()}],
+      [{...data,favorites:[{...a,notes:'different'},...favorites.slice(1)]}]];
+    for(reply of invalid){
+      await assert.rejects(save(),/Unconfirmed favorite change/);
+      assert.equal(run('DATA'),before);
+    }
+    reply=[data];
+    await save();
+    assert.equal(run('DATA'),data);
+    assert.equal(writes,invalid.length+1);
+    assert.deepEqual(pending(),[]);
+  }
+});
+
+test('Favorites expose numbered portions and distinct actions without showing notes',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),de=language==='de';
+    const item={name:'Oats <X>',code:'12345670',brand:'Water',qty:'50 g',kcal:0};
+    const meal={name:'Bowl <X>',items:[item],notes:'PRIVATE'};
+    ctx.rows=[meal,{...meal,items:[{...item,qty:'75 g'}, {name:'Fruit'}]},{name:'Empty'}];
+    run('DATA.favorites=structuredClone(rows)');
+    const html=ctx.favoritesPanel();
+    assert.doesNotMatch(html,/PRIVATE|<X>/);
+    const parts=html.split('<div class="fav-row">').slice(1);
+    assert.equal(parts.length,3);
+    for(const [i,row] of parts.entries()){
+      assert.ok(row.includes('id="favoriteName'+i+'"'));
+      assert.ok(row.includes((de?'Favorit ':'Favorite ')+(i+1)));
+      for(const action of ['Log','Remove']){
+        const id='favorite'+action+i;
+        assert.ok(row.includes('id="'+id+'"'));
+        assert.ok(row.includes('aria-labelledby="'+id+' favoriteName'+i+'"'));
+      }
+    }
+    assert.match(parts[0],/Oats &lt;X&gt; · Water · 12345670 · 50 g/);
+    assert.match(parts[0],/0 kcal/);
+    assert.match(parts[1],/75 g/);
+    assert.ok(parts[1].includes(de?'Kalorien unvollständig':'Calories incomplete'));
+    assert.ok(parts[2].includes(de?'Keine Portionen gespeichert':'No saved portions'));
+    assert.deepEqual(structuredClone(ctx.favorites()),ctx.rows);
+  }
+});
+
+test('each removal needs its own confirmation even when the next Favorite moves into the same row',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,element}=app(language),calls=[],questions=[];
+    ctx.rows=[50,75,100].map(g=>({name:'Trial',notes:'PRIVATE',items:[{name:'Oats',qty:g+' g'}]}));
+    run('DATA.favorites=structuredClone(rows)');
+    let accept=false;
+    ctx.confirm=message=>{questions.push(message);return accept};
+    ctx.apiPost=async(path,payload)=>calls.push([path,structuredClone(payload)]);
+    const bind=id=>{
+      const b=element(id);
+      b.dataset={unstar:'1'};b.isConnected=true;
+      ctx.wireFavorites({querySelectorAll:()=>[b]},'2026-03-29');
+      return b;
+    };
+    const first=bind('first');
+    await first.click();
+    assert.equal(first.disabled,false);
+    assert.deepEqual(calls,[]);
+    accept=true;
+    await first.click();
+    run('DATA.favorites.splice(1,1)');
+    accept=false;
+    await bind('next').click();
+    assert.deepEqual(calls,[['/api/data',{favorite:{expected:ctx.rows,remove:1}}]]);
+    assert.equal(questions.length,3);
+    for(const q of questions){
+      assert.match(q,language==='de'?/Favorit 2 von [23] entfernen/:/Remove Favorite 2 of [23]/);
+      assert.doesNotMatch(q,/PRIVATE/);
+    }
+    assert.notEqual(questions[1],questions[2]);
+  }
+});
+
 test('Favorites controls never retarget after a silent refresh or replace a newer list',async()=>{
   const {ctx,run,element}=app();
   const log=element('log'),remove=element('remove'),calls=[],messages=[];
@@ -3758,6 +3855,7 @@ test('Favorites controls never retarget after a silent refresh or replace a newe
   ctx.original=[oats,bread];
   run("DATA.settings.timezone='UTC'; DATA.favorites=structuredClone(original)");
   ctx.wireFavorites({querySelectorAll:()=>[log,remove]},'2026-03-29');
+  ctx.confirm=()=>assert.fail('stale list prompted');
   ctx.showToast=text=>messages.push(text);
   ctx.apiPost=async(path,payload)=>calls.push([path,structuredClone(payload)]);
   run('DATA.favorites.shift()');
@@ -3772,6 +3870,7 @@ test('Favorites controls never retarget after a silent refresh or replace a newe
   assert.deepEqual(messages,Array(5).fill('Favorites changed. Reload and check the list.'));
   run('DATA.favorites=[{items:original[0].items,name:"Oats"},original[1]]');
   await Promise.all([log.click(),log.click()]);
+  ctx.confirm=()=>true;
   await Promise.all([remove.click(),remove.click()]);
   assert.equal(calls.length,2);
   assert.equal(calls[0][0],'/api/meals');
