@@ -281,7 +281,7 @@ async function visionFoods(host,foods,tools,active){
       const item=portion();
       add.disabled=more.disabled=!item;
       preview.textContent=suggestion+' · '+(added?copy('Remove the portion from the plate to change it.','Zum Ändern die Portion vom Teller entfernen.'):
-        item?plateProductText(item)+' · '+searchNutrient(item.kcal,1)+' kcal':
+        item?platePortionText(item,1):
         copy('Check the portion.','Portion prüfen.'));
     }
     function suggest(start=0){

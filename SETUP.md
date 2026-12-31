@@ -1116,6 +1116,19 @@ preview and change after removal. They are not stored identifiers.
 Check the product before logging: these details cannot distinguish
 every recipe or nutrient override.
 
+From v234, a selected photo suggestion shows protein, carbs and fat
+for the current grams. These amounts come from the selected food, not
+the image model. The plate lists the amounts to be logged, including
+changes made in the portion picker. A dash means unknown; zero is
+shown explicitly. Displayed amounts are rounded for review.
+
+Set grams first. Changing grams in the picker recalculates the values
+and clears hand edits. If you then edit calories or a macro, the portion says
+**hand-adjusted**. Check the values before removing it. Cancel to keep
+the portion. Confirming discards those edits; adding the food again
+does not restore them. Changing only grams or correcting a per-100 g
+label before opening the picker does not set this marker.
+
 From shell v156, **Set meal time** appears after adding a portion.
 Enter a local time on the selected date. Empty or skipped clock times
 are refused. A repeated minute during a clock change does not identify

@@ -128,6 +128,11 @@ still reveal eating patterns across dates.
 
 Server vision is separate. Only an operator configuration enables it. A signed-in user can then explicitly send a preview to the Fuel server and its loopback model. No stored provider credential is read. This requires a trusted local-only model service and a review of its data handling. Fuel rejects short replies with a declared length and ambiguous model JSON such as repeated portion weights or label fields. A well-formed response can still be wrong; review every suggestion.
 
+From v234, check protein, carbs and fat for the selected grams beside
+**Add to plate** and again on the plate. A dash means unknown, not zero.
+Removing a hand-adjusted portion asks first because adding it again
+won’t restore those picker edits.
+
 From v231, **Remove photo** asks before discarding a draft, including
 staged portions and meal time. **Rotate 90° right** and **Restore
 original** ask before clearing a typed label or suggestions. These two

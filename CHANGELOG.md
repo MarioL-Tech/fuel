@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review photo portions before logging
+
+- Show portion protein, carbs and fat beside matched photo suggestions and on the draft plate. Mark hand-adjusted portions and ask before removing one so picker edits aren't silently lost.
+
 ## [Unreleased] - Preserve conflicting SQLite rows
 
 - Stop diary reads, dependent edits and new snapshots rather than silently combining duplicate day or metadata keys or ignoring extra profiles. Refuse non-text keys, invalid profile IDs and missing SQL values during recovery too.

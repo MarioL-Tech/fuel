@@ -151,8 +151,19 @@ function offerPlate(host){
 function plateProductText(item){
   return [item.name,item.brand,item.code,item.qty].filter(Boolean).join(' · ');
 }
-function platePortionText(item){
-  return [plateProductText(item),searchNutrient(item.kcal,0)+' kcal'].filter(Boolean).join(' · ');
+function platePortionText(item,energyPlaces=0){
+  // Use the staged totals, not per100: the picker can override one field.
+  const amount=key=>{
+    const value=nutrientAmount(item[key]);
+    if(value===null)return '—';
+    return value.toLocaleString(lang(),{maximumSignificantDigits:6});
+  };
+  const kcal=item.override?amount('kcal'):searchNutrient(item.kcal,energyPlaces);
+  const macros=['protein','carbs','fat'].map(key=>{
+    const value=amount(key);
+    return i18n(key)+' '+value+(value==='—'?'':' g');
+  });
+  return [plateProductText(item),kcal+' kcal',...macros,item.override&&i18n('handAdjusted')].filter(Boolean).join(' · ');
 }
 function platePortionRow(item,index){
   const label='platePortion'+index,button='removePortion'+index;
@@ -164,7 +175,7 @@ function plateNotice({date,value}){
   const warning=copy('Save processed, but no exact match on this date. Check the diary. Do not log twice.',
     'Speicherung verarbeitet, aber keine genaue Übereinstimmung an diesem Tag. Tagebuch prüfen. Nicht doppelt eintragen.');
   const heading=copy('Submitted','Übermittelt')+': '+date+' · '+value.time;
-  return [warning,heading,...value.items.map(platePortionText)].join('\n');
+  return [warning,heading,...value.items.map(item=>platePortionText(item))].join('\n');
 }
 // Online plates use the same atomic receipt as the outbox, but stay in
 // memory only. Never hand a partially delivered save to a new queue.
@@ -260,6 +271,10 @@ function wirePhoto(host){
     list.querySelectorAll('button').forEach(button=>button.onclick=()=>{
       if(!button.isConnected||tools.inert)return;
       const index=Number(button.dataset.remove);
+      if(items[index].override&&!confirm(copy(
+        'Remove this portion and discard its hand-adjusted values? Adding it again won’t restore those edits.',
+        'Diese Portion und ihre manuell angepassten Werte entfernen? Erneutes Hinzufügen stellt die Änderungen nicht wieder her.')+
+        '\n'+(index+1)+'. '+platePortionText(items[index])))return;
       const [item]=items.splice(index,1);
       removed.get(item)?.();
       drawPlate();
