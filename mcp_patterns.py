@@ -5,7 +5,7 @@ import math
 
 SLEEP = ("sleep", "sleepQuality")
 INPUTS = ("water", "kcal", "protein", "carbs", "fat", *SLEEP)
-OUTCOMES = ("fatigue", "energy", "pain", "migraine", "pem", *SLEEP)
+OUTCOMES = ("fatigue", "fatigueFlag", "energy", "pain", "migraine", "pem", *SLEEP)
 
 
 def required(source, outcome, grants=()):
@@ -77,6 +77,9 @@ def food_total(day, source):
 def _rating(day, outcome):
     if outcome in SLEEP:
         return _amount(day, outcome)
+    if outcome == "fatigueFlag":
+        answer = day.get("symptoms", {}).get("fatigue")
+        return int(answer) if type(answer) is bool else None
     if outcome == "migraine":
         peaks = (_number(a.get("pain"), 10) for a in day.get("attacks", {}).values())
         return max((p for p in peaks if p is not None), default=None)
@@ -118,7 +121,7 @@ def compare(data, args):
                   caution="Calendar association only, not causation, diagnosis or attack risk.")
     if len(x) < 14:
         return dict(result, reason="few")
-    if args["outcome"] == "pem" and min(y.count(0), y.count(1)) < 5:
+    if args["outcome"] in ("pem", "fatigueFlag") and min(y.count(0), y.count(1)) < 5:
         return dict(result, reason="split")
     a, b = _ranks(x), _ranks(y)
     divisor = math.sqrt(sum(v*v for v in a) * sum(v*v for v in b))

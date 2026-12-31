@@ -244,6 +244,14 @@ the number rated out of all logged starts on the second date. An
 overnight attack counts only on its start date. A rating of zero counts;
 an unrated attack does not contribute to the maximum.
 
+From shell v227, choose **Fatigue (Yes/No)** to use the daily answer
+under **Migraine symptoms**. Check **Inspect matched days** for each
+answer and **Why dates were excluded** for gaps. The Yes and No counts
+cover only dates with a usable first measure. A score needs at least
+14 matches, at least five of each answer and variation in the first
+measure. **Sleep & fatigue** still selects the separate **Fatigue (0–10)**
+rating under **Energy & PEM**.
+
 The list uses the loaded diary. It does not change scoring, contact the
 server, add dates to MCP results or change printable reports. If all dates
 match, there is no list. A score can still be withheld, for example when
@@ -262,7 +270,7 @@ symptoms marked No** to show both answers with explicit labels, even on
 days with only negative answers. Unanswered symptoms are still omitted.
 This option resets when you reopen the report and is independent of
 sleep and medication. The daily fatigue flag is separate from the
-fatigue rating used in sleep comparisons.
+fatigue rating. You can compare either with sleep, never a mix of both.
 
 From web shell v91, daily pain changes wait 350 ms after the last
 adjustment **on that date**. Changing dates does not cancel the save.
@@ -1289,7 +1297,7 @@ replace existing access. Repeated dates may still reveal sensitive habits.
 
 **Optional comparisons:** `compare_patterns` requires the chronic-illness profile, `analysis:read` and the read grants for **both** measures. For sleep versus migraine, grant `sleep:read` and `attacks:read`; for fatigue use `symptoms:read` instead of `attacks:read`. Existing `symptoms:read` still includes attacks. Revoke and reissue with narrower grants to restrict access. For nutrition versus sleep use `nutrition:read` and `sleep:read`; for nutrition versus other outcomes use `nutrition:read` and `symptoms:read`. For `migraine` alone as outcome, `attacks:read` can replace `symptoms:read`. For `water` alone as source, `hydration:read` can replace `nutrition:read`; the outcome permission and `analysis:read` are still required. These underlying grants also allow the individual diary reads above. Do not grant them for aggregate-only access. Neither the analysis grant alone nor an existing pair of diary grants enables comparisons.
 
-Example arguments: `{"date":"2026-03-29","days":30,"source":"sleep","outcome":"migraine","lag":0}`. The inclusive final outcome date ends a 30- or 90-day window. Source: `sleep` (wake-date minutes), `sleepQuality` (wake-date rating from 1 poor to 5 excellent), `water`, `kcal`, `protein`, `carbs`, `fat`. Outcome: `sleep`, `sleepQuality`, `migraine` (highest recorded peak on attack-start days), `fatigue` (wellbeing rating), `energy`, `pain` or `pem`. Both sleep measures require `sleep:read`. Choose at most one per comparison. For quality, nights without a rating are excluded, never estimated from minutes. Lag 0 uses the same date; 1 uses the **previous calendar date** for the source. Server records only. The result includes `matched` and Spearman `rho`, or null with reason `few` (<14 matched dates), `split` (<5 of either PEM answer) or `constant` (no variation). No paired entries are returned. See [interpretation limits](README.md#diary-patterns); not evidence of causation, attack risk or treatment effects.
+Example arguments: `{"date":"2026-03-29","days":30,"source":"sleep","outcome":"migraine","lag":0}`. The inclusive final outcome date ends a 30- or 90-day window. Source: `sleep` (wake-date minutes), `sleepQuality` (wake-date rating from 1 poor to 5 excellent), `water`, `kcal`, `protein`, `carbs`, `fat`. Outcome: `sleep`, `sleepQuality`, `migraine` (highest recorded peak on attack-start days), `fatigue` (wellbeing rating), `fatigueFlag` (explicit daily symptom answer, Yes above No; also requires `symptoms:read`), `energy`, `pain` or `pem`. Both sleep measures require `sleep:read`. Choose at most one per comparison. For quality, nights without a rating are excluded, never estimated from minutes. Lag 0 uses the same date; 1 uses the **previous calendar date** for the source. Server records only. The result includes `matched` and Spearman `rho`, or null with reason `few` (<14 matched dates), `split` (<5 of either answer for `pem` or `fatigueFlag`) or `constant` (no variation). No paired entries are returned. See [interpretation limits](README.md#diary-patterns); not evidence of causation, attack risk or treatment effects.
 
 Grant `foods:read` separately. It allows searching My foods, including recipe **names and totals**; repeated searches could reveal the library. It does not grant diary access, and `nutrition:read` does not grant search. Issue a new credential for additional access; revoke obsolete ones. Example `search_foods` arguments: `{"query":"Reis roh","language":"en"}` or `{"query":"04184188","language":"de"}`. Use a 2–80 character printable name or barcode string. Core names follow the requested language, saved and packaged product names stay as recorded. SPAR, Hofer, BILLA and Lidl as whole query words filter Austrian products by reported store tags, not live availability. A broad search reserves room for a packaged match when possible. Up to ten matches; check preparation, serving weight and units. Saved corrections replace matching catalog IDs. No network lookup or optional worldwide index. See [food sources and licensing](static/food-sources.txt).
 

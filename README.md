@@ -879,6 +879,12 @@ doses a displayed time is the planned time only, never an intake time.
 
 With chronic illness enabled, open **Analysis → Energy & PEM → Compare food & water with symptoms**. Pick water, calories, protein, carbs or fat and compare with fatigue, energy, daily pain, migraine peak pain or PEM. Alternatively use **Analysis → Sleep → Compare sleep**. Sleep duration or quality can be the first measure (e.g. compare with fatigue or migraine) or the second (e.g. compare with the preceding day’s calories or macros). Inspect the paired dates and values. This uses the loaded diary in the browser, after pending edits sync. No external service, new stored data or report inclusion.
 
+**Sleep & fatigue** starts with **Fatigue (0–10)** from Energy & PEM.
+If you logged fatigue under Migraine symptoms instead, change **Compare
+with** to **Fatigue (Yes/No)**. Only recorded answers count. A missing
+answer is not a No, and a rating of zero is not a Yes/No answer.
+Neither comparison uses the separate Tiredness button.
+
 In **Analysis → Sleep → Unrated nights**, you can add a remembered
 quality rating to a recorded night, including a Health Connect import.
 The list excludes missing nights and recorded zero sleep.
@@ -914,7 +920,7 @@ matched-day count uses that shorter window, not dates in year zero.
 
 - The selected date ends a 30- or 90-day window of **second-measure dates**. Compare the first measure on each such date or the preceding calendar date (which can fall just before the window). Gaps are never bridged. Sleep uses the wake date; these calendar dates do not prove which event occurred first.
 - For food, every logged meal must contain items and each item must have a nonnegative numeric value for the selected nutrient. This cannot detect omitted meals or distinguish recorded zeros from default zeros. Water requires a positive numeric log. Ratings of zero count. PEM uses explicit yes/no only. Migraine uses the highest recorded peak among attacks starting on that date, not occurrence risk. No entry does not mean no attack.
-- Spearman’s rank correlation uses average ranks for ties, with PEM yes ranked above no. Scores require 14 matched days, variation on both sides and, for PEM, at least five of each response. These display rules do **not** establish statistical significance. Repeated observations, incomplete logging, symptoms affecting intake and trying many comparisons can produce misleading patterns. A score does not establish a trigger or guide treatment.
+- Spearman’s rank correlation uses average ranks for ties, with Yes ranked above No for PEM and Fatigue (Yes/No). Scores require 14 matched days, variation on both sides and, for these two outcomes, at least five of each response. These display rules do **not** establish statistical significance. Repeated observations, incomplete logging, symptoms affecting intake and trying many comparisons can produce misleading patterns. A score does not establish a trigger or guide treatment.
 
 An operator can separately enable `compare_patterns` for a trusted local MCP client. It uses saved server records, not pending browser edits, and returns a matched count and score or reason, not the underlying pairs. It requires both source permissions as well as `analysis:read`; those permissions also allow individual diary reads. See [local MCP setup](SETUP.md#local-mcp).
 

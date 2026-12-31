@@ -1398,6 +1398,62 @@ test('comparison gaps explain both calendar dates without changing ranked pairs'
   }
 });
 
+test('daily fatigue Yes/No is independent of tiredness and the Energy & PEM rating',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(language),end='2024-03-01',de=language==='de';
+    const days={
+      '2024-02-26':{sleep:{minutes:0}},
+      '2024-02-27':{sleep:{minutes:400},symptoms:{fatigue:false,tiredness:true},wellbeing:{fatigue:9}},
+      '2024-02-28':{sleep:{minutes:420},symptoms:{fatigue:true,tiredness:false},wellbeing:{fatigue:0}},
+      '2024-02-29':{sleep:{minutes:430},symptoms:{tiredness:true},wellbeing:{fatigue:5}},
+      '2024-03-01':{symptoms:{fatigue:false}}
+    };
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    const pairs=field=>structuredClone(ctx.patternPairs(end,30,'sleep',field,1));
+    assert.deepEqual(pairs('fatigueFlag'),[
+      {date:end,source:'2024-02-29',x:430,y:0},
+      {date:'2024-02-28',source:'2024-02-27',x:400,y:1},
+      {date:'2024-02-27',source:'2024-02-26',x:0,y:0}
+    ]);
+    assert.deepEqual(pairs('fatigue').map(p=>p.y),[5,0,9]);
+    const result=()=>ctx.patternResult(end,30,'sleep','fatigueFlag',1);
+    const html=result();
+    assert.ok(html.includes(de?'Ja: 1 · Nein: 2':'Yes: 1 · No: 2'));
+    assert.ok(html.includes('→ '+end+' · '+(de?'Nein':'No')));
+    assert.ok(html.includes('→ 2024-02-28 · '+(de?'Ja':'Yes')));
+    assert.ok(html.replace(/>\s+</g,'><').includes('<dt>2024-02-28 → 2024-02-29</dt><dd>'+(de?
+      'Erschöpfung (Ja/Nein) nicht erfasst':'Fatigue (Yes/No) not recorded')+'</dd>'));
+    assert.doesNotMatch(html,/Spearman|\/10/);
+    for(const fatigue of [0,1,'no',null])assert.equal(ctx.patternRating({symptoms:{fatigue}},'fatigueFlag'),null);
+    run('outbox=[{}]');
+    assert.doesNotMatch(result(),/<dd>|<li>/);
+    run('outbox=[];DATA.profile.chronic_illness=false');
+    assert.doesNotMatch(result(),/<dd>|<li>/);
+  }
+});
+
+test('fatigue answer comparisons need 14 matches including five of each answer',()=>{
+  const {ctx,run}=app('en');
+  for(const yes of [4,5,9,10]){
+    const days={};
+    for(let i=1;i<=15;i++)days['2026-03-'+String(i).padStart(2,'0')]={
+      water:i===15?0:i,symptoms:{fatigue:i<=yes||i===15}
+    };
+    run('DATA.profile={chronic_illness:true};DATA.days='+JSON.stringify(days));
+    const result=end=>ctx.patternResult('2026-03-'+end,30,'water','fatigueFlag',0);
+    assert.match(result(13),/At least 14/);
+    const html=result(15);
+    assert.ok(html.includes('Yes: '+yes+' · No: '+(14-yes)));
+    if(yes===4||yes===10){
+      assert.match(html,/at least 5 yes and 5 no/i);
+      assert.doesNotMatch(html,/Spearman/);
+    }else{
+      assert.match(html,/Spearman ρ = -/);
+      assert.match(html,/Yes ranks above no/);
+    }
+  }
+});
+
 test('migraine comparisons distinguish missing starts, unrated attacks and partial peak coverage',()=>{
   for(const language of ['en','de']){
     const {ctx,run}=app(language),end='2024-03-01';

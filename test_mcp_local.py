@@ -100,6 +100,39 @@ class LocalTests(unittest.TestCase):
         del days['2026-03-07']
         self.assertEqual(result('kcal', 'sleep', 1)['matched'], 12)
 
+    def test_analysis_fatigue_answers_require_symptoms_and_count_only_booleans(self):
+        grants = {'analysis:read', 'sleep:read', 'symptoms:read'}
+        args = dict(date=DATE, days=30, source='sleep', outcome='fatigueFlag', lag=0)
+        for missing in grants:
+            _, token = self.store.issue('limited', grants - {missing})
+            tools = DiaryTools(self.store, token, lambda: self.fail('unexpected diary read'), DEFAULT_TARGETS)
+            with self.assertRaises(PermissionError):
+                tools.compare_patterns(args)
+        client, token = self.store.issue('test', grants)
+        tools = DiaryTools(self.store, token, lambda: self.data, DEFAULT_TARGETS)
+        days = self.data['days'] = {}
+        for i in range(19):
+            days[f'2026-03-{i+1:02}'] = {
+                'sleep': {'minutes': i}, 'wellbeing': {'fatigue': i//2},
+                'symptoms': {'tiredness': i >= 5, 'fatigue': i < 5} if i < 14 else {'tiredness': True}}
+        for i, value in enumerate((0, 1, None, 'no'), 15):
+            days[f'2026-03-{i}']['symptoms']['fatigue'] = value
+        result = tools.compare_patterns(args)
+        self.assertEqual(result['matched'], 14)
+        self.assertLess(result['rho'], 0)
+        self.assertGreater(tools.compare_patterns(dict(args, outcome='fatigue'))['rho'], 0)
+        days['2026-03-05']['symptoms']['fatigue'] = False
+        self.assertEqual(tools.compare_patterns(args)['reason'], 'split')
+        days['2026-03-05']['symptoms'].clear()
+        self.assertEqual(tools.compare_patterns(args)['reason'], 'few')
+        self.data['profile']['chronic_illness'] = False
+        with self.assertRaises(PermissionError):
+            tools.compare_patterns(args)
+        self.data['profile']['chronic_illness'] = True
+        self.store.revoke(client)
+        with self.assertRaises(PermissionError):
+            tools.compare_patterns(args)
+
     def test_analysis_stops_at_first_representable_source_date(self):
         grants = {'analysis:read', 'sleep:read', 'nutrition:read'}
         _, token = self.store.issue('test', grants)
@@ -190,6 +223,8 @@ class LocalTests(unittest.TestCase):
         self.assertEqual(set(schema['inputSchema']['required']), set(args))
         for axis in ('source', 'outcome'):
             self.assertIn('sleepQuality', schema['inputSchema']['properties'][axis]['enum'])
+        self.assertIn('fatigueFlag', schema['inputSchema']['properties']['outcome']['enum'])
+        self.assertNotIn('fatigueFlag', schema['inputSchema']['properties']['source']['enum'])
         self.assertTrue(schema['annotations']['readOnlyHint'])
         summary = json.loads(replies[2]['result']['content'][0]['text'])
         self.assertEqual(set(summary), set(args) | {'rho', 'matched', 'method', 'reason', 'caution'})
@@ -238,7 +273,7 @@ class LocalTests(unittest.TestCase):
         with patch.object(tools, 'load', side_effect=AssertionError):
             with self.assertRaises(PermissionError):
                 tools.call('get_symptoms', DATE)
-            for outcome in ('fatigue', 'energy', 'pem', 'pain'):
+            for outcome in ('fatigue', 'fatigueFlag', 'energy', 'pem', 'pain'):
                 with self.assertRaises(PermissionError):
                     tools.compare_patterns(dict(args, outcome=outcome))
             with self.assertRaises(PermissionError):

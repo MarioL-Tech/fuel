@@ -415,13 +415,22 @@ to check test counts and skips for a local build. Compare with checkout
 results; investigate every skip. This does not exercise a booted service,
 a real browser, an installed model, a phone or the deployment proxy.
 
-`check_sleep.py` checks 320 synthetic comparisons: sleep duration and quality
-against five health outcomes, and five intake measures against both sleep
+`check_sleep.py` checks 352 synthetic comparisons: sleep duration and quality
+against six health outcomes, and five intake measures against both sleep
 measures. It covers both windows, both lags, ties, gaps, zero sleep and the
 14-pair boundary. It checks the browser's exact date pairs in Node,
 including excluded dates and which side was missing, and both scores
 against a separate pairwise rank calculation. It does not exercise
 MCP permissions, a rendered chart or any real health records.
+
+In both languages, choose **Sleep & fatigue** and switch from the
+Energy & PEM rating to **Fatigue (Yes/No)**. Check 14 matched wake dates
+with five Yes and nine No answers under Migraine symptoms. Verify a
+zero rating and a missing answer stay independent. Change a Yes to No:
+the score must disappear. Check the same split with the previous day's
+sleep, counting only matched dates. For local MCP use `fatigueFlag` as
+the outcome, not `fatigue`; verify `attacks:read` cannot substitute for
+`symptoms:read`.
 
 Separately, check the first 15 dates of year 0001 with complete,
 varying sleep and calorie entries. For both window lengths expect
