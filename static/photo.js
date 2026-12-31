@@ -488,6 +488,7 @@ function wirePhoto(host){
       framing(false);
       tools.hidden=false;
       status.textContent='';
+      return true;
     }catch{
       failed(copy('Preview failed. Choose a readable JPEG, PNG or WebP up to 12 MiB.',
         'Vorschau fehlgeschlagen. Lesbares JPEG, PNG oder WebP bis 12 MiB wählen.'));
@@ -496,17 +497,22 @@ function wirePhoto(host){
       if(turn===version)tools.inert=false;
     }
   }
-  apply.onclick=()=>preview(selection(),turns);
-  function reframe(restore){
-    if(busy||attempt)return;
-    const action=restore?copy('Restore original?','Original wiederherstellen?'):copy('Rotate photo?','Foto drehen?');
+  function reframe(action,bounds,rotation){
+    if(busy||attempt||tools.inert)return;
     if(hasReview()&&!confirm(action+copy(
       ' This clears suggestions and label edits. Staged portions and meal time stay.',
       ' Vorschläge und Etiketteingaben werden gelöscht. Tellerportionen und Uhrzeit bleiben erhalten.')))return;
-    return restore?preview(null,0):preview(region,(turns+1)%4);
+    return preview(bounds,rotation);
   }
-  tools.querySelector('#turnPhoto').onclick=()=>reframe(false);
-  original.onclick=()=>reframe(true);
+  apply.onclick=async()=>{
+    if(!tools.framing||apply.disabled)return;
+    const focused=document.activeElement===apply;
+    const applied=await reframe(copy('Apply crop?','Zuschnitt übernehmen?'),selection(),turns);
+    // Applying hides the focused button. Don't pull focus back from another field.
+    if(applied&&focused&&panel.open&&!document.hidden&&document.activeElement===document.body)startCrop.focus();
+  };
+  tools.querySelector('#turnPhoto').onclick=()=>reframe(copy('Rotate photo?','Foto drehen?'),region,(turns+1)%4);
+  original.onclick=()=>reframe(copy('Restore original?','Original wiederherstellen?'),null,0);
   function resetPlate(){
     items.length=0;
     clock.reset();
