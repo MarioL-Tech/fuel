@@ -1635,9 +1635,13 @@ credential in place of Fuel login.
 The server uses Linux `CLOCK_BOOTTIME` for pending reviews and the
 30-second deletion undo window. Time asleep counts; changing the calendar
 clock does not extend either window. A stale browser button can remain
-visible until refresh. A request accepted just before expiry can finish
-writing afterward. Completed review receipts do not expire with the prompt.
-This clock does not govern browser timers or persistent login sessions.
+visible until refresh. Fuel checks again after preparing the SQLite
+changes, just before commit. If the time is up then, the undo, approval
+or decline rolls back with HTTP 409, including any new receipt. The
+deletion itself stays in effect. The final commit or response can still
+finish after the deadline. Completed review receipts do not expire with
+the prompt. This clock does not govern browser timers or persistent
+login sessions.
 
 From shell v216, deleting a meal or weight pauses both kinds of delete
 buttons in this tab, including on other dates. Check the date in the

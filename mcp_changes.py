@@ -403,11 +403,19 @@ class Reviews:
                                 or any(m.get("routineId") == key for m in data["days"].get(day, {}).get("meals", []))):
                             return None
                     handler._update_meals(data, {"date": day, "meal": row["value"]})
-                # The handler only changed our private document. A suspend
-                # during validation must not turn it into a late write.
-                if fuel_auth.elapsed_seconds() >= row["expires"]:
-                    return None
-                db.write_data(self.path, data, receipt=(row["receipt"], row["digest"]))
-            else:
-                db.record_decline(self.path, row["receipt"], row["digest"])
+
+            def in_time():
+                return fuel_auth.elapsed_seconds() < row["expires"]
+
+            # Check after validation, then again with any receipt still
+            # uncommitted. A late decline must not record a decision either.
+            if not in_time():
+                return None
+            try:
+                if payload["approve"]:
+                    db.write_data(self.path, data, receipt=(row["receipt"], row["digest"]), can_commit=in_time)
+                else:
+                    db.record_decline(self.path, row["receipt"], row["digest"], can_commit=in_time)
+            except db.CommitRefused:
+                return None
             return data

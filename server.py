@@ -857,6 +857,9 @@ class Deletion:
     identifier: str
     expires: float
 
+    def in_time(self):
+        return fuel_auth.elapsed_seconds() < self.expires
+
     def restore(self, data):
         day = data["days"].get(self.date)
         if day is None:
@@ -1411,9 +1414,9 @@ class FuelHandler(BaseHTTPRequestHandler):
             data = read_data(self.config.db_path)
             if undo:
                 entry = records.get(session)
-                if (not entry or entry.expires <= fuel_auth.elapsed_seconds()
+                if (not entry or not entry.in_time()
                         or payload != {"id": entry.identifier} or not entry.restore(data)
-                        or entry.expires <= fuel_auth.elapsed_seconds()):
+                        or not entry.in_time()):
                     self._error(HTTPStatus.CONFLICT, "undo unavailable")
                     return
             else:
@@ -1422,7 +1425,12 @@ class FuelHandler(BaseHTTPRequestHandler):
                     self._error(HTTPStatus.CONFLICT, "entry changed")
                     return
             data["updated"] = entry.date
-            db.write_data(self.config.db_path, data)
+            try:
+                db.write_data(self.config.db_path, data, can_commit=entry.in_time if undo else None)
+            except db.CommitRefused:
+                records.pop(session, None)
+                self._error(HTTPStatus.CONFLICT, "undo unavailable")
+                return
             records.pop(session, None)
             result = {"data": data}
             if not undo:

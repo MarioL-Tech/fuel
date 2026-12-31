@@ -209,6 +209,40 @@ class ReviewTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(self.state(), 'approved')
             self.assertEqual(db.read_data(self.db_path)['days'][DATE]['water'], 250)
 
+    def test_review_expires_during_sqlite_write(self):
+        with patch('fuel_auth.elapsed_seconds', return_value=100.0) as clock:
+            for i, approve in enumerate((True, False)):
+                for j, delay in enumerate((299.999, 300, 600)):
+                    with self.subTest(approve=approve, delay=delay):
+                        args = dict(WATER, requestId=str(3 * i + j) * 32)
+                        self.assertEqual(self.state(args), 'pending')
+                        row, = self.pending()
+                        decision = dict(id=row['id'], approve=approve)
+                        receipt = 'mcp:' + self.identifier + ':' + args['requestId']
+                        generation, previous = db.sync_state(self.db_path, receipt)
+                        self.assertIsNone(previous)
+                        before = db.read_data(self.db_path)
+                        status, reply, action = self.post_across_deadline(
+                            DECIDE, decision, clock, clock.return_value + delay, decline=not approve)
+                        self.assertEqual(self.pending(), [])
+                        self.assertEqual(self.request('POST', DECIDE, decision)[0], 409)
+                        if delay < 300:
+                            self.assertEqual((status, action), (200, 'COMMIT'))
+                            self.assertEqual(self.state(args), 'approved' if approve else 'declined')
+                            if approve:
+                                self.assertEqual(db.read_data(self.db_path)['days'][DATE]['water'], 250)
+                            else:
+                                self.assertEqual(db.read_data(self.db_path), before)
+                        else:
+                            self.assertEqual((status, reply, action),
+                                             (409, {'error': 'review unavailable'}, 'ROLLBACK'))
+                            self.assertEqual(db.sync_state(self.db_path, receipt), (generation, None))
+                            self.assertEqual(db.read_data(self.db_path), before)
+                            self.assertEqual(self.state(args), 'pending')
+                            fresh, = self.pending()
+                            self.assertNotEqual(fresh['id'], row['id'])
+                            clock.return_value += 300
+
     def test_suspended_pending_review_expires_before_decline(self):
         with patch('fuel_auth.elapsed_seconds', return_value=100.0) as clock:
             self.assertEqual(self.state(), 'pending')

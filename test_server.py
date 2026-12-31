@@ -168,6 +168,29 @@ class AuthenticatedServerMixin:
         self.cookie = headers["Set-Cookie"].split(";", 1)[0]
         self.csrf = body["csrf_token"]
 
+    def post_across_deadline(self, path, payload, clock, finish, *, decline=False):
+        """Advance simulated boot time inside the actual diary transaction."""
+        connect = db.connect
+        prefix = "INSERT INTO sync_log " if decline else "INSERT INTO days("
+        events = []
+
+        def trace(sql):
+            if sql.startswith(prefix):
+                clock.return_value = finish
+                events.append("insert")
+            elif events and sql in ("ROLLBACK", "COMMIT"):
+                events.append(sql)
+
+        def traced(database):
+            connection = connect(database)
+            connection.set_trace_callback(trace)
+            return connection
+
+        with patch.object(db, "connect", traced):
+            status, _, reply = self.request("POST", path, payload)
+        self.assertIn("insert", events)
+        return status, reply, events[-1]
+
 
 class JsonUploadTests(unittest.TestCase):
     def handler(self, raw, *lengths):
@@ -2407,6 +2430,49 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                 status, _, _ = self.request("POST", "/api/diary/undo", {"id": reply["undo"]["id"]})
                 self.assertEqual(status, expected)
             self.assertNotIn("weight", db.read_data(self.db_path)["days"][date])
+
+    def test_undo_expiring_during_restore_skips_writing(self):
+        date = "2026-03-11"
+        self.request("POST", "/api/data", {"day": date, "set": {"weight": 70}})
+        with patch("fuel_auth.elapsed_seconds", return_value=100.0) as clock:
+            deleted = self.request("POST", "/api/diary/delete", {
+                "kind": "weight", "date": date, "expected": 70})[2]
+            restore = server.Deletion.restore
+
+            def suspend(entry, data):
+                result = restore(entry, data)
+                clock.return_value = 130.0
+                return result
+
+            with patch.object(server.Deletion, "restore", suspend), patch.object(db, "write_data") as write:
+                status, _, reply = self.request("POST", "/api/diary/undo", {"id": deleted["undo"]["id"]})
+                self.assertEqual((status, reply), (409, {"error": "undo unavailable"}))
+                write.assert_not_called()
+            self.assertEqual(clock.return_value, 130.0)
+            self.assertEqual(server.read_data(self.db_path), deleted["data"])
+
+    def test_undo_expires_during_sqlite_write(self):
+        date = "2026-03-11"
+        meal = {"name": "Pear"}
+        cases = (dict(kind="meal", index=0, expected=meal), dict(kind="weight", expected=70))
+        with patch("fuel_auth.elapsed_seconds", return_value=100.0) as clock:
+            for entry in cases:
+                for delay in (29.999, 30, 60):
+                    with self.subTest(kind=entry["kind"], delay=delay):
+                        data = server.default_data()
+                        data["updated"] = date
+                        data["days"][date] = dict(weight=70, meals=[meal], water=125)
+                        db.write_data(self.db_path, data)
+                        result = self.request("POST", "/api/diary/delete", dict(entry, date=date))[2]
+                        request = {"id": result["undo"]["id"]}
+                        status, reply, action = self.post_across_deadline(
+                            "/api/diary/undo", request, clock, clock.return_value + delay)
+                        if delay < 30:
+                            self.assertEqual((status, reply, action), (200, {"data": data}, "COMMIT"))
+                        else:
+                            self.assertEqual((status, reply, action), (409, {"error": "undo unavailable"}, "ROLLBACK"))
+                        self.assertEqual(db.read_data(self.db_path), data if delay < 30 else result["data"])
+                        self.assertEqual(self.request("POST", "/api/diary/undo", request)[0], 409)
 
     def test_weight_delete_checks_reviewed_goals_and_preserves_a_previous_undo(self):
         date, later = "2026-03-29", "2026-03-30"
