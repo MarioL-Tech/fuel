@@ -196,6 +196,13 @@ function doseClockNotice(tr){
   return tr('Recorded time zone unavailable. Status and intake time are read-only.',
     'Erfasste Zeitzone nicht verfügbar. Status und Einnahmezeit sind schreibgeschützt.');
 }
+function doseSkipWarning(date,previous,entry,tr=copy){
+  if(previous?.status!=='taken'||entry?.status!=='skipped')return '';
+  const effect=doseEffects(tr)[previous.effect]||tr('Effect not recorded','Wirkung nicht erfasst');
+  return tr('Changing Taken to Skipped removes the actual time and any reported effect.',
+    'Beim Wechsel von „Eingenommen“ zu „Ausgelassen“ entfallen die tatsächliche Uhrzeit und die gemeldete Wirkung.')+
+    '\n'+date+' · '+previous.time+' ('+previous.timezone+') · '+effect;
+}
 function doseTimeValid(date,status,time,zone,previous){
   if(status!=='taken'&&status!=='skipped')return false;
   if(attackClock(zone)===null){
@@ -272,6 +279,8 @@ function editMedication(date,key,planMode,position=''){
     try{
       const change=planMode?reviewedScheduleChange({id,expected:previous,value:entry,timezone:zone},true):null;
       if(planMode&&!change)return;
+      const warning=!planMode&&doseSkipWarning(date,previous,entry);
+      if(warning&&!confirm(warning+'\n'+copy('Save this change?','Änderung speichern?')))return;
       form.inert=true;
       const answer=planMode?await apiPost('/api/medication-plans',change):
         await apiPost('/api/diary/dose',{date,expected:previous,value:doseChange(id,entry,previous,plan)});

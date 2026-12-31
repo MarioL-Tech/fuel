@@ -1546,6 +1546,16 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    UTC. Check the original zone and planned time in history, an offline
    review and the opt-in PDF, without an actual intake time or effect.
    The default report must still omit the dose.
+   In v244 change a taken record to skipped. Cancel Save and check that
+   the original date, actual time, zone and effect were shown, not the
+   planned time or private note. Switch back and verify the fields.
+   Repeat offline with a saved dose and an unsent taken draft, checking
+   that cancel keeps the encrypted copy unchanged. Confirm, then check
+   the first signed-in send and the saved record: no intake time or effect,
+   unchanged scheduled time and note. A fresh skip needs no extra prompt.
+   For a tab conflict with a different taken record on the server, cancel
+   **Use mine** and verify no retry, then check the new server time and
+   effect before deliberately replacing it. Repeat in both languages.
    In v155 try a taken and a skipped record whose original zone the
    server supports but the browser does not. Keep the diary zone
    supported. Update an effect and a note online and in encrypted

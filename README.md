@@ -952,6 +952,11 @@ means no usable amount; a reported zero is still a value.
 
 ## Reported medication effects
 
+Changing **Taken** to **Skipped** removes the actual time and reported
+effect. From v244, check the previous time, zone and effect before you
+confirm. Cancel to keep editing. Switch back to **Taken** to see those
+fields again. Recording a new skipped entry needs no extra confirmation.
+
 If the browser cannot use an entry's original time zone, you can still
 edit its notes and update the reported effect for a taken dose. To
 change the status or intake time, use a browser that recognizes the

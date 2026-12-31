@@ -2264,6 +2264,94 @@ for(const language of ['en','de']){
   });
 }
 
+test('changing Taken to Skipped reviews the lost clock and effect before saving or queuing',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,element}=app(language),date='2026-03-29',key='a'.repeat(32);
+    const entry={name:'Trial',dose:'1 unit',status:'taken',time:'09:14',timezone:'UTC',
+      scheduled:'08:00',effect:'none',note:'private'};
+    const data=run('DATA');
+    data.profile={chronic_illness:true};
+    data.days[date]={doses:{[key]:entry}};
+    const fields={medicine:{value:entry.name},dose:{value:entry.dose},state:{},effect:{},clock:{value:entry.time},note:{}};
+    const form={elements:fields,querySelector:()=>({})};
+    element('drawerContent').querySelector=selector=>selector==='form'?form:{};
+    element('drawerBackdrop').setAttribute=()=>{};
+    const calls=[],questions=[];
+    let accept=false;
+    ctx.presentDrawer=()=>{};
+    ctx.confirm=question=>{questions.push(question);return accept};
+    ctx.apiPost=async(path,payload)=>{calls.push([path,payload]);return {}};
+    ctx.editMedication(date,key,false);
+    fields.state.value='skipped';
+    fields.state.onchange();
+    fields.note.value='edited';
+    const submit=()=>form.onsubmit({preventDefault(){}});
+    submit();
+    assert.deepEqual(calls,[]);
+    assert.ok(!form.inert);
+    assert.equal(questions.length,1);
+    assert.match(questions[0],language==='de'?/Ausgelassen.*\n.*Keine Besserung/s:/Skipped.*\n.*No relief/s);
+    assert.ok(questions[0].includes(date)&&questions[0].includes('09:14 (UTC)'));
+    assert.doesNotMatch(questions[0],/private|edited|08:00/);
+    assert.deepEqual([fields.clock.value,fields.effect.value,fields.note.value],['09:14','none','edited']);
+    accept=true;
+    submit();
+    assert.equal(questions.length,2);
+    assert.deepEqual(structuredClone(calls),[['/api/diary/dose',{date,expected:entry,value:{key,
+      entry:{...entry,status:'skipped',time:null,effect:null,note:'edited'}}}]]);
+    await new Promise(resolve=>setImmediate(resolve));
+    ctx.editMedication(date,key,false);
+    fields.effect.value='partial';
+    submit();
+    assert.equal(calls.length,2);
+    assert.equal(questions.length,2);
+  }
+});
+
+test('only replacing Taken with Skipped needs a time and effect warning',()=>{
+  const {ctx,run}=app();
+  run("DATA=null;authLanguage='de'");
+  const taken={status:'taken',time:'23:20',timezone:'Europe/Vienna',effect:null,note:'private'};
+  const skipped={status:'skipped',time:null,effect:null};
+  const warning=(before,after)=>ctx.doseSkipWarning('2026-03-29',before,after,ctx.vaultText);
+  for(const previous of [null,{},skipped,taken]){
+    for(const entry of [null,skipped,taken]){
+      if(previous===taken&&entry===skipped)continue;
+      assert.equal(warning(previous,entry),'');
+    }
+  }
+  const message=warning(taken,skipped);
+  assert.match(message,/Eingenommen.*Ausgelassen/);
+  assert.match(message,/2026-03-29 · 23:20 \(Europe\/Vienna\) · Wirkung nicht erfasst/);
+  assert.doesNotMatch(message,/private/);
+});
+
+test('Use mine checks the conflicting Taken record before replacing it with Skipped',async()=>{
+  const {ctx,run,pending}=offlineApp(),date='2026-03-29',key='a'.repeat(32);
+  const entry={name:'Trial',dose:'1 unit',status:'skipped',time:null,timezone:'UTC',scheduled:null,effect:null,note:''};
+  const current={...entry,status:'taken',time:'10:23',effect:'partial',note:'private'};
+  await ctx.apiPost('/api/diary/dose',{date,expected:entry,value:{key,entry:{...entry,note:'new'}}});
+  const before=pending(),calls=[],questions=[];
+  ctx.navigator.onLine=true;
+  ctx.fetch=async(_,options)=>{
+    const body=JSON.parse(options.body);
+    calls.push(body);
+    return body.start?generationReply():{ok:false,status:409,json:async()=>({error:'changed',current})};
+  };
+  await ctx.requestSync();
+  assert.equal(run('syncIssue.error'),'changed');
+  ctx.confirm=q=>{questions.push(q);return false};
+  await ctx.requestSync('retry');
+  assert.deepEqual(pending(),before);
+  assert.equal(calls.length,2);
+  assert.equal(questions.length,1);
+  assert.match(questions[0],/10:23 \(UTC\).*Some relief/);
+  assert.doesNotMatch(questions[0],/private/);
+  ctx.confirm=()=>true;
+  await ctx.requestSync('retry');
+  assert.deepEqual(calls.slice(2),[{start:true},{...before[0],expected:current}]);
+});
+
 test('new scheduled doses compare the displayed plan, but independent and historical doses do not',()=>{
   const {ctx}=app(),key='a'.repeat(32);
   const plan={name:'Example',dose:'1 unit',time:'09:00',weekdays:[1]};
