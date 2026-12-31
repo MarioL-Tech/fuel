@@ -4,9 +4,13 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review goals before syncing offline weight
+
+- Check the signed-in diary's calorie and macro goals before syncing an encrypted weight entry or removal. Keep the reviewed values for exact retries. Resolve pending reviewed weights before rolling back to v235 or earlier.
+
 ## [Unreleased] - Check goals before logging weight
 
-- Show the four nutrition goals a weight save can replace. Stop direct and tab-queued Analysis saves if those goals changed. Review new values before continuing the queue. Update app and server together; earlier requests and private encrypted edits still lack this check.
+- Show the four nutrition goals a weight save can replace. Stop direct and tab-queued Analysis saves if those goals changed. Review new values before continuing the queue. Update app and server together; v235 does not check earlier requests or private encrypted edits.
 
 ## [Unreleased] - Review photo portions before logging
 

@@ -1197,6 +1197,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    send deliberately and verify exact entries and no My foods change.
    With a lost reply, check that the draft stays frozen even after restart;
    retry only the same operation and verify there is no second meal.
+   In v236 include weight and draft changes and removals offline.
+   Review while signed in. Verify the four displayed goals, cancel
+   and check that neither the copy nor the server changed. Change a
+   goal independently. Expect 409, no weight change or receipt, and
+   no further send button for the conflict. Hide successful replies
+   to fresh submissions and change another goal. v235 must refuse
+   the pending copy without modifying it. Restart v236, retry the
+   identical requests and check that the later goal survives. Try
+   an older frozen request: expect a warning and no added comparison.
    In v225 include recurring meals and medication in a synthetic copy.
    Draft two identical new schedules of each kind offline. After signing
    in, add a match in another tab. The stale tab's first sends must

@@ -639,7 +639,8 @@ for that date; other edits stay pending. A reading conflict is separate:
 even from an earlier queued weight, can require another review.
 After a lost reply retry the same operation. Update the app and server
 together; do not strip the comparison for an older server. Earlier queued
-entries and the separate private encrypted editor lack this goal check.
+entries lack this goal check. The private encrypted editor checks
+goals separately at first send from v236.
 
 From v179 the Diary and encrypted daily note editors check the server's
 20,000 code point limit before saving. The encrypted editor no longer
@@ -699,8 +700,8 @@ compares the reading and goals locally and under the diary lock.
 A mismatch returns 409 `entry changed`. Copy unsaved edits before
 reloading. These are value checks, not a check of the profile or the
 entire weight history. Water, micronutrients and weight goals are
-independent. Logging a weight has its own check from v235. Syncing
-a private offline removal still lacks this protection. Upgrade
+independent. Logging a weight has its own check from v235. Private
+offline removals check goals at first send from v236. Upgrade
 both ends together: older servers reject `expectedTargets`. Do not
 retry without it.
 
@@ -1719,6 +1720,28 @@ The copy cannot see changes made elsewhere until refreshed.
 5. The encrypted entry is marked as attempted before sending. If delivery is uncertain, it cannot be edited; retry the same entry so the server can recognize its receipt. Discarding locally does not undo a delivered change. If the database was replaced, check saved values against the new diary and manually reconcile. Concurrent changes from another tab block stale writes. Storage errors can prevent saving: free space without clearing site data, reopen and check before retrying.
 6. Pending entries block replacement. **Delete local copy** deletes all pending changes too. Signing out, revoking a session or changing the server password does **not** revoke an independent offline copy. There is no passphrase recovery or background refresh.
 
+From v236, when sending an offline weight addition, change or removal,
+check the four goals shown at **Send once**. They come from the loaded
+signed-in diary, not the offline snapshot. With a profile, the latest
+remaining weight can replace manual calorie, protein, carb and fat goals
+even when you change an older date. Removing the only reading leaves
+goals unchanged. Cancel to leave the draft untouched.
+
+Fuel checks the original reading and those four goals before writing.
+**Nutrition targets changed** means the weight edit was refused. Reload,
+compare the date and goals, reconcile manually and discard the local
+entry when ready. An uncertain delivery is different: retry only that
+entry. The original targets are part of the request, not necessarily
+the current goals. Older attempted requests keep their original payload
+and can still replace manual goals without checking them.
+
+While a reviewed weight request is pending, including a conflict, the
+encrypted copy uses `pending:v19.` even with other draft types present.
+Resolve it before rollback. v235 and older cannot unlock this copy.
+Reopen with v236 or newer; do not replace it or clear site data.
+Upgrade app and server together. Servers before v235 reject the goal
+comparison; do not remove it to retry.
+
 From v185 the encrypted manual meal editor keeps the full name for
 correction on both new drafts and edits. The limit is 200 Unicode code
 points after trimming outer whitespace, as in label review. Invalid
@@ -1863,9 +1886,11 @@ the diary and use **Retry** only on the same entry. Requests frozen in
 older versions keep their original payload without a count check.
 
 While a reviewed count is pending, including zero and conflicts, the
-encrypted copy uses `pending:v18.`. Resolve these entries before rolling
-back. v224 and older cannot unlock the copy. Reopen with v225 or newer;
-do not replace the copy or clear site data.
+encrypted copy uses `pending:v18.` (requires v225 or newer). A reviewed
+weight takes precedence and requires v236 or newer for the whole copy.
+Resolve these entries before rolling back. If an older version cannot
+unlock the copy, reopen with a compatible version. Do not replace the
+copy or clear site data.
 
 **Existing weekly meals:** under **Edit recurring meals**, select the saved
 schedule, change the name, time or weekdays and select 1–100 portions total.
