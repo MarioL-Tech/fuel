@@ -1006,6 +1006,17 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    nothing was sent before review. Confirm each entry and verify exact dates,
    quantities and counts. With Food search enabled, check a saved correction,
    an Austrian barcode and an edited portion after an offline restart.
+   In v224, without Food search, type a label with 208 kcal and 1.25 g
+   salt per 100 g and 75 g eaten. Expect 156 kcal and 375 mg sodium, with
+   a clear distinction between zero and blank values. Enter sodium too:
+   saving must be refused without changing the encrypted entry. Combine
+   with a manual portion, restart offline and split. Reopen the label:
+   expect its original salt, not the converted sodium. Change to 150 g
+   and check 312 kcal and 750 mg sodium. Try v223 with the pending label:
+   unlock must be refused and the copy unchanged. Reopen v224, sign in,
+   send deliberately and verify exact entries and no My foods change.
+   With a lost reply, check that the draft stays frozen even after restart;
+   retry only the same operation and verify there is no second meal.
    In v210 leave Settings open in one tab. Change the encrypted copy
    in another tab in the same browser profile. Try **Delete local copy**
    in the first tab with a new draft in the second, and **Save encrypted

@@ -72,24 +72,51 @@ function visionLabel(host,label){
   labelForm(host,label);
 }
 
+// The encrypted editor uses the unlock language, not signed-in settings.
+function labelExtras(tr){
+  return {sugars:tr('Sugars','Zucker'),sat_fat:tr('Saturated fat','Gesättigte Fettsäuren'),
+    fiber:tr('Fibre','Ballaststoffe'),salt_g:tr('Salt','Salz'),sodium_mg:tr('Sodium','Natrium')};
+}
+function labelInputs(tr,label=null,prefix=''){
+  const fields={kcal:'kcal',protein:tr('Protein','Eiweiß'),carbs:tr('Carbs','Kohlenhydrate'),fat:tr('Fat','Fett')};
+  function inputs(group,required){
+    return Object.entries(group).map(([key,title])=>{
+      const max=labelLimits[key];
+      const unit=key==='kcal'?'':key==='sodium_mg'?' (mg)':' (g)';
+      return `<div class="label-nutrient"><label>${title}${unit}<input class="logger-input" name="${prefix}${key}" ${required?'required':''}
+        type="number" step="any" min="0" max="${max}" value="${esc(label?.[key]??'')}"${label?` aria-describedby="reading-${key}"`:''}></label>
+        ${label?`<small id="reading-${key}" role="status"></small>`:''}</div>`;
+    }).join('');
+  }
+  return `${inputs(fields,true)}
+    <p>${tr('Optional · leave unknowns blank. Use salt in g OR sodium in mg. Fuel stores 1 g salt as 400 mg sodium.',
+      'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
+    ${inputs(labelExtras(tr),false)}`;
+}
+function readLabelInputs(fields,tr,prefix=''){
+  const values={};
+  for(const key of Object.keys(labelLimits)){
+    const input=fields[prefix+key];
+    if(input.value!==''||input.validity?.badInput)values[key]=input.valueAsNumber;
+  }
+  try{
+    return {per100:reviewedLabel(values),salt:values.salt_g??null};
+  }catch{
+    throw new RangeError(values.salt_g!=null&&values.sodium_mg!=null?
+      tr('Clear either salt or sodium.','Entweder Salz oder Natrium löschen.'):
+      values.sugars>values.carbs||values.sat_fat>values.fat?
+      tr('Sugars cannot exceed total carbs. Saturated fat cannot exceed total fat.',
+        'Zucker darf die Kohlenhydrate nicht übersteigen. Gesättigte Fettsäuren dürfen das Gesamtfett nicht übersteigen.'):
+      tr('Check the name and totals.','Name und Summen prüfen.'));
+  }
+}
+
 // Both forms can be open at once. Only a model review has original readings.
 function labelForm(host,label=null){
   const prefix=label?'label':'typedLabel';
   const title=label?copy('Suggested label per 100 g','Vorgeschlagene Werte pro 100 g'):
     copy('Typed label per 100 g','Eingegebene Werte pro 100 g');
   const check=copy('Check portion','Portion prüfen');
-  const fields={kcal:'kcal',protein:i18n('protein')+' (g)',carbs:i18n('carbs')+' (g)',fat:i18n('fat')+' (g)'};
-  const extra={sugars:copy('Sugars','Zucker')+' (g)',sat_fat:copy('Saturated fat','Gesättigte Fettsäuren')+' (g)',
-    fiber:copy('Fibre','Ballaststoffe')+' (g)',salt_g:copy('Salt','Salz')+' (g)',sodium_mg:copy('Sodium','Natrium')+' (mg)'};
-  const nutrients={...fields,...extra};
-  function inputs(group,required){
-    return Object.entries(group).map(([key,title])=>{
-      const max=labelLimits[key];
-      return `<div class="label-nutrient"><label>${title}<input class="logger-input" name="${key}" ${required?'required':''}
-        type="number" step="any" min="0" max="${max}" value="${esc(label?.[key]??'')}"${label?` aria-describedby="reading-${key}"`:''}></label>
-        ${label?`<small id="reading-${key}" role="status"></small>`:''}</div>`;
-    }).join('');
-  }
   host.innerHTML=`<form class="vision-label" aria-label="${title}">
     <p>${label?copy('Check the 100 g column. Use kcal, not kJ. Enter the name and all four values below.',
       'Spalte pro 100 g prüfen. kcal statt kJ verwenden. Name und alle vier Werte unten eingeben.'):
@@ -97,10 +124,7 @@ function labelForm(host,label=null){
         'Diese Eingabe sendet kein Foto. Alle vier Werte pro 100 g eingeben, nicht pro Portion oder 100 ml. kcal statt kJ verwenden. Eine geänderte Vorschau leert diese Felder.')}</p>
     <div class="label-nutrient"><label>${copy('Food name','Lebensmittel')}<input class="logger-input" required name="product" aria-describedby="${prefix}NameError"></label>
       <small id="${prefix}NameError" role="status"></small></div>
-    ${inputs(fields,true)}
-    <p>${copy('Optional · leave unknowns blank. Use salt in g OR sodium in mg. Fuel stores 1 g salt as 400 mg sodium.',
-      'Optional · Unbekanntes leer lassen. Salz in g ODER Natrium in mg. Fuel speichert 1 g Salz als 400 mg Natrium.')}</p>
-    ${inputs(extra,false)}
+    ${labelInputs(copy,label)}
     <label class="label-serving">${copy('Printed serving (g, optional)','Portion laut Packung (g, optional)')}
       <input class="logger-input" type="number" name="servingGrams" min="0.1" max="100000" step="0.1" autocomplete="off" aria-describedby="${prefix}ServingHint">
     </label>
@@ -131,7 +155,7 @@ function labelForm(host,label=null){
     return message?'':name;
   }
   product.oninput=checkName;
-  if(label)for(const key of Object.keys(nutrients)){
+  if(label)for(const key of Object.keys(labelLimits)){
     const input=form.elements[key],original=label[key],hint=form.querySelector('#reading-'+key);
     input.oninput=()=>{
       const message=labelReading(input,original,key);
@@ -158,20 +182,11 @@ function labelForm(host,label=null){
       barcode.focus();
       return;
     }
-    const values=Object.fromEntries(Object.keys(fields).map(k=>[k,form.elements[k].valueAsNumber]));
-    for(const key of Object.keys(extra)){
-      if(form.elements[key].value!=='')values[key]=form.elements[key].valueAsNumber;
-    }
     let per100;
     try{
-      per100=reviewedLabel(values);
-    }catch{
-      error.textContent=values.salt_g!=null&&values.sodium_mg!=null?
-        copy('Clear either salt or sodium.','Entweder Salz oder Natrium löschen.'):
-        values.sugars>values.carbs||values.sat_fat>values.fat?
-        copy('Sugars cannot exceed total carbs. Saturated fat cannot exceed total fat.',
-          'Zucker darf die Kohlenhydrate nicht übersteigen. Gesättigte Fettsäuren dürfen das Gesamtfett nicht übersteigen.'):
-        copy('Check the name and totals.','Name und Summen prüfen.');
+      per100=readLabelInputs(form.elements,copy).per100;
+    }catch(e){
+      error.textContent=e.message;
       return;
     }
     // The nutrition column's basis is not a serving recommendation.
