@@ -1666,7 +1666,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                     self.assertEqual(read.result(timeout=5)[2], before)
                     busy = pool.submit(self.request, "POST", "/api/vision", payload)
                     self.assertEqual(busy.result(timeout=5)[0], 429)
-                    raw = json.dumps(dict(done=True, response=json.dumps(result))).encode()
+                    raw = json.dumps(dict(model=body["model"], done=True, response=json.dumps(result))).encode()
                     peer.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n" +
                                  f"{len(raw):x}\r\n".encode() + raw + b"\r\n0\r\n\r\n")
                     status, headers, reply = pending.result(timeout=5)
@@ -1686,7 +1686,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         unclear = label.replace('"100g"', '"unknown"')
 
         def envelope(text, **extra):
-            return json.dumps(dict(done=True, response=text, **extra)).encode()
+            return json.dumps(dict(model="fixture", done=True, response=text, **extra)).encode()
 
         invalid = [
             ("label", envelope(unclear.replace('"kcal":52', '"kcal":"private"'))),
@@ -1729,9 +1729,40 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             self.assertEqual(conn.close.call_count, len(invalid)+len(controls))
         self.assertEqual(self.request("GET", "/api/data")[2], before)
 
+    def test_vision_requires_the_confirmed_model_in_the_reply(self):
+        before = self.request("GET", "/api/data")[2]
+        plate = {"foods": [{"name": "Rice", "grams": 80}]}
+        label = dict(basis="100g", kcal=208, protein=12, carbs=22, fat=8)
+        with patch.object(vision, "http") as transport:
+            transport.client.HTTPException = http.client.HTTPException
+            conn = transport.client.HTTPConnection.return_value
+            response = conn.getresponse.return_value
+            response.status = 200
+            response.headers = http.client.HTTPMessage()
+            for model in ("fixture", "fixture:1"):
+                self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, model)
+                wrong = ("private", model.upper(), model + " ", None, True, 1, [model], {"name": model},
+                         "fixture:latest", "fixture:10", "fixture" if ":" in model else "fixture:1")
+                for task, result in (("plate", plate), ("label", label), ("label", dict(label, basis="unknown"))):
+                    payload = dict(model=model, task=task, image="/9j/AP/Z", confirmed=True, language="en")
+                    for echo in [{}, *({"model": value} for value in wrong), {"model": model}]:
+                        with self.subTest(model=model, task=task, basis=result.get("basis"), echo=echo):
+                            conn.reset_mock()
+                            reply = dict(done=True, response=json.dumps(result), **echo)
+                            response.read.return_value = json.dumps(reply).encode()
+                            status, headers, body = self.request("POST", "/api/vision", payload)
+                            if echo.get("model") == model:
+                                self.assertEqual((status, body), (200, vision.result(task, result)))
+                            else:
+                                self.assertEqual((status, body), (502, {"error": "photo analysis unavailable"}))
+                            self.assertEqual(headers["Cache-Control"], "no-store")
+                            conn.request.assert_called_once()
+                            conn.close.assert_called_once()
+        self.assertEqual(self.request("GET", "/api/data")[2], before)
+
     def test_vision_requires_complete_http_response_even_for_valid_json(self):
         payload = dict(task="plate", image="example", language="en")
-        raw = json.dumps(dict(done=True, response='{"foods":[]}')).encode()
+        raw = json.dumps(dict(model="fixture", done=True, response='{"foods":[]}')).encode()
         length = f"Content-Length: {len(raw)}\r\n"
         chunked = "Transfer-Encoding: chunked\r\n"
         chunk = f"{len(raw):x}\r\n".encode() + raw + b"\r\n"
@@ -1779,7 +1810,7 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
             response = conn.getresponse.return_value
             response.status = 200
             response.headers = http.client.HTTPMessage()
-            response.read.return_value = json.dumps({"done": True, "response": json.dumps(label)}).encode()
+            response.read.return_value = json.dumps(dict(model="fixture", done=True, response=json.dumps(label))).encode()
             payload = dict(task="label", image="example", language="de")
             self.assertEqual(vision.analyze("fixture", payload)["label"]["protein"], 4.2)
             connection.assert_called_once_with("127.0.0.1", 11434, timeout=60)

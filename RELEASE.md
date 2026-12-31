@@ -82,6 +82,15 @@ fields, prompt language and schema, no session or diary markers, successful
 chunked responses, and unchanged diary. The image is a placeholder, not a
 decoding or recognition test.
 
+Check `test_vision_requires_the_confirmed_model_in_the_reply` and
+`test_wrong_model_cannot_pass_even_with_matching_readings` too. Keep the
+scripted suggestion correct but change or remove the top-level `model` in
+the service reply. Require HTTP 502 for both tasks, even for an unclear
+label. The synthetic label command must exit 2, not score a match. Restore
+the exact name and tag for the positive control. The offline scorers see
+only the Fuel result, not the service reply, so they cannot check this
+field or establish which model ran.
+
 ## Photographed label check
 
 Before any approved inference, independently transcribe a nonpersonal

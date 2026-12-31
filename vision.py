@@ -119,7 +119,10 @@ def analyze(model, payload):
         if response.status != 200:
             raise Unavailable
         envelope = fuel_json.decode_http(response, MAX_RESPONSE)
-        if (not isinstance(envelope, dict) or envelope.get("done") is not True
+        # Check the service's model echo before accepting even an abstention.
+        # This can detect a mismatch, not verify which weights actually ran.
+        if (not isinstance(envelope, dict) or envelope.get("model") != model
+                or envelope.get("done") is not True
                 or envelope.get("done_reason", "stop") != "stop" or "error" in envelope
                 or not isinstance(envelope.get("response"), str)):
             raise Unavailable

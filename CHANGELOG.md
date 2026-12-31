@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check the model named in photo replies
+
+- Meal and label analysis now reject replies that omit or change the confirmed model name or tag. The synthetic label check treats those replies as unavailable, not as recognition results.
+
 ## [Unreleased] - Keep the plate when logging a separate food
 
 - Adding a Manual food no longer clears a photo draft, staged portions or the plate retry option on the same diary screen. Edits made while the Manual save is pending stay in the form.
