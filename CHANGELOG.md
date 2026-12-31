@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Review label nutrients for the chosen portion
+
+- The portion picker shows sugars, saturated fat, fibre and sodium at the selected weight when any are known. Missing values stay distinct from zero. The preview clears while a change of grams needs a decision.
+
 ## [Unreleased] - Refuse ambiguous SQLite receipt keys
 
 - Stop before serving, copying or writing a diary with non-text receipt IDs, an incompatible receipt key layout or a populated receipt log without a valid generation. This prevents a retry from adding an entry again when SQLite treats a stored byte string as a different ID.

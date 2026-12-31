@@ -1019,7 +1019,13 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    208 kcal, 12 g protein, 22 g carbs, 8 g fat, 0 g sugars and 1.25 g
    salt. Leave fibre blank. Check that salt and sodium together are
    refused. At 75 g, expect 156 kcal, 9 g protein, 375 mg sodium, zero
-   sugars and unknown fibre. Verify no photo upload, model lookup or save
+   sugars and unknown fibre. From shell v243, check **For 75 g** in the
+   picker before adding: sodium 375 mg, sugars 0 g, fibre and saturated
+   fat shown as unknown. Compare the expandable 500 mg per 100 g.
+   Edit calories, change grams, and check that the line clears until
+   you restore 75 g or discard edits. At 50 g expect 250 mg. Repeat
+   using a suggested label with sodium in mg instead of salt. Verify
+   no photo upload, model lookup or save **during typed entry**
    through **Add to plate**. Log once, reload and verify the portion.
    Compare **Enter portion totals** using the already scaled values.
    Repeat with a simulated label result open. Check distinct names,

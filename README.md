@@ -147,6 +147,11 @@ portion picker keeps your corrections visible. Restore the original
 grams to keep them, or discard the edits to recalculate for the new
 amount. Choosing the same amount keeps your edits.
 
+From v243, the portion picker also shows sugars, saturated fat, fibre
+and sodium when any of these are known. Check the line for the grams
+you chose, not the per-100 g reference. For example, 1.25 g salt per
+100 g gives 375 mg sodium in a 75 g portion.
+
 From v231, **Remove photo** asks before discarding a draft, including
 staged portions and meal time. **Rotate 90° right** and **Restore
 original** ask before clearing a typed label or suggestions. These two
