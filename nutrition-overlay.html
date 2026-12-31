@@ -1558,11 +1558,14 @@ function reviewEnergy(items){
 // Expanded saved portions keep ten significant digits. The plate preview
 // uses six and rounds ordinary calories to the requested decimal places.
 const portionFormats=new Map();
-function portionNutritionText(item,energyPlaces=null){
-  const saved=energyPlaces===null,locale=lang(),digits=saved?10:6;
+function portionFormat(digits){
+  const locale=lang();
   const key=locale+':'+digits;
   if(!portionFormats.has(key))portionFormats.set(key,new Intl.NumberFormat(locale,{maximumSignificantDigits:digits}));
-  const format=portionFormats.get(key);
+  return portionFormats.get(key);
+}
+function portionNutritionText(item,energyPlaces=null){
+  const saved=energyPlaces===null,format=portionFormat(saved?10:6);
   // Use the portion totals, never per100: the picker can override one field.
   const amount=key=>{
     const value=nutrientAmount(item[key]);
@@ -1884,6 +1887,17 @@ function portionAmount(per100,key,grams){
   const value=nutrientAmount(per100?.[key]);
   return value===null?null:value*(grams/100);
 }
+function portionLabelText(per100,grams){
+  // Salt was converted at label review. Scale sodium just like addSelectedFood.
+  const keys=['sugars','sat_fat','fiber','sodium_mg'];
+  if(!keys.some(key=>nutrientAmount(per100[key])!==null))return '';
+  const names=labelExtras(copy),format=portionFormat(10);
+  const values=keys.map(key=>{
+    const amount=portionAmount(per100,key,grams);
+    return names[key]+' '+(amount===null?'—':format.format(amount)+(key==='sodium_mg'?' mg':' g'));
+  });
+  return copy('For ','Für ')+format.format(grams)+' g: '+values.join(' · ');
+}
 function portionDisplay(amount){
   return amount==null?'':String(Number(amount.toPrecision(10)));
 }
@@ -1997,7 +2011,7 @@ function showFoodPicker(food){
     <div class="picker-sub">${esc(SELECTED_FOOD.brand||'')} ${SELECTED_FOOD.code?'· '+i18n('barcode')+' '+esc(SELECTED_FOOD.code):''}</div>
     <div class="portion-line">
       <label class="logger-field">Portion (g)
-        <input id="portionGrams" aria-describedby="portionExplanation" required type="number" min="0.1" step="0.1" value="${grams}"></label>
+        <input id="portionGrams" aria-describedby="portionExplanation portionExtras" required type="number" min="0.1" step="0.1" value="${grams}"></label>
       <div class="portion-quick">
         ${[50,100,150,200].map(g=>`<button class="portion-btn" type="button" data-portion="${g}">${g}g</button>`).join('')}
         ${serving?`<button class="portion-btn" type="button" data-portion="${serving}">${i18n("useServing")} (${fmt(serving,1)}g)</button>`:''}
@@ -2016,6 +2030,7 @@ function showFoodPicker(food){
           <input class="picker-macro" data-macro="${key}" type="number" min="0" step="any" ${portionAmount(SELECTED_FOOD.per100,key,grams)!=null?'required':''}></label>`).join('')}
     </div>
     <div class="picker-preview" id="pickerPreview"></div>
+    <div class="picker-preview" id="portionExtras" role="status"></div>
     <div id="pickerNotice" role="status"></div>
     <button class="logger-add" id="addFoodButton" aria-describedby="pickerNotice" type="button">${i18n("addDiary")} · ${esc(current)}</button>
   </div>`;
@@ -2053,6 +2068,9 @@ function showFoodPicker(food){
     });
     edited();
     document.getElementById('pickerPreview').hidden=pending||!valid;
+    const extras=document.getElementById('portionExtras');
+    const text=pending||!valid?'':portionLabelText(review.food.per100,g);
+    if(extras.textContent!==text)extras.textContent=text;
   };
   keep.onclick=()=>{
     if(!portion.isConnected||conflict.hidden)return;

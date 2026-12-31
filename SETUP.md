@@ -1351,6 +1351,14 @@ save it to My foods or add it to a recipe. Choosing the same amount
 again keeps edits. Closing the picker still loses unsaved work. Neither
 choice changes an earlier submission or a saved diary record.
 
+From shell v243, check **For … g** under the macros in the full portion
+picker. It shows sugars, saturated fat, fibre and sodium if at least
+one is known, including zero. A dash means unknown. Label salt is already
+converted to sodium (mg). These amounts scale with grams, not with edits
+to calories or macros. The line clears for invalid grams or an unresolved
+change of amount. The expandable **Per 100 g** reference stays unchanged.
+Display rounding does not change the amounts saved.
+
 From shell v89 the portion picker checks edited total carbs against
 the portion's sugars and edited total fat against its saturated fat.
 This applies before adding to a plate, logging directly, saving to My foods

@@ -597,6 +597,46 @@ function heldPicker(language){
   return {ctx,run,open,writes,closes:()=>closes,finish:()=>finish(true)};
 }
 
+test('picker previews optional label nutrients at the chosen grams, never for a pending resize',async()=>{
+  for(const language of ['en','de']){
+    const a=heldPicker(language),de=language==='de';
+    const per100=a.ctx.reviewedLabel({kcal:208,protein:12,carbs:22,fat:8,sugars:0,sat_fat:3,salt_g:1.25});
+    const fields=a.open({foodId:'sample',name:'Sample',per100}),gram=fields['#portionGrams'];
+    const extra=a.ctx.document.getElementById('portionExtras');
+    const resize=value=>{gram.value=value;gram.input()};
+    const check=(grams,sat,sodium)=>{
+      const local=value=>String(value).replace('.',de?',':'.');
+      assert.equal(extra.textContent,de?
+        'Für '+local(grams)+' g: Zucker 0 g · Gesättigte Fettsäuren '+local(sat)+' g · Ballaststoffe — · Natrium '+local(sodium)+' mg':
+        'For '+local(grams)+' g: Sugars 0 g · Saturated fat '+local(sat)+' g · Fibre — · Sodium '+local(sodium)+' mg');
+    };
+    check(100,3,500);
+    resize('75.5');
+    check(75.5,2.265,377.5);
+    resize('');
+    assert.equal(extra.textContent,'');
+    resize('75');
+    fields.kcal.value='180';
+    fields.kcal.input();
+    check(75,2.25,375);
+    fields.quick.click();
+    assert.equal(extra.textContent,'');
+    fields['#keepPortion'].onclick();
+    check(75,2.25,375);
+    fields.quick.click();
+    fields['#resetPortion'].onclick();
+    check(125,3.75,625);
+    const staged=[];
+    await a.ctx.addSelectedFood({addPortion(item){staged.push(item);return false}});
+    assert.deepEqual(staged.map(i=>[i.sugars,i.sat_fat,i.fiber,i.sodium_mg]),[[0,3.75,undefined,625]]);
+    a.open({foodId:'second',name:'Another',per100:{kcal:150,sodium_mg:0}});
+    assert.match(extra.textContent,de?/Zucker — .*Natrium 0 mg$/:/Sugars — .*Sodium 0 mg$/);
+    a.open({foodId:'third',name:'No readings',per100:{kcal:150,iron_mg:2,fiber:null}});
+    assert.equal(extra.textContent,'');
+    assert.deepEqual(a.writes,[]);
+  }
+});
+
 test('changed grams require a choice before using hand-adjusted picker totals',async()=>{
   for(const language of ['en','de']){
     const a=heldPicker(language),fields=a.open(),de=language==='de';
