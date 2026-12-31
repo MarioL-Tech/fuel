@@ -2064,7 +2064,8 @@ for(const field of ['sleep','wellbeing','weight','note','symptoms','dose','attac
 
 test('use mine compares the reviewed value again; session changes stop retries',async()=>{
   const {ctx,run,pending}=offlineApp();
-  await ctx.setWeight(70,{date:'2026-01-01',expected:null});
+  run('DATA.targets={kcal:2200,protein:110,carbs:245,fat:87}');
+  await ctx.setWeight(70,{date:'2026-01-01',expected:null,expectedTargets:ctx.reviewedWeightTargets()});
   ctx.navigator.onLine=true;
   ctx.fetch=async(_,options)=>JSON.parse(options.body).start?generationReply():
     {ok:false,status:409,json:async()=>({error:'changed',current:75})};
@@ -3477,12 +3478,17 @@ test('weight form keeps the original reading across silent refresh and repeated 
       form.querySelector=()=>input;
       ctx.wireWeight({querySelector:()=>form},run('current'));
     };
-    run('DATA.days[current]={weight:71.275}');
+    run('DATA.days[current]={weight:71.275};DATA.targets={kcal:2200,protein:110,carbs:245,fat:87}');
     ctx.render();
     element('weightInput').value='72';
-    run('DATA.days[current].weight=72');
+    run('DATA.days[current].weight=72;DATA.targets.protein=119');
     ctx.renderAfterSync();
-    run('DATA.days[current].weight=73.25');
+    assert.ok(element('weightGoals').textContent.includes('110 g'));
+    assert.equal(element('weightInput').review.expectedTargets.protein,110);
+    await element('weightForm').submit({preventDefault(){}});
+    assert.match(messages.pop(),tab?/targets changed/:/Ziele geändert/);
+    if(tab)assert.deepEqual(a.pending(),[]);
+    run('DATA.days[current].weight=73.25;DATA.targets.protein=110');
     ctx.renderAfterSync();
     assert.equal(element('weightInput').value,'72');
     await element('weightForm').submit({preventDefault(){}});
@@ -3494,6 +3500,111 @@ test('weight form keeps the original reading across silent refresh and repeated 
       assert.equal(element('weightInput').disabled,false);
     }
     assert.deepEqual(a.writes,[]);
+  }
+});
+
+test('weight log binds the four visible targets, not the latest background values',async()=>{
+  for(const language of ['en','de'])for(const tab of [false,true]){
+    const a=tab?offlineApp(language):app(language),{ctx,run,element}=a;
+    const messages=[],sent=[],date='2026-01-01',de=language==='de';
+    const input=element('weightInput'),form=element('weightForm');
+    input.isConnected=true;
+    input.setCustomValidity=()=>{};
+    form.querySelector=()=>input;
+    ctx.showToast=t=>messages.push(t);
+    ctx.sendPost=async(path,payload)=>sent.push(structuredClone(payload));
+    const bind=()=>ctx.wireWeight({querySelector:()=>form},date);
+    const save=()=>form.submit({preventDefault(){}});
+    run('DATA.targets={kcal:2100.125,protein:95,carbs:215,fat:70,water:2000}');
+    const expectedTargets={kcal:2100.125,protein:95,carbs:215,fat:70};
+    assert.match(ctx.weightEntryPanel(),/aria-describedby="weightGoals"/);
+    assert.ok(ctx.weightEntryPanel().includes(ctx.profileTargetValues(expectedTargets)));
+    bind();
+    input.value='71.275';
+    for(const key of Object.keys(expectedTargets)){
+      run('DATA.targets.'+key+'+=0.001');
+      await save();
+      assert.match(messages.pop(),de?/Ziele geändert/:/targets changed/);
+      run('DATA.targets.'+key+'='+expectedTargets[key]);
+    }
+    assert.equal(input.value,'71.275');
+    assert.equal(input.disabled,false);
+    assert.equal(sent.length,0);
+    if(tab)assert.deepEqual(a.pending(),[]);
+    run('DATA.targets.water=2700');
+    await save();
+    const edit={date,expected:null,value:71.275,expectedTargets};
+    if(tab){
+      const [op]=a.pending();
+      assert.deepEqual(op,{...edit,id:op.id,field:'weight',generation:'fixture-generation'});
+    }else assert.deepEqual(sent,[{weightEdit:edit,generation:'fixture'}]);
+  }
+});
+
+test('tab goal conflict requires separate review and keeps exact retry after lost delivery',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,run,pending,element}=offlineApp(language),de=language==='de';
+    const currentTargets={kcal:2180.125,protein:101,carbs:201,fat:79};
+    const questions=[],sent=[];
+    let approve=false;
+    ctx.confirm=message=>{questions.push(message);return approve};
+    run('DATA.targets={kcal:2300,protein:110,carbs:241,fat:70}');
+    await ctx.setWeight(71.275,{date:'2026-01-01',expected:null,expectedTargets:ctx.reviewedWeightTargets()});
+    const [queued]=pending();
+    ctx.fetch=async(_,options)=>{
+      const op=JSON.parse(options.body);
+      if(op.start)return generationReply();
+      sent.push(op);
+      if(sent.length===1)return {ok:false,status:409,json:async()=>({error:'targets changed',currentTargets})};
+      if(sent.length===2)throw Error('lost');
+      return {ok:true,status:200,json:async()=>({id:op.id,data:{days:{[op.date]:{weight:op.value}}}})};
+    };
+    await ctx.requestSync('retry');
+    assert.ok(element('syncBar').innerHTML.includes(de?'Ziele prüfen':'Review targets'));
+    await ctx.requestSync();
+    await ctx.requestSync('retry');
+    assert.deepEqual(sent,[queued]);
+    assert.deepEqual(pending(),[queued]);
+    assert.ok(questions[0].includes(ctx.profileTargetValues(currentTargets)));
+    assert.match(questions[0],de?/2026-01-01 · 71,275 kg/:/2026-01-01 · 71\.275 kg/);
+    approve=true;
+    await ctx.requestSync('retry');
+    const reviewed={...queued,expectedTargets:currentTargets};
+    assert.deepEqual(pending(),[reviewed]);
+    await ctx.requestSync('retry');
+    assert.deepEqual(sent,[queued,reviewed,reviewed]);
+    assert.deepEqual(pending(),[]);
+    assert.equal(questions.length,2);
+  }
+});
+
+test('tab goal review rejects incomplete server comparisons and discards only same-date weights',async()=>{
+  const targets={kcal:2100,protein:100,carbs:245,fat:70};
+  for(const currentTargets of [null,{}, {...targets,kcal:true}, {...targets,water:2000}, {...targets,kcal:2000}]){
+    const {ctx,run,pending,element}=offlineApp();
+    const expectedTargets=structuredClone(targets);
+    ctx.goals=targets;
+    run('DATA.targets=goals');
+    const date='2026-01-01';
+    await ctx.setWeight(71,{date,expected:null,expectedTargets});
+    await ctx.setWeight(72,{date:'2026-01-02',expected:null,expectedTargets});
+    await ctx.setWeight(73,{date,expected:71,expectedTargets});
+    await ctx.apiPost('/api/diary/water',{date,delta:250});
+    const entries=pending();
+    assert.equal(entries.length,4);
+    ctx.fetch=async(_,options)=>JSON.parse(options.body).start?generationReply():
+      {ok:false,status:409,json:async()=>({error:'targets changed',currentTargets})};
+    await ctx.requestSync('retry');
+    const valid=currentTargets?.kcal===2000;
+    assert.equal(element('syncBar').innerHTML.includes('Review targets'),valid);
+    assert.deepEqual(pending(),entries);
+    ctx.apiGet=async()=>({days:{},targets,settings:{language:'en'}});
+    let question;
+    ctx.confirm=message=>{question=message;return true};
+    await ctx.requestSync('skip');
+    assert.match(question,/\(2\)/);
+    assert.deepEqual(pending(),[entries[1],entries[3]]);
+    assert.equal(run('syncIssue'),'resume');
   }
 });
 

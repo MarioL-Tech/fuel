@@ -263,7 +263,7 @@ function restoreOutbox(){
 }
 function offlinePanel(){
   return `<div class="settings-tool backup-info"><div><b>${copy('Offline logging','Offline erfassen')}</b>
-    <span>${copy('Private devices only. Pending entries and previous field values stay unencrypted in this tab. Keep it open until synced.','Nur auf privaten Geräten. Offene Einträge und vorherige Feldwerte bleiben unverschlüsselt in diesem Tab. Bis zum Abgleich geöffnet lassen.')}</span></div>
+    <span>${copy('Private devices only. Pending entries and previous values, including nutrition targets for weight edits, stay unencrypted in this tab. Keep it open until synced.','Nur auf privaten Geräten. Offene Einträge und vorherige Werte, bei Gewichtsänderungen auch Nährstoffziele, bleiben unverschlüsselt in diesem Tab. Bis zum Abgleich geöffnet lassen.')}</span></div>
     <button class="small-btn" id="toggleOffline" type="button" aria-pressed="${!!generation}">${generation?copy('Disable','Deaktivieren'):copy('Enable for tab','Für Tab aktivieren')}</button></div>`;
 }
 function syncPost(payload,epoch){
@@ -353,6 +353,7 @@ function showSync(){
   const healthDisabled=syncIssue==='healthDisabled';
   const invalid=syncIssue==='invalidEntry';
   const processed=syncIssue?.error==='processed';
+  const targets=syncIssue?.error==='targets changed';
   const tooLong=syncIssue==='oversizeNote';
   const guarded=dose||mealConflict||processed||tooLong,conflict=syncIssue?.error==='changed',resume=syncIssue==='resume';
   let message=syncBusy?copy('Syncing…','Abgleich…'):queuedMessage();
@@ -372,12 +373,14 @@ function showSync(){
     'Tagebuch geändert oder nicht bestätigt. Abgleich pausiert. Ursprüngliches Tagebuch prüfen.');
   else if(syncIssue==='receipt')message=copy('Save not confirmed. Check the diary. Retry uses the same edit and resumes the queue.',
     'Speicherung nicht bestätigt. Tagebuch prüfen. Erneut versuchen sendet dieselbe Änderung und setzt den Abgleich fort.');
+  else if(targets)message=copy('Nutrition targets changed. Review before replacing them.',
+    'Nährstoffziele geändert. Vor dem Ersetzen prüfen.');
   else if(conflict)message=copy('Conflict — choose a version','Konflikt – Version wählen');
   else if(resume)message=copy('Review before sending previously queued edits','Vor dem Senden frühere Änderungen prüfen');
   else if(syncIssue)message=copy('Sync blocked. Check the entry and server.','Abgleich blockiert. Eintrag und Server prüfen.');
   else if(offline&&!syncBusy)message=copy('Pending in this tab · Browser reports offline',
     'In diesem Tab ausstehend · Browser meldet offline');
-  const details=dose||conflict||processed||healthDisabled||invalid||tooLong?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
+  const details=dose||conflict||targets||processed||healthDisabled||invalid||tooLong?outbox.filter(item=>sameQueuedRecord(op,item)):outbox;
   if(conflict&&details.length>1)message=copy(
     'Conflict — Keep server discards all edits shown. Use mine resumes the queue in order.',
     'Konflikt – Serverversion verwirft alle angezeigten Änderungen. Meine Version setzt die Liste der Reihe nach fort.');
@@ -385,15 +388,16 @@ function showSync(){
     mealConflict?copy('Discard local meal','Lokale Mahlzeit verwerfen'):
     processed||healthDisabled||invalid?copy('Discard these local edits','Diese lokalen Änderungen verwerfen'):
     dose?copy('Discard these dose edits','Diese Einnahmeänderungen verwerfen'):
-    conflict?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
-  const retry=conflict?copy('Use mine','Meine Version'):
+    conflict||targets?copy('Keep server','Serverversion'):copy('Discard queue','Liste verwerfen');
+  const retry=targets?copy('Review targets','Ziele prüfen'):conflict?copy('Use mine','Meine Version'):
     resume||(offline&&!syncIssue)?copy('Send all','Alle senden'):copy('Retry','Erneut versuchen');
   bar.innerHTML=`<div role="status"><b>${message} · ${outbox.length}</b>
     <span>${esc(op.date)} · ${esc(labels[op.field])}</span></div>
     ${tooLong?`<div class="sync-details">${queuedNotes(details)}</div>`:
       mealConflict?`<div class="sync-details">${copy('Local','Lokal')}: ${esc(op.value.items?.length?vaultEntrySummary(op):op.value.name)}<br>${copy('Diary','Tagebuch')}: ${esc(syncIssue.summary||'—')}</div>`:
       syncIssue?`<div class="sync-details">${details.map(item=>esc(item.date+' · '+labels[item.field]+': '+JSON.stringify(item.value))).join('<br>')}
-      ${conflict||processed?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
+      ${targets?'<br>Server: '+esc(profileTargetValues(syncIssue.currentTargets)):
+        conflict||processed?'<br>Server: '+esc(JSON.stringify(syncIssue.current)):''}</div>`:''}
     <div class="sync-actions">${guarded?'':`<button class="small-btn" id="retrySync" ${syncBusy?'disabled':''}>${retry}</button>`}
     ${syncIssue?'<button class="small-btn" id="skipSync">'+discard+'</button>':''}</div>`;
   if(tooLong)bar.querySelectorAll('[data-note-copy]').forEach(input=>{
@@ -415,7 +419,7 @@ async function requestSync(action='',op=outbox[0]){
   try{
     if(action==='skip'){
       const invalid=syncIssue==='invalidEntry';
-      const conflict=syncIssue?.error==='changed'||processed||syncIssue==='healthDisabled'||invalid||tooLong;
+      const conflict=syncIssue?.error==='changed'||syncIssue?.error==='targets changed'||processed||syncIssue==='healthDisabled'||invalid||tooLong;
       const dose=syncIssue==='doseConflict';
       // Discard dependent edits too: a queued deletion could otherwise
       // match another device's identical record and delete it on resume.
@@ -449,6 +453,11 @@ async function requestSync(action='',op=outbox[0]){
       syncIssue=resumeIssue();
       render();
       return;
+    }else if(syncIssue?.error==='targets changed'){
+      const targets=syncIssue.currentTargets;
+      if(action!=='retry'||!confirm(op.date+' · '+weightReading(op.value)+' kg\n'+weightGoalNotice(targets)+'\n'+
+        copy('Save this weight and continue the queue?','Dieses Gewicht speichern und Abgleich fortsetzen?')))return;
+      saveOutbox([{...op,expectedTargets:targets},...outbox.slice(1)]);
     }else if(syncIssue?.error==='changed'){
       // Compare again against precisely the server value shown to the user.
       saveOutbox([{...op,expected:syncIssue.current},...outbox.slice(1)]);
@@ -486,6 +495,10 @@ async function requestSync(action='',op=outbox[0]){
           syncIssue='healthDisabled';
         }else if(res.status===409&&op.field==='dose'&&op.value.plan&&['changed','schedule changed'].includes(body.error)){
           syncIssue='doseConflict';
+        }else if(res.status===409&&op.field==='weight'&&op.expectedTargets&&body.error==='targets changed'){
+          const targets=weightTargets(body.currentTargets);
+          syncIssue=!res.redirected&&Number.isFinite(op.value)&&op.value>0&&targets&&sameSavedRecord(targets,body.currentTargets)?
+            {error:'targets changed',currentTargets:targets}:'invalidEntry';
         }else if(res.status===400)syncIssue='invalidEntry';
         else if(res.status<500)syncIssue=body.error==='changed'?body:'blocked';
         break;
@@ -540,6 +553,7 @@ function renderAfterSync(){
     input.review=weight.review;
     input.defaultValue=weight.defaultValue;
     input.value=draft;
+    document.getElementById('weightGoals').textContent=weightGoalNotice(input.review.expectedTargets);
   }
   if(range||field==='weightInput'||field==='painRange'){
     const replacement=document.getElementById(field);
@@ -550,7 +564,7 @@ function renderAfterSync(){
 function diaryOperationId(){
   return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 }
-function queueDiary(path,payload,base,rerender){
+function queueDiary(path,payload,base,rerender,expectedTargets){
   const date=payload.date||payload.day,day=DATA.days[date]||{};
   const field=path==='/api/meals'?'meal':Object.keys(payload.set)[0];
   const value=field==='meal'?payload.meal:field==='water'?(payload.delta??payload.set.water-getWaterFor(date)):payload.set[field];
@@ -558,6 +572,7 @@ function queueDiary(path,payload,base,rerender){
   const expected=['water','meal'].includes(field)?null:base===undefined?day[key]??null:base;
   const id=diaryOperationId();
   const op={generation,id,date,field,value,expected};
+  if(field==='weight'&&expectedTargets)op.expectedTargets=expectedTargets;
   const first=!outbox.length;
   saveOutbox([...outbox,op]);
   DATA.days[date]=day;
@@ -598,10 +613,13 @@ function apiPost(path,payload,rerender=true,base=undefined){
     const body=typeof snapshot==='function'?snapshot():snapshot;
     if(path==='/api/data'&&(body.symptomEdit||body.noteEdit||body.weightEdit)){
       const field=body.weightEdit?'weight':body.noteEdit?'note':'symptoms';
-      const {date,expected,value}=body.weightEdit||body.noteEdit||body.symptomEdit;
+      const {date,expected,value,expectedTargets}=body.weightEdit||body.noteEdit||body.symptomEdit;
+      if(body.weightEdit&&(!expectedTargets||!sameSavedRecord(expectedTargets,reviewedWeightTargets()))){
+        throw new Error('targets changed');
+      }
       // Use the profile-checked sync operation for new symptom edits.
       // Previously queued requests must retain their exact receipt payload.
-      if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{[body.symptomEdit?'dailySymptoms':field]:value}},expected,rerender);
+      if(generation&&!syncIssue)return queueDiary(path,{day:date,set:{[body.symptomEdit?'dailySymptoms':field]:value}},expected,rerender,expectedTargets);
       if(!sameSavedRecord(DATA.days[date]?.[field]??null,expected))throw new Error(field+' changed');
     }
     if(generation&&!syncIssue&&path==='/api/diary/water'){
@@ -1030,18 +1048,27 @@ function weightEntries(){
     return value!==null?[{key,value}]:[];
   }).sort((a,b)=>a.key.localeCompare(b.key));
 }
+function weightGoalNotice(targets){
+  if(!targets)return copy('Nutrition targets unavailable. Reload before saving.',
+    'Nährstoffziele nicht verfügbar. Vor dem Speichern neu laden.');
+  return copy('With a profile, saving recalculates these targets from the latest weight, replacing manual edits:',
+    'Mit Profil werden diese Ziele aus dem neuesten Gewicht neu berechnet. Manuelle Änderungen gehen verloren:')+' '+profileTargetValues(targets);
+}
 function wireWeight(host,date){
   const form=host.querySelector('#weightForm');
   if(!form)return;
   const input=form.querySelector('#weightInput');
-  input.review={date,expected:DATA.days[date]?.weight??null};
+  input.review={date,expected:DATA.days[date]?.weight??null,expectedTargets:reviewedWeightTargets()};
   form.addEventListener('submit',e=>logWeight(e,input));
 }
-async function setWeight(value,{date,expected}){
+async function setWeight(value,{date,expected,expectedTargets}){
   const epoch=authEpoch;
-  try{await apiPost('/api/data',{weightEdit:{date,expected,value}})}
+  try{await apiPost('/api/data',{weightEdit:{date,expected,value,expectedTargets}})}
   catch(error){
-    if(epoch===authEpoch)showToast(error.message==='weight changed'?
+    if(epoch===authEpoch)showToast(error.message==='targets changed'?
+      copy('Nutrition targets changed. Not saved. Note the reading, reload and check the targets.',
+        'Ziele geändert. Nicht gespeichert. Gewicht notieren, neu laden und Ziele prüfen.'):
+      error.message==='weight changed'?
       copy('Weight changed. Not saved. Reload and check the date.',
         'Gewicht geändert. Nicht gespeichert. Neu laden und Datum prüfen.'):error.message);
   }
@@ -1064,7 +1091,17 @@ function weightReading(kg){
   return Number.isInteger(kg)?fmt(kg,1):String(kg).replace('.',copy('.',','));
 }
 function weightSvg(entries,goal){if(!entries.length)return '<div class="weight-empty"><div><div class="empty-mark">∿</div>No entries yet — log your first weight</div></div>';const W=720,H=250,L=42,R=16,T=16,B=30,iw=W-L-R,ih=H-T-B,times=entries.map(e=>diaryDate(e.key).getTime()),values=entries.map(e=>e.value),validGoal=Number.isFinite(+goal)&&+goal>0?+goal:null,domain=validGoal?[...values,validGoal]:values,minV=Math.min(...domain),maxV=Math.max(...domain),pad=Math.max(.5,(maxV-minV)*.22),lo=minV-pad,hi=maxV+pad,spanT=Math.max(1,times[times.length-1]-times[0]),x=(time,i)=>entries.length===1?L+iw/2:L+(time-times[0])/spanT*iw,y=value=>T+(hi-value)/(hi-lo)*ih;let grid='';for(let i=0;i<4;i++){const yy=T+ih*i/3,value=hi-(hi-lo)*i/3;grid+=`<line class="grid-line" x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}"/><text class="axis-label" x="${L-6}" y="${yy+3}" text-anchor="end">${fmt(value,1)}</text>`}const points=entries.map((e,i)=>`${x(times[i],i)},${y(e.value)}`).join(' '),area=entries.length>1?`<path class="weight-area" d="M ${points.split(' ').join(' L ')} L ${x(times[times.length-1],entries.length-1)} ${T+ih} L ${x(times[0],0)} ${T+ih} Z"/>`:'',line=entries.length>1?`<polyline class="weight-line" points="${points}"/>`:'',dots=entries.map((e,i)=>`<circle class="weight-dot" cx="${x(times[i],i)}" cy="${y(e.value)}" r="5" tabindex="0" role="img" aria-label="${esc(dateLabel(e.key))}: ${weightReading(e.value)} kg"><title>${esc(dateLabel(e.key))} · ${weightReading(e.value)} kg</title></circle>`).join(''),labelEvery=Math.max(1,Math.ceil(entries.length/6)),labels=entries.map((e,i)=>i%labelEvery===0||i===entries.length-1?`<text class="axis-label" x="${x(times[i],i)}" y="${H-7}" text-anchor="middle">${esc(e.key.slice(5).replace('-','/'))}</text>`:'').join(''),goalLine=validGoal&&validGoal>=lo&&validGoal<=hi?`<line class="weight-goal" x1="${L}" y1="${y(validGoal)}" x2="${W-R}" y2="${y(validGoal)}"/><text class="axis-label" x="${W-R}" y="${y(validGoal)-5}" text-anchor="end">${i18n("goal")} ${fmt(validGoal,1)} kg</text>`:'';return `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${copy("Weight trend from","Gewichtsverlauf von")} ${weightReading(entries[0].value)} ${copy("to","bis")} ${weightReading(entries[entries.length-1].value)} kg"><defs><linearGradient id="weightGrad" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5b8cff" stop-opacity=".25"/><stop offset="1" stop-color="#5b8cff" stop-opacity=".01"/></linearGradient></defs>${grid}${goalLine}${area}${line}${dots}${labels}</svg>`}
-function weightEntryPanel(){const selected=weightEntries().find(e=>e.key===current)?.value??'';return `<section class="glass section weight weight-entry enter"><div class="section-head"><div><div class="eyebrow">Body weight</div><h2>${copy('Log weight','Gewicht eintragen')}</h2></div><div class="mini-note">${esc(current)}</div></div><form class="weight-log" id="weightForm"><input class="weight-input" id="weightInput" type="number" inputmode="decimal" min="1" step="any" value="${selected}" placeholder="${copy('Weight in kg','Gewicht in kg')}" aria-label="${copy('Weight in kilograms','Gewicht in Kilogramm')}" required><button class="weight-submit" type="submit">${copy('Log','Eintragen')}</button></form><p class="weight-note">${copy('Saved for the selected date.','Wird für das gewählte Datum gespeichert.')}</p></section>`}
+function weightEntryPanel(){
+  const selected=weightEntries().find(e=>e.key===current)?.value??'';
+  return `<section class="glass section weight weight-entry enter">
+    <div class="section-head"><div><div class="eyebrow">Body weight</div><h2>${copy('Log weight','Gewicht eintragen')}</h2></div><div class="mini-note">${esc(current)}</div></div>
+    <form class="weight-log" id="weightForm">
+      <input class="weight-input" id="weightInput" type="number" inputmode="decimal" min="1" step="any" value="${selected}" placeholder="${copy('Weight in kg','Gewicht in kg')}" aria-label="${copy('Weight in kilograms','Gewicht in Kilogramm')}" aria-describedby="weightGoals" required>
+      <button class="weight-submit" type="submit">${copy('Log','Eintragen')}</button>
+    </form>
+    <p id="weightGoals">${esc(weightGoalNotice(reviewedWeightTargets()))}</p>
+  </section>`;
+}
 function weightTrendPanel(){const entries=weightEntries().slice(-30),latest=entries.at(-1),previous=entries.at(-2),delta=latest&&previous?latest.value-previous.value:null,deltaText=delta===null?'—':`${delta>0?'+':delta<0?'−':''}${fmt(Math.abs(delta),1)} kg`,deltaClass=delta===null||delta===0?'':delta<0?'ok':'warn',goal=settings().weightGoal;return `<section class="glass section weight weight-trend enter" id="weightTrend"><div class="section-head"><div><div class="eyebrow">Body weight</div><h2>${copy('Weight trend','Gewichtsverlauf')}</h2></div><div class="mini-note">${entries.length} ${copy("entries","Einträge")}${Number.isFinite(+goal)&&+goal>0?`<br>goal ${fmt(goal,1)} kg`:''}</div></div><div class="weight-stats"><div class="weight-stat"><strong ${latest?`data-count="${latest.value}" data-digits="1"`:''}>${latest?'0':'—'}</strong><span>latest weight · kg</span></div><div class="weight-stat"><strong class="${deltaClass}">${deltaText}</strong><span>vs previous entry</span></div><div class="weight-stat"><strong>${entries.length}</strong><span>entries shown</span></div></div><div class="weight-chart">${weightSvg(entries,goal)}</div><p class="weight-note">Up to the latest 30 entries are shown.</p><div class="weight-entry-list" aria-label="Weight log entries">${entries.map(w=>`<span class="weight-chip">${esc(w.key)} · ${weightReading(w.value)} kg<button class="weight-del" type="button" data-delete-weight="${esc(w.key)}" aria-label="${copy('Delete weight entry for','Gewicht löschen für')} ${esc(w.key)}">×</button></span>`).join('')}</div></section>`}
 // A single local illustration, recolored by the active theme.
 function horizon(){
@@ -2230,7 +2267,10 @@ function profileTargets({kcal,protein,carbs,fat}){
   return {kcal,protein,carbs,fat};
 }
 function reviewedWeightTargets(){
-  const targets=profileTargets(DATA.targets||{});
+  return weightTargets(DATA.targets);
+}
+function weightTargets(values){
+  const targets=profileTargets(values||{});
   return Object.values(targets).every(value=>Number.isFinite(value)||
     typeof value==='string'&&value.trim()&&Number.isFinite(Number(value)))?targets:null;
 }

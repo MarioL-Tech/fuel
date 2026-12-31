@@ -293,6 +293,17 @@ Optional `myFoods` contains private saved foods with `foodId`, `name`, `brand`, 
 
 Sync operations carry `{generation,id,date,field,value,expected}`. Use a fresh random 32-character lowercase hex ID. For `meal` (append) and `water` (signed ml delta, clamped at zero), send null for `expected`. For `waterTotal`, send a saved nonnegative numeric total as `expected` and a different whole number of ml (0–100000) as `value`. A changed or missing total returns 409. For `routinePlan`, send a new weekly meal schedule as `value` and `expected:{timezone}` from the original diary copy. A changed zone blocks creation. Legacy null `expected` skips this check. The operation ID doubles as the schedule ID; `date` identifies the source draft, not an occurrence. No intake is created. For `routineChange`, send `value:{key,timezone,plan}` and the private copy of the original routine as `expected`. Use `plan:{name,time,weekdays,keep}` with ascending unique zero-based portion indices and optional `add` (an array of copied food items appended after retained portions, 1–100 total), or null to remove the schedule. The date is the snapshot date. Retained items come from the server. For `medicationPlan`, use `value:{key,plan,timezone}` with the original plan as `expected` (null on creation), null `plan` for removal and the source plan’s start date or new start date as `date`. The active chronic profile, saved timezone and original schedule must match; no doses change. For `note`, `weight` and `symptoms`, send the previous field value or null if absent. The encrypted editor uses `dailySymptoms` for the same `symptoms` record with an additional live chronic-profile check and at least one nonblank answer when saving. To remove `dailySymptoms`, `note` or `weight`, send null `value` with the original field as `expected`. Legacy `symptoms` payloads are unchanged. HTTP 409 with `{error:"changed",current}` requires review; `schedule changed` indicates a plan conflict; `operation unavailable` indicates an invalidated generation or reused ID with different content. Retry an unconfirmed request unchanged. Accepted IDs and request digests are recorded in the local SQLite `sync_log` in the same transaction as the edit. An exact retry returns `{id,data}` with the current document without applying the operation twice. Receipts accumulate until restore or replacement by migration. Neither receipts nor the generation are included in API documents or snapshots.
 
+From v235 **Analysis → Log weight** shows four goals that saving
+can replace. Direct saves send `{generation,weightEdit:{date,expected,value,expectedTargets}}`
+to `/api/data`. Tab logging sends `expectedTargets` at the top level
+of a `weight` sync operation. Both compare `{kcal,protein,carbs,fat}`
+under the diary lock before the first write. A mismatch returns 409
+`targets changed` without saving or creating a receipt. Sync also returns
+`currentTargets` for review. A receipt replay does not recalculate.
+New tab entries include these values **unencrypted** in session storage.
+Update app and server together. Older servers reject the extra field;
+older entries and requests without it do not check for changed goals.
+
 From v225, encrypted review adds an optional top-level `copies` to
 sync requests for new `routinePlan` and `medicationPlan` schedules only.
 This nonnegative integer counts matching schedules in the loaded diary

@@ -1985,6 +1985,54 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(save(71.275, 73.25)[2]["days"][date]["weight"], 73.25)
         self.assertEqual(save(71.275, 71.275)[0], 409)
 
+    def test_weight_log_checks_reviewed_goals_on_direct_and_first_queued_write(self):
+        date, later = "2026-03-29", "2026-03-30"
+        data = server.default_data()
+        data["profile"] = server.validate_profile(dict(age=31, goal="maintain", sex="other",
+                                                        height_cm=175, activity=1.55))
+        data["days"] = {date: dict(meals=[], weight=71.275), later: dict(meals=[], weight=80)}
+        targets = dict(kcal=2100.125, protein=100, carbs=190, fat=1)
+        data["targets"].update(targets)
+        db.write_data(self.db_path, data)
+        generation, _ = db.sync_state(self.db_path)
+        edit = dict(date=date, expected=71.275, value=72.375, expectedTargets=targets)
+        queued = dict(generation=generation, id="a"*32, field="weight", **edit)
+        path, sync = "/api/data", "/api/diary/sync"
+
+        def direct(change):
+            return self.request("POST", path, dict(generation=generation, weightEdit=change))
+
+        for invalid in [None, [], {}, dict(targets, water=2500), dict(kcal=2100, protein=100, carbs=190)]:
+            self.assertEqual(direct(dict(edit, expectedTargets=invalid))[0], 400)
+            self.assertEqual(self.request("POST", sync, dict(queued, expectedTargets=invalid))[0], 400)
+        note = dict(edit, expected=None, value="note")
+        self.assertEqual(self.request("POST", path, {"noteEdit": note})[0], 400)
+        self.assertEqual(self.request("POST", sync, dict(queued, field="note", **note))[0], 400)
+        for stale in [dict(targets, **{k: targets[k]+0.001}) for k in targets] + [dict(targets, fat=True)]:
+            status, _, reply = direct(dict(edit, expectedTargets=stale))
+            self.assertEqual((status, reply), (409, {"error": "targets changed"}))
+            status, _, reply = self.request("POST", sync, dict(queued, expectedTargets=stale))
+            self.assertEqual((status, reply), (409, {"error": "targets changed", "currentTargets": targets}))
+        self.assertEqual(self.request("GET", path)[2], data)
+        self.assertEqual(db.sync_state(self.db_path, queued["id"]), (generation, None))
+
+        current = self.request("POST", path, {"targets": dict(water=2600, iron_mg=12, weightGoal=66)})[2]
+        expected = server.calculate_targets(data["profile"], 80, current["targets"])
+        saved = self.request("POST", sync, queued)[2]
+        self.assertEqual(saved["data"]["targets"], expected)
+        self.assertEqual(saved["data"]["days"][date]["weight"], 72.375)
+        # A replay acknowledges the original write, not a second recalculation.
+        current = self.request("POST", path, {"targets": dict(targets, kcal=2111)})[2]
+        self.assertEqual(self.request("POST", sync, queued)[2], {"id": queued["id"], "data": current})
+        amended = dict(queued, expectedTargets=dict(targets, kcal=2111))
+        self.assertEqual(self.request("POST", sync, amended)[2], {"error": "operation unavailable"})
+        self.assertEqual(direct(dict(edit, expectedTargets=amended["expectedTargets"]))[2],
+                         {"error": "weight changed"})
+        status, _, saved = direct(dict(edit, expected=72.375, value=70, expectedTargets=amended["expectedTargets"]))
+        self.assertEqual(status, 200)
+        self.assertEqual(saved["targets"], expected)
+        self.assertEqual(saved["days"][date]["weight"], 70)
+
     def test_checked_note_edits_compare_exact_text_including_on_clear(self):
         path, date = "/api/data", "2026-03-29"
         original = "\nÄpfel\r\n "
