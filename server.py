@@ -1009,8 +1009,17 @@ class FuelHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         for key, value in (headers or {}).items():
             self.send_header(key, value)
-        self.end_headers()
-        self.wfile.write(body)
+        self._finish_response(body)
+
+    def _finish_response(self, body: bytes = b"") -> None:
+        # A disconnected peer cannot receive a second error response.
+        # Keep this separate from storage failures: a save may have committed.
+        try:
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
 
     def _json(self, status: int, value: Any, headers: dict[str, str] | None = None) -> None:
         self._send(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8", headers)
@@ -1046,7 +1055,7 @@ class FuelHandler(BaseHTTPRequestHandler):
                 if self.headers.get("If-None-Match") == etag:
                     self.send_response(HTTPStatus.NOT_MODIFIED)
                     self.send_header("ETag", etag)
-                    self.end_headers()
+                    self._finish_response()
                 else:
                     self._send(HTTPStatus.OK, raw, STATIC_TYPES[".json"],
                                {"ETag": etag, "X-Fuel-Shell": self.server.shell_version})

@@ -591,6 +591,14 @@ receipts independently. It uses a private, temporary sync log containing
 only the proxy status, upstream address (if selected) and byte count.
 This is not a recommendation to enable request logging in production.
 
+After forwarding, a disconnect does not cancel an edit. In the disposable
+guest, nginx records 499 when the client closes while Fuel waits for a
+SQLite writer. If the wait times out, the operation leaves no receipt.
+If the writer releases in time, the edit can commit after the disconnect.
+Fuel closes a broken response connection without trying to send another
+error. Neither the proxy status nor the absence of a traceback tells you
+which edit was saved. Do not reproduce the guest's lock test on live data.
+
 The HTTPS guest also alternates two sessions on one client connection.
 On approved staging, check that each session sees its own CSRF token,
 that signing out revokes only that session, and that authenticated

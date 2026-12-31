@@ -639,7 +639,7 @@ headless guest with loopback only. The guest generates a temporary TLS
 certificate and provisions a synthetic login. **Never run the guest
 scripts on a host.** The fixture is not a production proxy configuration.
 
-Check all 14 `HTTPS:` results from `nix/check-https.py`:
+Check all 17 `HTTPS:` results from `nix/check-https.py`:
 
 - The proxy refuses a second loopback source, a wrong host and a missing
   port on a public route. The installed worker and shell assets arrive
@@ -675,12 +675,27 @@ Check all 14 `HTTPS:` results from `nix/check-https.py`:
   original JSON bytes with chunked transfer in that session: require its
   original ID and the current diary, not an earlier copy. Changing the
   amount under the same ID must give 409. Verify 150 ml and exactly two
-  matching receipts, then verify the second logout too.
+  matching receipts.
+- In the guest only, hold SQLite's writer slot without changing any
+  rows. Send a new 75 ml edit. Disconnect after the service opens the
+  diary's WAL shared-memory file. Require proxy status 499, the Fuel
+  upstream and the full request length. While still blocking the writer,
+  verify the unchanged days and receipts independently.
+  First hold the lock through the five-second wait until Fuel closes its
+  SQLite connection. Verify 150 ml and no new receipt after release.
+  Then repeat with identical bytes and the same disconnect, but release
+  the writer promptly. **Before retrying**, require 225 ml and three
+  matching receipts in SQLite, and the same diary over HTTPS. Replay
+  the original bytes and require the same ID, diary and receipts.
+- Verify the second logout and the original client TLS connection used
+  for the session checks. The guest service journal must show one Fuel
+  start and no request traceback.
 
 These are HTTP/1.1 checks against a disposable origin. The interrupted
-uploads stop before forwarding. The unread reply case deliberately waits
-for a commit. Neither covers a disconnect during a backend write or a
-browser retry. A missing reply alone cannot distinguish these outcomes.
+uploads stop before forwarding. The unread reply case waits for a commit.
+The writer contention cases disconnect after forwarding but before
+commit, not during the commit itself. They do not test browser retries.
+A missing reply alone cannot distinguish these outcomes.
 The photo payload is filler, not a decodable photograph. This does not
 test a browser, a model, public trust or renewal, deployment access
 controls or rate limits.

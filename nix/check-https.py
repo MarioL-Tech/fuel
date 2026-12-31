@@ -8,7 +8,9 @@ import os
 import re
 import runpy
 import secrets
+import select
 import ssl
+import subprocess
 import sys
 import time
 from contextlib import closing, nullcontext
@@ -17,6 +19,7 @@ from pathlib import Path
 
 
 origin = "https://fuel.test:8443"
+delivery = Path("/run/fuel-edge/delivery")
 
 
 def encode(value):
@@ -113,11 +116,21 @@ def login(request, password, remember=False):
     return {"Cookie": session, "X-CSRF-Token": json.loads(raw)["csrf_token"]}
 
 
+def check_delivery(before, headers, route, body_size, status, upstream):
+    # Wait for one terminal guest proxy record, not a quiet interval.
+    for _ in range(50):
+        after = delivery.read_text().splitlines()
+        if after != before:
+            break
+        time.sleep(0.05)
+    assert after[:-1] == before
+    # All fields are ASCII and explicit, including Host and Accept-Encoding.
+    head = len(f"POST {route} HTTP/1.1\r\n\r\n") + sum(len(k) + len(v) + 4 for k, v in headers.items())
+    assert after[-1].split() == [status, upstream, str(head + body_size)]
+
+
 def interrupted_upload(connect, route, auth, wire, chunked):
-    # The guest proxy records only status, selected upstream and byte count
-    # for sync requests. Wait for a terminal record, not a quiet interval.
-    log = Path("/run/fuel-edge/delivery")
-    before = log.read_text().splitlines()
+    before = delivery.read_text().splitlines()
     assert before[0].startswith("200 127.0.0.1:8123 ")  # successful start-only check
     headers = {"Host": "fuel.test:8443", "Accept-Encoding": "identity",
                "Content-Type": "application/json", **auth}
@@ -132,20 +145,74 @@ def interrupted_upload(connect, route, auth, wire, chunked):
         body = wire[:-1]
     with closing(connect()) as upload:
         upload.request("POST", route, body, headers)
-    for _ in range(50):
-        after = log.read_text().splitlines()
-        if after != before:
-            break
-        time.sleep(0.05)
-    assert after[:-1] == before
-    status, upstream, size = after[-1].split()
-    assert status == "400" and upstream == "-"
-    # All fields are ASCII and explicit, including Host and Accept-Encoding.
-    head = len(f"POST {route} HTTP/1.1\r\n\r\n") + sum(len(k) + len(v) + 4 for k, v in headers.items())
-    assert int(size) == head + (65600 if chunked else 65535)
+    check_delivery(before, headers, route, 65600 if chunked else 65535, "400", "-")
 
 
-def check_retry(request, connect, first, second, generation, saved, local_state):
+def disconnect_while_busy(connect, route, auth, wire, path, pid, unchanged, *, hold):
+    # Hold the only WAL writer without changing any rows. No other requests
+    # run while we watch the installed service open the guest diary.
+    pin = """
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1] + '?mode=rw', uri=True)
+assert db.execute('PRAGMA journal_mode').fetchone() == ('wal',)
+db.execute('BEGIN IMMEDIATE')
+print('ready', flush=True)
+sys.stdin.read()
+db.rollback()
+db.close()
+"""
+    # The server always holds a shared restore lock on the main file.
+    # Watch the WAL shared-memory file instead, pinned by the test writer.
+    shm = path.with_name(path.name + "-shm")
+
+    def using_wal():
+        for fd in (Path("/proc") / pid / "fd").iterdir():
+            try:
+                if fd.samefile(shm):
+                    return True
+            except FileNotFoundError:
+                pass  # Short-lived SQLite connections.
+        return False
+
+    before = delivery.read_text().splitlines()
+    headers = {"Host": "fuel.test:8443", "Accept-Encoding": "identity", "Content-Type": "application/json",
+               "Content-Length": str(len(wire)), **auth}
+    with subprocess.Popen([sys.executable, "-IB", "-c", pin, path.as_uri()],
+                          user="fuel", group="fuel", extra_groups=[],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as writer:
+        try:
+            assert select.select([writer.stdout], [], [], 5)[0] and writer.stdout.readline() == b"ready\n"
+            assert shm.exists() and not using_wal()
+            with closing(connect()) as upload:
+                started = time.monotonic()
+                upload.request("POST", route, wire, headers)
+                for _ in range(100):
+                    if using_wal():
+                        time.sleep(0.02)
+                        if using_wal():
+                            break
+                    time.sleep(0.01)
+                else:
+                    raise TimeoutError("Fuel did not open the guest WAL")
+                assert delivery.read_text().splitlines() == before
+            check_delivery(before, headers, route, len(wire), "499", "127.0.0.1:8123")
+            unchanged()
+            assert using_wal()
+            if hold:
+                # Keep the writer until the service closes SQLite, not just
+                # until nginx closes its upstream connection.
+                for _ in range(160):
+                    if not using_wal():
+                        break
+                    time.sleep(0.05)
+                assert not using_wal() and time.monotonic() - started >= 5
+            assert writer.poll() is None
+        finally:
+            writer.stdin.close()
+        assert writer.wait(timeout=5) == 0
+
+
+def check_retry(request, connect, first, second, generation, saved, local_state, pid):
     date, sync = "2026-03-27", "/api/diary/sync"
     op = dict(generation=generation, id=secrets.token_hex(16), date=date, field="water", expected=None, value=125)
     wire = encode(op).ljust(65536)
@@ -217,8 +284,39 @@ def check_retry(request, connect, first, second, generation, saved, local_state)
     assert json.loads(raw) == {"error": "operation unavailable"}
     assert json.loads(request("/api/data", 200, headers=second)[0]) == current
     assert local_state(path) == [days, receipts]
-    logout(second)
     print("HTTPS: original edit replayed after logout; newer edit kept, 150 ml and two exact receipts")
+
+    # Two identical requests, each disconnected after forwarding. Observe
+    # their different outcomes independently before retrying either one.
+    pending = dict(op, id=secrets.token_hex(16), value=75)
+    assert pending["id"] not in receipts
+    wire = encode(pending)
+
+    def unchanged():
+        assert local_state(path) == [days, receipts]
+
+    disconnect_while_busy(connect, sync, second, wire, path, pid, unchanged, hold=True)
+    assert json.loads(request("/api/data", 200, headers=second)[0]) == current
+    unchanged()
+    print("HTTPS: forwarded before disconnect; writer held through timeout, no new edit or receipt")
+
+    disconnect_while_busy(connect, sync, second, wire, path, pid, unchanged, hold=False)
+    # No retry or other API request until SQLite shows the original commit.
+    final_days = {**days, date: {"meals": [], "water": 225}}
+    final = dict(current, days=final_days)
+    digest = hashlib.sha256(json.dumps(pending, sort_keys=True).encode()).hexdigest()
+    expected = [final_days, {**receipts, pending["id"]: digest}]
+    for _ in range(50):
+        if local_state(path) == expected:
+            break
+        time.sleep(0.05)
+    assert local_state(path) == expected
+    assert json.loads(request("/api/data", 200, headers=second)[0]) == final
+    raw, _ = request(sync, 200, wire, second)
+    assert json.loads(raw) == {"id": pending["id"], "data": final}
+    assert local_state(path) == expected
+    print("HTTPS: same disconnect, writer released; committed before retry, 225 ml and three exact receipts")
+    logout(second)
 
 
 def main():
@@ -273,9 +371,16 @@ def main():
         connection.connect()
         original = connection.sock
         check_retry(partial(request, connection=connection), connect, auth, remembered,
-                    generation, saved, boot["local_state"])
+                    generation, saved, boot["local_state"], boot["check_process"](package))
         assert original is not None and connection.sock is original
     print("HTTPS: same client TLS connection throughout session checks; both logouts verified")
+    # Don't echo journal contents into the test output.
+    subprocess.run(["journalctl", "--sync"], check=True, timeout=5)
+    journal = subprocess.check_output(["journalctl", "-b", "-u", "fuel.service", "-o", "cat", "--no-pager"],
+                                      timeout=5)
+    assert journal.count(b"Fuel listening on ") == 1
+    assert b"Traceback" not in journal and b"Exception occurred during processing" not in journal
+    print("HTTPS: one service start and no request traceback in the guest service journal")
 
 
 if __name__ == "__main__":
