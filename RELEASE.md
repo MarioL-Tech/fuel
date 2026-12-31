@@ -544,6 +544,44 @@ loss after a separate confirmed write. It does not simulate a machine crash,
 power loss, physical media faults or every failure point. It does not check
 your host, overrides, HTTPS proxy, backup custody, device or external clients.
 
+### Check HTTPS in a test VM
+
+On x86_64 Linux with a local sandboxed KVM builder, run this optional
+test separately from the default-service VM:
+
+```sh
+nix build --no-link --no-write-lock-file --option builders '' .#https-vm-test
+nix log .#https-vm-test
+```
+
+Use `--rebuild -L` for fresh boot evidence. The first build may download
+guest and proxy dependencies. `nix/test-https.nix` runs the Fuel module
+with a non-default HTTPS origin and a separate nginx process inside a
+headless guest with loopback only. The guest generates a temporary TLS
+certificate and provisions a synthetic login. **Never run the guest
+scripts on a host.** The fixture is not a production proxy configuration.
+
+Check the `HTTPS:` results from `nix/check-https.py`:
+
+- The proxy refuses a second loopback source, a wrong host and a missing
+  port on a public route. The installed worker and shell assets arrive
+  unmodified with the version marker. Dashboard policies match Fuel.
+- The client verifies the certificate and hostname. Login sets a secure
+  session cookie. The diary generation matches a start-only sync check.
+  Missing and wrong origins and missing CSRF must fail without a write.
+- A non-ASCII note survives a round trip. Large synthetic photo requests
+  reach Fuel's disabled-analysis response only after JSON parsing. Test
+  both fixed-length and chunked client uploads, including a complete
+  1,000,000-byte object and the same object missing its final brace.
+  At 1,000,001 bytes the proxy must return 413 for a declared length
+  before the body is sent and for a chunked body as it arrives.
+  The diary stays unchanged and logout revokes access.
+
+These are HTTP/1.1 checks against a disposable origin. The photo payload
+is filler, not a decodable photograph. This does not test a browser, a
+model, public trust or renewal, deployment access controls or rate limits.
+Repeat the relevant checks on the actual approved staging path below.
+
 ## 2. Prepare a separate staging site
 
 - Obtain approval for the staging machine and test site. Confirm one writer,
@@ -557,7 +595,9 @@ your host, overrides, HTTPS proxy, backup custody, device or external clients.
   browser Origin, and pass cookies and CSRF headers. Never synthesize Origin.
   Verify complete JSON uploads with a single byte count on the backend
   connection, including a non-ASCII note and a large synthetic photo
-  request (model disabled). Do not log bodies or credentials.
+  request (model disabled). Check both known-length and streaming uploads
+  if supported. Verify private buffering, limits and cleanup. Do not log
+  bodies or credentials.
   Preserve the response policies and `X-Fuel-Shell` on all shell responses.
   Preserve `X-Fuel-Generation` on signed-in diary reads. In v58 queue a
   synthetic note offline, then stop the disposable backend and restore a

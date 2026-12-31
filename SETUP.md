@@ -528,6 +528,18 @@ Verify proxy limits and timeouts with a large synthetic photo request.
 Fuel checks the byte count before decoding JSON. A lost response still
 does not establish whether a complete submission was saved.
 
+On x86_64 Linux with KVM, the optional
+[HTTPS VM check](RELEASE.md#check-https-in-a-test-vm) exercises a
+test-only nginx proxy and the packaged service in one disposable guest.
+Its temporary certificate, loopback client rules and proxy settings are
+not a deployment template. Test your own proxy separately on an approved
+staging site, including the actual client networks and upload limits.
+In particular, a successful fixed-length POST does not prove that a
+chunked client upload will work. Verify that your proxy actually
+enforces its request size limit on forwarded uploads. Review where it
+buffers sensitive bodies, including temporary files, and who can read
+them. Keep payloads and authentication headers out of logs.
+
 Fuel does not issue certificates or configure a proxy. Arrange certificate validation and renewal, review proxy and network access controls, and test the complete configuration before any authorized deployment. TLS protects transport; it is not itself access control. Loopback port 8123 needs no firewall opening; expose only an appropriately restricted proxy port, not the backend. No existing HTTPS proxy is asserted here.
 
 The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. The service worker never caches API responses or writes.

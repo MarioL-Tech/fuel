@@ -178,6 +178,11 @@ It checks that neither the edit nor its sync receipt was committed, then
 retries the same operation after freeing space. A failed request on a real
 server can still have committed. Check the diary before adding anything again.
 
+A [separate HTTPS VM test](RELEASE.md#check-https-in-a-test-vm) runs Fuel
+behind a temporary loopback proxy. It checks access restrictions, login,
+the app shell and uploads. It neither configures a proxy on your host nor
+verifies your deployment.
+
 ## API
 
 Use valid Unicode in JSON keys and strings. Unpaired surrogate escapes
