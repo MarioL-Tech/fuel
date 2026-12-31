@@ -349,20 +349,24 @@ function scheduleCopies(plans,value){
   const match=ordered(value);
   return Object.values(plans).filter(plan=>sameSavedRecord(ordered(plan),match)).length;
 }
+function loadedScheduleCopies(value,medication){
+  const plans=medication?DATA.medicationPlans:DATA.routines;
+  return scheduleCopies(plans||{},value);
+}
+function scheduleCopyQuestion(copies,medication){
+  const warning=medication?
+    copy('This medication schedule already exists. Another copy can show a second prompt to record a dose.',
+      'Dieser Medikamentenplan besteht bereits. Eine Kopie kann eine zweite Aufforderung zum Erfassen einer Dosis anzeigen.'):
+    copy('This recurring meal already exists. Another copy can be logged separately.',
+      'Diese regelmäßige Mahlzeit besteht bereits. Eine Kopie kann separat eingetragen werden.');
+  return warning+'\n'+copy('Matching schedules: ','Übereinstimmende Zeitpläne: ')+copies+
+    '\n'+copy('Create another copy?','Weitere Kopie anlegen?');
+}
 function reviewedScheduleChange(change,medication){
   if(change.expected!==null)return change;
   // Capture before entering the write queue. A preceding save may refresh DATA.
-  const plans=medication?DATA.medicationPlans:DATA.routines;
-  const copies=scheduleCopies(plans||{},change.value);
-  if(copies){
-    const warning=medication?
-      copy('This medication schedule already exists. Another copy can show a second prompt to record a dose.',
-        'Dieser Medikamentenplan besteht bereits. Eine Kopie kann eine zweite Aufforderung zum Erfassen einer Dosis anzeigen.'):
-      copy('This recurring meal already exists. Another copy can be logged separately.',
-        'Diese regelmäßige Mahlzeit besteht bereits. Eine Kopie kann separat eingetragen werden.');
-    if(!confirm(warning+'\n'+copy('Matching schedules: ','Übereinstimmende Zeitpläne: ')+copies+
-      '\n'+copy('Create another copy?','Weitere Kopie anlegen?')))return null;
-  }
+  const copies=loadedScheduleCopies(change.value,medication);
+  if(copies&&!confirm(scheduleCopyQuestion(copies,medication)))return null;
   return {...change,copies};
 }
 // Schedule writes return the whole diary. Check the reviewed slot, including

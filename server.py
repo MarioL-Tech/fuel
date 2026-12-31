@@ -1741,8 +1741,11 @@ class FuelHandler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, {"generation": generation})
                 return
             identifier = payload.get("id")
+            keys = {"generation", "id", "date", "field", "expected", "value"}
+            if "copies" in payload and payload.get("field") in ("routinePlan", "medicationPlan"):
+                keys.add("copies")
             if (not isinstance(identifier, str) or not re.fullmatch("[0-9a-f]{32}", identifier)
-                    or set(payload) != {"generation", "id", "date", "field", "expected", "value"}):
+                    or set(payload) != keys):
                 raise ValueError("invalid diary operation")
             date = validate_date(payload["date"])
             field, value = payload["field"], payload["value"]
@@ -1808,6 +1811,8 @@ class FuelHandler(BaseHTTPRequestHandler):
                         self._error(HTTPStatus.CONFLICT, "schedule changed")
                         return
                     change = {"id": value["key"], "value": value["plan"], "expected": payload["expected"]}
+                    if "copies" in payload:
+                        change["copies"] = payload["copies"]
                     if not self._change_schedule(data, change, medication=True):
                         return
                 elif field == "routineChange":
@@ -1824,12 +1829,11 @@ class FuelHandler(BaseHTTPRequestHandler):
                         if expected["timezone"] != data["settings"]["timezone"]:
                             self._error(HTTPStatus.CONFLICT, "schedule changed")
                             return
-                    validate_routine(identifier, value)
-                    routines = data.setdefault("routines", {})
-                    if identifier in routines:
-                        self._error(HTTPStatus.CONFLICT, "schedule changed")
+                    change = {"id": identifier, "value": value, "expected": None}
+                    if "copies" in payload:
+                        change["copies"] = payload["copies"]
+                    if not self._change_schedule(data, change, medication=False):
                         return
-                    routines[identifier] = value
                 elif field in ("attack", "wellbeing", "dose", "sleep"):
                     if not self._change_health(data, field, date, value, payload["expected"]):
                         return

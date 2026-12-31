@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Check for matching schedules when sending offline drafts
+
+- Warn before adding another matching recurring meal or medication schedule. Refuse a stale count and keep the original request on retry. Update app and server together. Resolve pending schedule sends in v225 or newer before rollback.
+
 ## [Unreleased] - Check photo analysis traffic without a model
 
 - Exercise both authenticated photo tasks over a private test socket. Check what Fuel sends, that the diary stays readable during analysis, and that a second request is refused while busy. No runtime change.

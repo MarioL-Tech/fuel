@@ -65,8 +65,9 @@ Closing the editor doesn't cancel a save. After an uncertain reply,
 check before trying again, even if you don't see a duplicate warning.
 Different dates, spacing, doses or portion details can make a schedule
 distinct. The check is not a receipt: changes can restore the same
-count. It doesn't apply to edits or encrypted offline drafts. Update
-the app and server together; don't retry without the count.
+count. It doesn't apply to edits. From v225, the signed-in review of
+new encrypted schedule drafts also checks for matches (see below).
+Update the app and server together; don't retry without the count.
 
 From v151, the signed-in recurring meal list checks the displayed schedule
 and diary zone against this tab's loaded data before opening an existing
@@ -1699,6 +1700,26 @@ zone. A different zone at first delivery blocks creation. After a lost
 reply, a receipt in a different zone means the request was processed:
 check the schedule, don't submit it again. These drafts require v72+
 (`pending:v13.`). Older drafts lack this check; verify the zone yourself.
+
+**Sending a new meal or medication schedule (v225):** Saving an offline
+draft doesn't check for duplicates. At **Send once**, Fuel compares it
+with the signed-in diary loaded in this tab, not the offline snapshot
+or other pending drafts. If it matches, cancel unless you want another
+schedule with a separate prompt. Sending a schedule never records a
+meal or dose. Different portion details, including extra stored fields
+not in the offline copy, can prevent a match.
+
+If the count changed before the server applied the request, the draft
+stays marked **Not added**. Reload and compare schedules before discarding
+it. **Schedule processed** means the request was accepted but something
+changed afterward. Do not send it again. If delivery is uncertain, check
+the diary and use **Retry** only on the same entry. Requests frozen in
+older versions keep their original payload without a count check.
+
+While a reviewed count is pending, including zero and conflicts, the
+encrypted copy uses `pending:v18.`. Resolve these entries before rolling
+back. v224 and older cannot unlock the copy. Reopen with v225 or newer;
+do not replace the copy or clear site data.
 
 **Existing weekly meals:** under **Edit recurring meals**, select the saved
 schedule, change the name, time or weekdays and select 1–100 portions total.
