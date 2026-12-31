@@ -6916,6 +6916,82 @@ test('encrypted pending records preserve operation identity and exclude local re
   assert.notEqual(water.id,op.id);
 });
 
+test('private medication positions distinguish saved siblings before filtering and stay out of drafts',()=>{
+  for(const language of ['en','de']){
+    const {ctx,run}=app(),date='2026-03-29',de=language==='de';
+    run("DATA=null;authLanguage='"+language+"'");
+    ctx.crypto=require('node:crypto').webcrypto;
+    const record=de?'Eintrag ':'Record ',schedule=de?'Zeitplan ':'Schedule ';
+    const plan={name:'Trial <A>',dose:'1 unit',weekdays:[7],time:'09:15',start:date,end:null};
+    const taken={name:'Trial <A>',dose:'1 unit',time:'10:00',scheduled:null,timezone:'UTC',
+      status:'taken',effect:null,note:'private one'};
+    const doses={a:taken,b:{...taken,note:'private two'},c:{...taken,status:'skipped',scheduled:'11:00',time:null}};
+    const plans={a:plan,b:plan,d:plan,e:plan,f:{...plan,time:'08:00',weekdays:[1]}};
+    const data={scope:['dose'],plans,days:[{date,doses}],pending:[],zone:'UTC'};
+    const initial=structuredClone(data);
+    const html=ctx.vaultPlanForm(data);
+    assert.deepEqual([...html.matchAll(/<option value="(.)" [^>]*>([^·]+) ·/g)].map(m=>[m[1],m[2]]),
+      ['f','a','b','d','e'].map((key,i)=>[key,schedule+(i+1)]));
+    const options=[],choice={replaceChildren:o=>options.splice(0,options.length,o),add:o=>options.push(o)};
+    ctx.Option=function(text,value){Object.assign(this,{text,value})};
+    const elements={date:{value:date},doseChoice:choice};
+    for(const key of ['medicine','dose','doseState','doseClock','doseEffect','doseNote'])elements[key]={};
+    const nodes={},form={elements,querySelector:s=>nodes[s]??={},querySelectorAll:()=>[]};
+    ctx.wireVaultDose(form,data);
+    const labels=[record+1,record+2,record+3,schedule+4,schedule+5];
+    assert.deepEqual(options.slice(2).map(o=>o.value),['c','a','b','d','e']);
+    assert.deepEqual(options.slice(2).map(o=>o.text.split(' · ')[0]),labels);
+    assert.doesNotMatch(options.map(o=>o.text).join(' '),/private/);
+    for(const [i,option] of options.slice(2).entries()){
+      choice.value=option.value;choice.onchange();
+      assert.equal(nodes['#doseSpacing'].hidden,false);
+      assert.ok(nodes['#doseSpacing'].textContent.includes(labels[i]));
+    }
+    choice.value='b';choice.onchange();
+    assert.equal(elements.doseNote.value,'private two');
+    elements.doseEffect.value='helped';
+    const row=ctx.newVaultDose(elements,data);
+    assert.deepEqual(structuredClone(row.value),{key:'b',entry:{...doses.b,effect:'helped'}});
+    assert.equal(row.expected,doses.b);
+    assert.deepEqual(data,initial);
+    data.pending=[row,{field:'medicationPlan',value:{key:'d'}}];
+    ctx.wireVaultDose(form,data);
+    assert.ok(options.find(o=>o.value==='b').disabled);
+    assert.ok(!options.some(o=>o.value==='d'));
+    assert.ok(options.at(-1).text.startsWith(schedule+5));
+    ctx.wireVaultDose(form,data,row);
+    assert.equal(choice.disabled,true);
+    assert.equal(nodes['#doseSpacing'].textContent,'');
+    assert.equal(nodes['#doseSpacing'].hidden,true);
+  }
+});
+
+test('private medication schedule selection repeats the saved position without using it as a key',()=>{
+  const {ctx}=app('de');
+  ctx.crypto=require('node:crypto').webcrypto;
+  const date='2026-03-29',a='a'.repeat(32),b='b'.repeat(32);
+  const plan={name:'Trial',dose:'1 unit',weekdays:[7],time:'09:15',start:date,end:null};
+  const data={plans:{[a]:plan,[b]:{...plan}},zone:'UTC',scope:['dose'],pending:[]};
+  const nodes={},fields={planKey:{},medicine:{},dose:{},start:{},end:{},clock:{},weekday:[{value:'7'}]};
+  const form={elements:fields,querySelector:s=>nodes[s]??={}};
+  const saved=[],messages=[];
+  ctx.confirm=text=>{messages.push(text);return messages.length>1};
+  ctx.wireVaultPlan(form,data,row=>saved.push(row));
+  fields.planKey.value=b;
+  fields.planKey.onchange();
+  assert.match(nodes['#planSpacing'].textContent,/Zeitplan 2/);
+  nodes['[data-remove-plan]'].onclick();
+  assert.equal(saved.length,0);
+  fields.clock.value='09:30';
+  form.onsubmit({preventDefault(){}});
+  assert.deepEqual(messages.map(text=>text.split('\n')[0]),['Zeitplan 2','Zeitplan 2']);
+  assert.deepEqual(structuredClone(saved[0].value),{key:b,plan:{...plan,time:'09:30'},timezone:'UTC'});
+  fields.planKey.value='';
+  fields.planKey.onchange();
+  assert.ok(nodes['#planSpacing'].hidden);
+  assert.equal(nodes['#planSpacing'].textContent,'');
+});
+
 test('private medication options distinguish spacing in the unlock language and keep keys and pending flags',()=>{
   const {ctx,run}=app();
   const date='2026-03-29',a='a'.repeat(32),b='b'.repeat(32);

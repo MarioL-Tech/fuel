@@ -31,13 +31,18 @@ function sameVaultPlan(data,row){
     !!current&&['name','dose','time','start','end'].every(k=>plan[k]===current[k])&&
     plan.weekdays.join()===current.weekdays.join());
 }
-function vaultMedicationLabel(label,entry){
-  return [label,...medicationSpaceHints(entry,vaultText)].join(' · ');
+function vaultMedicationPosition(position,schedule=false){
+  if(!position)return '';
+  return (schedule?vaultText('Schedule','Zeitplan'):vaultText('Record','Eintrag'))+' '+position;
+}
+function vaultMedicationLabel(label,entry,position){
+  return [position,label,...medicationSpaceHints(entry,vaultText)].filter(Boolean).join(' · ');
 }
 // Native selects can clip long labels. Repeat hints for the original
 // selection outside the control, not as part of the editable text.
-function showVaultSpacing(node,entry){
+function showVaultMedicationChoice(node,entry,position){
   const hints=entry?medicationSpaceHints(entry,vaultText):[];
+  if(position)hints.unshift(vaultText('Position in this copy: ','Position in dieser Kopie: ')+position);
   node.hidden=!hints.length;
   node.textContent=hints.length?[vaultText('Selected entry','Auswahl'),...hints].join('\n'):'';
 }
@@ -48,7 +53,10 @@ function vaultPlanForm(data){
       'Nur Offline-Entwurf. Keine Dosierungsanweisung. Vor dem Senden aktuellen Plan prüfen.')} · ${esc(data.zone)}</p>
     <form autocomplete="off">
       <label>${tr('Schedule','Zeitplan')}<select name="planKey" aria-describedby="planSpacing"><option value="">${tr('New','Neu')}</option>
-        ${Object.entries(data.plans||{}).map(([key,plan])=>`<option value="${esc(key)}" ${vaultPlanBusy(data,key)?'disabled':''}>${esc(vaultMedicationLabel(vaultPlanText(plan),plan))}</option>`).join('')}
+        ${medicationSchedules(data.plans).map(({key,p,position})=>{
+          const label=vaultMedicationLabel(vaultPlanText(p),p,vaultMedicationPosition(position,true));
+          return `<option value="${esc(key)}" ${vaultPlanBusy(data,key)?'disabled':''}>${esc(label)}</option>`;
+        }).join('')}
       </select></label>
       <small id="planSpacing" class="vault-value" hidden></small>
       <label>${tr('Medication','Medikament')}<input name="medicine" spellcheck="false" required></label>
@@ -66,9 +74,11 @@ function vaultPlanForm(data){
 }
 function wireVaultPlan(form,data,save){
   const f=form.elements,tr=vaultText,remove=form.querySelector('[data-remove-plan]'),error=form.querySelector('[role=alert]');
+  const plans=medicationSchedules(data.plans);
+  const position=()=>vaultMedicationPosition(plans.find(row=>row.key===f.planKey.value)?.position,true);
   f.planKey.onchange=()=>{
     const plan=data.plans?.[f.planKey.value];
-    showVaultSpacing(form.querySelector('#planSpacing'),plan);
+    showVaultMedicationChoice(form.querySelector('#planSpacing'),plan,position());
     remove.hidden=!plan;
     error.textContent='';
     f.medicine.value=plan?.name||'';
@@ -80,7 +90,8 @@ function wireVaultPlan(form,data,save){
     let row;
     try{row=vaultPlanEntry(data,f.planKey.value,plan)}
     catch{error.textContent=tr('Check name, dose, dates and weekdays.','Name, Dosis, Datum und Wochentage prüfen.');return}
-    if(confirm(vaultPlanSummary(row)+'\n'+tr('Save locally? Unsaved fields reset.','Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')))save(row);
+    if(confirm([position(),vaultPlanSummary(row),tr('Save locally? Unsaved fields reset.',
+      'Lokal speichern? Ungespeicherte Felder werden zurückgesetzt.')].filter(Boolean).join('\n')))save(row);
   }
   form.onsubmit=event=>{
     event.preventDefault();
@@ -98,10 +109,10 @@ function vaultDoseSummary(entry){
 function vaultDoseChoices(data,date){
   if(!data.scope?.includes('dose')||!date)return [];
   const doses=vaultBase(data,date,'doses')||{};
-  const choices=Object.entries(doses).map(([key,entry])=>({key,entry,expected:entry}));
-  for(const [key,plan] of Object.entries(data.plans||{})){
+  const choices=medicationRecords(doses).map(row=>({...row,expected:row.entry}));
+  for(const {key,p:plan,position} of medicationSchedules(data.plans)){
     if(!doses[key]&&planApplies(plan,date)&&!(data.pending||[]).some(row=>row.field==='medicationPlan'&&row.value.key===key)){
-      choices.push({key,plan,expected:null,entry:{name:plan.name,dose:plan.dose,scheduled:plan.time,timezone:data.zone}});
+      choices.push({key,plan,position,expected:null,entry:{name:plan.name,dose:plan.dose,scheduled:plan.time,timezone:data.zone}});
     }
   }
   return choices;
@@ -141,10 +152,11 @@ function wireVaultDose(form,data,original){
   const select=f.doseChoice;
   select.replaceChildren(new Option(tr('Choose','Auswählen'),''));
   if(!editing)select.add(new Option(tr('New as-needed record','Neuer Bedarfseintrag'),'new'));
-  for(const {key,entry,expected} of choices){
+  for(const {key,entry,expected,position,plan} of choices){
     const pending=!editing&&data.pending.some(row=>row.field==='dose'&&row.date===date&&row.value.key===key);
-    const label=expected||editing?doseText(entry,tr):'Plan · '+entry.scheduled+' · '+entry.name+' · '+entry.dose;
-    const option=new Option((pending?tr('Pending · ','Ausstehend · '):'')+vaultMedicationLabel(label,entry),key);
+    const label=expected||editing?doseText(entry,tr):(position?'':'Plan · ')+entry.scheduled+' · '+entry.name+' · '+entry.dose;
+    const text=vaultMedicationLabel(label,entry,vaultMedicationPosition(position,!!plan));
+    const option=new Option((pending?tr('Pending · ','Ausstehend · '):'')+text,key);
     option.disabled=pending;
     select.add(option);
   }
@@ -155,7 +167,8 @@ function wireVaultDose(form,data,original){
   };
   select.onchange=()=>{
     const choice=choices.find(row=>row.key===select.value),entry=choice?.entry;
-    showVaultSpacing(form.querySelector('#doseSpacing'),entry);
+    const position=vaultMedicationPosition(choice?.position,!!choice?.plan);
+    showVaultMedicationChoice(form.querySelector('#doseSpacing'),entry,position);
     form.querySelector('#doseTextError').textContent='';
     form.querySelector('#doseInputs').hidden=!select.value;
     for(const input of form.querySelectorAll('#doseInputs input,#doseInputs select,#doseInputs textarea'))input.disabled=!select.value;
@@ -172,6 +185,7 @@ function wireVaultDose(form,data,original){
     const planned=entry?.scheduled?tr('Planned ','Geplant ')+entry.scheduled+' · ':'';
     form.querySelector('#doseOrigin').textContent=(locked?doseClockNotice(tr)+'\n':'')+planned+(entry?.timezone||data.zone)+' · '+
       tr('Copy saved ','Kopie gespeichert ')+data.saved+(choice?.expected?'\n'+tr('Replaces: ','Ersetzt: ')+vaultDoseSummary(choice.expected):'');
+    return position;
   };
   select.onchange();
 }

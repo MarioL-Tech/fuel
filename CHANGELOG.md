@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish similar medication choices offline
+
+- Match numbered records to the saved date and schedules to the full list in the encrypted copy. Repeat the position below the selector and in local removal confirmations. No change to stored entries or sync requests.
+
 ## [Unreleased] - Review weight deletions before recalculating goals
 
 - Confirm the date, weight and four nutrition goals before deleting a reading in Analysis. A changed reading or goal stops deletion. Undo also checks that the original goals came back.
