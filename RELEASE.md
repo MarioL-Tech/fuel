@@ -1398,6 +1398,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    distinct accessible button names, the position shown in the editor
    and that editing just one effect preserves both notes and its sibling.
    Recheck numbers after a time change moves a record.
+   In v233 save a private copy including Medication. Restart offline.
+   Match look-alike options to the saved date and the full schedule
+   list. Check positions below the selectors, in their accessible
+   descriptions and in local removal confirmations. Keep private notes
+   out of option labels. Change one reported effect, move one schedule
+   and record the other as skipped. Check the hidden schedule leaves a
+   gap. Reopen offline and verify all three drafts. After separate
+   approval and sync, check both notes, the untouched sibling and the
+   exact schedule keys. No list numbers should be sent.
    Open a signed-in schedule editor in Europe/Vienna and change the diary
    zone to UTC in another session. Require 409 and no change. Repeat
    create, edit and delete for recurring meals and medication schedules;

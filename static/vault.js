@@ -325,7 +325,7 @@ function unlockDiary(screen,online=false){
           <p>${tr('Water','Wasser')}: ${day.water==null?'—':n(day.water)+' ml'}</p>
           ${(data.scope||[]).filter(key=>day[key]!=null).map(field=>`<p class="vault-value">${esc(vaultEntrySummary({field,value:day[field]}))}</p>`).join('')}
           ${Object.values(day.attacks||{}).map(entry=>`<p class="vault-value">${esc(vaultAttackSummary(entry))}</p>`).join('')}
-          ${Object.values(day.doses||{}).map(entry=>`<p class="vault-value">${esc(vaultDoseSummary(entry))}</p>`).join('')}
+          ${medicationRecords(day.doses).map(({entry,position})=>`<p class="vault-value">${esc([vaultMedicationPosition(position),vaultDoseSummary(entry)].filter(Boolean).join(' · '))}</p>`).join('')}
           ${day.meals.map(meal=>`<h3>${esc(meal.name)}</h3>
             ${meal.items.map(item=>`<p>${esc(item.name)} · ${esc(item.qty)}<br>${vaultAmount(item.kcal)} kcal · ${vaultAmount(item.protein)} g ${tr('protein','Eiweiß')} · ${vaultAmount(item.carbs)} g ${tr('carbs','Kohlenhydrate')} · ${vaultAmount(item.fat)} g ${tr('fat','Fett')}</p>`).join('')}`).join('')}</details>`).join('')}`;
       if(data.generation&&navigator.locks)mountVaultEditor(editor,data,password,record,online,active,online?wireVault:null);

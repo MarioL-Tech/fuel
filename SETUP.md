@@ -1926,6 +1926,23 @@ record. Choose taken or skipped explicitly for each new record. Only taken
 entries have an actual time and optional reported effect. An as-needed entry
 is independent; it does not mark a schedule as recorded.
 
+From v233, use the number below **Record or schedule** to distinguish
+similar choices in the encrypted copy. Numbers appear for lists with
+more than one item:
+
+- **Record** refers to the saved entries under that date, including
+  skipped records. The list shows later times first, using the planned
+  time when no actual time was recorded.
+- **Schedule** refers to the full **Medication schedules** list, earlier
+  times first. Plans for other dates, already recorded slots and plans
+  with pending changes keep their places even when not offered.
+
+Check the date, details and any notes. Numbers can change when a copy
+is refreshed and may differ from the live diary. They are not dosing
+instructions, permanent IDs or the separate **Pending** entry numbers.
+Editing a pending draft does not assign it a saved list position.
+No copy replacement is needed.
+
 Open **Medication schedules** in the offline editor to draft a new plan,
 change a saved plan or mark one for removal. Use one time per plan, include
 the dose unit, choose weekdays, and check the inclusive start and optional

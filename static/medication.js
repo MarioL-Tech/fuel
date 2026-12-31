@@ -10,19 +10,25 @@ function validPlanDates(start,end){
 function planApplies(plan,date){
   return plan.start<=date&&(!plan.end||date<=plan.end)&&plan.weekdays.includes(routineWeekday(date));
 }
+// Number the complete saved lists before filtering prompts or grouping effects.
+// The private copy uses its own records, never the signed-in diary.
+function medicationRecords(doses){
+  const rows=Object.entries(doses||{}).map(([key,entry])=>({key,entry}));
+  const time=row=>row.entry.time||row.entry.scheduled||'';
+  rows.sort((a,b)=>time(b).localeCompare(time(a)));
+  if(rows.length>1)rows.forEach((row,i)=>row.position=i+1);
+  return rows;
+}
+function medicationSchedules(plans){
+  const rows=Object.entries(plans||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));
+  return rows.map(([key,p],i)=>({key,p,position:rows.length>1?i+1:null}));
+}
 function medicationHistory(end,days){
   if(DATA?.profile?.chronic_illness!==true)return [];
   const cursor=new Date(end+'T12:00Z'),rows=[];
   for(let i=0;i<days;i++){
     const date=cursor.toISOString().slice(0,10);
-    const entries=Object.entries(DATA.days[date]?.doses||{}).map(([key,entry])=>({date,key,entry}));
-    const time=row=>row.entry.time||row.entry.scheduled||'';
-    entries.sort((a,b)=>time(b).localeCompare(time(a)));
-    // Keep each day's positions when grouping only taken entries by name and dose.
-    entries.forEach((row,index)=>{
-      if(entries.length>1)row.position=index+1;
-      rows.push(row);
-    });
+    for(const row of medicationRecords(DATA.days[date]?.doses))rows.push({date,...row});
     cursor.setUTCDate(cursor.getUTCDate()-1);
   }
   return rows;
@@ -139,9 +145,7 @@ function medicationPanel(date,history=false){
       ${effectHistory(rows)}
       ${rows.length?`<details><summary>${copy('Review history','Verlauf ansehen')}</summary>${rows.map(doseRow).join('')}</details>`:''}</section>`;
   }
-  const plans=Object.entries(DATA.medicationPlans||{}).sort((a,b)=>a[1].time.localeCompare(b[1].time));
-  // Prompts use the full schedule list, not just today's unanswered subset.
-  const numbered=plans.map(([key,p],i)=>({key,p,heading:medicationPosition(plans.length>1?i+1:null,true)}));
+  const numbered=medicationSchedules(DATA.medicationPlans).map(({key,p,position})=>({key,p,heading:medicationPosition(position,true)}));
   const pending=numbered.filter(({key,p})=>planApplies(p,date)&&!DATA.days[date]?.doses?.[key]);
   return `<section class="glass section medication">
     <div class="section-head"><h2>${medicineLabel()}</h2>
@@ -152,7 +156,7 @@ function medicationPanel(date,history=false){
       <span><b>${heading}${esc(p.time)} · ${esc(p.name)}</b><small>${esc(p.dose)} · ${copy('Not recorded','Nicht erfasst')}</small>${medicationSpacing(p)}</span>
       <span>${copy('Record','Erfassen')}</span></button>`).join('')}
     ${rows.map(row=>doseRow(row)+doseScheduleComparison(row)).join('')}
-    <details id="medSchedules"><summary>${copy('Schedules','Zeitpläne')} (${plans.length})</summary>
+    <details id="medSchedules"><summary>${copy('Schedules','Zeitpläne')} (${numbered.length})</summary>
       ${numbered.map(({key,p,heading})=>`<button type="button" class="attack-row" data-med-plan="${esc(key)}">
         <span><b>${heading}${esc(p.time)} · ${esc(p.name)} · ${esc(p.dose)}</b>
         ${medicationSpacing(p)}

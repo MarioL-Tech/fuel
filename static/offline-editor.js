@@ -1021,7 +1021,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
         wire(form,data,rows[editing]);
         const populateChoice=select.onchange;
         select.onchange=()=>{
-          populateChoice();
+          const position=populateChoice();
           base.hidden=true;
           if(editing>=0)return;
           const draft=vaultRemoval(data,date,field,select.value);
@@ -1030,7 +1030,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
           base.querySelector('button').hidden=true;
           base.querySelector('p').textContent=tr('Saved record: ','Gespeicherter Eintrag: ')+
             vaultEntrySummary({field,value:draft.expected});
-          offerRemoval(draft,select);
+          offerRemoval(draft,select,field==='dose'?position:'');
         };
         return;
       }
@@ -1053,7 +1053,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
       load.onclick=()=>populate(field,value);
       offerRemoval(editing<0&&vaultRemoval(data,date,field));
     };
-    function offerRemoval(draft,select){
+    function offerRemoval(draft,select,position){
       const remove=base.querySelector('#privateRemove');
       remove.hidden=!draft;
       remove.onclick=()=>{
@@ -1061,7 +1061,7 @@ function mountVaultEditor(host,data,password,record,online,readerActive,onPersis
            (select&&select.value!==draft.value.key))return;
         if(!confirm(tr('Draft removal for online review? Unsaved fields will reset.',
           'Löschung zur Online-Prüfung vormerken? Ungespeicherte Eingaben werden verworfen.')+
-          '\n'+draft.date+' · '+vaultEntrySummary({field:draft.field,value:draft.expected})))return;
+          '\n'+[draft.date,position,vaultEntrySummary({field:draft.field,value:draft.expected})].filter(Boolean).join(' · ')))return;
         saveDraft({...draft,id:crypto.randomUUID().replaceAll('-','')});
       };
     }
