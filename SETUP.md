@@ -176,6 +176,21 @@ the saved name and dose. Word numbers count non-space runs from one.
 These hints do not change entries, reports or group membership.
 Identical labels can still refer to different records.
 
+From shell v228, signed-in Medication lists distinguish look-alike rows:
+
+- With multiple schedules, a **Record** prompt shows the position in
+  **Schedules**, including plans for other dates. For example, the only
+  prompt today could be **Schedule 4**.
+- With multiple records on a date, **Entry** numbers match that date in
+  Diary, **Review history** and **Entries counted**. The first two lists
+  include skipped entries. An effect group may therefore have gaps.
+  Numbers start over on each date.
+
+The editor repeats the position from the list you opened. Positions are
+not permanent IDs or the order of intake. They can change after edits
+or reloads. Check the date and details, including any notes, before
+saving or deleting. No notes are added to the lists.
+
 From shell v189, expand **Record differs from schedule** to check
 spacing separately for the recorded and current name or dose. Only
 fields that differ are shown. No records are rewritten.

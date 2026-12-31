@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Distinguish similar medication entries and schedules
+
+- Signed-in medication prompts now match numbered schedules. Entries counted in effect groups use the same positions as that date in the full history, without showing private notes.
+
 ## [Unreleased] - Reject malformed label readings even with an unclear column
 
 - Invalid nutrients with an unknown label basis now fail analysis instead of returning an empty suggestion that could pass a negative OCR check.

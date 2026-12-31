@@ -1339,6 +1339,15 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    in both languages, open the histories in Analysis. Check Medication,
    Sleep, Steps (with a recorded count) and the health summary each span
    the grid, with readable controls and no horizontal clipping.
+   For v228, include matching schedules, a plan for another weekday and
+   an already recorded dose. Match each numbered **Record** prompt to
+   its row in the full **Schedules** list. Give two taken records the
+   same date, name, dose, times and effect but different private notes.
+   Include a skipped entry and a second date. Use the keyboard to match
+   **Entries counted** to **Review history** by date and number. Check
+   distinct accessible button names, the position shown in the editor
+   and that editing just one effect preserves both notes and its sibling.
+   Recheck numbers after a time change moves a record.
    Open a signed-in schedule editor in Europe/Vienna and change the diary
    zone to UTC in another session. Require 409 and no change. Repeat
    create, edit and delete for recurring meals and medication schedules;
