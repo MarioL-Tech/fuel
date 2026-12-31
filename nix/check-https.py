@@ -1,14 +1,18 @@
 """Guest-only HTTPS acceptance checks. No request or response logging."""
 
 import base64
+import hashlib
 import http.client
 import json
 import os
 import re
 import runpy
+import secrets
 import ssl
 import sys
-from contextlib import closing
+import time
+from contextlib import closing, nullcontext
+from functools import partial
 from pathlib import Path
 
 
@@ -83,6 +87,99 @@ def check_uploads(request, auth, generation):
     print("HTTPS: proxy rejected both declared and chunked 1000001-byte uploads")
     diary, meta = request("/api/data", 200, headers=auth)
     assert meta.get_all("X-Fuel-Generation") == [generation] and json.loads(diary) == saved
+    return saved
+
+
+def session_cookie(meta, max_age=None):
+    cookie, = meta.get_all("Set-Cookie")
+    session, *attributes = cookie.split("; ")
+    expected = ["Path=/", "HttpOnly", "SameSite=Strict", "Secure"]
+    if max_age is not None:
+        expected.append(f"Max-Age={max_age}")
+    assert sorted(attributes) == sorted(expected)
+    if max_age == 0:
+        assert session == "fuel_session="
+    else:
+        assert re.fullmatch(r"fuel_session=[A-Za-z0-9_-]+", session)
+    return session
+
+
+def login(request, password, remember=False):
+    body = {"password": password}
+    if remember:
+        body["remember"] = True
+    raw, meta = request("/api/auth/login", 200, encode(body), {"Origin": origin})
+    session = session_cookie(meta, 30 * 24 * 60 * 60 if remember else None)
+    return {"Cookie": session, "X-CSRF-Token": json.loads(raw)["csrf_token"]}
+
+
+def check_retry(request, connect, first, second, generation, saved, local_state):
+    date, sync = "2026-03-27", "/api/diary/sync"
+    op = dict(generation=generation, id=secrets.token_hex(16), date=date, field="water", expected=None, value=125)
+    wire = encode(op)
+    receipts = {"generation": generation}
+    path = Path("/var/lib/fuel/fuel.db")
+    assert date not in saved["days"] and local_state(path) == [saved["days"], receipts]
+    assert first["Cookie"] != second["Cookie"] and first["X-CSRF-Token"] != second["X-CSRF-Token"]
+    first = {**first, "Origin": origin}
+    second = {**second, "Origin": origin}
+
+    def denied(route, auth=None, body=None):
+        raw, meta = request(route, 401, body, auth)
+        assert json.loads(raw) == {"error": "authentication required"}
+        assert "X-Fuel-Generation" not in meta and "Set-Cookie" not in meta
+
+    def logout(auth):
+        raw, meta = request("/api/auth/logout", 200, b"{}", auth)
+        assert json.loads(raw) == {"authenticated": False}
+        session_cookie(meta, 0)
+        denied("/api/auth/session", auth)
+        denied("/api/data", auth)
+
+    # Alternate sessions on one client TLS connection. Do not silently
+    # reconnect: otherwise a pass wouldn't exercise connection reuse.
+    for auth, other in ((first, second), (second, first)):
+        raw, _ = request("/api/auth/session", 200, headers={"Cookie": auth["Cookie"]})
+        assert json.loads(raw) == {"authenticated": True, "csrf_token": auth["X-CSRF-Token"]}
+        mixed = {**auth, "X-CSRF-Token": other["X-CSRF-Token"]}
+        assert json.loads(request(sync, 403, wire, mixed)[0]) == {"error": "invalid CSRF token"}
+    denied("/api/data")
+    assert local_state(path) == [saved["days"], receipts]
+    print("HTTPS: distinct session and remembered cookies; crossed CSRF refused without a receipt")
+
+    # Leave the first reply entirely unread. Observe the commit independently
+    # before disconnecting, not by assuming that send completion means saved.
+    with closing(connect()) as upload:
+        upload.request("POST", sync, wire, {**first, "Content-Type": "application/json"})
+        for _ in range(50):
+            days, log = local_state(path)
+            if op["id"] in log:
+                break
+            time.sleep(0.05)
+        receipts[op["id"]] = hashlib.sha256(json.dumps(op, sort_keys=True).encode()).hexdigest()
+        assert log == receipts and days == {**saved["days"], date: {"meals": [], "water": 125}}
+    print("HTTPS: unread reply; SQLite independently confirmed 125 ml and the original receipt")
+
+    logout(first)
+    denied(sync, first, wire)
+    start, _ = request(sync, 200, encode({"start": True}), second)
+    assert json.loads(start) == {"generation": generation}
+    newer = dict(op, id=secrets.token_hex(16), value=25)
+    assert newer["id"] != op["id"]
+    days[date]["water"] = 150
+    current = dict(saved, updated=date, days=days)
+    raw, _ = request(sync, 200, encode(newer), second)
+    assert json.loads(raw) == {"id": newer["id"], "data": current}
+    receipts[newer["id"]] = hashlib.sha256(json.dumps(newer, sort_keys=True).encode()).hexdigest()
+    assert local_state(path) == [days, receipts]
+    raw, _ = request(sync, 200, wire, second, chunked=True)
+    assert json.loads(raw) == {"id": op["id"], "data": current}
+    raw, _ = request(sync, 409, encode(dict(op, value=126)), second)
+    assert json.loads(raw) == {"error": "operation unavailable"}
+    assert json.loads(request("/api/data", 200, headers=second)[0]) == current
+    assert local_state(path) == [days, receipts]
+    logout(second)
+    print("HTTPS: original edit replayed after logout; newer edit kept, 150 ml and two exact receipts")
 
 
 def main():
@@ -92,9 +189,13 @@ def main():
     package = Path(sys.argv[1])
     context = ssl.create_default_context(cafile="/run/fuel-edge/cert.pem")
 
-    def request(path, status, body=None, headers=None, *, source="127.0.0.1", chunked=False, edge=False):
-        with closing(http.client.HTTPSConnection("fuel.test", 8443, timeout=10, context=context,
-                                                source_address=(source, 0))) as conn:
+    def connect(source="127.0.0.1"):
+        return http.client.HTTPSConnection("fuel.test", 8443, timeout=10, context=context,
+                                           source_address=(source, 0))
+
+    def request(path, status, body=None, headers=None, *, source="127.0.0.1", chunked=False, edge=False,
+                connection=None):
+        with nullcontext(connection) if connection is not None else closing(connect(source)) as conn:
             fields = dict(headers or {})
             if body is not None:
                 fields["Content-Type"] = "application/json"
@@ -117,24 +218,25 @@ def main():
     print("HTTPS: upstream refused wrong host, missing port and excluded client")
     check_shell(request, package / "share/fuel")
     assert not Path("/var/lib/fuel/auth").exists()
-    provision = runpy.run_path("/etc/fuel-boot-test.py")["provision"]
-    password = provision(package / "bin/fuel")
+    boot = runpy.run_path("/etc/fuel-boot-test.py")
+    password = boot["provision"](package / "bin/fuel")
     request("/api/data", 401)
-    raw, meta = request("/api/auth/login", 200, encode({"password": password}), {"Origin": origin})
-    cookie, = meta.get_all("Set-Cookie")
-    session, *attributes = cookie.split("; ")
-    assert set(attributes) == {"Path=/", "HttpOnly", "SameSite=Strict", "Secure"}
-    auth = {"Cookie": session, "X-CSRF-Token": json.loads(raw)["csrf_token"]}
+    auth = login(request, password)
     diary, meta = request("/api/data", 200, headers=auth)
     assert not json.loads(diary)["days"]
     generation, = meta.get_all("X-Fuel-Generation")
     start, _ = request("/api/diary/sync", 200, b'{"start":true}', {**auth, "Origin": origin})
     assert json.loads(start) == {"generation": generation}
     print("HTTPS: authenticated session, secure cookie attributes and matching diary generation")
-    check_uploads(request, auth, generation)
-    request("/api/auth/logout", 200, b"{}", {**auth, "Origin": origin})
-    request("/api/data", 401, headers=auth)
-    print("HTTPS: exact diary retained and signed-out session refused")
+    saved = check_uploads(request, auth, generation)
+    remembered = login(request, password, remember=True)
+    with closing(connect()) as connection:
+        connection.connect()
+        original = connection.sock
+        check_retry(partial(request, connection=connection), connect, auth, remembered,
+                    generation, saved, boot["local_state"])
+        assert original is not None and connection.sock is original
+    print("HTTPS: same client TLS connection throughout session checks; both logouts verified")
 
 
 if __name__ == "__main__":

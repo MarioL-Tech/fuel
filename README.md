@@ -188,9 +188,11 @@ retries the same operation after freeing space. A failed request on a real
 server can still have committed. Check the diary before adding anything again.
 
 A [separate HTTPS VM test](RELEASE.md#check-https-in-a-test-vm) runs Fuel
-behind a temporary loopback proxy. It checks access restrictions, login,
-the app shell and uploads. It neither configures a proxy on your host nor
-verifies your deployment.
+behind a temporary loopback proxy. It checks access restrictions, the
+app shell, uploads and two independent login sessions. It also checks
+that retrying an edit after an unread reply and sign-out keeps a newer
+edit without counting the first one twice. It neither configures a
+proxy on your host nor verifies your deployment.
 
 ## API
 

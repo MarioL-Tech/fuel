@@ -557,6 +557,14 @@ enforces its request size limit on forwarded uploads. Review where it
 buffers sensitive bodies, including temporary files, and who can read
 them. Keep payloads and authentication headers out of logs.
 
+The HTTPS guest also alternates two sessions on one client connection.
+On approved staging, check that each session sees its own CSRF token,
+that signing out revokes only that session, and that authenticated
+responses never reach a signed-out client. A sync receipt belongs to
+the diary, not the login session. After an uncertain delivery, verify
+the intended diary and retry only the original pending operation. A
+new operation ID can log the entry twice.
+
 Fuel does not issue certificates or configure a proxy. Arrange certificate validation and renewal, review proxy and network access controls, and test the complete configuration before any authorized deployment. TLS protects transport; it is not itself access control. Loopback port 8123 needs no firewall opening; expose only an appropriately restricted proxy port, not the backend. No existing HTTPS proxy is asserted here.
 
 The PWA shell requires a secure context: HTTPS or localhost. Phone access and installation require a separately configured HTTPS proxy; direct plain-HTTP LAN access is not supported by this backend. The service worker never caches API responses or writes.
