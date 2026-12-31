@@ -319,10 +319,24 @@ A JVM test or unsigned APK is not device acceptance.
 
 ## Server deadlines
 
-Use simulated Linux boot time to check 30-second undo and five-minute
-review expiry, including a delay during validation. On an approved staging
-host, repeat across real suspend with synthetic entries. Check the stored
-diary and receipts, not only whether the browser button disappears.
+Check 30-second undo and five-minute review expiry with simulated Linux
+boot time, including a delay during validation and during SQLite writes:
+
+```sh
+python3 -B -m unittest -v \
+  test_server.FuelServerTests.test_undo_expiring_during_restore_skips_writing \
+  test_server.FuelServerTests.test_undo_expires_during_sqlite_write \
+  test_mcp_changes.ReviewTests.test_suspend_counts_through_review_validation \
+  test_mcp_changes.ReviewTests.test_review_expires_during_sqlite_write
+```
+
+For meal and weight undo, approval and decline, check that a final
+deadline check one millisecond early allows commit. At or after expiry
+require 409 and rollback, with no diary change or new receipt. This is a
+check before commit, not a time bound on SQLite commit or reply delivery.
+On an approved staging host, repeat across real suspend with synthetic
+entries. Check the stored diary and receipts, not only whether the
+browser button disappears.
 
 ## Optional local MCP gate
 

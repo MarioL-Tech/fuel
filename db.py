@@ -80,13 +80,21 @@ def connect(path: Path) -> sqlite3.Connection:
         raise
 
 
+class CommitRefused(Exception):
+    """A time-limited action expired before the transaction could commit."""
+
+
 @contextmanager
-def database(path: Path):
+def database(path: Path, *, can_commit=None):
     """Commit or roll back a connection and always close it."""
     connection = connect(path)
     try:
         with connection:
             yield connection
+            # Lock waits and serialization can outlast an earlier check.
+            # Raise inside the transaction so the receipt rolls back too.
+            if can_commit is not None and not can_commit():
+                raise CommitRefused
     finally:
         connection.close()
 
@@ -189,13 +197,14 @@ def sync_state(path: Path, identifier: str = "") -> tuple[str, str | None]:
         return generation, row[0] if row else None
 
 
-def record_decline(path: Path, identifier: str, digest: str) -> None:
+def record_decline(path: Path, identifier: str, digest: str, *, can_commit) -> None:
     """Remember a human rejection without rewriting the diary. Caller holds DATA_LOCK."""
-    with database(path) as connection:
+    with database(path, can_commit=can_commit) as connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute("INSERT INTO sync_log VALUES (?, ?)", (identifier, "declined:" + digest))
 
 
-def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=False) -> None:
+def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=False, can_commit=None) -> None:
     """Atomically replace stored application data while retaining JSON shapes."""
     if not isinstance(value, dict) or not isinstance(value.get("days"), dict):
         raise ValueError("data store must contain an object with a days object")
@@ -206,7 +215,7 @@ def write_data(path: Path, value: dict[str, Any], *, receipt=None, reset_sync=Fa
     initialize_database(path)
     metadata = {key: item for key, item in value.items() if key not in NON_METADATA}
     profile = value.get("profile", {})
-    with database(path) as connection:
+    with database(path, can_commit=can_commit) as connection:
         connection.execute("BEGIN IMMEDIATE")
         if reset_sync:
             connection.execute("DROP TABLE IF EXISTS sync_log")

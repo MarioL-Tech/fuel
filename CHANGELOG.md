@@ -4,6 +4,10 @@ All notable changes to Fuel are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows SemVer-ish versioning while it is pre-1.0.
 
+## [Unreleased] - Recheck deadlines before SQLite commit
+
+- Roll back meal and weight undo and MCP approvals or declines if their deadline passes while preparing the transaction. An expired decision leaves no new receipt.
+
 ## [Unreleased] - HTTPS session and retry rehearsal
 
 - The optional HTTPS VM test now checks session separation on a reused connection and retries a committed edit after sign-out without duplicating it or losing a later edit. No runtime or deployment changes.
