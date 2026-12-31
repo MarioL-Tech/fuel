@@ -1112,6 +1112,14 @@ Repeated keys or unpaired Unicode surrogates at either level, non-finite numbers
 to zero fail the entire analysis. A failed request is not retried automatically.
 Check the image and model configuration before explicitly sending it again.
 
+For labels, Fuel validates the supplied nutrient fields even if the
+model reports an unknown basis. Readings must be numbers within the
+per-100 g limits or null. Protein, carbs and fat together may total
+at most 102 g including rounding. Invalid readings return HTTP 502
+(analysis unavailable), not a successful empty result. Fuel discards
+valid readings with an unknown basis rather than treating a serving
+or liquid column as per 100 g.
+
 From v174, a changed or cleared nutrient in a label review shows the
 model's first value for that review, in the original per-100 g units.
 No reading is distinct from zero. Returning to the same numeric value

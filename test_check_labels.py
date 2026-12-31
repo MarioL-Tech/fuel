@@ -126,6 +126,30 @@ class LabelChecks(unittest.TestCase):
 
     @patch("vision.http.client.HTTPConnection")
     @patch("check_labels.render", return_value=bytes.fromhex("ffd8ff00ffd9"))
+    def test_invalid_unknown_basis_is_not_a_passing_negative_control(self, render, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.headers = http.client.HTTPMessage()
+        empty = dict.fromkeys((*vision.MACROS, *vision.LABEL_EXTRA))
+        for case in ("de-liquid", "en-serving"):
+            for change in ({"kcal": "private"}, {"sugars": False}, {"fiber": -1},
+                           {"sodium_mg": 100001}, {"protein": 50, "carbs": 50, "fat": 3}):
+                with self.subTest(case=case, change=change):
+                    connection.reset_mock()
+                    render.reset_mock()
+                    result = dict(empty, basis="unknown", **change)
+                    response.read.return_value = json.dumps(dict(done=True, response=json.dumps(result))).encode()
+                    args = ["check_labels.py", "--send", case, "--model", "fixture"]
+                    with patch("sys.argv", args), patch("sys.stdout", io.StringIO()) as output:
+                        self.assertEqual(check_labels.main(), 2)
+                    self.assertIn("not scored", output.getvalue())
+                    self.assertNotIn("MATCH", output.getvalue())
+                    self.assertNotIn("private", output.getvalue())
+                    render.assert_called_once_with(case)
+                    connection.return_value.request.assert_called_once()
+
+    @patch("vision.http.client.HTTPConnection")
+    @patch("check_labels.render", return_value=bytes.fromhex("ffd8ff00ffd9"))
     def test_explicit_one_shot(self, render, connection):
         def run(*args):
             with patch("sys.argv", ["check_labels.py", *args]), patch("sys.stdout", io.StringIO()):

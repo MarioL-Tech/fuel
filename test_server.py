@@ -1478,6 +1478,21 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         self.assertEqual(set(vision.LABEL["required"]), set(label))
         self.assertEqual(set(vision.LABEL["properties"]), set(label))
 
+    def test_unknown_label_basis_validates_readings_before_discarding_them(self):
+        empty = dict.fromkeys((*vision.MACROS, *vision.LABEL_EXTRA))
+        for basis in ("100g", "unknown"):
+            label = dict(empty, basis=basis)
+            self.assertEqual(vision.result("label", label), {"label": None})
+            for key in empty:
+                for bad in (True, "0", [], {}, -1, vision.label_limit(key) + 1):
+                    with self.subTest(basis=basis, field=key, bad=bad), self.assertRaises(ValueError):
+                        vision.result("label", {**label, key: bad})
+            with self.assertRaises(ValueError):
+                vision.result("label", dict(label, protein=24.6, carbs=39.7, fat=37.71))
+        for value in (0, 37.7):
+            valid = dict(empty, basis="unknown", protein=24.6, carbs=39.7, fat=value)
+            self.assertEqual(vision.result("label", valid), {"label": None})
+
     def test_vision_retry_does_not_wait_for_failed_response_cleanup(self):
         self.httpd.config = server.RuntimeConfig(self.db_path, self.auth_dir, self.origin, "fixture")
         payload = dict(model="fixture", image="/9j/AP/Z", confirmed=True, language="en", task="plate")
@@ -1567,11 +1582,15 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
         payload = dict(model="fixture", image="/9j/AP/Z", confirmed=True, language="de")
         label = '{"basis":"100g","kcal":52,"protein":3,"carbs":6,"fat":2,"fiber":null,"sugars":0.0}'
         plate = '{"foods":[{"name":"Rice","grams":80}]}'
+        unclear = label.replace('"100g"', '"unknown"')
 
         def envelope(text, **extra):
             return json.dumps(dict(done=True, response=text, **extra)).encode()
 
         invalid = [
+            ("label", envelope(unclear.replace('"kcal":52', '"kcal":"private"'))),
+            ("label", envelope(unclear.replace('"fiber":null', '"fiber":false'))),
+            ("label", envelope(unclear.replace('"fat":2', '"fat":99'))),
             ("label", envelope(label.replace('"basis":', '"basis":"unknown","basis":'))),
             ("label", envelope(label.replace('"kcal":', '"kcal":520,"kcal":'))),
             ("label", envelope(label.replace("0.0", "1e-500"))),
@@ -1598,13 +1617,15 @@ class FuelServerTests(AuthenticatedServerMixin, unittest.TestCase):
                     status, headers, body = self.request("POST", "/api/vision", dict(payload, task=task))
                     self.assertEqual((status, body), (502, {"error": "photo analysis unavailable"}))
                     self.assertEqual(headers["Cache-Control"], "no-store")
-            for task, text in [("plate", plate), ("label", label)]:
+            controls = [("plate", plate), ("label", label), ("label", unclear)]
+            for task, text in controls:
                 response.read.return_value = envelope(text, done_reason="stop")
                 status, _, body = self.request("POST", "/api/vision", dict(payload, task=task))
                 self.assertEqual(status, 200)
-                self.assertEqual(body, vision.result(task, json.loads(text)))
-            self.assertEqual(conn.request.call_count, len(invalid)+2)
-            self.assertEqual(conn.close.call_count, len(invalid)+2)
+                expected = {"label": None} if text == unclear else vision.result(task, json.loads(text))
+                self.assertEqual(body, expected)
+            self.assertEqual(conn.request.call_count, len(invalid)+len(controls))
+            self.assertEqual(conn.close.call_count, len(invalid)+len(controls))
         self.assertEqual(self.request("GET", "/api/data")[2], before)
 
     def test_vision_requires_complete_http_response_even_for_valid_json(self):

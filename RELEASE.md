@@ -59,8 +59,14 @@ Check all four separately:
 Exit 0 with MATCH checks all printed fields and missing values, or absence
 of a usable label for a control. Exit 1 with MISMATCH reports differences.
 Unavailable, invalid responses and execution errors are **not passes**.
-The adapter normalizes unknown basis and empty readings to no suggestion;
-controls do not prove the model explained its abstention correctly.
+The adapter normalizes a valid unknown basis or all-null readings to no
+suggestion. With a scripted response, change a nutrient to a string,
+a boolean or an out-of-range value while keeping `basis: "unknown"`.
+Require HTTP 502 from Fuel and exit 2 (not scored) in the separate
+synthetic check. Older adapters could return a null label and falsely
+pass these controls. Offline scoring cannot distinguish such an old
+null response from a valid abstention. Even a valid abstention does
+not prove the model interpreted the printed column correctly.
 Keep simulated results separate. Clean renderings do not measure camera
 quality, real packaging accuracy, food identification or portion error.
 
