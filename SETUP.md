@@ -961,7 +961,16 @@ Logging and saving to My foods follow their normal delivery rules.
 Typed values and server suggestions are separate. Closing and reopening
 the typed form keeps your input. A new analysis doesn't replace it.
 Changing the preview clears both forms; cancelling a crop keeps both.
-Removing or replacing the photo also clears the staged portions.
+Removing the photo or completing a replacement also clears the staged portions.
+
+From v226, Fuel prepares a replacement locally before discarding the
+current draft. If you have a crop, rotation, review, typed label form,
+staged portions or a selected time, Fuel asks before replacing them.
+Cancel to keep working on the previous photo. An unreadable, unsupported,
+oversized or too-small replacement also leaves the previous photo and
+draft in place. Check the visible preview before sending; it can still
+be the **old** image. Selecting a different file stops pending analysis
+locally. It cannot recall an upload or restart analysis automatically.
 
 Use **Rotate 90° right** for sideways labels. Choose **Crop**, drag a box or
 adjust the four edge sliders, then **Apply crop**. This uses the original
@@ -971,6 +980,10 @@ units and per-100 g column in view. For meals, leave enough context to judge
 portion size. **Restore original** shows the full photo again. Applying a
 crop, rotating or restoring the original clears the review, not portions
 already added to the plate. Remove the photo to discard the local draft.
+
+From v226, if the preview moves or resizes between pointer samples or
+the browser cancels the drag, Fuel restores the edges from before the
+drag. Wait for the preview to settle and try again, or use the sliders.
 
 From v218, **Crop** centres the preview without animation. Check the
 outlined area before applying it. **Cancel crop** returns focus to **Crop**

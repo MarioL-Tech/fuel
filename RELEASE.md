@@ -764,7 +764,17 @@ expect 1,459. Add a note today and verify 1,460 returns after saving.
    encoder must not send the image. After dispatch, a late reply must
    not replace the review even after cancelling the crop.
    Verify no retry. Apply a crop instead: the review must clear, leaving
-   staged portions intact. Replacing the photo clears both.
+   staged portions intact. Completing a photo replacement clears both.
+   In v226, start with a corrected suggestion, a typed label, a staged
+   portion and a chosen meal time. Try a corrupt file, a preview narrower
+   than 64 pixels, an unsupported type and a file over 12 MiB. Verify the
+   previous photo is clearly identified, all edits and time remain, and
+   no analysis or diary request starts. Decline a valid replacement
+   while cropping; verify the same edges and original image source.
+   Scroll the page between drag samples: the previous edges must return
+   with a warning. Repeat with a stationary preview and check the crop.
+   Finally accept a valid replacement: verify the draft clears and
+   rotating the new photo shows the correct pixels.
    In v223, with no model, choose **Enter label per 100 g**. Enter
    208 kcal, 12 g protein, 22 g carbs, 8 g fat, 0 g sugars and 1.25 g
    salt. Leave fibre blank. Check that salt and sodium together are

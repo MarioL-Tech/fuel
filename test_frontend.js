@@ -7100,8 +7100,8 @@ test('plate time uses the selected diary date and never substitutes now for a re
   }
 });
 
-async function photoFixture(){
-  const {ctx}=app();
+async function photoFixture(language='en'){
+  const {ctx}=app(language);
   const nodes=new Map();
   function node(id){
     if(!nodes.has(id))nodes.set(id,{dataset:{},style:{},isConnected:true,querySelector:node,
@@ -7111,10 +7111,13 @@ async function photoFixture(){
   const edges=[20,10,20,10].map(valueAsNumber=>({valueAsNumber,previousElementSibling:{}}));
   node('#cropControls').querySelectorAll=()=>edges;
   const draws=[],decoded=[],closed=[];
-  const canvas=node('canvas');
-  canvas.scrollIntoView=options=>{canvas.scroll={...options}};
-  canvas.getContext=()=>({fillRect(){},translate(){},rotate(){},resetTransform(){},
-    drawImage(...args){draws.push(args)}});
+  function frame(){
+    return {style:{},cloneNode:frame,replaceWith(next){nodes.set('canvas',next)},
+      scrollIntoView(options){this.scroll={...options}},
+      getContext:()=>({fillRect(){},translate(){},rotate(){},resetTransform(){},
+        drawImage(...args){draws.push(args)}})};
+  }
+  nodes.set('canvas',frame());
   const review=node('.vision-result'),button=node('[data-analyze]');
   review.replaceChildren=child=>{review.firstElementChild=child};
   const typed=node('.local-label-fields');
@@ -7137,8 +7140,117 @@ async function photoFixture(){
   ctx.wirePhoto(node('host'));
   node('input').files=[file];
   await node('input').onchange();
-  return {ctx,node,canvas,draws,decoded,closed,review,button};
+  return {ctx,node,file,draws,decoded,closed,review,button};
 }
+
+test('failed or declined photo replacement keeps the old frame, both reviews, plate, clock and crop source',async()=>{
+  for(const language of ['en','de']){
+    const {ctx,node,file,review}=await photoFixture(language);
+    const input=node('input'),tools=node('#photoTools'),typed=node('.local-label-fields');
+    const current=node('canvas'),original=current.cloneNode,questions=[],sources=[];
+    let accept=false,closed=0;
+    ctx.confirm=message=>{questions.push(message);return accept};
+    ctx.createImageBitmap=async source=>{
+      sources.push(source);
+      if(source.bad)throw Error('decode');
+      return {width:source.width||2000,height:1200,close(){closed++}};
+    };
+    const model=review.firstElementChild={grams:75},manual=typed.firstElementChild={protein:0};
+    assert.ok(tools.addPortion({name:'Rice',qty:'100 g',kcal:120}));
+    node('#choosePlateTime').checked=true;
+    node('input[type=time]').value='00:00';
+    const plate=node('#plateItems').innerHTML;
+    node('#startCrop').onclick();
+    const next={...file,width:960};
+    for(const choice of [null,{...file,size:12*1024*1024+1},{...file,type:'image/gif'},
+      {...file,bad:true},{...file,width:40},{...file,lost:true},next]){
+      current.cloneNode=()=>{
+        const frame=original();
+        if(choice?.lost)frame.getContext=()=>null;
+        return frame;
+      };
+      input.files=choice?[choice]:[];
+      await input.onchange();
+      assert.equal(node('canvas'),current);
+      assert.equal(typed.firstElementChild,manual);
+      assert.equal(review.firstElementChild,model);
+      assert.equal(node('#plateItems').innerHTML,plate);
+      assert.equal(node('input[type=time]').value,'00:00');
+      assert.ok(tools.framing&&!tools.inert);
+      if(choice)assert.match(node('#photoStatus').textContent,language==='de'?/Bisheriges Foto/:/Previous photo/);
+    }
+    assert.equal(questions.length,1);
+    assert.match(questions[0],language==='de'?/Foto ersetzen.*Tellerportionen/:/Replace this photo.*staged portions/);
+    assert.equal(closed,3);
+    assert.equal(sources.length,4);
+    await node('#applyCrop').onclick();
+    assert.equal(sources.at(-1),file);
+    assert.equal(node('#plateItems').innerHTML,plate);
+    accept=true;
+    await input.onchange();
+    assert.equal(questions.length,2);
+    assert.equal(node('#photoStatus').textContent,'');
+    assert.equal(node('canvas').width,960);
+    assert.equal(node('#plateItems').innerHTML,'');
+    assert.equal(node('input[type=time]').value,'');
+    await node('#turnPhoto').onclick();
+    assert.equal(sources.at(-1),next);
+  }
+});
+
+test('a late photo decode cannot replace a newer choice, reopen a cleared draft or ask for confirmation',async()=>{
+  for(const mode of ['clear','replace','invalid']){
+    const {ctx,node,file,review}=await photoFixture();
+    const current=node('canvas'),input=node('input'),edited=review.firstElementChild={grams:75};
+    let release,questions=0,closed=0;
+    ctx.confirm=()=>{questions++;return true};
+    const bitmap=width=>({width,height:240,close(){closed++}});
+    ctx.createImageBitmap=image=>image.held?new Promise(r=>{release=r}):bitmap(480);
+    input.files=[{...file,held:true}];
+    const pending=input.onchange();
+    assert.ok(node('#photoTools').inert);
+    if(mode==='clear')node('#clearPhoto').onclick();
+    else{
+      input.files=[{...file,type:mode==='invalid'?'image/gif':'image/png'}];
+      await input.onchange();
+    }
+    release(bitmap(640));
+    await pending;
+    assert.equal(questions,Number(mode==='replace'));
+    assert.equal(closed,1+questions);
+    assert.equal(node('canvas').width,mode==='clear'?1:mode==='replace'?480:1600);
+    assert.equal(review.firstElementChild,mode==='invalid'?edited:undefined);
+    assert.equal(node('canvas')===current,mode!=='replace');
+    assert.ok(!node('#photoTools').inert);
+  }
+});
+
+test('moving or cancelling a photo crop drag restores the previous edges, not a partial selection',async()=>{
+  for(const key of ['left','top','width','height','cancel']){
+    const {node}=await photoFixture();
+    const canvas=node('canvas'),edges=node('#cropControls').querySelectorAll();
+    const rect={left:0,top:0,width:400,height:200};
+    canvas.getBoundingClientRect=()=>({...rect});
+    canvas.setPointerCapture=()=>{};
+    node('#startCrop').onclick();
+    const before=[4,5,6,7];
+    edges.forEach((edge,i)=>edge.value=before[i]);
+    const point=(clientX,clientY)=>({clientX,clientY,pointerId:1,button:0,isPrimary:true});
+    canvas.onpointerdown(point(40,20));
+    canvas.onpointermove(point(280,160));
+    assert.deepEqual(edges.map(edge=>edge.value),[10,30,10,20]);
+    if(key==='cancel')canvas.onpointercancel({...point(0,0),type:'pointercancel'});
+    else rect[key]+=20;
+    canvas.onpointerup(point(320,180));
+    assert.deepEqual(edges.map(edge=>edge.value),before);
+    assert.match(node('#cropStatus').textContent,/Previous edges restored/);
+    Object.assign(rect,{left:0,top:0,width:400,height:200});
+    canvas.onpointerdown(point(40,20));
+    canvas.onpointerup(point(320,180));
+    assert.deepEqual(edges.map(edge=>edge.value),[10,20,10,10]);
+    assert.match(node('#cropStatus').textContent,/px/);
+  }
+});
 
 test('typed photo label stays separate from suggestions and follows the preview, not the disclosure',async()=>{
   const {ctx,node,review}=await photoFixture();
@@ -7183,15 +7295,16 @@ test('typed photo label stays separate from suggestions and follows the preview,
 });
 
 test('photo crop draws the reviewed rectangle directly from the oriented file decode',async()=>{
-  const {node,canvas,draws,decoded,closed}=await photoFixture();
-  assert.deepEqual([canvas.width,canvas.height],[1600,960]);
+  const {node,draws,decoded,closed}=await photoFixture();
+  const size=()=>[node('canvas').width,node('canvas').height];
+  assert.deepEqual(size(),[1600,960]);
   node('#startCrop').onclick();
-  assert.deepEqual(canvas.scroll,{block:'center',behavior:'instant'});
+  assert.deepEqual(node('canvas').scroll,{block:'center',behavior:'instant'});
   await node('#applyCrop').onclick();
-  assert.deepEqual([canvas.width,canvas.height],[1400,840]);
+  assert.deepEqual(size(),[1400,840]);
   assert.deepEqual(draws[1],[decoded[1],400,240,1400,840,-700,-420,1400,840]);
   await node('#turnPhoto').onclick();
-  assert.deepEqual([canvas.width,canvas.height],[840,1400]);
+  assert.deepEqual(size(),[840,1400]);
   assert.deepEqual(draws[2],[decoded[2],400,240,1400,840,-700,-420,1400,840]);
   await node('#originalPhoto').onclick();
   assert.deepEqual(draws[3],[decoded[3],0,0,2000,1200,-800,-480,1600,960]);
@@ -7702,7 +7815,7 @@ test('a cancelled, failed or empty analysis preserves edits on the same photo on
   const review={firstElementChild:original,replaceChildren(child){this.firstElementChild=child}};
   const section={open:true,querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:review};
   const tools={isConnected:true,querySelector:()=>section,closest:()=>({open:true})};
-  const reset=ctx.wireVision(tools,{});
+  const reset=ctx.wireVision(tools);
   ctx.apiGet=async(path,accept)=>{accept({status:200});return {model:'fixture'}};
   ctx.syncPost=async()=>({res:{status:200},body:{generation:'fixture'}});
   ctx.visionJpeg=async()=>'abc';
@@ -7760,7 +7873,7 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   const result={replaceChildren(child){this.firstElementChild=child}};
   const panel={open:true};
   const section={open:true,querySelectorAll:()=>[button],querySelector:key=>key==='.vision-state'?status:result};
-  const tools={isConnected:true,hidden:false,querySelector:()=>section,closest:()=>panel};
+  const tools={isConnected:true,hidden:false,querySelector:key=>key==='canvas'?canvas:section,closest:()=>panel};
   let encoded=0,confirmed=0,sent=0,displayed=0,finish;
   ctx.document.createElement=()=>({});
   ctx.AbortController=AbortController;
@@ -7768,12 +7881,13 @@ test('vision is opt-in per photo, skips disabled models and drops late results',
   ctx.confirm=()=>{confirmed++;return false};
   let finishEncoding;
   ctx.FileReader=class{readAsDataURL(){this.result='data:image/jpeg;base64,abc';this.onload()}};
-  const reset=ctx.wireVision(tools,{toBlob(callback){
+  const canvas={toBlob(callback){
     encoded++;
     const done=()=>callback({size:3,type:'image/jpeg'});
     if(encoded===1)finishEncoding=done;
     else done();
-  }});
+  }};
+  const reset=ctx.wireVision(tools);
   await button.onclick();
   assert.equal(confirmed,0);
   for(const [response,body] of [[{status:202},{model:'fixture'}],[{status:200,redirected:true},{model:'fixture'}],

@@ -239,9 +239,9 @@ function wirePhoto(host){
   if(!panel||panel.dataset.ready)return;
   panel.dataset.ready='1';
   const file=panel.querySelector('input'),tools=panel.querySelector('#photoTools');
-  const status=panel.querySelector('#photoStatus'),canvas=tools.querySelector('canvas');
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  const resetVision=wireVision(tools,canvas);
+  const status=panel.querySelector('#photoStatus');
+  let canvas=tools.querySelector('canvas');
+  const resetVision=wireVision(tools);
   const typed=tools.querySelector('.local-label'),fields=typed.querySelector('.local-label-fields');
   typed.ontoggle=()=>{
     if(typed.open&&!fields.firstElementChild)labelForm(fields);
@@ -378,64 +378,108 @@ function wirePhoto(host){
     framing(false);
     startCrop.focus();
   };
-  function point(event){
-    const r=canvas.getBoundingClientRect();
+  function point(event,r){
     const percent=n=>Math.max(0,Math.min(100,Math.round(n*100)));
     return {x:percent((event.clientX-r.left)/r.width),y:percent((event.clientY-r.top)/r.height)};
   }
-  canvas.onpointerdown=event=>{
+  function startDrag(event){
     if(!tools.framing||!event.isPrimary||event.button!==0)return;
     canvas.setPointerCapture(event.pointerId);
-    drag={...point(event),id:event.pointerId};
-  };
-  canvas.onpointermove=event=>{
+    const rect=canvas.getBoundingClientRect();
+    drag={...point(event,rect),id:event.pointerId,rect,previous:edges.map(edge=>edge.value)};
+  }
+  function moveDrag(event){
     if(drag?.id!==event.pointerId)return;
-    const {x,y}=point(event);
+    // A scroll or resize can move the preview between pointer samples.
+    // Never combine corners from two different screen rectangles.
+    const rect=canvas.getBoundingClientRect();
+    if(event.type==='pointercancel'||['left','top','width','height'].some(k=>rect[k]!==drag.rect[k])){
+      edges.forEach((edge,i)=>edge.value=drag.previous[i]);
+      drag=null;
+      outline();
+      message.textContent=copy('Drag cancelled. Previous edges restored. Wait for the preview to stop moving, then drag again.',
+        'Ziehen abgebrochen. Bisherige Ränder wiederhergestellt. Warten, bis die Vorschau stillsteht, dann erneut ziehen.');
+      return;
+    }
+    const {x,y}=point(event,rect);
     if(x===drag.x||y===drag.y)return;
     const values=[Math.min(x,drag.x),100-Math.max(x,drag.x),Math.min(y,drag.y),100-Math.max(y,drag.y)];
     edges.forEach((edge,i)=>edge.value=values[i]);
     outline();
-  };
-  canvas.onpointerup=canvas.onpointermove;
-  canvas.onlostpointercapture=()=>drag=null;
+  }
+  function hasPhotoDraft(){
+    return items.length||fields.firstElementChild||tools.querySelector('.vision-result').firstElementChild||
+      tools.framing||!original.hidden||timing.querySelector('#choosePlateTime').checked;
+  }
+  function kept(reason){
+    status.textContent=[reason,copy('Previous photo and draft kept. Check the preview before sending.',
+      'Bisheriges Foto und Entwurf beibehalten. Vor dem Senden Vorschau prüfen.')].filter(Boolean).join(' ');
+  }
   // Decode from the local file on demand. A small label on a large photo
   // should not be cropped out of an already downscaled preview.
-  async function preview(next,rotation){
+  async function preview(next,rotation,image=null){
     const turn=++version;
     resetVision(false);
     tools.inert=true;
-    status.textContent='';
+    status.textContent=image&&region?copy('Preparing replacement…','Neues Foto wird vorbereitet…'):'';
+    function failed(reason){
+      if(turn!==version)return;
+      if(image&&region)kept(reason);
+      else{
+        status.textContent=reason;
+        if(tools.framing)message.textContent=reason;
+      }
+    }
     let bitmap;
     try{
-      bitmap=await createImageBitmap(source);
+      if(image&&(!['image/jpeg','image/png','image/webp'].includes(image.type)||image.size>12*1024*1024))throw Error();
+      bitmap=await createImageBitmap(image||source);
       if(turn!==version||!tools.isConnected)return;
       const bounds=next||{x:0,y:0,w:bitmap.width,h:bitmap.height};
       const size=previewSize(bounds,rotation);
-      if(!size)throw Error();
+      if(!size)return failed(copy('Preview too small. Both sides must be at least 64 pixels.',
+        'Vorschau zu klein. Beide Seiten müssen mindestens 64 Pixel lang sein.'));
       const cropped=bounds.x!==0||bounds.y!==0||bounds.w!==bitmap.width||bounds.h!==bitmap.height;
-      // A failed decode leaves the old pixels and their corrections intact.
-      resetReviews();
-      [canvas.width,canvas.height]=size;
+      // Prepare off-screen. A failed replacement must not leave new pixels
+      // with the previous review, or change the file used for the next crop.
+      const frame=canvas.cloneNode();
+      [frame.width,frame.height]=size;
+      const ctx=frame.getContext('2d',{willReadFrequently:true});
       ctx.fillStyle='white';
       ctx.fillRect(0,0,...size);
-      ctx.translate(canvas.width/2,canvas.height/2);
+      ctx.translate(frame.width/2,frame.height/2);
       ctx.rotate(rotation*Math.PI/2);
-      const [w,h]=rotation%2?[canvas.height,canvas.width]:size;
+      const [w,h]=rotation%2?[frame.height,frame.width]:size;
       // Crop in the displayed orientation. A second createImageBitmap crop
       // can use the encoded axes instead for EXIF-rotated JPEGs.
       ctx.drawImage(bitmap,bounds.x,bounds.y,bounds.w,bounds.h,-w/2,-h/2,w,h);
       ctx.resetTransform();
+      if(ctx.isContextLost?.())throw Error();
+      if(image&&region&&hasPhotoDraft()&&!confirm(copy(
+          'Replace this photo? This clears the current crop, suggestions, label edits, staged portions and meal time.',
+          'Foto ersetzen? Zuschnitt, Vorschläge, Etiketteingaben, Tellerportionen und Uhrzeit werden gelöscht.'))){
+        kept();
+        return;
+      }
+      frame.onpointerdown=startDrag;
+      frame.onpointermove=frame.onpointerup=frame.onpointercancel=moveDrag;
+      frame.onlostpointercapture=()=>drag=null;
+      canvas.replaceWith(frame);
+      canvas=frame;
+      if(image){
+        source=image;
+        resetPlate();
+      }
+      resetReviews();
       region=bounds;
       turns=rotation;
       original.hidden=!cropped&&!rotation;
       framing(false);
       tools.hidden=false;
+      status.textContent='';
     }catch{
-      if(turn!==version)return;
-      if(!region)source=null;
-      status.textContent=copy('Preview failed. Choose a readable JPEG, PNG or WebP up to 12 MiB.',
-        'Vorschau fehlgeschlagen. Lesbares JPEG, PNG oder WebP bis 12 MiB wählen.');
-      if(tools.framing)message.textContent=status.textContent;
+      failed(copy('Preview failed. Choose a readable JPEG, PNG or WebP up to 12 MiB.',
+        'Vorschau fehlgeschlagen. Lesbares JPEG, PNG oder WebP bis 12 MiB wählen.'));
     }finally{
       bitmap?.close();
       if(turn===version)tools.inert=false;
@@ -444,6 +488,11 @@ function wirePhoto(host){
   apply.onclick=()=>preview(selection(),turns);
   tools.querySelector('#turnPhoto').onclick=()=>preview(region,(turns+1)%4);
   original.onclick=()=>preview(null,0);
+  function resetPlate(){
+    items.length=0;
+    clock.reset();
+    drawPlate();
+  }
   function clear(){
     attempt=null;
     dismissNotice.hidden=true;
@@ -455,9 +504,7 @@ function wirePhoto(host){
     tools.inert=false;
     framing(false);
     resetReviews();
-    items.length=0;
-    clock.reset();
-    drawPlate();
+    resetPlate();
     canvas.width=canvas.height=1;
     tools.hidden=true;
     file.value='';
@@ -465,16 +512,13 @@ function wirePhoto(host){
   }
   panel.querySelector('#clearPhoto').onclick=clear;
   file.onchange=async()=>{
+    if(busy||attempt)return;
     const image=file.files[0];
-    clear();
-    stopScanner();
+    file.value='';
     if(!image)return;
-    if(!['image/jpeg','image/png','image/webp'].includes(image.type)||image.size>12*1024*1024){
-      status.textContent=copy('Choose a JPEG, PNG or WebP up to 12 MiB.','JPEG, PNG oder WebP bis 12 MiB wählen.');
-      return;
-    }
-    source=image;
-    await preview(null,0);
+    stopScanner();
+    dismissNotice.hidden=true;
+    await preview(null,0,image);
   };
   const mode=name=>host.querySelector('[data-mode="'+name+'"]').click();
   tools.querySelectorAll('[data-photo-mode]').forEach(b=>b.onclick=()=>{
@@ -483,7 +527,7 @@ function wirePhoto(host){
   });
   tools.querySelector('#photoCode').onclick=()=>{
     stopScanner();
-    const code=photoBarcode(ctx,canvas.width,canvas.height);
+    const code=photoBarcode(canvas.getContext('2d'),canvas.width,canvas.height);
     if(!code){
       status.textContent=copy('No unique EAN. Crop to one upright barcode or enter it manually.',
         'Kein eindeutiger EAN. Auf einen aufrechten Barcode zuschneiden oder manuell eingeben.');
